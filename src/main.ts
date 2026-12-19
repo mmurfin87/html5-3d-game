@@ -124,16 +124,53 @@ const warm = [-4, 0, 4].map((z) => {
   scene.add(lamp);
   return lamp;
 });
-function resize() {
-  camera.aspect = innerWidth / innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setPixelRatio(
-    Math.min(devicePixelRatio, innerWidth < 600 ? 1.4 : 1.5),
-  );
-  renderer.setSize(innerWidth, innerHeight);
+// Embedded browsers can expose a smaller visible rectangle than the layout viewport.
+const stage = document.querySelector("main")!;
+const hud = document.getElementById("hud")!;
+const controls = document.getElementById("controls")!;
+function fitControls() {
+  const scale = Math.min(1, hud.clientWidth / 320, hud.clientHeight / 280);
+  if (!scale) return;
+  controls.style.width = controls.style.height = 100 / scale + "%";
+  controls.style.transform = "scale(" + scale + ")";
 }
+function resize() {
+  const v = window.visualViewport;
+  const w = Math.floor(
+    Math.min(
+      innerWidth,
+      document.documentElement.clientWidth,
+      v?.width ?? Infinity,
+    ),
+  );
+  const h = Math.floor(
+    Math.min(
+      innerHeight,
+      document.documentElement.clientHeight,
+      v?.height ?? Infinity,
+    ),
+  );
+  if (w < 1 || h < 1) return;
+  stage.style.transform =
+    "translate(" +
+    (v?.pageLeft ?? scrollX) +
+    "px," +
+    (v?.pageTop ?? scrollY) +
+    "px)";
+  stage.style.width = w + "px";
+  stage.style.height = h + "px";
+  fitControls();
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(devicePixelRatio, w < 600 ? 1.4 : 1.5));
+  renderer.setSize(w, h, false);
+}
+new ResizeObserver(fitControls).observe(hud);
 resize();
+for (const event of ["resize", "scroll"])
+  window.visualViewport?.addEventListener(event, resize);
 addEventListener("resize", resize);
+addEventListener("pageshow", resize);
 let overview = true,
   fast = false;
 const el = (id: string) => document.getElementById(id)!;

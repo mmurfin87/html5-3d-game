@@ -2,7 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
     <meta name="theme-color" content="#101c27" />
     <title>Sanctuary in Transit</title>
     <style>
@@ -25,7 +28,7 @@
       aside,
       footer,
       button {
-        position: fixed;
+        position: absolute;
         background: #102524ed;
         border: 1px solid #fff3;
         border-radius: 10px;
@@ -63,7 +66,7 @@
         cursor: pointer;
       }
       #action {
-        position: fixed;
+        position: absolute;
         pointer-events: none;
         padding: 8px;
         border-radius: 8px;
@@ -102,7 +105,7 @@
         }
         nav {
           display: grid;
-          position: fixed;
+          position: absolute;
           bottom: 12px;
           left: 12px;
           grid-template-columns: repeat(3, 44px);
@@ -121,7 +124,7 @@
           grid-column: 1;
         }
         #action {
-          position: fixed;
+          position: absolute;
           pointer-events: none;
           padding: 8px;
           border-radius: 8px;
@@ -180,7 +183,7 @@
         background: #6ae6cb;
       }
       section {
-        position: fixed;
+        position: absolute;
         bottom: 16px;
         left: 50%;
         transform: translateX(-50%);
@@ -240,41 +243,118 @@
           max-width: 47vw;
         }
       }
-      @media (max-width: 340px) {
-        section {
-          grid-template-columns: 1fr;
+
+      html,
+      body {
+        height: 100%;
+        overflow: hidden;
+        overscroll-behavior: none;
+      }
+      main {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100dvh;
+        overflow: hidden;
+      }
+      canvas {
+        width: 100%;
+        height: 100%;
+      }
+      #hud {
+        position: absolute;
+        inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+          env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+        container-type: size;
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+      }
+      #controls {
+        position: absolute;
+        inset: 0;
+        transform-origin: top left;
+      }
+      @media (pointer: coarse), (max-width: 760px) {
+        header,
+        aside {
+          max-width: calc(50% - 12px);
+          overflow-wrap: anywhere;
         }
-        #solar {
-          grid-column: 1;
+        #clock {
+          white-space: normal;
+        }
+        nav,
+        section {
+          bottom: clamp(16px, 5cqh, 44px);
+        }
+        section {
+          width: 148px;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        section button {
+          padding: 6px 2px;
+          min-height: 44px;
         }
         #action {
-          bottom: 150px;
+          bottom: calc(clamp(16px, 5cqh, 44px) + 102px);
+        }
+      }
+      @container (max-width:340px) {
+        header small {
+          display: none;
+        }
+        section {
+          width: 138px;
+        }
+        section button {
+          font-size: 11px;
+        }
+      }
+      @container (max-height:400px) {
+        header small,
+        #hint {
+          display: none;
+        }
+        nav,
+        section {
+          bottom: 8px;
+        }
+        #action {
+          bottom: 110px;
         }
       }
     </style>
   </head>
   <body>
-    <canvas aria-label="Homeship"></canvas>
-    <header>
-      <small>SANCTUARY IN TRANSIT</small><strong id="deck"></strong>
-      <div id="battery">
-        <i><span id="fill"></span></i><span id="charge"></span>
+    <main>
+      <canvas aria-label="Homeship"></canvas>
+      <div id="hud">
+        <div id="controls">
+          <header>
+            <small>SANCTUARY IN TRANSIT</small><strong id="deck"></strong>
+            <div id="battery">
+              <i><span id="fill"></span></i><span id="charge"></span>
+            </div>
+            <span id="speed"></span>
+          </header>
+          <aside>
+            <small id="clock"></small><span id="state"></span
+            ><span id="hint"></span>
+          </aside>
+          <section>
+            <button id="solar">Retract solar</button
+            ><button id="view">Walk</button><button id="time">Time ×1</button>
+          </section>
+          <footer>WASD or arrows</footer>
+          <nav>
+            <button data-key="w">↑</button><button data-key="a">←</button
+            ><button data-key="s">↓</button><button data-key="d">→</button>
+          </nav>
+          <div id="action" hidden></div>
+        </div>
       </div>
-      <span id="speed"></span>
-    </header>
-    <aside>
-      <small id="clock"></small><span id="state"></span><span id="hint"></span>
-    </aside>
-    <section>
-      <button id="solar">Retract solar</button><button id="view">Walk</button
-      ><button id="time">Time ×1</button>
-    </section>
-    <footer>WASD or arrows</footer>
-    <nav>
-      <button data-key="w">↑</button><button data-key="a">←</button
-      ><button data-key="s">↓</button><button data-key="d">→</button>
-    </nav>
-    <div id="action" hidden></div>
+    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
