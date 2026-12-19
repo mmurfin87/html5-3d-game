@@ -1,5 +1,5 @@
 import * as T from "three";
-import { tile, destination } from "./ship.ts";
+import { tile, destination, wheelStops } from "./ship.ts";
 const cube = new T.BoxGeometry();
 const material = new T.MeshStandardMaterial({
   roughness: 0.85,
@@ -74,6 +74,12 @@ export function deck(d: number) {
         for (let i = -2; i <= 2; i++)
           b(x, 0.01, z + i * 0.18, 0.83, 0.02, 0.04, dark);
         const r = x + Math.sign(x) * 0.46;
+        if (d === 0 && wheelStops.includes(z)) {
+          b(x, 0.025, z, 0.95, 0.045, 0.91, gold);
+          for (let j = -2; j <= 2; j++)
+            b(x + j * 0.18, 0.055, z, 0.09, 0.03, 0.8, dark);
+          continue;
+        }
         b(r, 0.32, z, 0.05, 0.65, 0.055, dark);
         for (const y of [0.28, 0.64]) b(r, y, z, 0.055, 0.052, 1, gold);
         b(x - Math.sign(x) * 0.41, 0.02, z, 0.05, 0.02, 1, gold);
@@ -304,4 +310,43 @@ export function roof() {
   const group = parts.finish();
   group.position.y = rise * 3;
   return group;
+}
+
+export function wheelGangs() {
+  const parts = new Parts(),
+    b = parts.box.bind(parts);
+  for (const sign of [-1, 1]) {
+    const x = sign * 6;
+    b(x, -rise - 0.08, 0, 1, 0.14, 15, steel);
+    for (let z = -7; z <= 7; z++) {
+      const gate = wheelStops.includes(z);
+      for (let i = -2; i <= 2; i++)
+        b(x, -rise + 0.01, z + i * 0.18, 0.92, 0.03, 0.085, gate ? gold : dark);
+      for (const edge of [-1, 1]) {
+        const r = x + sign * edge * 0.46;
+        if (edge === -1 && gate) continue;
+        b(r, -rise + 0.29, z, 0.045, 0.58, 0.045, steel);
+        for (const h of [0.18, 0.56]) b(r, -rise + h, z, 0.045, 0.045, 1, gold);
+      }
+      if (Math.abs(z) === 7)
+        b(x, -rise + 0.56, z + Math.sign(z) * 0.47, 0.95, 0.05, 0.05, gold);
+      if (!gate) continue;
+      for (const i of [-1, 1]) {
+        b(
+          sign * 5.5,
+          -rise / 2 + 0.2,
+          z + i * 0.41,
+          0.066,
+          2.46,
+          0.07,
+          gold,
+          sign * 0.48,
+        );
+        b(sign * 5.5, -rise - 0.19, z + i * 0.4, 2, 0.16, 0.1, steel);
+      }
+      for (let k = 1; k < 9; k++)
+        b(sign * (5 + k / 9), (-rise * k) / 9, z, 0.18, 0.07, 0.82, trim);
+    }
+  }
+  return parts.finish();
 }

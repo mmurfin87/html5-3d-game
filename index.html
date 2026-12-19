@@ -62,6 +62,10 @@
         cursor: pointer;
       }
       #action {
+        position: fixed;
+        pointer-events: none;
+        padding: 8px;
+        border-radius: 8px;
         left: 50%;
         bottom: 78px;
         transform: translateX(-50%);
@@ -116,6 +120,10 @@
           grid-column: 1;
         }
         #action {
+          position: fixed;
+          pointer-events: none;
+          padding: 8px;
+          border-radius: 8px;
           right: 10px;
           left: auto;
           transform: none;
@@ -131,14 +139,12 @@
       <small>SANCTUARY IN TRANSIT</small><strong id="deck"></strong>
     </header>
     <aside><small>● IN TRANSIT</small><span id="speed"></span></aside>
-    <footer>
-      WASD / arrows &nbsp; Move　 ·　 E &nbsp; Climb on striped tiles
-    </footer>
+    <footer>WASD or arrows</footer>
     <nav>
       <button data-key="w">↑</button><button data-key="a">←</button
       ><button data-key="s">↓</button><button data-key="d">→</button>
     </nav>
-    <button id="action" hidden></button>
+    <div id="action" hidden></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

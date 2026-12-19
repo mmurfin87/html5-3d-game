@@ -1,6 +1,14 @@
 import * as T from "three";
-import { decks, climb, move, destination } from "./ship.ts";
-import { Parts, deck, person, chassis, rise, roof } from "./model.ts";
+import { decks, Walker, passage } from "./ship.ts";
+import {
+  Parts,
+  deck,
+  person,
+  chassis,
+  rise,
+  roof,
+  wheelGangs,
+} from "./model.ts";
 
 const canvas = document.querySelector("canvas")!;
 const renderer = new T.WebGLRenderer({ canvas, antialias: true });
@@ -23,7 +31,7 @@ const { body, wheels } = chassis();
 const levels = decks.map((_, i) => deck(i));
 const { actor, limbs } = person();
 const canopy = roof();
-scene.add(canopy, body, ...levels, actor);
+scene.add(wheelGangs(), canopy, body, ...levels, actor);
 
 // A repeating strip of meadow moves aft in ship coordinates.
 const pine = new T.ConeGeometry(1, 1, 7),
@@ -51,7 +59,7 @@ function countryside() {
       if (i % 11 === 0) b(x, h, z, 0.14, 0.13, 0.13, 0xffcc62);
     }
     for (let i = 0; i < 145; i++) {
-      const x = side * (8 + Math.random() * 65),
+      const x = side * (25 + Math.random() * 48),
         z = Math.random() * 80 - 40;
       const h = 2 + Math.random() * 7;
       if (i % 4 === 0) {
@@ -81,23 +89,15 @@ const strip = countryside(),
   terrain = [strip, strip.clone(), strip.clone()];
 scene.add(...terrain);
 const player = { x: 0, z: 0, deck: 1 };
+const walker = new Walker(player);
 const keys = new Set<string>();
-const action = document.querySelector<HTMLButtonElement>("#action")!;
+const action = document.querySelector<HTMLElement>("#action")!;
+const footer = document.querySelector("footer")!;
 const status = document.querySelector("#deck")!,
   speed = document.querySelector("#speed")!;
-let transition = 0,
-  oldDeck = 1;
-function use() {
-  const previous = player.deck;
-  if (!transition && climb(player)) {
-    transition = 1;
-    oldDeck = previous;
-  }
-}
-action.onclick = use;
 addEventListener("keydown", (e) => {
   if (e.key.startsWith("Arrow")) e.preventDefault();
-  if (e.code === "KeyE" && !e.repeat) use();
+
   keys.add(e.key.toLowerCase());
 });
 addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
@@ -117,42 +117,37 @@ let distance = 0,
   side = 0;
 function step(dt: number) {
   distance += dt * 5;
-  transition = Math.max(0, transition - dt * 1.8);
-  const x = held("d", "right") - held("a", "left"),
-    z = held("s", "down") - held("w", "up");
-  const scale = (dt * 2.9) / Math.max(1, Math.hypot(x, z));
-  const before = { ...player };
-  if (!transition) move(player, x * scale, z * scale);
-  const walking = player.x !== before.x || player.z !== before.z;
-  if (walking) {
-    actor.rotation.y = Math.atan2(-x, -z);
+  const { x, z, climbing } = walker.step(
+    held("d", "right") - held("a", "left"),
+    held("s", "down") - held("w", "up"),
+    dt,
+  );
+  const walking = x !== 0 || z !== 0;
+  if (walking || climbing) {
+    actor.rotation.y = climbing
+      ? (walker.side * Math.PI) / 2
+      : Math.atan2(-x, -z);
     phase += dt * 13;
   }
   for (const { leg, arm, s } of limbs) {
-    const a =
-      s *
-      (walking
-        ? Math.sin(phase) * 0.57
-        : transition
-          ? Math.sin(transition * 16) * 0.65
-          : 0);
+    const a = s * (walking || climbing ? Math.sin(phase) * 0.57 : 0);
     leg.rotation.x = a;
     leg.position.z = -Math.sin(a) * 0.21;
     leg.position.y = 0.43 - Math.cos(a) * 0.215;
     arm.rotation.x = -a;
     arm.position.z = Math.sin(a) * 0.16;
   }
-  const target = Math.abs(player.x) > 4.48 ? Math.sign(player.x) : 0;
+  const target = walker.side;
   side += (target - side) * (1 - Math.exp(-dt * 6));
 }
 function render() {
   const { x, z, deck: d } = player;
-  const y =
-    (d + (oldDeck - d) * T.MathUtils.smoothstep(transition, 0, 1)) * rise;
+  const y = walker.height * rise;
   actor.position.set(x, y + 0.045, z);
   canopy.visible = Math.abs(side) > 0.93;
   levels.forEach(
-    (g, i) => (g.visible = Math.abs(side) > 0.93 || i <= Math.round(y / rise)),
+    (g, i) =>
+      (g.visible = Math.abs(side) > 0.93 || i <= Math.floor(walker.height)),
   );
   terrain.forEach((g, i) =>
     g.position.set(0, -4.45, (i - 1) * 80 + ((distance + 40) % 80) - 40),
@@ -165,7 +160,11 @@ function render() {
     Math.min(16, 11 + 3 / camera.aspect),
     blend,
   );
-  const pitch = T.MathUtils.lerp(1.12, 0.31, blend);
+  const pitch = T.MathUtils.lerp(
+    1.12,
+    0.31 + Math.min(0, walker.height) * 0.16,
+    blend,
+  );
   const center = new T.Vector3(
     x * (0.66 + 0.34 * blend),
     y + 0.45,
@@ -181,12 +180,24 @@ function render() {
     .add(center);
   camera.lookAt(center);
   renderer.render(scene, camera);
-  const next = destination(player);
-  action.hidden = next === undefined || transition > 0;
-  if (next !== undefined)
-    action.textContent = "E  " + (next > d ? "↑ " : "↓ ") + decks[next];
+  const link = walker.route ?? passage(player);
+  action.hidden = !link;
+  if (link)
+    action.textContent = walker.route
+      ? "↑ / ↓  Climb"
+      : (link.sign < 0 ? "↑  " : "↓  ") +
+        (decks[link.end.deck] ?? "Wheel gangway");
   status.textContent =
-    "0" + (d + 1) + " / " + (Math.abs(x) > 4.48 ? "Catwalk" : decks[d]);
+    d === -1
+      ? "Wheel gangway"
+      : "0" + (d + 1) + " / " + (walker.side ? "Catwalk" : decks[d]);
+  const help =
+    d === -1
+      ? "← → Walk beside wheels　·　↑ Climb on stripes"
+      : walker.side
+        ? "← → Walk along rail　·　↑ Enter doorway"
+        : "WASD / arrows　·　↑ ↓ Climb on stripes";
+  if (footer.textContent !== help) footer.textContent = help;
   speed.textContent = "32.4 km/h  ·  " + (distance * 0.0018).toFixed(3) + " km";
 }
 let last = performance.now(),

@@ -1,17 +1,52 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { climb, move, open, links, tile } from "../src/ship.ts";
+import { Walker, passage, move, open, links, tile } from "../src/ship.ts";
 test("each ladder uses a single aligned cell and works in both directions", () => {
   for (const { x, z, from, to } of links) {
-    const p = { x: x + 0.25, z, deck: from };
-    assert.ok(climb(p));
-    assert.deepEqual(p, { x, z, deck: to });
-    assert.ok(climb(p));
-    assert.equal(p.deck, from);
+    const w = new Walker({ x: x + 0.2, z, deck: from });
+    const steps = Math.ceil(((to - from) * 60) / 1.45);
+    for (let i = 0; i < steps; i++) w.step(0, -1, 1 / 60);
+    assert.deepEqual(w.p, { x, z, deck: to });
+    for (let i = 0; i < steps; i++) w.step(0, 1, 1 / 60);
+    assert.deepEqual(w.p, { x, z, deck: from });
   }
   assert.equal(tile(1, 0, -5), "shaft");
-  assert.equal(climb({ deck: 1, x: 0, z: -5 }), false);
+  assert.equal(passage({ deck: 1, x: 0, z: -5 }), undefined);
 });
+test("stop and reverse halfway through express shaft", () => {
+  const w = new Walker({ deck: 0, x: 0, z: -5 });
+  for (let i = 0; i < 46; i++) w.step(0, -1, 1 / 60);
+  const height = w.height;
+  assert.ok(height > 1 && height < 2);
+  w.step(0, 0, 1 / 60);
+  assert.equal(w.height, height);
+  for (let i = 0; i < 48; i++) w.step(0, 1, 1 / 60);
+  assert.equal(w.height, 0);
+  assert.equal(w.route, undefined);
+});
+for (const sign of [-1, 1])
+  test("camera controls and wheel gangway on side " + sign, () => {
+    const w = new Walker({ deck: 0, x: 0, z: 0 });
+    const hold = (x, z, n) => {
+      for (let i = 0; i < n; i++) w.step(x, z, 1 / 60);
+    };
+    hold(sign, 0, 120);
+    assert.equal(w.side, sign);
+    assert.equal(w.p.z, 0);
+    hold(0, 0, 1);
+    hold(sign, 0, 62);
+    assert.ok(Math.abs(w.p.z + 3) < 0.1);
+    hold(0, 1, 55);
+    assert.deepEqual(w.p, { deck: -1, x: sign * 6, z: -3 });
+    hold(-sign, 0, 124);
+    assert.ok(Math.abs(w.p.z - 3) < 0.1);
+    hold(0, -1, 45);
+    assert.equal(w.p.deck, 0);
+    hold(sign, 0, 62);
+    hold(0, -1, 45);
+    assert.equal(w.side, 0);
+    assert.ok(Math.abs(w.p.x) < 3);
+  });
 test("all floor cells and walkways reachable from spawn", () => {
   const seen = new Set(),
     todo = [{ x: 0, z: 0, deck: 1 }];
@@ -28,10 +63,11 @@ test("all floor cells and walkways reachable from spawn", () => {
       [0, -1],
     ])
       todo.push({ deck, x: x + dx, z: z + dz });
-    if (climb(p)) todo.push(p);
+    const link = passage(p);
+    if (link) todo.push(link.end);
   }
-  for (let d = 0; d < 3; d++)
-    for (let x = -5; x <= 5; x++)
+  for (let d = -1; d < 3; d++)
+    for (let x = -6; x <= 6; x++)
       for (let z = -7; z <= 7; z++)
         if (open(d, x, z))
           assert.ok(seen.has([d, x, z].join()), [d, x, z].join());
