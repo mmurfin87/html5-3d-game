@@ -1,0 +1,86 @@
+import * as T from "three";
+export function daylightFactor(hour: number) {
+  return T.MathUtils.smoothstep(
+    Math.sin(((hour - 6) * Math.PI) / 12),
+    -0.19,
+    0.32,
+  );
+}
+export function atmosphere(scene: T.Scene) {
+  const fog = new T.Fog(0xe7c79f, 20, 135);
+  scene.fog = fog;
+  const key = new T.DirectionalLight(0xffebca, 2.1);
+  key.castShadow = true;
+  Object.assign(key.shadow.camera, {
+    left: -20,
+    right: 20,
+    bottom: -20,
+    top: 20,
+    near: 1,
+    far: 95,
+  });
+  key.shadow.camera.updateProjectionMatrix();
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.normalBias = 0.035;
+  key.shadow.bias = -0.0003;
+  const ambient = new T.HemisphereLight(0xfff8eb, 0xc38a69, 1.6);
+  const material = new T.ShaderMaterial({
+    side: T.BackSide,
+    depthWrite: false,
+    uniforms: {
+      light: { value: 1 },
+      horizon: { value: fog.color },
+      orange: { value: 0 },
+    },
+    vertexShader: `varying vec3 ray;void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader: `varying vec3 ray;uniform float light,orange;uniform vec3 horizon;
+   float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+   float noise(vec2 p){vec2 i=floor(p),u=fract(p);u=u*u*(3.-2.*u);return mix(mix(hash(i),hash(i+vec2(1,0)),u.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),u.x),u.y);}
+   void main(){
+    vec3 d=normalize(ray);
+    float h=max(d.y,0.);
+    vec3 sky=mix(horizon,mix(vec3(.004,.009,.052),vec3(.055,.32,.86),light),smoothstep(0.,.22,h));
+    vec2 uv=d.xz/(h+.06)*1.5;
+    float n=noise(uv)+.42*noise(uv*2.8)+.19*noise(uv*7.);
+    sky=mix(sky,mix(vec3(.04,.055,.12),vec3(1.,.85,.71),light),smoothstep(.88,1.24,n)*smoothstep(.0,.15,h)*.85);
+    vec2 p=d.xy*315.;
+    float stars=step(.994,hash(floor(p)))*(1.-smoothstep(.02,.32,length(fract(p)-.5)));
+    sky+=stars*(1.-light)*smoothstep(.01,.25,h);
+    float moon=distance(d,normalize(vec3(.45,.18,.94)));
+    sky+=vec3(.76,.88,1.)*(1.-light)*(1.-smoothstep(.026,.028,moon)+.15*exp(-moon*17.));
+    sky+=orange*vec3(.56,.12,.025)*exp(-h*9.);
+    gl_FragColor=vec4(sky,1.);
+    #include <colorspace_fragment>
+   }`,
+  });
+  const sky = new T.Mesh(new T.SphereGeometry(185, 48, 24), material);
+  sky.renderOrder = -2;
+  scene.add(key, ambient, sky);
+  const night = new T.Color(0x203465),
+    day = new T.Color(0xfbe2bb),
+    dusk = new T.Color(0xf18d55);
+  return (hour: number, camera: T.Camera) => {
+    const elevation = Math.sin(((hour - 6) * Math.PI) / 12);
+    const light = daylightFactor(hour),
+      orange = Math.max(0, 1 - Math.abs(elevation) * 4);
+    fog.color
+      .copy(night)
+      .lerp(day, light)
+      .lerp(dusk, 0.68 * orange);
+    fog.near = Math.max(10, camera.position.length() - 5);
+    fog.far = fog.near + 112;
+    sky.position.copy(camera.position);
+    material.uniforms.light.value = light;
+    material.uniforms.orange.value = orange;
+    key.position.set(-26, 10 + 25 * Math.abs(elevation), -22);
+    key.color
+      .set(0x8faeff)
+      .lerp(new T.Color(0xffe3b5), light)
+      .lerp(dusk, orange * 0.6);
+    key.intensity = 0.68 + light * 1.65;
+    ambient.color.set(0xa4bfff).lerp(new T.Color(0xfff6ed), light);
+    ambient.groundColor.set(0x856389).lerp(new T.Color(0xc69775), light);
+    ambient.intensity = 1.02 + light * 0.7;
+    return light;
+  };
+}

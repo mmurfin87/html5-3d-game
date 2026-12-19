@@ -6,11 +6,11 @@ Working title · Design brief for the HTML5 game. The repository contains a play
 
 > You are on a journey, even while sleeping.
 
-The player can get up, walk through a familiar room, step onto a steel catwalk and watch the forest slide by. The homeship carries everyone toward the same destination, even when nobody is giving orders. Preserve that feeling of riding a train through unfamiliar country.
+The player can get up, walk through a familiar room, step onto a steel catwalk and watch abandoned cars and faded mile markers slide by. The homeship carries everyone toward the same destination, even when nobody is giving orders. Preserve that feeling of riding a train through unfamiliar country.
 
 ### Home and landscape
 
-Use the scale and exterior walkways of a Caterpillar 794 AC mining truck as a reference. Imagine living quarters where the haul body once sat. Connect rooms, machinery, lookout points and weapons with doors, stairs and railed walkways. Make it possible to recognize the way home from a glance at a doorway.
+Use the scale and exterior walkways of a Caterpillar 794 AC mining truck as a reference. The crew removed the entire dump bed. They fitted an engineering and storage deck, salvaged camper living quarters and a rooftop greenhouse to the electric chassis. Connect rooms, machinery, lookout points and weapons with doors, stairs and railed walkways. Make it possible to recognize the way home from a glance at a doorway.
 
 Earth after the collapse is lush. A clearing can be full of life and still offer almost nothing safe to eat. The families cannot settle here. The route is fixed, but the reason for choosing its destination is open. They may have heard of a region with abundant resources or learned how to farm again and need fertile soil.
 
@@ -25,7 +25,7 @@ The tone is a cozy apocalypse. Leave time between threats for people to resume t
 | Primary | Elevated third person, looking down with the bow toward screen north. Align room walls with the screen axes. Remove the diagonal 45-degree rotation. | Walk between rooms, operate equipment, repair systems and explore sites on foot. |
 | Scenic | Side-on along exterior walkways, with a view past the railing to the landscape. | Keep movement responsive. The player can fight here. Every danger gets an advance alarm, even during quiet scenic moments. |
 
-Use restrained detail, realistic proportions and readable silhouettes. Keep the warmth of the interior against the greens outside. Avoid exaggerated cartoon shapes and dense surface grime. A useful framing test from the concept discussion shows the leader at a console, several rooms visible around him and grass passing under the vehicle in a forest clearing.
+Use restrained detail, realistic proportions and readable silhouettes. Keep the warmth of the interior against the open prairie and the greenhouse greens. Avoid exaggerated cartoon shapes and dense surface grime. A useful framing test from the concept discussion shows the leader at a console, several rooms visible around him and a cleared interstate bordered by rusted wrecks pushed onto the shoulders decades ago.
 
 ### Defense during travel
 
@@ -35,20 +35,19 @@ Use restrained detail, realistic proportions and readable silhouettes. Keep the 
 4. Damage can reduce speed, disable equipment or force a stop. Visit the affected system, repair or replace it and get moving again. Let damage persist when the crew can only manage a partial recovery.
 5. Restore the sound and rhythm of ordinary travel. A small upgrade or a replacement part should change what the crew can do next time.
 
-Off the ship, use the same top-down controls to search bounded sites for parts and fuel. Give cover and sight lines a purpose. A successful trip ends with getting supplies back to the families.
+Off the ship, use the same top-down controls to search bounded sites for parts and supplies. Give cover and sight lines a purpose. A successful trip ends with getting supplies back to the families.
 
 ### Energy and forced stops
 
-The homeship runs on stored energy. A fueled reactor provides high output. Solar and wind replenish batteries slowly. Running out of reactor fuel still leaves the energy already stored in the batteries available for travel.
+The player manages solar wings and an electric drivetrain. The crew parks in daylight, unfolds both arrays and charges batteries for the next night. From 18:00 through 06:00 the truck travels automatically with sufficient charge and folded panels. The player can interrupt travel by deploying the arrays. The truck comes to a stop before deployment. The greenhouse keeps access to daylight between the wings.
 
 | Condition | Consequence | Recovery |
 | --- | --- | --- |
-| Reactor fuel exhausted | The battery must cover any shortfall in renewable output. | Find fuel or rely on slower renewable charging. |
-| Battery depleted and generation insufficient | Propulsion stops. Exposure to raiders grows. | Resume once enough energy is available. |
-| Wheel broken | The homeship stops even with full batteries. | Repair or replace the wheel. |
-| Multiple failures | Each unresolved fault still matters. | Clear every condition preventing travel. |
+| Panels out at sunset | The homeship remains parked. | Retract both arrays. |
+| Battery depleted | The crew loses travel time. | Deploy in daylight and resume after sunset. |
+| Wheel broken (planned) | The homeship stops even with full batteries. | Repair or replace the wheel. |
 
-Stop duration follows the cause. Terrain may influence where the player prefers to stop. Keep preparation light. The strategic choice is how much time and exposure the crew can afford in order to conserve fuel.
+The prototype includes a wide exterior inspection view to watch both arrays move. Walking restores the character camera.
 
 ## 2. The technology
 

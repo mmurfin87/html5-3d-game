@@ -1,0 +1,57 @@
+// A game hour lasts ten seconds at normal simulation speed.
+export class Journey {
+  hour = 14;
+  day = 1;
+  charge = 52;
+  distance = 0;
+  extension = 1;
+  requested = true;
+  speed = 0;
+  get daylight() {
+    return this.hour >= 6 && this.hour < 18;
+  }
+  get solar() {
+    return this.extension === 1 && this.daylight
+      ? Math.sin(((this.hour - 6) * Math.PI) / 12) * 1.6
+      : 0;
+  }
+  get state() {
+    if (this.extension > 0 && this.extension < 1)
+      return this.requested ? "Deploying" : "Retracting";
+    if (this.requested && this.speed > 0) return "Braking";
+    if (this.extension === 1)
+      return this.daylight
+        ? this.charge >= 100
+          ? "Fully charged"
+          : "Charging"
+        : "Retract to drive";
+    if (this.speed > 0) return this.daylight ? "Braking" : "In transit";
+    if (!this.charge) return "Battery empty";
+    return this.daylight ? "Parked" : "Starting";
+  }
+  step(dt: number) {
+    this.hour += dt / 10;
+    if (this.hour >= 24) {
+      this.hour -= 24;
+      this.day++;
+    }
+    const canDrive =
+      !this.daylight &&
+      !this.requested &&
+      this.extension === 0 &&
+      this.charge > 0;
+    this.speed = canDrive
+      ? Math.min(5, this.speed + dt * 1.5)
+      : Math.max(0, this.speed - dt * 3);
+    if (!this.speed)
+      this.extension = Math.max(
+        0,
+        Math.min(1, this.extension + ((this.requested ? 1 : -1) * dt) / 3),
+      );
+    this.distance += this.speed * dt;
+    this.charge = Math.min(
+      100,
+      Math.max(0, this.charge + (this.solar - this.speed * 0.14) * dt),
+    );
+  }
+}

@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#101c27" />
     <title>Sanctuary in Transit</title>
     <style>
       * {
@@ -131,14 +132,143 @@
           padding: 12px;
         }
       }
+
+      header,
+      aside,
+      footer,
+      button {
+        background: #101c27ee;
+        border: 1px solid #d9b87555;
+        box-shadow: 0 3px 10px #1113;
+      }
+      header,
+      aside {
+        font-variant-numeric: tabular-nums;
+      }
+      #clock {
+        white-space: pre;
+        letter-spacing: 1px;
+      }
+      #state {
+        font-weight: 700;
+        color: #fadc98;
+      }
+      #speed,
+      #hint {
+        font-size: 12px;
+        display: block;
+        margin-top: 4px;
+      }
+      #hint {
+        color: #c2d6da;
+      }
+      #battery {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        margin-top: 6px;
+        font: bold 13px monospace;
+      }
+      #battery i {
+        flex: 1;
+        background: #ffffff26;
+        height: 6px;
+      }
+      #fill {
+        height: 100%;
+        display: block;
+        background: #6ae6cb;
+      }
+      section {
+        position: fixed;
+        bottom: 16px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        gap: 6px;
+        white-space: nowrap;
+      }
+      section button {
+        position: static;
+        font-weight: 650;
+        padding: 11px 15px;
+      }
+      #solar {
+        background: #ffbf55;
+        color: #1a2532;
+      }
+      button[aria-pressed="true"] {
+        color: #ffcb68;
+      }
+      button:hover {
+        filter: brightness(1.15);
+      }
+      footer {
+        bottom: 69px;
+        padding: 6px 10px;
+        font-size: 12px;
+      }
+      #action {
+        bottom: 112px;
+      }
+      @media (pointer: coarse), (max-width: 760px) {
+        section {
+          right: 10px;
+          bottom: 10px;
+          left: auto;
+          transform: none;
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+        }
+        section button {
+          padding: 10px 8px;
+          font-size: 12px;
+        }
+        #solar {
+          grid-column: span 2;
+        }
+        #action {
+          bottom: 108px;
+          font-size: 12px;
+        }
+        #hint,
+        #speed {
+          font-size: 10px;
+        }
+        header,
+        aside {
+          max-width: 47vw;
+        }
+      }
+      @media (max-width: 340px) {
+        section {
+          grid-template-columns: 1fr;
+        }
+        #solar {
+          grid-column: 1;
+        }
+        #action {
+          bottom: 150px;
+        }
+      }
     </style>
   </head>
   <body>
     <canvas aria-label="Homeship"></canvas>
     <header>
       <small>SANCTUARY IN TRANSIT</small><strong id="deck"></strong>
+      <div id="battery">
+        <i><span id="fill"></span></i><span id="charge"></span>
+      </div>
+      <span id="speed"></span>
     </header>
-    <aside><small>● IN TRANSIT</small><span id="speed"></span></aside>
+    <aside>
+      <small id="clock"></small><span id="state"></span><span id="hint"></span>
+    </aside>
+    <section>
+      <button id="solar">Retract solar</button><button id="view">Walk</button
+      ><button id="time">Time ×1</button>
+    </section>
     <footer>WASD or arrows</footer>
     <nav>
       <button data-key="w">↑</button><button data-key="a">←</button

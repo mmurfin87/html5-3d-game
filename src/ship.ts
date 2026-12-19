@@ -1,4 +1,4 @@
-export const decks = ["Engineering", "Habitat", "Command"];
+export const decks = ["Engineering", "Habitat", "Greenhouse"];
 export const links = [
   { x: -2, z: 0, from: 0, to: 1 },
   { x: 2, z: 0, from: 1, to: 2 },
@@ -23,12 +23,17 @@ export function tile(d: number, x: number, z: number) {
   if (a === 4) return b === 0 || b === 5 ? "door" : "wall";
   if (links.some((l) => l.x === x && l.z === z && d >= l.from && d <= l.to))
     return destination({ deck: d, x, z }) === undefined ? "shaft" : "ladder";
-  if (b === 2 && a !== 0) return "wall";
-  if (b === 7 && a <= 2)
-    return d === 0 ? "engine" : d === 2 ? "console" : z < 0 ? "counter" : "bed";
+  if (
+    d === 2 &&
+    ((a === 2 && b >= 2 && b !== 5) ||
+      (a === 3 && b !== 0 && b !== 5) ||
+      b === 7)
+  )
+    return "crop";
+  if (d !== 2 && b === 2 && a !== 0) return "wall";
+  if (b === 7 && a <= 2) return d === 0 ? "engine" : z < 0 ? "counter" : "bed";
   if (a === 3 && b === 3) return "locker";
-  if (a === 2 && b === 4)
-    return d === 0 ? "engine" : d === 2 ? "console" : z > 0 ? "bed" : "table";
+  if (a === 2 && b === 4) return d === 0 ? "engine" : z > 0 ? "bed" : "table";
   if (a === 3 && b === 1) return "plant";
   return "floor";
 }

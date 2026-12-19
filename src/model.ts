@@ -1,10 +1,7 @@
 import * as T from "three";
 import { tile, destination, wheelStops } from "./ship.ts";
 const cube = new T.BoxGeometry();
-const material = new T.MeshStandardMaterial({
-  roughness: 0.85,
-  flatShading: true,
-});
+const material = new T.MeshLambertMaterial({});
 const steel = 0x345057,
   dark = 0x1b3036,
   trim = 0xb5c0ae,
@@ -32,10 +29,10 @@ export class Parts {
     if (!this.groups.has(geo)) this.groups.set(geo, []);
     this.groups.get(geo)!.push({ matrix: m, color });
   }
-  finish() {
+  finish(mat: T.Material = material) {
     const g = new T.Group();
     for (const [geo, parts] of this.groups) {
-      const mesh = new T.InstancedMesh(geo, material, parts.length);
+      const mesh = new T.InstancedMesh(geo, mat, parts.length);
       parts.forEach(({ matrix, color }, i) => {
         mesh.setMatrixAt(i, matrix);
         mesh.setColorAt(i, new T.Color(color));
@@ -46,6 +43,7 @@ export class Parts {
   }
 }
 export function deck(d: number) {
+  const lights = new Parts();
   const parts = new Parts(),
     b = parts.box.bind(parts);
   for (let x = -5; x <= 5; x++)
@@ -84,20 +82,80 @@ export function deck(d: number) {
         for (const y of [0.28, 0.64]) b(r, y, z, 0.055, 0.052, 1, gold);
         b(x - Math.sign(x) * 0.41, 0.02, z, 0.05, 0.02, 1, gold);
       }
+      if (t === "crop") {
+        b(x, 0.18, z, 0.96, 0.36, 0.97, 0x8a4928);
+        b(x, 0.37, z, 0.88, 0.05, 0.89, 0x483127);
+        for (let k = -1; k <= 1; k++) {
+          const h = 0.6 + Math.abs(Math.sin(x * 32 + z * 13 + k)) * 0.62;
+          b(x + k * 0.25, h * 0.5 + 0.23, z, 0.04, h - 0.25, 0.05, 0x536129);
+          for (let j = 0; j < 4; j++)
+            b(
+              x + k * 0.25 + (j % 2 ? 0.095 : -0.095),
+              0.45 + ((h - 0.45) * j) / 4,
+              z + (j % 2 ? 0.16 : -0.16),
+              0.29,
+              0.19,
+              0.4,
+              [0x407634, 0x619c27, 0x94be36, 0x79ab28][j],
+              j % 2 ? 0.5 : -0.5,
+            );
+          if (k === 0 || z % 2 === 0)
+            b(x + k * 0.25, h - 0.07, z + 0.22, 0.13, 0.14, 0.14, 0xe9481a);
+        }
+      }
       if (t === "wall" || t === "shaft") {
         const edge = Math.abs(x) === 4;
-        const h = edge ? 1.64 : t === "shaft" ? 1.7 : 0.69;
-        b(x, h / 2, z, 0.99, h, 0.99, steel);
-        b(x, h, z, 1, 0.06, 1, trim);
         if (edge) {
-          b(x, 1.02, z, 1.025, 0.54, 0.83, dark);
-          b(x, 1.02, z, 1.03, 0.39, 0.72, 0xffefaf);
-          b(x, 1.02, z, 1.04, 0.45, 0.04, steel);
-          b(x, 0.26, z, 1.02, 0.12, 1, rust);
-        } else if (t === "shaft") {
-          for (let i = -1; i <= 1; i++)
-            b(x + i * 0.24, h + 0.04, z, 0.09, 0.03, 0.78, gold);
-        } else b(x, h + 0.04, z, 0.9, 0.03, 0.76, 0x54696c);
+          const s = Math.sign(x);
+          if (d === 2) {
+            b(x, 0.12, z, 0.85, 0.24, 0.99, 0x855834);
+            b(x, 0.44, z, 0.55, 0.55, 0.88, z % 2 ? 0x59821c : 0x80a934);
+          } else if (d === 1) {
+            b(x, 0.83, z, 0.96, 1.67, 1, 0xe2c9a0);
+            b(x, 0.55, z, 0.98, 0.34, 1, 0x478e8c);
+            b(x, 1.61, z, 1.03, 0.14, 1, 0xaf8760);
+            if (Math.abs(z) % 3 !== 1) {
+              b(x, 1, z, 1.01, 0.78, 0.96, 0x492d25);
+              lights.box(x, 1, z, 1.04, 0.61, 0.8, 0xffbd60);
+              b(x, 1, z, 1.07, 0.68, 0.047, 0x77422f);
+              for (const i of [-1, 1])
+                b(x, 1, z + 0.34 * i, 1.06, 0.65, 0.13, 0xa04d30);
+              b(x + s * 0.59, 1.44, z, 0.51, 0.07, 1.01, 0xc98648, -s * 0.24);
+            } else {
+              for (let i = -2; i <= 2; i++)
+                b(x, 1.04, z + i * 0.18, 0.99, 0.65, 0.02, 0xb69d7d);
+              b(x + s * 0.58, 0.39, z, 0.24, 0.28, 0.75, 0x9d4529);
+              b(x + s * 0.6, 0.58, z, 0.26, 0.21, 0.7, 0x4a792c);
+              for (let j = -1; j <= 1; j++)
+                b(x + s * 0.64, 0.74, z + j * 0.22, 0.11, 0.16, 0.1, 0xdc543c);
+            }
+          } else {
+            b(x, 0.82, z - 0.45, 0.88, 1.67, 0.09, dark);
+            b(x, 1.58, z, 0.99, 0.14, 1, 0xb37932);
+            for (let k = 0; k < (z % 2 ? 2 : 1); k++) {
+              b(
+                x,
+                0.34 + k * 0.65,
+                z,
+                0.81,
+                0.61,
+                0.82,
+                [0x946039, 0xbe833c, 0x586d69][Math.abs(z) % 3],
+              );
+              for (const e of [-1, 1])
+                b(x, 0.34 + k * 0.65, z + e * 0.27, 0.86, 0.64, 0.06, 0x362c25);
+              b(x, 0.35 + k * 0.65, z, 0.87, 0.19, 0.24, 0xe8cda4);
+            }
+            if (z % 2 === 0) lights.box(x, 1.43, z, 0.82, 0.067, 0.7, 0xffcf77);
+          }
+        } else {
+          const h = t === "shaft" ? 1.7 : 0.69;
+          b(x, h / 2, z, 0.99, h, 0.99, d === 1 ? 0x895635 : steel);
+          b(x, h, z, 1, 0.06, 1, trim);
+          if (t === "shaft")
+            for (let i = -1; i <= 1; i++)
+              b(x + i * 0.24, h + 0.04, z, 0.09, 0.03, 0.78, gold);
+        }
       }
       if (t === "door") {
         for (const s of [-1, 1]) b(x, 0.01, z + s * 0.41, 1, 0.025, 0.1, gold);
@@ -139,26 +197,11 @@ export function deck(d: number) {
             -i * 0.48,
           );
       }
-      if (t === "console" || t === "counter") {
+      if (t === "counter") {
         b(x, 0.29, z, 0.96, 0.58, 0.74, dark);
-        b(x, 0.59, z, 1, 0.06, 0.8, t === "counter" ? 0xe3bd88 : steel);
-        if (t === "console") {
-          b(x, 0.75, z + Math.sign(z) * 0.2, 0.75, 0.37, 0.15, dark);
-          b(x, 0.77, z + Math.sign(z) * 0.2, 0.64, 0.25, 0.16, 0x5ce4d4);
-          for (let i = -1; i <= 1; i++)
-            b(
-              x + i * 0.17,
-              0.64,
-              z - Math.sign(z) * 0.18,
-              0.1,
-              0.04,
-              0.1,
-              i ? gold : trim,
-            );
-        } else {
-          b(x, 0.7, z, 0.26, 0.16, 0.25, trim);
-          b(x, 0.79, z, 0.2, 0.02, 0.2, 0x552f26);
-        }
+        b(x, 0.59, z, 1, 0.06, 0.8, 0xe3bd88);
+        b(x, 0.7, z, 0.26, 0.16, 0.25, trim);
+        b(x, 0.79, z, 0.2, 0.02, 0.2, 0x552f26);
       }
       if (t === "engine" || t === "locker") {
         b(x, 0.5, z, 0.88, 1, 0.83, t === "engine" ? rust : steel);
@@ -179,9 +222,17 @@ export function deck(d: number) {
         b(x + 0.28, 0.71, z - 0.22, 0.14, 0.16, 0.14, 0xde7755);
       }
       if (Math.abs(z) === 7) {
-        if (z < 0 && Math.abs(x) < 4) {
-          b(x, 0.8, z + Math.sign(z) * 0.49, 1, 1.6, 0.04, steel);
-          b(x, 1.1, z + Math.sign(z) * 0.49, 0.84, 0.62, 0.055, 0xadd5cb);
+        if (d === 1 && Math.abs(x) < 4) {
+          b(x, 0.8, z + Math.sign(z) * 0.49, 1, 1.6, 0.04, 0xe3c690);
+          lights.box(
+            x,
+            1.1,
+            z + Math.sign(z) * 0.49,
+            0.79,
+            0.62,
+            0.055,
+            0xffc16a,
+          );
         }
         const end = z + Math.sign(z) * 0.47;
         b(x, 0.32, end, 0.055, 0.65, 0.055, dark);
@@ -189,60 +240,106 @@ export function deck(d: number) {
       }
     }
   const g = parts.finish();
+  g.add(lights.finish(new T.MeshBasicMaterial()));
   g.position.y = d * rise;
   return g;
 }
 export function chassis() {
   const parts = new Parts(),
     b = parts.box.bind(parts);
-  b(0, -1.05, 0, 9, 1.65, 15, dark);
+  const yellow = 0xe69b18,
+    black = 0x22212a;
+  const tire = new T.CylinderGeometry(1, 1, 1, 40);
+  // Narrow frame, exposed cab and a stepped radiator nose.
+  b(0, -1.18, 0, 6.5, 1.85, 15, dark);
+  b(0, -1.41, -8.2, 7.28, 3.07, 2.45, yellow);
+  b(0, -1.43, -9.45, 6.46, 2.78, 0.18, black);
+  for (let i = -16; i <= 16; i++)
+    b(i * 0.18, -1.4, -9.56, 0.036, 2.5, 0.04, 0x625446);
+  for (let i = -5; i <= 5; i++)
+    b(0, i * 0.21 - 1.42, -9.6, 6.26, 0.056, 0.1, 0x4b4038);
+  b(0, -3, -9.61, 7.65, 0.41, 0.58, yellow);
+  b(0, 0.07, -8.51, 8.8, 0.23, 2.32, yellow);
+  b(-1.65, 1, -8.35, 3.92, 1.68, 1.97, yellow);
+  b(-1.65, 1.15, -8.38, 4, 0.89, 2.09, 0x173040);
+  b(-1.65, 1.68, -8.4, 4.25, 0.19, 2.3, yellow);
+  for (const x of [-3.59, -1.65, 0.29])
+    b(x, 1.15, -9.45, 0.095, 0.95, 0.14, black);
+  b(-1.65, 0.69, -9.45, 3.98, 0.06, 0.08, 0x74fdfa);
+  for (let j = 0; j < 15; j++) {
+    const x = -2.7 + j * 0.28,
+      y = -2.72 + j * 0.2;
+    b(x, y, -9.97, 0.31, 0.09, 0.76, yellow);
+    if (j % 2 === 0) b(x, y + 0.32, -10.32, 0.052, 0.71, 0.054, gold);
+  }
+  for (const z of [-9.65, -10.34])
+    b(-0.73, -0.66, z, 5.33, 0.067, 0.068, gold, 0.62);
   for (const s of [-1, 1]) {
-    b(s * 4.55, -0.51, 0, 0.4, 0.56, 15, rust);
-    b(0, -0.52, s * 7.58, 10, 0.69, 0.35, steel);
-    for (let i = -4; i <= 4; i++)
-      b(
-        i,
-        -0.52,
-        s * 7.77,
-        0.61,
-        0.26,
-        0.05,
-        Math.abs(i) > 2 ? 0xffdb80 : dark,
-      );
+    const x = s * 3.61;
+    b(x, -0.2, -9.57, 1.48, 0.73, 0.38, yellow);
+    b(x, -0.22, -9.82, 1.29, 0.52, 0.18, black);
+    for (const k of [-1, 1])
+      b(x + k * 0.3, -0.22, -9.94, 0.44, 0.25, 0.1, 0xfffedd);
+    b(x, -3, -9.94, 0.25, 0.19, 0.18, black);
+    b(s * 4.36, 0.53, -8.48, 0.059, 0.068, 2.25, gold);
+    b(s * 4.36, 0.27, -9.56, 0.068, 0.56, 0.07, gold);
+    b(s * 4, -0.33, 0.1, 1.1, 0.29, 15, yellow);
+    for (let i = -1; i <= 1; i++) {
+      b(s * 3.98, -1.32, i * 1.68, 1.8, 1.51, 1.57, black);
+      b(s * 4.92, -1.32, i * 1.68, 0.1, 1.33, 1.38, 0x595b59);
+      b(s * 4.99, -1.35, i * 1.68, 0.09, 0.5, 1.09, dark);
+      for (let j = -2; j <= 2; j++)
+        b(s * 5.05, -1.35, i * 1.68 + j * 0.17, 0.055, 0.32, 0.09, 0x5beaff);
+      for (const e of [-1, 1])
+        b(s * 4.99, -1.32, i * 1.68 + e * 0.65, 0.1, 1.16, 0.055, yellow);
+    }
+    for (let j = 0; j < 3; j++)
+      b(s * (4.5 + j * 0.11), -0.57, 0, 0.083, 0.09, 5.85, 0xd8651b);
   }
   const body = parts.finish(),
     wheels: T.Group[] = [];
-  const tire = new T.CylinderGeometry(1, 1, 1, 32);
   for (const s of [-1, 1])
-    for (const z of [-5, 0, 5]) {
+    for (const z of [-5.36, 5.1]) {
       const p = new Parts();
-      p.box(0, 0, 0, 1.94, 1.42, 1.94, 0x202829, Math.PI / 2, tire);
-      p.box(s * 0.69, 0, 0, 1.14, 0.19, 1.14, steel, Math.PI / 2, tire);
-      p.box(s * 0.81, 0, 0, 0.61, 0.19, 0.61, rust, Math.PI / 2, tire);
-      for (let i = 0; i < 24; i++) {
-        const a = (i * Math.PI) / 12;
-        p.box(
-          0,
-          Math.cos(a) * 1.94,
-          Math.sin(a) * 1.94,
-          1.45,
-          0.17,
-          0.29,
-          0x303939,
-        );
+      function disc(offset: number, r: number, w: number, color: number) {
+        p.box(offset * s, 0, 0, r, w, r, color, Math.PI / 2, tire);
+      }
+      disc(0, 2.02, 1.98, 0x231f20);
+      disc(0.96, 1.84, 0.17, 0x302b29);
+      disc(1.04, 1.31, 0.16, black);
+      disc(1.13, 1.09, 0.09, 0x4ac5cf);
+      disc(1.18, 1.02, 0.09, steel);
+      disc(1.26, 0.77, 0.19, yellow);
+      disc(1.36, 0.42, 0.12, 0xab651d);
+      for (let i = 0; i < 36; i++) {
+        const a = (i * Math.PI) / 18;
+        for (const e of [-1, 1]) {
+          const angle = a + e * 0.028;
+          const m = new T.Matrix4()
+            .makeRotationX(angle)
+            .multiply(new T.Matrix4().makeRotationY(e * 0.27))
+            .scale(new T.Vector3(1, 0.16, 0.27))
+            .setPosition(
+              e * 0.5,
+              Math.cos(angle) * 2.01,
+              Math.sin(angle) * 2.01,
+            );
+          if (!p.groups.has(cube)) p.groups.set(cube, []);
+          p.groups.get(cube)!.push({ matrix: m, color: 0x393332 });
+        }
         if (i % 3 === 0)
           p.box(
-            s * 0.81,
-            0.86 * Math.cos(a),
-            0.86 * Math.sin(a),
-            0.1,
-            0.14,
-            0.14,
+            s * 1.37,
+            0.61 * Math.cos(a),
+            0.61 * Math.sin(a),
+            0.084,
+            0.084,
+            0.084,
             trim,
           );
       }
       const wheel = p.finish();
-      wheel.position.set(s * 4.25, -2.44, z);
+      wheel.position.set(s * 4, -2.36, z);
       body.add(wheel);
       wheels.push(wheel);
     }
@@ -292,26 +389,45 @@ export function person() {
 }
 
 export function roof() {
-  const parts = new Parts(),
-    b = parts.box.bind(parts);
-  b(0, 0, 0, 9.25, 0.19, 15.12, steel);
+  const p = new Parts(),
+    b = p.box.bind(p),
+    glass = new Parts();
+  const frame = 0x594838;
   for (const s of [-1, 1]) {
-    b(s * 4.58, 0, 0, 0.12, 0.22, 15.16, rust);
-    for (let i = -3; i <= 3; i++) {
-      b(s * 2.45, 0.13, i * 2, 3.1, 0.13, 1.85, dark);
-      for (let j = -2; j <= 2; j++) {
-        b(s * 2.45 + j * 0.59, 0.21, i * 2, 0.55, 0.04, 1.72, 0x3a637b);
-      }
+    const tilt = -s * 0.34;
+    glass.box(s * 1.95, 2.36, 0, 4.12, 0.029, 15, 0xb4efff, tilt);
+    glass.box(s * 3.91, 0.96, 0, 0.025, 1.68, 15, 0xadf6fa);
+    b(s * 3.91, 1.68, 0, 0.13, 0.14, 15, frame);
+    for (let j = -5; j <= 5; j++) {
+      b(s * 1.95, 2.36, j * 1.5, 4.2, 0.083, 0.08, frame, tilt);
+      b(s * 3.91, 0.83, j * 1.5, 0.08, 1.7, 0.08, frame);
+      if (Math.abs(j) === 5) b(s * 1.9, 1.68, j * 1.5, 3.88, 0.1, 0.09, frame);
     }
-    b(s * 0.62, 0.47, -6, 0.08, 0.86, 0.08, trim);
-    b(s * 0.62, 0.94, -6, 0.14, 0.12, 0.14, gold);
+    b(s * 1.95, 2.39, 0, 0.05, 0.06, 15, frame);
+    for (let k = -3; k <= 3; k++) {
+      b(k, 1.19, s * 7.5, 0.07, 2.3, 0.07, frame);
+    }
+    glass.box(0, 0.9, s * 7.5, 7.8, 1.7, 0.03, 0xabdbef);
+    for (const z of [-4, 0, 4]) {
+      b(s * 1.8, 2.05, z, 0.03, 0.6, 0.03, dark);
+      b(s * 1.8, 1.78, z, 0.52, 0.13, 0.52, 0xc3822c);
+      b(s * 1.8, 1.67, z, 0.36, 0.12, 0.36, 0xffe794);
+    }
   }
-  for (let i = -2; i <= 2; i++) b(0, 0.23, i * 2, 1.2, 0.34, 1.4, 0x8c9991);
-  const group = parts.finish();
-  group.position.y = rise * 3;
-  return group;
+  b(0, 3.06, 0, 0.13, 0.12, 15.15, frame);
+  const g = p.finish(),
+    windows = glass.finish();
+  const pane = new T.MeshStandardMaterial({
+    transparent: true,
+    opacity: 0.19,
+    depthWrite: false,
+    roughness: 0.23,
+  });
+  windows.children.forEach((m) => ((m as T.Mesh).material = pane));
+  g.add(windows);
+  g.position.y = rise * 2;
+  return g;
 }
-
 export function wheelGangs() {
   const parts = new Parts(),
     b = parts.box.bind(parts);
@@ -349,4 +465,53 @@ export function wheelGangs() {
     }
   }
   return parts.finish();
+}
+export function fittings() {
+  const p = new Parts(),
+    b = p.box.bind(p),
+    light = new Parts();
+  const cylinder = new T.CylinderGeometry(1, 1, 1, 16);
+  // Riveted camper brow, storage over the cab and a striped fabric sunshade.
+  for (const s of [-1, 1]) {
+    b(s * 3.87, 2.73, -7.47, 0.74, 1.69, 0.19, 0xd9b987);
+    b(s * 3.87, 2.43, -7.59, 0.8, 0.32, 0.07, 0x337879);
+    for (let j = 0; j < 4; j++) {
+      const x = s * (0.52 + j * 1.03);
+      b(x, 2.42, -7.554, 1, 0.32, 0.06, 0x307a7b);
+      b(x, 2.98, -7.56, 0.98, 0.82, 0.07, 0x604235);
+      light.box(x, 2.98, -7.61, 0.83, 0.64, 0.04, 0xffc06c);
+      b(x - 0.3, 2.98, -7.66, 0.2, 0.68, 0.04, 0xbc603e);
+      b(x + 0.3, 2.98, -7.66, 0.2, 0.68, 0.04, 0xbc603e);
+      b(x, 2.98, -7.67, 0.04, 0.68, 0.045, dark);
+      b(x, 3.48, -7.73, 0.99, 0.09, 0.52, j % 2 ? 0xc58853 : 0xe8c393);
+    }
+    for (let z = -6; z <= 6; z += 3) {
+      light.box(s * 4.66, 3.29, z, 0.16, 0.27, 0.16, 0xffc760);
+      b(s * 4.66, 3.46, z, 0.22, 0.07, 0.22, 0x74432b);
+    }
+    for (let i = 0; i < 9; i++) {
+      b(s * 3.69, -0.68 - i * 0.17, -8.6, 0.062, 0.07, 1.26, 0xaa651c);
+    }
+    b(s * 3.97, 0.5, -9.57, 0.05, 0.87, 0.05, gold);
+    b(s * 3.97, 0.92, -8.48, 0.06, 0.05, 2.2, gold);
+    for (const z of [-7.36, 7.36])
+      b(s * 3.95, 0.81, z, 0.24, 1.85, 0.24, steel);
+    for (let j = 0; j < 3; j++)
+      light.box(s * 3.99, 0.32, -9.62 + j * 0.32, 0.1, 0.09, 0.2, 0xffb244);
+  }
+  for (const x of [1.2, 2.55]) {
+    b(x, 0.8, -8.31, 0.56, 1.36, 0.56, 0x839693, 0, cylinder);
+    for (let j = 0; j < 3; j++)
+      b(x, 0.27 + j * 0.55, -8.31, 0.583, 0.095, 0.583, 0x313f48, 0, cylinder);
+  }
+  for (let j = 0; j < 4; j++)
+    light.box(-2.95 + j * 0.84, 1.71, -9.59, 0.42, 0.09, 0.12, 0xe2ffff);
+  b(-3.62, 4.99, -7.09, 0.045, 3.35, 0.045, dark);
+  for (let j = 0; j < 6; j++)
+    b(-3.62, 6.4, -7.56 + j * 0.18, 0.93 - j * 0.08, 0.032, 0.035, dark);
+  b(-3.62, 6.4, -7.09, 0.04, 0.04, 1.26, dark);
+  light.box(-3.62, 6.68, -7.09, 0.083, 0.085, 0.083, 0xff482a);
+  const g = p.finish();
+  g.add(light.finish(new T.MeshBasicMaterial()));
+  return g;
 }

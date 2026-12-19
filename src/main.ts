@@ -1,7 +1,12 @@
+import { Journey } from "./power.ts";
+import { solar } from "./solar.ts";
+import { highway } from "./highway.ts";
+import { atmosphere, daylightFactor } from "./sky.ts";
 import * as T from "three";
 import { decks, Walker, passage } from "./ship.ts";
 import {
   Parts,
+  fittings,
   deck,
   person,
   chassis,
@@ -13,81 +18,132 @@ import {
 const canvas = document.querySelector("canvas")!;
 const renderer = new T.WebGLRenderer({ canvas, antialias: true });
 const scene = new T.Scene();
-scene.background = new T.Color(0xc8dfde);
-scene.fog = new T.FogExp2(0xc8dfde, 0.024);
-const sun = new T.DirectionalLight(0xffebcc, 2.05);
-sun.position.set(-8, 14, 6);
-scene.add(sun, new T.HemisphereLight(0xfff7ee, 0x93a596, 1.65));
-const camera = new T.PerspectiveCamera(48, 1, 0.06, 150);
+const camera = new T.PerspectiveCamera(44, 1, 0.06, 260);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = T.BasicShadowMap;
+const sky = atmosphere(scene),
+  road = highway(scene);
+const journey = new Journey();
+const arrays = solar();
+const { body, wheels } = chassis();
+const levels = decks.map((_, i) => deck(i));
+const { actor, limbs } = person();
+const canopy = roof(),
+  details = fittings();
+const vehicle = new T.Group();
+vehicle.add(details, wheelGangs(), canopy, body, ...levels, actor, arrays.root);
+vehicle.traverse((obj) => {
+  if (obj instanceof T.Mesh && !obj.material.transparent) {
+    obj.castShadow = true;
+    obj.receiveShadow = true;
+  }
+});
+scene.add(vehicle);
+const lamps = new Parts();
+const lampsGroup = new T.Group();
+for (const s of [-1, 1]) {
+  for (const i of [-1, 1])
+    lamps.box(s * 3.61 + i * 0.3, -0.22, -10.01, 0.44, 0.25, 0.07, 0xfff4da);
+  for (const z of [-5.36, 5.1]) {
+    const ring = new T.Mesh(
+      new T.TorusGeometry(1.07, 0.032, 6, 40),
+      new T.MeshBasicMaterial({ color: 0x5ff4ff }),
+    );
+    ring.position.set(s * 5.21, -2.36, z);
+    ring.rotation.y = Math.PI / 2;
+    lampsGroup.add(ring);
+  }
+  for (let i = -1; i <= 1; i++)
+    for (let j = -2; j <= 2; j++)
+      lamps.box(
+        s * 5.09,
+        -1.35,
+        i * 1.68 + j * 0.17,
+        0.05,
+        0.3,
+        0.08,
+        0x6beaff,
+      );
+  const beam = new T.SpotLight(0xffe9ba, 250, 33, 0.4, 0.68, 1.5);
+  beam.position.set(s * 3.6, -0.18, -10.1);
+  beam.target.position.set(s * 3.85, -4.5, -23);
+  lampsGroup.add(beam, beam.target);
+}
+lampsGroup.add(lamps.finish(new T.MeshBasicMaterial()));
+scene.add(lampsGroup);
+// Soft halos and tapered headlight beams over the road.
+const glowCanvas = document.createElement("canvas");
+glowCanvas.width = glowCanvas.height = 64;
+const ctx = glowCanvas.getContext("2d")!;
+const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+gradient.addColorStop(0, "white");
+gradient.addColorStop(0.24, "#ffffff66");
+gradient.addColorStop(1, "#ffffff00");
+ctx.fillStyle = gradient;
+ctx.fillRect(0, 0, 64, 64);
+const glowMap = new T.CanvasTexture(glowCanvas);
+function halo(x: number, y: number, z: number, size: number, color: number) {
+  const sprite = new T.Sprite(
+    new T.SpriteMaterial({
+      color,
+      map: glowMap,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+    }),
+  );
+  sprite.position.set(x, y, z);
+  sprite.scale.set(size, size, 1);
+  lampsGroup.add(sprite);
+}
+for (const s of [-1, 1]) {
+  halo(s * 3.61, -0.2, -10.16, 3.6, 0xffe0a5);
+  for (const z of [-4, 0, 4]) {
+    halo(s * 1.8, 5.47, z, 3, 0xff9241);
+    halo(s * 4.75, 3.24, z, 1.6, 0xff9432);
+  }
+  const beam = new T.Mesh(
+    new T.ConeGeometry(2.9, 16, 24, 1, true),
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: T.DoubleSide,
+      blending: T.AdditiveBlending,
+      vertexShader:
+        "varying float v; void main(){v=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+      fragmentShader:
+        "varying float v;void main(){gl_FragColor=vec4(1.,.84,.54,.14*v*v);}",
+    }),
+  );
+  beam.position.set(s * 3.61, -2.5, -17.68);
+  beam.rotation.x = 1.28;
+  lampsGroup.add(beam);
+}
+const warm = [-4, 0, 4].map((z) => {
+  const lamp = new T.PointLight(0xffad52, 14, 8, 1.45);
+  lamp.position.set(0, 5.3, z);
+  scene.add(lamp);
+  return lamp;
+});
 function resize() {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
+  renderer.setPixelRatio(
+    Math.min(devicePixelRatio, innerWidth < 600 ? 1.4 : 1.5),
+  );
   renderer.setSize(innerWidth, innerHeight);
 }
 resize();
 addEventListener("resize", resize);
-const { body, wheels } = chassis();
-const levels = decks.map((_, i) => deck(i));
-const { actor, limbs } = person();
-const canopy = roof();
-scene.add(wheelGangs(), canopy, body, ...levels, actor);
-
-// A repeating strip of meadow moves aft in ship coordinates.
-const pine = new T.ConeGeometry(1, 1, 7),
-  stone = new T.IcosahedronGeometry(1, 0);
-function countryside() {
-  const p = new Parts(),
-    b = p.box.bind(p);
-  b(0, -0.2, 0, 220, 0.35, 80, 0x819544);
-  for (const side of [-1, 1]) {
-    b(side * 4, 0, 0, 2.1, 0.02, 80, 0xa78e59);
-    for (let i = 0; i < 550; i++) {
-      const x = side * (5.6 + Math.random() * 26),
-        z = Math.random() * 80 - 40;
-      const h = Math.random() * 0.38 + 0.08;
-      b(
-        x,
-        h / 3,
-        z,
-        h * 0.7,
-        h,
-        h * 0.8,
-        i % 3 ? 0xa4b94e : 0x647f36,
-        side * 0.28,
-      );
-      if (i % 11 === 0) b(x, h, z, 0.14, 0.13, 0.13, 0xffcc62);
-    }
-    for (let i = 0; i < 145; i++) {
-      const x = side * (25 + Math.random() * 48),
-        z = Math.random() * 80 - 40;
-      const h = 2 + Math.random() * 7;
-      if (i % 4 === 0) {
-        b(x, 0, z, h * 0.38, h * 0.23, h * 0.36, 0x7e826b, 0, stone);
-        continue;
-      }
-      b(x, h * 0.25, z, 0.35, h * 0.5, 0.35, 0x58462d);
-      for (let j = 0; j < 3; j++) {
-        const w = h * (0.34 - 0.055 * j);
-        b(
-          x,
-          h * (0.4 + j * 0.19),
-          z,
-          w,
-          h * 0.53,
-          w,
-          [0x224e40, 0x356744, 0x568344][j],
-          0,
-          pine,
-        );
-      }
-    }
-  }
-  return p.finish();
+let overview = true,
+  fast = false;
+const el = (id: string) => document.getElementById(id)!;
+function toggle() {
+  journey.requested = !journey.requested;
+  overview = true;
 }
-const strip = countryside(),
-  terrain = [strip, strip.clone(), strip.clone()];
-scene.add(...terrain);
+el("solar").onclick = toggle;
+el("view").onclick = () => (overview = !overview);
+el("time").onclick = () => (fast = !fast);
 const player = { x: 0, z: 0, deck: 1 };
 const walker = new Walker(player);
 const keys = new Set<string>();
@@ -98,6 +154,11 @@ const status = document.querySelector("#deck")!,
 addEventListener("keydown", (e) => {
   if (e.key.startsWith("Arrow")) e.preventDefault();
 
+  if (!e.repeat && !e.metaKey && !e.ctrlKey) {
+    if (e.code === "KeyP") toggle();
+    if (e.code === "KeyV") overview = !overview;
+    if (e.code === "KeyT") fast = !fast;
+  }
   keys.add(e.key.toLowerCase());
 });
 addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
@@ -112,11 +173,17 @@ document.querySelectorAll<HTMLButtonElement>("nav button").forEach((button) => {
 function held(key: string, arrow: string) {
   return Number(keys.has(key) || keys.has("arrow" + arrow));
 }
-let distance = 0,
-  phase = 0,
+let phase = 0,
   side = 0;
 function step(dt: number) {
-  distance += dt * 5;
+  for (let i = 0; i < (fast ? 8 : 1); i++) journey.step(dt);
+  if (
+    held("d", "right") ||
+    held("a", "left") ||
+    held("w", "up") ||
+    held("s", "down")
+  )
+    overview = false;
   const { x, z, climbing } = walker.step(
     held("d", "right") - held("a", "left"),
     held("s", "down") - held("w", "up"),
@@ -144,15 +211,21 @@ function render() {
   const { x, z, deck: d } = player;
   const y = walker.height * rise;
   actor.position.set(x, y + 0.045, z);
-  canopy.visible = Math.abs(side) > 0.93;
+  const outside = overview || Math.abs(side) > 0.93;
+  details.visible = canopy.visible = outside;
+  arrays.root.visible = outside;
+  arrays.update(journey.extension);
   levels.forEach(
-    (g, i) =>
-      (g.visible = Math.abs(side) > 0.93 || i <= Math.floor(walker.height)),
+    (g, i) => (g.visible = outside || i <= Math.floor(walker.height)),
   );
-  terrain.forEach((g, i) =>
-    g.position.set(0, -4.45, (i - 1) * 80 + ((distance + 40) % 80) - 40),
-  );
-  wheels.forEach((w) => (w.rotation.x = -distance / 2));
+  road(journey.distance);
+  wheels.forEach((w) => (w.rotation.x = -journey.distance / 2.09));
+  const light = daylightFactor(journey.hour);
+  lampsGroup.visible = light < 0.72 && outside;
+  warm.forEach((l) => {
+    l.position.y = outside ? 5.26 : y + 1.39;
+    l.intensity = outside ? 30 - light * 24 : 8 - light * 5;
+  });
   const blend = Math.abs(side),
     angle = side * 1.21;
   const radius = T.MathUtils.lerp(
@@ -162,7 +235,11 @@ function render() {
   );
   const pitch = T.MathUtils.lerp(
     1.12,
-    0.31 + Math.min(0, walker.height) * 0.16,
+    walker.height > 1
+      ? 0.01
+      : walker.height > 0
+        ? 0.16
+        : 0.31 + Math.min(0, walker.height) * 0.16,
     blend,
   );
   const center = new T.Vector3(
@@ -179,9 +256,24 @@ function render() {
     .multiplyScalar(radius)
     .add(center);
   camera.lookAt(center);
+  if (overview) {
+    const focus = new T.Vector3(0, 0.45, -0.55);
+    const range = Math.max(
+      25.6,
+      (34 + journey.extension * 7) / camera.aspect,
+      23 + journey.extension * 7,
+    );
+    camera.position
+      .set(-0.79, 0.13 + journey.extension * 0.245, -0.78)
+      .normalize()
+      .multiplyScalar(range)
+      .add(focus);
+    camera.lookAt(focus);
+  }
+  sky(journey.hour, camera);
   renderer.render(scene, camera);
   const link = walker.route ?? passage(player);
-  action.hidden = !link;
+  action.hidden = overview || !link;
   if (link)
     action.textContent = walker.route
       ? "↑ / ↓  Climb"
@@ -191,14 +283,45 @@ function render() {
     d === -1
       ? "Wheel gangway"
       : "0" + (d + 1) + " / " + (walker.side ? "Catwalk" : decks[d]);
-  const help =
-    d === -1
+  const help = overview
+    ? ""
+    : d === -1
       ? "← → Walk beside wheels　·　↑ Climb on stripes"
       : walker.side
         ? "← → Walk along rail　·　↑ Enter doorway"
         : "WASD / arrows　·　↑ ↓ Climb on stripes";
+  footer.hidden = overview;
   if (footer.textContent !== help) footer.textContent = help;
-  speed.textContent = "32.4 km/h  ·  " + (distance * 0.0018).toFixed(3) + " km";
+  const minutes = Math.floor(journey.hour * 60);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  el("clock").textContent =
+    "DAY " +
+    journey.day +
+    "   " +
+    pad(Math.floor(minutes / 60)) +
+    ":" +
+    pad(minutes % 60);
+  el("state").textContent = journey.state;
+  el("charge").textContent = Math.round(journey.charge) + "%";
+  el("fill").style.width = journey.charge + "%";
+  el("solar").textContent = journey.requested
+    ? "Retract solar"
+    : "Deploy solar";
+  el("view").textContent = overview ? "Walk" : "Truck view";
+  el("time").textContent = fast ? "Time ×8" : "Time ×1";
+  el("time").setAttribute("aria-pressed", String(fast));
+  el("hint").textContent = journey.daylight
+    ? journey.requested
+      ? "Sunset 18:00"
+      : "Deploy to charge"
+    : journey.requested
+      ? "Panels out"
+      : "Sunrise 06:00";
+  speed.textContent =
+    (journey.speed * 6.48).toFixed(1) +
+    " km/h  ·  " +
+    (journey.distance * 0.0018).toFixed(2) +
+    " km";
 }
 let last = performance.now(),
   carry = 0;
