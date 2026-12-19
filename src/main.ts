@@ -1,3 +1,4 @@
+import { cabControls } from "./cabControls.ts";
 import { Journey } from "./power.ts";
 import { solar } from "./solar.ts";
 import { highway } from "./highway.ts";
@@ -10,7 +11,7 @@ import {
   decks,
   Walker,
   passage,
-  stationAt,
+
 } from "./ship.ts";
 import {
   Parts,
@@ -43,9 +44,10 @@ const canopy = roof(),
   details = fittings();
 const vehicle = new T.Group();
 const rear = rearGangway();
+const cockpit = cab();
 vehicle.add(
   rear.base, rear.top,
-  cab(),
+  cockpit.root,
   details,
   wheelGangs(),
   canopy,
@@ -199,15 +201,12 @@ addEventListener("pageshow", resize);
 let overview = true,
   fast = false;
 const el = (id: string) => document.getElementById(id)!;
-function toggle() {
-  journey.operate(walker, overview);
-}
-el("station").onclick = toggle;
 el("view").onclick = () => (overview = !overview);
 el("time").onclick = () => (fast = !fast);
 const player = { x: 0, z: 0, deck: 1 };
 const walker = new Walker(player);
 const keys = new Set<string>();
+const cabUI = cabControls(walker, journey, cockpit.root, cockpit.chart, camera, canvas, () => overview, keys);
 const runButton = el("run");
 const stamina = el("stamina") as HTMLProgressElement;
 let runEnabled = false;
@@ -220,10 +219,14 @@ const footer = document.querySelector("footer")!;
 const status = document.querySelector("#deck")!,
   speed = document.querySelector("#speed")!;
 addEventListener("keydown", (e) => {
+  if (document.querySelector("dialog")!.open) {
+    if (e.code === "KeyE" && !e.repeat) cabUI.use();
+    return;
+  }
   if (e.key.startsWith("Arrow")) e.preventDefault();
 
   if (!e.repeat && !e.metaKey && !e.ctrlKey) {
-    if (e.code === "KeyE") toggle();
+    if (e.code === "KeyE") cabUI.use();
     if (e.code === "KeyV") overview = !overview;
     if (e.code === "KeyT") fast = !fast;
   }
@@ -252,9 +255,14 @@ function step(dt: number) {
     held("s", "down")
   )
     overview = false;
+  const horizontal = cabUI.seated ? 0 : held("d", "right") - held("a", "left");
+  const vertical = cabUI.seated ? 0 : held("s", "down") - held("w", "up");
+  if (horizontal || vertical) {
+    cabUI.facing.x = horizontal;
+    cabUI.facing.z = vertical;
+  }
   const { x, z, climbing } = walker.step(
-    held("d", "right") - held("a", "left"),
-    held("s", "down") - held("w", "up"),
+    horizontal, vertical,
     dt,
     journey.stairLift === 0 && journey.speed === 0,
     runEnabled || keys.has("shift"),
@@ -272,6 +280,15 @@ function step(dt: number) {
     arm.rotation.x = -a;
     arm.position.z = Math.sin(a) * 0.16;
   }
+  if (cabUI.seated) {
+    actor.rotation.y = 0;
+    for (const { leg } of limbs) {
+      leg.rotation.x = 1.45;
+      leg.position.setZ(-0.22);
+      leg.position.y = 0.41;
+    }
+  } else if (player.deck === 0 && player.z < -7.5 && !walker.side && (horizontal || vertical))
+    actor.rotation.y = Math.atan2(-horizontal, -vertical);
   const target = walker.side;
   side += (target - side) * (1 - Math.exp(-dt * 6));
 }
@@ -286,6 +303,7 @@ function render() {
     walker.height * (walker.offboard ? -roadHeight / 2 : rise) +
     Math.max(0, walker.height - 2) * (ridgeRise - rise);
   actor.position.set(x, y + 0.045, z);
+  if (cabUI.seated) actor.position.set(cabUI.seat.x, 0.2, cabUI.seat.z - 0.09);
   const stern = d >= 2 ? T.MathUtils.smoothstep(z, 6, 8) : 0;
   const outside =
     overview ||
@@ -337,6 +355,13 @@ function render() {
     )
     .multiplyScalar(radius)
     .add(center);
+  if (d === 0 && !walker.route) {
+    const close = T.MathUtils.smoothstep(-z, 6.4, 7.95) *
+      (1 - T.MathUtils.smoothstep(Math.abs(x + 1.5), 1.85, 3));
+    const range = Math.max(5.1, 5.9 / camera.aspect);
+    center.lerp(new T.Vector3(-1.5, 0.44, -8.42), close);
+    camera.position.lerp(new T.Vector3(-1.5, 0.44 + range * 0.91, -8.42 + range * 0.415), close);
+  }
   camera.lookAt(center);
   if (walker.offboard) {
     const range = Math.max(10, 9 / camera.aspect);
@@ -358,6 +383,7 @@ function render() {
     camera.lookAt(focus);
   }
   sky(journey.hour, camera);
+  cockpit.update(journey, cabUI.update(compactControls.matches));
   renderer.render(scene, camera);
   const patio = d === 0 && z <= -7.5 && x >= 0.5;
   const inCab = d === 0 && z <= -7.5 && x >= -3.5 && !patio;
@@ -411,7 +437,7 @@ function render() {
       : patio
         ? "Striped landing · ↓ Descend · → Return to patio"
         : inCab
-          ? "Cyan · Autopilot　 Amber · Solar　 E · Use station"
+          ? "Face a station or tap it · E to interact"
           : d === -1
             ? "← → Walk beside wheels　·　↑ Climb on stripes"
             : walker.side
@@ -439,22 +465,6 @@ function render() {
   setText(el("state"), journey.state);
   setText(el("charge"), Math.round(journey.charge) + "%");
   el("fill").style.transform = "scaleX(" + journey.charge / 100 + ")";
-  const station = !overview && !walker.route ? stationAt(player) : undefined;
-  const button = el("station");
-  if (button.hidden !== !station) button.hidden = !station;
-  const prefix = compactControls.matches ? "" : "E · ";
-  if (station)
-    setText(
-      button,
-      prefix +
-        (station === "solar"
-          ? journey.requested
-            ? "Retract solar"
-            : "Deploy solar"
-          : journey.autopilot
-            ? "Disengage pilot"
-            : "Engage pilot"),
-    );
   setText(el("pilot"), journey.autopilot ? "Autopilot on" : "Autopilot off");
   setText(el("view"), overview ? "Walk" : "Truck view");
   setText(el("time"), fast ? "Time ×8" : "Time ×1");

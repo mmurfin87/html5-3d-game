@@ -1,3 +1,4 @@
+import { select as stationAt } from "../src/furniture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -10,7 +11,6 @@ import {
   links,
   tile,
   upperZ,
-  stationAt,
 } from "../src/ship.ts";
 test("each flight spans one tread cell per rise and two landings", () => {
   for (const l of links) {
@@ -37,7 +37,7 @@ test("cab connects to both the inside aisle and the port gangway", () => {
   const side = new Walker({ x: -5, z: 0, deck: 0 });
   for (let n = 0; n < 175; n++) side.step(-1, 0, 1 / 60);
   for (let n = 0; n < 42; n++) side.step(0, -1, 1 / 60);
-  assert.equal(stationAt(side.p), "autopilot");
+  assert.equal(stationAt(side.p), "dash");
 });
 test("stop and reverse halfway through express shaft", () => {
   const w = new Walker({ deck: 0, x: 1, z: -3 });
@@ -128,9 +128,9 @@ test("walk from Habitat spawn to the cab via the Engineering landing", () => {
   walk(-1, 0, 21);
   assert.equal(stationAt(w.p), "solar");
   walk(-1, 0, 41);
-  assert.equal(stationAt(w.p), "autopilot");
+  assert.equal(stationAt(w.p), "dash");
   walk(1, 0, 62);
-  assert.equal(stationAt(w.p), undefined);
+  assert.equal(stationAt(w.p), "map");
 });
 test("cab, patio, road and back with a reversible ladder", () => {
   const w = new Walker({ deck: 0, x: 0, z: -8 });
@@ -155,6 +155,7 @@ test("cab, patio, road and back with a reversible ladder", () => {
   hold(1, 0, 21);
   hold(0, 1, 62);
   hold(-1, 0, 83);
+  hold(0, -1, 18);
   assert.equal(stationAt(w.p), "solar");
 });
 

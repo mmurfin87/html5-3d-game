@@ -1,3 +1,4 @@
+import { blocked, consoleEdge } from "./furniture.ts";
 export const decks = ["Engineering", "Habitat", "Greenhouse", "Roof gangway"];
 export const roofDeck = 3;
 export const switchback = [
@@ -13,14 +14,6 @@ export const links = [
 ];
 export type Position = { x: number; z: number; deck: number };
 
-export const stations = [
-  { x: -3, name: "autopilot", color: 0x42e0ed },
-  { x: -1, name: "solar", color: 0xffbf39 },
-] as const;
-export function stationAt(p: Position) {
-  if (p.deck !== 0 || Math.round(p.z) !== -8) return;
-  return stations.find((s) => Math.round(p.x) === s.x)?.name;
-}
 // The lower landing is at z. Each rise takes a full grid cell toward the bow.
 export function upperZ(l: (typeof links)[number]) {
   return l.z - (l.to - l.from) - 1;
@@ -55,6 +48,7 @@ export function tile(d: number, x: number, z: number) {
   if (d === -1) return Math.abs(x) === 7 && Math.abs(z) <= 7 ? "walk" : "void";
   const a = Math.abs(x),
     b = Math.abs(z);
+  if (d === 0 && z === -9 && x >= -3 && x <= 0) return "cab";
   if (d === 0 && z === -8 && x >= -5 && x <= 0)
     return x === -5 ? "walk" : x === -4 ? "door" : "cab";
   if (d === 0 && z === -7 && x === 0) return "door";
@@ -100,9 +94,11 @@ export function open(d: number, x: number, z: number) {
 // A one-cell walkway leaves this much travel on each side of the player.
 const radius = 0.2;
 const clearance = 0.5 - radius - 1e-6;
+const lip = consoleEdge(radius);
 export function move(p: Position, dx: number, dz: number) {
   // Test the four corners separately on each axis so the player slides along walls.
   function fits(x: number, z: number) {
+    if (blocked({ x, z, deck: p.deck }, radius)) return false;
     return [-radius, radius].every((i) =>
       [-radius, radius].every((j) =>
         open(p.deck, Math.round(x + i), Math.round(z + j)),
@@ -110,6 +106,11 @@ export function move(p: Position, dx: number, dz: number) {
     );
   }
   if (fits(p.x + dx, p.z)) p.x += dx;
+  else if (dx && !dz && p.deck === 0 && p.z < lip.near && p.z >= lip.far - 1e-8) {
+    // Follow the shallow lip between neighboring instrument panels.
+    const z = Math.min(lip.near, p.z + Math.abs(dx));
+    if (fits(p.x, z)) p.z = z;
+  }
   if (fits(p.x, p.z + dz)) p.z += dz;
 }
 

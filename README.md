@@ -14,8 +14,8 @@ Start parked at 14:00 on a cleared stretch of interstate with the solar wings de
 
 | Button | Key | Action |
 | --- | --- | --- |
-| Retract solar / Deploy solar | E | Amber cab station only. Stow or extend both arrays. |
-| Engage pilot / Disengage pilot | E | Cyan cab station only. Enable night travel or brake to a stop. |
+| Solar controls | E | Amber cab station only. Stow or extend both arrays. |
+| Navigation controls | E | Cyan cab station only. Enable night travel or brake to a stop. |
 | Walk / Truck view | V | Switch between the full truck and the character. Moving also enters walking mode. |
 | Time ×1 / Time ×8 | T | Speed up the journey and charging cycle. Walking speed stays the same. |
 
@@ -29,9 +29,9 @@ Start on deck 2, Habitat. Use WASD, the arrow keys or the touch pad. In the over
 
 Hold **Shift** while moving or tap **Run** to toggle running. The amber stamina meter lasts four seconds at 1.7× walking speed. Walk or rest to refill it automatically. When exhausted, you walk until the meter reaches 30%. Stairs and ladders keep their usual speed.
 
-From the Habitat spawn, move two cells left to the Engineering landing and hold down. At the bottom, go right two cells to the center aisle. Hold up until you pass the CAB marker, then move left along the consoles. The amber solar station is one cell left of the door and the cyan autopilot station is three cells left.
+From the Habitat spawn, move two cells left to the Engineering landing and hold down. At the bottom, go right two cells to the center aisle. Hold up until you pass the CAB marker, then move left along the consoles. The amber solar station is one cell left of the door and the cyan navigation station is two cells left. Face the highlighted target and press E or tap the prompt. Click or tap a nearby component to choose it directly. Use E again to close the panel or stand up.
 
-Alternatively, exit Engineering onto the left (port) gangway. Follow it all the way forward with the left arrow, then press up through the side door. The cyan station is closest.
+Alternatively, exit Engineering onto the left (port) gangway. Follow it all the way forward with the left arrow, then press up through the side door. The dashboard is closest. Step forward into the gap between the seat and navigation to cross the cab.
 
 For the greenhouse, start two cells right of the Habitat spawn and walk up the stairs. A direct flight also connects Engineering to the greenhouse. Its lower landing is one cell right of the center aisle and three cells forward of the middle row. Steer sideways or diagonally between the rails. Release to pause or reverse to back out. The through flight has no Habitat exit.
 
@@ -43,7 +43,7 @@ For wheel access, take either Engineering catwalk and walk three cells toward th
 
 ## Layout
 
-Engineering measures 11 by 15 cells. Habitat and Greenhouse each measure 9 by 15 cells. The cab and its port entrance extend one row forward of Engineering. The wheel gangways run at X = ±7 on level −1. Negative Z points forward.
+Engineering measures 11 by 15 cells. Habitat and Greenhouse each measure 9 by 15 cells. The four-cell-wide cab extends two rows forward of Engineering. The wheel gangways run at X = ±7 on level −1. Negative Z points forward.
 
 Each stair flight has two flat landing cells and one sloped cell per level crossed on interior stairs. Each of the three rear flights has one sloped cell. An adjacent flight uses three cells and the express flight uses four. In src/ship.ts each interior link starts at its lower landing and rises toward the bow. Wheel stairs run laterally. Only landings connect to a deck. The simulation runs at 60 Hz with a top speed of 32.4 km/h.
 

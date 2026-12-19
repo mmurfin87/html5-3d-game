@@ -76,7 +76,7 @@ test("vehicle commands require the corresponding cab station in walk view", () =
   j.hour = 20;
   run(j, 10);
   assert.equal(j.distance, 0);
-  w.p.x = -3;
+  w.p.x = -2; w.p.z = -8.5;
   j.operate(w, false);
   assert.equal(j.requested, false);
   run(j, 5);

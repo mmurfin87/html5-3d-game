@@ -1,3 +1,6 @@
+import {cabItems,type Target} from "./furniture.ts";
+import {instruments} from "./instruments.ts";
+import type {Journey} from "./power.ts";
 import * as T from "three";
 import {
   tile,
@@ -9,7 +12,7 @@ import {
   ladderFoot,
   roadHeight,
   links,
-  stations,
+
   upperZ,
 } from "./ship.ts";
 const cube = new T.BoxGeometry();
@@ -694,15 +697,26 @@ export function cab() {
     labels = [];
   // Continuous row from the port gangway across both consoles.
   b(-2.5, -0.1, -8, 6, 0.19, 1, steel);
-  b(-1.5, 0.01, -8, 4, 0.03, 0.95, 0x526367);
+  for (let x = -3; x <= 0; x++)
+    for (const z of [-8, -9]) b(x, 0.01, z, 0.99, 0.03, 0.99, 0x526367);
   b(-4.5, 0, -8, 2, 0.045, 0.96, 0x82653f);
   for (const x of [-5.44, -4.5, -3.56])
     b(x, 0.29, -8.46, 0.055, 0.63, 0.06, gold);
   b(-4.5, 0.6, -8.46, 2, 0.06, 0.06, gold);
   b(-5.45, 0.6, -8, 0.05, 0.06, 1, gold);
-  b(-1.5, 0.76, -9.4, 4, 1.5, 0.08, 0x1c4654);
-  for (const x of [-3.5, -1.5, 0.5]) b(x, 0.81, -9.35, 0.09, 1.65, 0.12, gold);
-  b(0.49, 0.65, -8.96, 0.07, 1.3, 0.92, steel);
+  const glass = new T.Mesh(
+    new T.BoxGeometry(4, 1.5, 0.06),
+    new T.MeshBasicMaterial({
+      color: 0x40b9cc,
+      transparent: true,
+      opacity: 0.28,
+    }),
+  );
+  glass.position.set(-1.5, 0.76, -9.54);
+  labels.push(glass);
+  b(-1.5, 1.5, -9.54, 4, 0.07, 0.09, steel);
+  for (const x of [-3.5, -1.5, 0.5]) b(x, 0.81, -9.51, 0.09, 1.65, 0.12, gold);
+  b(0.5, 0.65, -9, 0.07, 1.3, 1, steel);
   b(0.49, 0.03, -8, 0.11, 0.04, 0.95, gold);
   const patio = cabLabel("PATIO →", gold);
   patio.position.set(1.48, 0.048, -8);
@@ -712,16 +726,6 @@ export function cab() {
   ladder.rotation.x = -Math.PI / 2;
   labels.push(patio, ladder);
   b(-2, 0.26, -7.51, 3, 0.49, 0.065, steel);
-  for (const s of stations) {
-    b(s.x, 0.31, -8.92, 1.76, 0.66, 0.79, dark);
-    b(s.x, 0.72, -9.11, 1.65, 0.34, 0.14, steel);
-    b(s.x, 0.68, -8.64, 1.56, 0.05, 0.18, s.color);
-    for (const i of [-1, 1])
-      b(s.x + i * 0.42, 0.045, -8, 0.065, 0.03, 0.87, s.color);
-    const label = cabLabel(s.name.toUpperCase(), s.color);
-    label.position.set(s.x, 0.94, -8.94);
-    labels.push(label);
-  }
   const sign = cabLabel("CAB   ↑", gold);
   sign.position.set(0, 0.06, -6.7);
   sign.rotation.x = -Math.PI / 2;
@@ -730,5 +734,153 @@ export function cab() {
   port.rotation.x = -Math.PI / 2;
   const g = p.finish();
   g.add(...labels, sign, port);
-  return g;
+  return furnishCab(g);
+}
+
+function furnishCab(root: T.Group) {
+  let chart = "";
+  const updates: ((j: Journey) => void)[] = [];
+  const groups = new Map<Target, T.Group>();
+  const disc = new T.CylinderGeometry(0.5, 0.5, 1, 12);
+  const red = 0xe94724,
+    cyan = 0x55efe8,
+    wood = 0x93522e;
+  function mount(id: Target, p: Parts, x: number, z: number) {
+    const mat = new T.MeshLambertMaterial();
+    const group = p.finish(mat);
+    group.position.set(x, 0, z);
+    group.userData.target = id;
+    groups.set(id, group);
+    root.add(group);
+    return group;
+  }
+  for (const id of ["dash", "nav", "solar", "map", "seat"] as const) {
+    const { x, z, width: w, depth: d } = cabItems[id];
+    const p = new Parts(),
+      b = p.box.bind(p);
+    if (id === "seat") {
+      b(0, 0.2, 0, 0.34, 0.36, 0.36, steel);
+      b(0, 0.39, 0, w, 0.13, d, wood);
+      b(0, 0.48, -0.07, 0.53, 0.08, 0.52, 0xcf8045);
+      b(0, 0.7, 0.275, 0.6, 0.61, 0.15, wood);
+      b(0, 0.98, 0.26, 0.39, 0.17, 0.15, 0xc77a49);
+      for (const s of [-1, 1]) b(0.29 * s, 0.56, 0, 0.07, 0.14, 0.5, dark);
+      mount(id, p, x, z);
+      continue;
+    }
+    const table = id === "map",
+      solar = id === "solar",
+      nav = id === "nav";
+    const color = table ? wood : solar ? gold : steel;
+    b(0, 0.35, 0, w - 0.06, 0.65, d - 0.05, table ? 0x603825 : dark);
+    b(0, 0.68, 0, w, 0.13, d, color);
+    for (let i = -2; i <= 2; i++)
+      b(i * 0.115, 0.42, d / 2 - 0.02, 0.065, 0.21, 0.025, color);
+    const display = instruments(
+      id,
+      table ? 0.38 : nav ? 0.76 : 0.85,
+      table ? 0.47 : nav ? 0.36 : 0.43,
+    );
+    display.face.position.set(0, 0.75, nav ? -0.09 : 0);
+    updates.push(display.update);
+    if (table) {
+      chart = display.chart;
+      for (let i = -4; i <= 4; i++)
+        b(i * 0.1, 0.746, 0, 0.002, 0.002, d, 0x512c20);
+      for (const side of [-1, 1]) {
+        const q = new Parts(),
+          a = q.box.bind(q);
+        a(0, 0.84, -0.13, 0.245, 0.2, 0.28, side < 0 ? 0x505938 : steel);
+        a(0, 0.945, -0.16, 0.2, 0.02, 0.13, side < 0 ? gold : cyan);
+        if (side < 0) {
+          for (const s of [-1, 1])
+            a(s * 0.071, 0.96, -0.045, 0.046, 0.04, 0.046, dark, 0, disc);
+          for (let i = 0; i < 14; i++)
+            a(
+              0.044 * Math.sin(i * 1.7),
+              0.78,
+              0.026 + i * 0.017,
+              0.05,
+              0.035,
+              0.035,
+              dark,
+            );
+          a(0.075, 0.795, 0.21, 0.08, 0.09, 0.17, steel);
+        } else {
+          a(0, 0.96, -0.16, 0.13, 0.02, 0.052, trim);
+          a(0.04, 0.96, -0.19, 0.052, 0.02, 0.052, gold, 0, disc);
+          a(0, 0.78, 0.15, 0.18, 0.06, 0.18, gold, 0, disc);
+          a(0, 0.817, 0.15, 0.14, 0.025, 0.14, trim, 0, disc);
+          a(0, 0.838, 0.135, 0.023, 0.018, 0.094, red);
+        }
+        mount(side < 0 ? "radio" : "weather", q, x + side * 0.33, z);
+      }
+      const cover = new T.Mesh(
+        new T.BoxGeometry(0.4, 0.016, 0.495),
+        new T.MeshBasicMaterial({
+          color: 0xb8faff,
+          transparent: true,
+          opacity: 0.14,
+        }),
+      );
+      cover.position.set(x, 0.762, z);
+      cover.userData.target = id;
+      root.add(cover);
+    } else if (solar) {
+      for (const i of [-1, 0, 1]) {
+        b(i * 0.25, 0.774, 0.16, 0.105, 0.04, 0.09, dark);
+        b(i * 0.25, 0.83, 0.16, 0.03, 0.12, 0.03, trim, i * 0.28);
+        b(
+          0.32 + i * 0.045,
+          0.53,
+          d / 2 - 0.01,
+          0.024,
+          0.4,
+          0.02,
+          i === 0 ? dark : rust,
+        );
+        b(
+          0.21 + i * 0.045,
+          0.33,
+          d / 2 - 0.01,
+          0.25,
+          0.024,
+          0.02,
+          i === 0 ? dark : rust,
+        );
+      }
+    } else {
+      b(0, 0.72, -d / 2 + 0.02, w, 0.13, 0.04, trim);
+      if (nav) {
+        b(0, 0.77, 0.2, 0.18, 0.05, 0.18, dark, 0, disc);
+        b(0, 0.89, 0.2, 0.055, 0.23, 0.055, steel);
+        b(0, 1, 0.2, 0.105, 0.103, 0.105, dark, 0, disc);
+        b(0.32, 0.8, 0.2, 0.135, 0.09, 0.135, red, 0, disc);
+        b(-0.32, 0.78, 0.2, 0.15, 0.06, 0.09, cyan);
+      } else
+        for (let i = 0; i < 4; i++)
+          b(
+            -0.33 + i * 0.22,
+            0.77,
+            0.243,
+            0.11,
+            0.04,
+            0.042,
+            i === 0 ? red : i === 1 ? gold : cyan,
+          );
+    }
+    mount(id, p, x, z).add(display.face);
+  }
+  const outline = new T.Box3Helper(new T.Box3(), 0xfff191);
+  root.add(outline);
+  function update(j: Journey, selected?: Target) {
+    for (const draw of updates) draw(j);
+    outline.visible = !!selected;
+    for (const [id, g] of groups) {
+      const mat = (g.children[0] as T.Mesh).material as T.MeshLambertMaterial;
+      mat.emissive.setHex(id === selected ? 0x594919 : 0);
+      if (id === selected) outline.box.setFromObject(g).expandByScalar(0.012);
+    }
+  }
+  return { root, update, chart };
 }

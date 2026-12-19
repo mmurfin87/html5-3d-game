@@ -365,6 +365,16 @@
       @media (pointer: coarse), (max-width: 760px) {
         #run { grid-column: span 2; }
       }
+    #hud {pointer-events:none}
+      #hud button {pointer-events:auto}
+      dialog {margin:auto; width:min(370px,86vw); padding:20px; background:#102934; color:#e1f2ec; border:1px solid #70c7bc; border-radius:14px}
+      dialog::backdrop {background:#05141c88}
+      dialog h2 {margin:0; color:#ffca70; font-size:20px}
+      dialog p {white-space:pre-line; line-height:1.7; font-size:14px}
+      dialog button {position:static; padding:10px; margin:4px}
+      dialog [hidden] {display:none}
+      dialog img {width:100%; max-height:32vh; object-fit:contain}
+      #stop {background:#942f1d}
     </style>
   </head>
   <body>
@@ -401,6 +411,13 @@
         </div>
       </div>
     </main>
+    <dialog aria-labelledby="panel-title">
+      <h2 id="panel-title"></h2>
+      <p></p>
+      <img alt="Paper highway map">
+      <button></button><button id="stop">Emergency stop</button>
+      <form method="dialog"><button>Close</button></form>
+    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -37,9 +37,19 @@ Use restrained detail, realistic proportions and readable silhouettes. Keep the 
 
 Off the ship, use the same top-down controls to search bounded sites for parts and supplies. Give cover and sight lines a purpose. A successful trip ends with getting supplies back to the families.
 
+### Furniture and contextual Use
+
+Grid occupancy determines placement. Physical geometry determines movement. The cab is the first room to use this model. Anchor each fixture to a deck and cell with an offset and orientation. Rotate one or more local collision boxes with it. Leave every gap that fits the player walkable, including space inside a furnished cell. Apply this principle as other rooms are converted.
+
+The Engineering cab spans X −3 through 0 and Z −9 through −8. The windshield row holds the factory dashboard and navigation controls, a yellow solar retrofit and a wooden communications table. Each is 0.96 cells wide. Their depths are 0.55, 0.65, 0.55 and 0.65. The fixed 0.65 × 0.70 seat sits at the rear of the cell behind navigation. The facing edges leave a 0.65-cell aisle for a 0.40-cell player. Keep that route open from the port door to the patio and Engineering.
+
+Use E or the touch prompt to act on the highlighted target. Choose by distance to the reachable surface and facing direction. A direct click or tap chooses a specific component within the same reach and visibility limits. The map, radio and weather monitor share one physical table and expose separate working edges. Decorative parts belong to their fixture. Portable objects retain an identity while carried or placed in a surface slot.
+
+Each target supplies a contextual verb and an action (Use, Open, Take, Place, Harvest or Configure). The cab currently uses Use and Configure. Storage and harvesting belong to future fixtures. Radio channels have no broadcasts yet. The chart is illustrative, heading is fixed and the weather screen reports daylight without a forecast. RPM and temperature are estimates derived from speed.
+
 ### Energy and forced stops
 
-The cab opens onto the Engineering center aisle and the port gangway. Its amber console operates the solar wings. The cyan console switches autopilot on or off. Neither station can be operated remotely. The crew parks in daylight, unfolds both arrays and charges batteries for the next night. From 18:00 through 06:00 the truck travels automatically with autopilot engaged, sufficient charge and folded panels. The player can interrupt travel by deploying the arrays. The truck comes to a stop before deployment. The greenhouse keeps access to daylight between the wings.
+The cab opens onto the Engineering center aisle, front patio and port gangway. Its amber console operates the solar wings. The cyan console switches autopilot on or off. Neither station can be operated remotely. The crew parks in daylight, unfolds both arrays and charges batteries for the next night. From 18:00 through 06:00 the truck travels automatically with autopilot engaged, sufficient charge and folded panels. The player can interrupt travel by deploying the arrays. The truck comes to a stop before deployment. The greenhouse keeps access to daylight between the wings.
 
 | Condition | Consequence | Recovery |
 | --- | --- | --- |

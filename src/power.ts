@@ -1,4 +1,5 @@
-import { stationAt, type Walker } from "./ship.ts";
+import { select, type Target } from "./furniture.ts";
+import type { Walker } from "./ship.ts";
 // A game hour lasts ten seconds at normal simulation speed.
 export class Journey {
   hour = 14;
@@ -11,11 +12,11 @@ export class Journey {
   stairLift = 0;
   autopilot = false;
   waitingForCrew = false;
-  operate(walker: Walker, overview: boolean) {
+  operate(walker: Walker, overview: boolean, target?: Target) {
     if (overview || walker.route) return;
-    const control = stationAt(walker.p);
+    const control = select(walker.p, undefined, target);
     if (control === "solar") this.requested = !this.requested;
-    if (control === "autopilot") this.autopilot = !this.autopilot;
+    if (control === "nav") this.autopilot = !this.autopilot;
   }
   get daylight() {
     return this.hour >= 6 && this.hour < 18;
