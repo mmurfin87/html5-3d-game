@@ -1,6 +1,6 @@
 # Sanctuary in Transit
 
-Working title · Design brief for the HTML5 game. The repository currently contains a rendering test. The following describes the intended game.
+Working title · Design brief for the HTML5 game. The repository contains a playable three-deck traversal prototype. The following describes the intended game.
 
 ## 1. The vibe
 
