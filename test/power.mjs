@@ -85,3 +85,17 @@ test("vehicle commands require the corresponding cab station in walk view", () =
   run(j, 3);
   assert.equal(j.speed, 0);
 });
+test("autopilot waits during a ground excursion", () => {
+  const j = new Journey();
+  Object.assign(j, {
+    autopilot: true,
+    hour: 17.99,
+    extension: 0,
+    requested: false,
+  });
+  for (let i = 0; i < 300; i++) j.step(1 / 60, true);
+  assert.equal(j.distance, 0);
+  assert.ok(j.waitingForCrew);
+  run(j, 3);
+  assert.ok(j.distance > 0);
+});

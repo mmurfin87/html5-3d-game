@@ -9,6 +9,7 @@ export class Journey {
   requested = true;
   speed = 0;
   autopilot = false;
+  waitingForCrew = false;
   operate(walker: Walker, overview: boolean) {
     if (overview || walker.route) return;
     const control = stationAt(walker.p);
@@ -24,6 +25,7 @@ export class Journey {
       : 0;
   }
   get state() {
+    if (this.waitingForCrew) return "Awaiting return";
     if (this.extension > 0 && this.extension < 1)
       return this.requested ? "Deploying" : "Retracting";
     if ((!this.autopilot || this.requested) && this.speed > 0) return "Braking";
@@ -41,7 +43,7 @@ export class Journey {
         ? "Starting"
         : "Autopilot off";
   }
-  step(dt: number) {
+  step(dt: number, offboard = false) {
     this.hour += dt / 10;
     if (this.hour >= 24) {
       this.hour -= 24;
@@ -53,9 +55,11 @@ export class Journey {
       !this.requested &&
       this.extension === 0 &&
       this.charge > 0;
-    this.speed = canDrive
-      ? Math.min(5, this.speed + dt * 1.5)
-      : Math.max(0, this.speed - dt * 3);
+    this.waitingForCrew = canDrive && offboard;
+    this.speed =
+      canDrive && !offboard
+        ? Math.min(5, this.speed + dt * 1.5)
+        : Math.max(0, this.speed - dt * 3);
     if (!this.speed)
       this.extension = Math.max(
         0,

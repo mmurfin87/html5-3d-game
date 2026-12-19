@@ -90,9 +90,9 @@ test("all floor cells and walkways reachable from spawn", () => {
     const link = passage(p);
     if (link) todo.push(link.end);
   }
-  for (let d = -1; d < 3; d++)
+  for (let d = -2; d < 3; d++)
     for (let x = -7; x <= 7; x++)
-      for (let z = -8; z <= 7; z++)
+      for (let z = -18; z <= 7; z++)
         if (open(d, x, z))
           assert.ok(seen.has([d, x, z].join()), [d, x, z].join());
 });
@@ -124,4 +124,29 @@ test("walk from Habitat spawn to the cab via the Engineering landing", () => {
   assert.equal(stationAt(w.p), "autopilot");
   walk(1, 0, 62);
   assert.equal(stationAt(w.p), undefined);
+});
+test("cab, patio, road and back with a reversible ladder", () => {
+  const w = new Walker({ deck: 0, x: 0, z: -8 });
+  const hold = (x, z, n, parked = true) => {
+    for (let i = 0; i < n; i++) w.step(x, z, 1 / 60, parked);
+  };
+  hold(1, 0, 41);
+  hold(0, -1, 42);
+  assert.equal(passage(w.p).end.deck, -2);
+  hold(0, 1, 100, false);
+  assert.equal(w.offboard, false);
+  hold(0, 1, 40);
+  assert.ok(w.onLadder);
+  hold(0, -1, 40);
+  assert.equal(w.offboard, false);
+  hold(0, 1, 83);
+  assert.equal(w.p.deck, -2);
+  hold(0, 1, 60);
+  assert.ok(w.p.z < -12);
+  hold(0, -1, 143);
+  assert.equal(w.offboard, false);
+  hold(1, 0, 21);
+  hold(0, 1, 41);
+  hold(-1, 0, 83);
+  assert.equal(stationAt(w.p), "solar");
 });

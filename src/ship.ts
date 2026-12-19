@@ -25,7 +25,21 @@ export function destination({ x, z, deck }: Position) {
     if (deck === l.to && Math.round(z) === upperZ(l)) return l.from;
   }
 }
+export const roadDeck = -2;
+export const ladderTop = { deck: 0, x: 2, z: -10 };
+export const ladderFoot = { deck: roadDeck, x: -2, z: -10 };
 export function tile(d: number, x: number, z: number) {
+  if (d === roadDeck)
+    return (z === -10 && x === -2) || (z <= -11 && z >= -18 && Math.abs(x) <= 7)
+      ? "road"
+      : "void";
+  if (
+    d === 0 &&
+    x >= 1 &&
+    x <= 4 &&
+    (z === -8 || z === -9 || (z === -10 && x >= 2))
+  )
+    return "patio";
   if (d === -1) return Math.abs(x) === 7 && Math.abs(z) <= 7 ? "walk" : "void";
   const a = Math.abs(x),
     b = Math.abs(z);
@@ -59,7 +73,9 @@ export function tile(d: number, x: number, z: number) {
   return "floor";
 }
 export function open(d: number, x: number, z: number) {
-  return ["walk", "door", "landing", "floor", "cab"].includes(tile(d, x, z));
+  return ["walk", "door", "landing", "floor", "cab", "patio", "road"].includes(
+    tile(d, x, z),
+  );
 }
 export function move(p: Position, dx: number, dz: number) {
   // Test the four corners separately on each axis so the player slides along walls.
@@ -85,6 +101,12 @@ export function passage(p: Position): Passage | undefined {
   const x = Math.round(p.x),
     z = Math.round(p.z),
     deck = p.deck;
+  if (z === -10) {
+    if (deck === 0 && x === 2)
+      return { start: ladderTop, end: ladderFoot, sign: 1, progress: 0 };
+    if (deck === roadDeck && x === -2)
+      return { start: ladderFoot, end: ladderTop, sign: -1, progress: 0 };
+  }
   const next = destination(p);
   if (next !== undefined)
     return {
@@ -119,12 +141,23 @@ export class Walker {
   constructor(p: Position) {
     this.p = p;
   }
+  get onLadder() {
+    return (
+      this.route?.start.deck === roadDeck || this.route?.end.deck === roadDeck
+    );
+  }
+  get offboard() {
+    return this.p.deck === roadDeck || this.onLadder;
+  }
   get side() {
+    if (this.offboard) return 0;
     return Math.abs(this.p.x) >= 4.5 ? Math.sign(this.p.x) : 0;
   }
   get height() {
     const r = this.route;
     if (!r) return this.p.deck;
+    if (this.onLadder)
+      return r.start.deck + (r.end.deck - r.start.deck) * r.progress;
     const rises = Math.abs(r.end.deck - r.start.deck);
     const climbed = Math.max(
       0,
@@ -132,15 +165,25 @@ export class Walker {
     );
     return r.start.deck - r.sign * climbed;
   }
-  step(horizontal: number, vertical: number, dt: number) {
+  step(horizontal: number, vertical: number, dt: number, parked = true) {
     const p = this.p;
     const input = horizontal + "," + vertical;
     if (input !== this.previous) {
       this.previous = input;
       this.frame = this.side;
     }
-    const x = this.frame ? vertical * this.frame : horizontal;
-    const z = this.frame ? -horizontal * this.frame : vertical;
+    const x =
+      p.deck === roadDeck
+        ? -horizontal
+        : this.frame
+          ? vertical * this.frame
+          : horizontal;
+    const z =
+      p.deck === roadDeck
+        ? -vertical
+        : this.frame
+          ? -horizontal * this.frame
+          : vertical;
     const candidate = passage(p);
     if (
       !this.route &&
@@ -149,18 +192,26 @@ export class Walker {
       horizontal === 0 &&
       this.frame === this.side
     ) {
-      // Walk to the center of the landing before engaging the run.
-      const axis = this.side ? "x" : "z";
-      const offset = candidate.start[axis] - p[axis];
-      const dir = this.side ? x : z;
-      if (offset * dir > dt * 2.9) {
-        p[axis] += dir * dt * 2.9;
-        return { x, z, climbing: false };
+      if (
+        candidate.end.deck === roadDeck ||
+        candidate.start.deck === roadDeck
+      ) {
+        if (!parked) return { x: 0, z: 0, climbing: false };
+        this.route = candidate;
+      } else {
+        // Walk to the center of the landing before engaging the run.
+        const axis = this.side ? "x" : "z";
+        const offset = candidate.start[axis] - p[axis];
+        const dir = this.side ? x : z;
+        if (offset * dir > dt * 2.9) {
+          p[axis] += dir * dt * 2.9;
+          return { x, z, climbing: false };
+        }
+        this.route = candidate;
+        candidate.progress =
+          Math.max(0, -offset * dir) /
+          Math.abs(candidate.end[axis] - candidate.start[axis]);
       }
-      this.route = candidate;
-      candidate.progress =
-        Math.max(0, -offset * dir) /
-        Math.abs(candidate.end[axis] - candidate.start[axis]);
     }
     if (this.route) {
       const r = this.route;
@@ -169,6 +220,8 @@ export class Walker {
       r.progress = Math.min(1, Math.max(0, r.progress + delta));
       p.z = r.start.z + (r.end.z - r.start.z) * r.progress;
       p.x = r.start.x + (r.end.x - r.start.x) * r.progress;
+      if (this.onLadder)
+        p.z = -10 - 0.72 * Math.min(1, 4 * r.progress, 4 * (1 - r.progress));
       if (r.progress === 1 || r.progress === 0) {
         Object.assign(p, r.progress === 1 ? r.end : r.start);
         this.route = undefined;
@@ -178,6 +231,9 @@ export class Walker {
     const scale = (dt * 2.9) / Math.max(1, Math.hypot(x, z));
     const before = { ...p };
     move(p, x * scale, z * scale);
+    // Stop at the center of the top landing when the climb key stays held.
+    if (p.deck === 0 && Math.round(p.x) === ladderTop.x && p.z < ladderTop.z)
+      p.z = ladderTop.z;
     // Center a doorway crossing on the narrow gangway.
     if (p.deck === -1) p.x = Math.sign(p.x) * 7;
     if (p.deck >= 0) {

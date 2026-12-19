@@ -40,3 +40,9 @@ For wheel access, take either Engineering catwalk and walk three cells toward th
 Each main deck measures 11 by 15 cells. The cab and its port entrance extend one row forward of Engineering. The wheel gangways run at X = ±7 on level −1. Negative Z points forward.
 
 Each stair flight has two flat landing cells and one sloped cell per level crossed. An adjacent flight uses three cells and the express flight uses four. In src/ship.ts each interior link starts at its lower landing and rises toward the bow. Wheel stairs run laterally. Only landings connect to a deck. The simulation runs at 60 Hz with a top speed of 32.4 km/h.
+
+## Front patio and road access
+
+Walk right past the solar station through the cab door. Follow the ROAD marker toward the bow to the striped landing. While parked, hold Down to descend the front ladder. Release to pause, or reverse to climb. The ground camera faces the vehicle. You can walk a short stretch of pavement in front of it.
+
+Return to the foot of the ladder and hold Up. At the top, move right to clear the landing, then down onto the patio and left into the cab. Autopilot waits while you are on the ladder or road and can resume once you reach the patio.

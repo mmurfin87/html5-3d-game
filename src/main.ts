@@ -222,7 +222,7 @@ function held(key: string, arrow: string) {
 let phase = 0,
   side = 0;
 function step(dt: number) {
-  for (let i = 0; i < (fast ? 8 : 1); i++) journey.step(dt);
+  for (let i = 0; i < (fast ? 8 : 1); i++) journey.step(dt, walker.offboard);
   if (
     held("d", "right") ||
     held("a", "left") ||
@@ -234,6 +234,7 @@ function step(dt: number) {
     held("d", "right") - held("a", "left"),
     held("s", "down") - held("w", "up"),
     dt,
+    journey.speed === 0,
   );
   const walking = x !== 0 || z !== 0;
   if (walking || climbing) {
@@ -259,9 +260,10 @@ function step(dt: number) {
 }
 function render() {
   const { x, z, deck: d } = player;
-  const y = walker.height * rise;
+  const y = walker.height * (walker.offboard ? 2.195 : rise);
   actor.position.set(x, y + 0.045, z);
-  const outside = overview || (Math.abs(side) > 0.93 && walker.side !== 0);
+  const outside =
+    overview || walker.offboard || (Math.abs(side) > 0.93 && walker.side !== 0);
   details.visible = canopy.visible = outside;
   arrays.root.visible = outside;
   arrays.update(journey.extension);
@@ -306,6 +308,11 @@ function render() {
     .multiplyScalar(radius)
     .add(center);
   camera.lookAt(center);
+  if (walker.offboard) {
+    const range = Math.max(10, 9 / camera.aspect);
+    camera.position.set(x, y + 0.52 + range * 0.47, z - range * 0.88);
+    camera.lookAt(x, y + 0.52, z);
+  }
   if (overview) {
     const focus = new T.Vector3(0, 0.45, -0.55);
     const range = Math.max(
@@ -322,28 +329,45 @@ function render() {
   }
   sky(journey.hour, camera);
   renderer.render(scene, camera);
-  const inCab = d === 0 && z <= -7.5 && x >= -3.5;
+  const patio = d === 0 && z <= -7.5 && x >= 0.5;
+  const inCab = d === 0 && z <= -7.5 && x >= -3.5 && !patio;
   const link = walker.route ?? passage(player);
   action.hidden = overview || !link;
   if (link)
     action.textContent = walker.route
       ? "↑ / ↓  Climb"
-      : (link.sign < 0 ? "↑  " : "↓  ") +
-        (decks[link.end.deck] ?? "Wheel gangway");
-  status.textContent = inCab
-    ? "01 / Cab"
-    : d === -1
-      ? "Wheel gangway"
-      : "0" + (d + 1) + " / " + (walker.side ? "Catwalk" : decks[d]);
+      : link.end.deck === -2
+        ? journey.speed > 0
+          ? "Park to descend"
+          : "↓ Road · → Patio"
+        : link.start.deck === -2
+          ? "↑ Patio"
+          : (link.sign < 0 ? "↑  " : "↓  ") +
+            (decks[link.end.deck] ?? "Wheel gangway");
+  status.textContent = walker.onLadder
+    ? "Front ladder"
+    : d === -2
+      ? "Interstate"
+      : patio
+        ? "01 / Patio"
+        : inCab
+          ? "01 / Cab"
+          : d === -1
+            ? "Wheel gangway"
+            : "0" + (d + 1) + " / " + (walker.side ? "Catwalk" : decks[d]);
   const help = overview
     ? ""
-    : inCab
-      ? "Cyan · Autopilot　 Amber · Solar　 E · Use station"
-      : d === -1
-        ? "← → Walk beside wheels　·　↑ Climb on stripes"
-        : walker.side
-          ? "← → Walk along rail　·　↑ Enter doorway"
-          : "WASD / arrows　·　↑ ↓ Climb on stripes";
+    : walker.offboard
+      ? "↑ Climb to patio　·　↓ Descend"
+      : patio
+        ? "Striped landing · ↓ Descend · → Return to patio"
+        : inCab
+          ? "Cyan · Autopilot　 Amber · Solar　 E · Use station"
+          : d === -1
+            ? "← → Walk beside wheels　·　↑ Climb on stripes"
+            : walker.side
+              ? "← → Walk along rail　·　↑ Enter doorway"
+              : "WASD / arrows　·　↑ ↓ Climb on stripes";
   footer.hidden = overview;
   if (footer.textContent !== help) footer.textContent = help;
   const minutes = Math.floor(journey.hour * 60);

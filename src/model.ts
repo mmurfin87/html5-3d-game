@@ -263,7 +263,7 @@ export function deck(d: number) {
             0xffc16a,
           );
         }
-        if (d === 0 && z === -7 && (x === 0 || x === -5)) continue;
+        if (d === 0 && z === -7 && (x === 0 || x === -5 || x === 3)) continue;
         const end = z + Math.sign(z) * 0.47;
         b(x, 0.32, end, 0.055, 0.65, 0.055, dark);
         for (const y of [0.25, 0.62]) b(x, y, end, 1, 0.06, 0.06, gold);
@@ -290,14 +290,30 @@ export function chassis() {
     b(0, i * 0.21 - 1.42, -9.6, 6.26, 0.056, 0.1, 0x4b4038);
   b(0, -3, -9.61, 7.65, 0.41, 0.58, yellow);
   b(0, -0.11, -8.51, 8.8, 0.18, 2.32, yellow);
-  for (let j = 0; j < 15; j++) {
-    const x = -2.7 + j * 0.28,
-      y = -2.72 + j * 0.2;
-    b(x, y, -9.97, 0.31, 0.09, 0.76, yellow);
-    if (j % 2 === 0) b(x, y + 0.32, -10.32, 0.052, 0.71, 0.054, gold);
+  // Front access stair and its two landing plates.
+  for (let j = 0; j <= 20; j++) {
+    const f = j / 20,
+      x = 2 - 4 * f,
+      y = -4.39 * f;
+    b(x, y - 0.045, -10.72, 0.22, 0.09, 0.87, yellow);
+    if (j % 4 === 0) b(x, y + 0.29, -11.12, 0.05, 0.62, 0.05, gold);
   }
-  for (const z of [-9.65, -10.34])
-    b(-0.73, -0.66, z, 5.33, 0.067, 0.068, gold, 0.62);
+  for (const z of [-10.3, -11.13])
+    b(0, -1.59, z, 5.94, 0.07, 0.07, gold, 0.832);
+  b(-2, -4.41, -10.15, 1, 0.08, 1.35, steel);
+  b(3, -0.1, -10, 3, 0.19, 1.04, steel);
+  b(2, -0.1, -10.48, 1, 0.19, 0.45, steel);
+  for (let i = -2; i <= 2; i++)
+    b(2 + i * 0.18, 0.015, -10, 0.095, 0.03, 0.95, gold);
+  for (const x of [3, 4]) {
+    b(x, 0.62, -10.48, 1, 0.055, 0.06, gold);
+    b(x + 0.45, 0.29, -10.48, 0.06, 0.64, 0.06, steel);
+  }
+  b(4.4, 0.62, -9.95, 0.07, 0.07, 1, gold);
+  b(1, 0.6, -9.49, 1, 0.065, 0.06, gold);
+  for (const x of [0.54, 1.46]) b(x, 0.29, -9.49, 0.05, 0.62, 0.05, steel);
+  for (let i = 0; i < 14; i++)
+    b(2.5, 0.002, -9.43 + i * 0.14, 3.82, 0.023, 0.12, 0xa87546);
   for (const s of [-1, 1]) {
     const x = s * 3.61;
     b(x, -0.2, -9.57, 1.48, 0.73, 0.38, yellow);
@@ -494,7 +510,6 @@ export function fittings() {
   const p = new Parts(),
     b = p.box.bind(p),
     light = new Parts();
-  const cylinder = new T.CylinderGeometry(1, 1, 1, 16);
   b(-1.5, 1.68, -8.45, 4.25, 0.19, 2.13, gold);
   b(-1.5, 0.69, -9.49, 3.98, 0.06, 0.08, 0x74fdfa);
   // Riveted camper brow, storage over the cab and a striped fabric sunshade.
@@ -524,11 +539,6 @@ export function fittings() {
       b(s * 3.95, 0.81, z, 0.24, 1.85, 0.24, steel);
     for (let j = 0; j < 3; j++)
       light.box(s * 3.99, 0.32, -9.62 + j * 0.32, 0.1, 0.09, 0.2, 0xffb244);
-  }
-  for (const x of [1.2, 2.55]) {
-    b(x, 0.8, -8.31, 0.56, 1.36, 0.56, 0x839693, 0, cylinder);
-    for (let j = 0; j < 3; j++)
-      b(x, 0.27 + j * 0.55, -8.31, 0.583, 0.095, 0.583, 0x313f48, 0, cylinder);
   }
   for (let j = 0; j < 4; j++)
     light.box(-2.95 + j * 0.84, 1.71, -9.59, 0.42, 0.09, 0.12, 0xe2ffff);
@@ -575,7 +585,15 @@ export function cab() {
   b(-5.45, 0.6, -8, 0.05, 0.06, 1, gold);
   b(-1.5, 0.76, -9.4, 4, 1.5, 0.08, 0x1c4654);
   for (const x of [-3.5, -1.5, 0.5]) b(x, 0.81, -9.35, 0.09, 1.65, 0.12, gold);
-  b(0.49, 0.65, -8.46, 0.07, 1.3, 1.92, steel);
+  b(0.49, 0.65, -8.96, 0.07, 1.3, 0.92, steel);
+  b(0.49, 0.03, -8, 0.11, 0.04, 0.95, gold);
+  const patio = cabLabel("PATIO →", gold);
+  patio.position.set(1.48, 0.048, -8);
+  patio.rotation.x = -Math.PI / 2;
+  const ladder = cabLabel("↓ ROAD", gold);
+  ladder.position.set(2, 0.06, -9);
+  ladder.rotation.x = -Math.PI / 2;
+  labels.push(patio, ladder);
   b(-2, 0.26, -7.51, 3, 0.49, 0.065, steel);
   for (const s of stations) {
     b(s.x, 0.31, -8.92, 1.76, 0.66, 0.79, dark);
