@@ -18,13 +18,23 @@ export function solar() {
   }
   for (let i = -3; i <= 3; i++)
     b(i * 0.25, 0.075, 0, 0.013, 0.012, 11.6, 0x94b4cf);
-  const sheet = section.finish();
+  const sheet = section.finish().children[0] as T.InstancedMesh;
+  const matrix = new T.Matrix4();
   const wings = [-1, 1].map((s) => {
     const hinge = new T.Group();
     hinge.position.set(s * 3.34, rise * 2 + 1.38, 0.65);
     root.add(hinge);
-    const leaves = Array.from({ length: 4 }, () => sheet.clone());
-    hinge.add(...leaves);
+    const leaves = new T.InstancedMesh(
+      sheet.geometry,
+      sheet.material,
+      4 * sheet.count,
+    );
+    const color = new T.Color();
+    for (let i = 0; i < leaves.count; i++) {
+      sheet.getColorAt(i % sheet.count, color);
+      leaves.setColorAt(i, color);
+    }
+    hinge.add(leaves);
     const struts = [-4.2, 4.2].map((z) => {
       const arm = new T.Mesh(
         new T.BoxGeometry(),
@@ -36,13 +46,26 @@ export function solar() {
     });
     return { s, hinge, leaves, struts };
   });
+  let previous: number | undefined;
   function update(amount: number) {
+    if (amount === previous) return;
+    previous = amount;
     const t = amount * amount * (3 - 2 * amount);
     for (const { s, hinge, leaves, struts } of wings) {
       hinge.rotation.z = t * 0.085;
-      leaves.forEach((m, i) =>
-        m.position.set(s * (1.08 + i * 2.18 * t), 0.15 * (3 - i) * (1 - t), 0),
-      );
+      // Translate each section from its original pose, keeping one draw per wing.
+      for (let i = 0; i < 4; i++) {
+        const x = s * (1.08 + i * 2.18 * t);
+        const y = 0.15 * (3 - i) * (1 - t);
+        for (let part = 0; part < sheet.count; part++) {
+          sheet.getMatrixAt(part, matrix);
+          matrix.elements[12] += x;
+          matrix.elements[13] += y;
+          leaves.setMatrixAt(i * sheet.count + part, matrix);
+        }
+      }
+      leaves.instanceMatrix.needsUpdate = true;
+      leaves.computeBoundingSphere();
       for (const m of struts) {
         const run = 1.8 + 4 * t;
         m.scale.set(Math.hypot(run, 0.68), 0.105, 0.14);

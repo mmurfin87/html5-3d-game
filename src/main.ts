@@ -3,7 +3,14 @@ import { solar } from "./solar.ts";
 import { highway } from "./highway.ts";
 import { atmosphere, daylightFactor } from "./sky.ts";
 import * as T from "three";
-import { roofDeck, roadHeight, decks, Walker, passage, stationAt } from "./ship.ts";
+import {
+  roofDeck,
+  roadHeight,
+  decks,
+  Walker,
+  passage,
+  stationAt,
+} from "./ship.ts";
 import {
   Parts,
   cab,
@@ -262,14 +269,22 @@ function step(dt: number) {
   const target = walker.side;
   side += (target - side) * (1 - Math.exp(-dt * 6));
 }
+const compactControls = matchMedia("(pointer: coarse), (max-width:760px)");
+function setText(node: Element, value: string) {
+  if (node.textContent !== value) node.textContent = value;
+}
 function render() {
   const { x, z, deck: d } = player;
   stairs.scale.y = 1 - 0.24 * journey.stairLift;
-  const y = walker.height * (walker.offboard ? -roadHeight / 2 : rise)
-    + Math.max(0, walker.height - 2) * (ridgeRise - rise);
+  const y =
+    walker.height * (walker.offboard ? -roadHeight / 2 : rise) +
+    Math.max(0, walker.height - 2) * (ridgeRise - rise);
   actor.position.set(x, y + 0.045, z);
   const outside =
-    overview || d === roofDeck || walker.offboard || (Math.abs(side) > 0.93 && walker.side !== 0);
+    overview ||
+    d === roofDeck ||
+    walker.offboard ||
+    (Math.abs(side) > 0.93 && walker.side !== 0);
   details.visible = canopy.visible = outside;
   arrays.root.visible = outside;
   arrays.update(journey.extension);
@@ -338,29 +353,35 @@ function render() {
   const patio = d === 0 && z <= -7.5 && x >= 0.5;
   const inCab = d === 0 && z <= -7.5 && x >= -3.5 && !patio;
   const link = walker.route ?? passage(player);
-  action.hidden = overview || !link;
+  if (action.hidden !== (overview || !link)) action.hidden = overview || !link;
   if (link)
-    action.textContent = walker.route
-      ? "↑ / ↓  Climb"
-      : link.end.deck === -2
-        ? journey.speed > 0 || journey.stairLift > 0
-          ? "Wait for stairs"
-          : "↓ Road · → Patio"
-        : link.start.deck === -2
-          ? "↑ Patio"
-          : (link.sign < 0 ? "↑  " : "↓  ") +
-            (decks[link.end.deck] ?? "Wheel gangway");
-  status.textContent = walker.onLadder
-    ? "Front ladder"
-    : d === -2
-      ? "Interstate"
-      : patio
-        ? "01 / Patio"
-        : inCab
-          ? "01 / Cab"
-          : d === -1
-            ? "Wheel gangway"
-            : "0" + (d + 1) + " / " + (walker.side ? "Catwalk" : decks[d]);
+    setText(
+      action,
+      walker.route
+        ? "↑ / ↓  Climb"
+        : link.end.deck === -2
+          ? journey.speed > 0 || journey.stairLift > 0
+            ? "Wait for stairs"
+            : "↓ Road · → Patio"
+          : link.start.deck === -2
+            ? "↑ Patio"
+            : (link.sign < 0 ? "↑  " : "↓  ") +
+              (decks[link.end.deck] ?? "Wheel gangway"),
+    );
+  setText(
+    status,
+    walker.onLadder
+      ? "Front ladder"
+      : d === -2
+        ? "Interstate"
+        : patio
+          ? "01 / Patio"
+          : inCab
+            ? "01 / Cab"
+            : d === -1
+              ? "Wheel gangway"
+              : "0" + (d + 1) + " / " + (walker.side ? "Catwalk" : decks[d]),
+  );
   const help = overview
     ? ""
     : walker.offboard
@@ -374,54 +395,60 @@ function render() {
             : walker.side
               ? "← → Walk along rail　·　↑ Enter doorway"
               : "WASD / arrows　·　↑ ↓ Climb on stripes";
-  footer.hidden = overview;
+  if (footer.hidden !== overview) footer.hidden = overview;
   if (footer.textContent !== help) footer.textContent = help;
   const minutes = Math.floor(journey.hour * 60);
   const pad = (n: number) => String(n).padStart(2, "0");
-  el("clock").textContent =
+  setText(
+    el("clock"),
     "DAY " +
-    journey.day +
-    "   " +
-    pad(Math.floor(minutes / 60)) +
-    ":" +
-    pad(minutes % 60);
-  el("state").textContent = journey.state;
-  el("charge").textContent = Math.round(journey.charge) + "%";
-  el("fill").style.width = journey.charge + "%";
+      journey.day +
+      "   " +
+      pad(Math.floor(minutes / 60)) +
+      ":" +
+      pad(minutes % 60),
+  );
+  setText(el("state"), journey.state);
+  setText(el("charge"), Math.round(journey.charge) + "%");
+  el("fill").style.transform = "scaleX(" + journey.charge / 100 + ")";
   const station = !overview && !walker.route ? stationAt(player) : undefined;
   const button = el("station");
-  button.hidden = !station;
-  const prefix = matchMedia("(pointer: coarse), (max-width:760px)").matches
-    ? ""
-    : "E · ";
+  if (button.hidden !== !station) button.hidden = !station;
+  const prefix = compactControls.matches ? "" : "E · ";
   if (station)
-    button.textContent =
+    setText(
+      button,
       prefix +
-      (station === "solar"
-        ? journey.requested
-          ? "Retract solar"
-          : "Deploy solar"
-        : journey.autopilot
-          ? "Disengage pilot"
-          : "Engage pilot");
-  el("pilot").textContent = journey.autopilot
-    ? "Autopilot on"
-    : "Autopilot off";
-  el("view").textContent = overview ? "Walk" : "Truck view";
-  el("time").textContent = fast ? "Time ×8" : "Time ×1";
-  el("time").setAttribute("aria-pressed", String(fast));
-  el("hint").textContent = journey.daylight
-    ? journey.requested
-      ? "Sunset 18:00"
-      : "Deploy to charge"
-    : journey.requested
-      ? "Panels out"
-      : "Sunrise 06:00";
-  speed.textContent =
+        (station === "solar"
+          ? journey.requested
+            ? "Retract solar"
+            : "Deploy solar"
+          : journey.autopilot
+            ? "Disengage pilot"
+            : "Engage pilot"),
+    );
+  setText(el("pilot"), journey.autopilot ? "Autopilot on" : "Autopilot off");
+  setText(el("view"), overview ? "Walk" : "Truck view");
+  setText(el("time"), fast ? "Time ×8" : "Time ×1");
+  if (el("time").getAttribute("aria-pressed") !== String(fast))
+    el("time").setAttribute("aria-pressed", String(fast));
+  setText(
+    el("hint"),
+    journey.daylight
+      ? journey.requested
+        ? "Sunset 18:00"
+        : "Deploy to charge"
+      : journey.requested
+        ? "Panels out"
+        : "Sunrise 06:00",
+  );
+  setText(
+    speed,
     (journey.speed * 6.48).toFixed(1) +
-    " km/h  ·  " +
-    (journey.distance * 0.0018).toFixed(2) +
-    " km";
+      " km/h  ·  " +
+      (journey.distance * 0.0018).toFixed(2) +
+      " km",
+  );
 }
 let last = performance.now(),
   carry = 0;
