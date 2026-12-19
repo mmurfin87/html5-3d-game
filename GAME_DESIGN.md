@@ -29,7 +29,7 @@ Use restrained detail, realistic proportions and readable silhouettes. Keep the 
 
 ### Defense during travel
 
-1. During normal travel the homeship follows its course automatically. The player moves around freely. Simple stop and go commands remain an option.
+1. During normal travel the homeship follows its course automatically. The player moves around freely. The player can engage or disengage autopilot at the cyan cab console.
 2. An alarm identifies an approaching threat early enough to reach a station. Crew members respond independently. Give the player time to see what they are doing.
 3. In combat the player gains limited control over the homeship and uses mounted weapons against rival heavy vehicles, smaller attackers or raiders on foot. Ranged positioning matters. Breaking contact with everyone alive counts as success.
 4. Damage can reduce speed, disable equipment or force a stop. Visit the affected system, repair or replace it and get moving again. Let damage persist when the crew can only manage a partial recovery.
@@ -39,7 +39,7 @@ Off the ship, use the same top-down controls to search bounded sites for parts a
 
 ### Energy and forced stops
 
-The player manages solar wings and an electric drivetrain. The crew parks in daylight, unfolds both arrays and charges batteries for the next night. From 18:00 through 06:00 the truck travels automatically with sufficient charge and folded panels. The player can interrupt travel by deploying the arrays. The truck comes to a stop before deployment. The greenhouse keeps access to daylight between the wings.
+The cab opens onto the Engineering center aisle and the port gangway. Its amber console operates the solar wings. The cyan console switches autopilot on or off. Neither station can be operated remotely. The crew parks in daylight, unfolds both arrays and charges batteries for the next night. From 18:00 through 06:00 the truck travels automatically with autopilot engaged, sufficient charge and folded panels. The player can interrupt travel by deploying the arrays. The truck comes to a stop before deployment. The greenhouse keeps access to daylight between the wings.
 
 | Condition | Consequence | Recovery |
 | --- | --- | --- |

@@ -14,22 +14,29 @@ Start parked at 14:00 on a cleared stretch of interstate with the solar wings de
 
 | Button | Key | Action |
 | --- | --- | --- |
-| Retract solar / Deploy solar | P | Stow or extend both arrays. You can reverse them mid-stroke. |
+| Retract solar / Deploy solar | E | Amber cab station only. Stow or extend both arrays. |
+| Engage pilot / Disengage pilot | E | Cyan cab station only. Enable night travel or brake to a stop. |
 | Walk / Truck view | V | Switch between the full truck and the character. Moving also enters walking mode. |
 | Time ×1 / Time ×8 | T | Speed up the journey and charging cycle. Walking speed stays the same. |
 
-A day lasts four minutes at normal speed. Let the battery charge until 18:00, then retract the panels. The truck accelerates automatically at night with the panels stowed. Deploying while in motion brakes before unfolding. At 06:00 the truck stops for the day. Deploy again to collect sunlight. Full extension is required. The charging rate peaks at noon and falls to zero at sunset. An empty battery leaves the truck parked until you recharge. Reloading resets the journey.
+A day lasts four minutes at normal speed. Autopilot starts off. Engage it in the cab and let the battery charge until 18:00, then retract the panels at the solar console. Both settings persist when you leave the cab. The truck accelerates automatically at night with the panels stowed. Deploying while in motion brakes before unfolding. At 06:00 the truck stops for the day. Deploy again to collect sunlight. Full extension is required. The charging rate peaks at noon and falls to zero at sunset. An empty battery leaves the truck parked until you recharge. Reloading resets the journey.
 
-On a phone, use portrait or landscape. The lower-left pad controls movement. Solar, view and time buttons sit on the right.
+On a phone, use portrait or landscape. The lower-left pad controls movement. The right side has view and time buttons. A station button appears only when standing at its console in walking view.
 
 ## A first walk
 
 Start on deck 2, Habitat. Use WASD, the arrow keys or the touch pad. In the overhead view, up moves toward the bow. Walk sideways through an open doorway to reach the catwalk. After the camera turns, release the direction key. Left and right now follow the rail, and up walks through an open doorway into the ship. A held key keeps its direction through the turn.
 
-Stand on a striped ladder cell and hold the indicated direction. Up ascends and down descends. Release to pause or reverse to back out. Walk across the stripes sideways to pass a ladder. From spawn, walk two cells left and hold down for Engineering or two right and hold up for Greenhouse. The centerline ladder five cells forward connects Engineering and Greenhouse directly through a sealed Habitat shaft.
+From the Habitat spawn, move two cells left to the Engineering landing and hold down. At the bottom, go right two cells to the center aisle. Hold up until you pass the CAB marker, then move left along the consoles. The amber solar station is one cell left of the door and the cyan autopilot station is three cells left.
+
+Alternatively, exit Engineering onto the left (port) gangway. Follow it all the way forward with the left arrow, then press up through the side door. The cyan station is closest.
+
+For the greenhouse, start two cells right of the Habitat spawn and walk up the stairs. A direct flight also connects Engineering to the greenhouse. Its lower landing is one cell right of the center aisle and three cells forward of the middle row. Release to pause or reverse to back out. The through flight has no Habitat exit.
 
 For wheel access, take either Engineering catwalk and walk three cells toward the bow or stern from the center doorway. Hold down at a striped opening. Left and right follow the wheel gangway. Hold up at either striped landing to return to Engineering.
 
 ## Layout
 
-The grid has 11 columns and 15 rows per deck. The two lower maintenance gangways run outside the hull at X = ±6 on level -1. Negative Z points forward. Movement is continuous within walkable cells. Edit links in src/ship.ts to change ladder endpoints. Deck indices in code start at zero. Ladders reserve the same grid coordinate on all intervening decks. The simulation advances at 60 Hz. Maximum cruise speed is 32.4 km/h. Crew and combat are future work.
+Each main deck measures 11 by 15 cells. The cab and its port entrance extend one row forward of Engineering. The wheel gangways run at X = ±7 on level −1. Negative Z points forward.
+
+Each stair flight has two flat landing cells and one sloped cell per level crossed. An adjacent flight uses three cells and the express flight uses four. In src/ship.ts each interior link starts at its lower landing and rises toward the bow. Wheel stairs run laterally. Only landings connect to a deck. The simulation runs at 60 Hz with a top speed of 32.4 km/h.

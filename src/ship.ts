@@ -1,28 +1,48 @@
 export const decks = ["Engineering", "Habitat", "Greenhouse"];
 export const links = [
-  { x: -2, z: 0, from: 0, to: 1 },
+  { x: -2, z: 2, from: 0, to: 1 },
   { x: 2, z: 0, from: 1, to: 2 },
-  { x: 0, z: -5, from: 0, to: 2 },
+  { x: 1, z: -3, from: 0, to: 2 },
 ];
 export type Position = { x: number; z: number; deck: number };
+
+export const stations = [
+  { x: -3, name: "autopilot", color: 0x42e0ed },
+  { x: -1, name: "solar", color: 0xffbf39 },
+] as const;
+export function stationAt(p: Position) {
+  if (p.deck !== 0 || Math.round(p.z) !== -8) return;
+  return stations.find((s) => Math.round(p.x) === s.x)?.name;
+}
+// The lower landing is at z. Each rise takes a full grid cell toward the bow.
+export function upperZ(l: (typeof links)[number]) {
+  return l.z - (l.to - l.from) - 1;
+}
 export function destination({ x, z, deck }: Position) {
-  const link = links.find(
-    (l) =>
-      l.x === Math.round(x) &&
-      l.z === Math.round(z) &&
-      (l.from === deck || l.to === deck),
-  );
-  return link && (link.from === deck ? link.to : link.from);
+  for (const l of links) {
+    if (l.x !== Math.round(x)) continue;
+    if (deck === l.from && Math.round(z) === l.z) return l.to;
+    if (deck === l.to && Math.round(z) === upperZ(l)) return l.from;
+  }
 }
 export function tile(d: number, x: number, z: number) {
-  if (d === -1) return Math.abs(x) === 6 && Math.abs(z) <= 7 ? "walk" : "void";
+  if (d === -1) return Math.abs(x) === 7 && Math.abs(z) <= 7 ? "walk" : "void";
   const a = Math.abs(x),
     b = Math.abs(z);
+  if (d === 0 && z === -8 && x >= -5 && x <= 0)
+    return x === -5 ? "walk" : x === -4 ? "door" : "cab";
+  if (d === 0 && z === -7 && x === 0) return "door";
+  if (d === 0 && z === -7 && x === -3) return "locker";
   if (a > 5 || b > 7) return "void";
   if (a === 5) return "walk";
   if (a === 4) return b === 0 || b === 5 ? "door" : "wall";
-  if (links.some((l) => l.x === x && l.z === z && d >= l.from && d <= l.to))
-    return destination({ deck: d, x, z }) === undefined ? "shaft" : "ladder";
+  if (destination({ deck: d, x, z }) !== undefined) return "landing";
+  if (
+    links.some(
+      (l) => l.x === x && z < l.z && z > upperZ(l) && d >= l.from && d <= l.to,
+    )
+  )
+    return "stairs";
   if (
     d === 2 &&
     ((a === 2 && b >= 2 && b !== 5) ||
@@ -30,6 +50,7 @@ export function tile(d: number, x: number, z: number) {
       b === 7)
   )
     return "crop";
+  if (d === 0 && z === 2 && x === -1) return "floor";
   if (d !== 2 && b === 2 && a !== 0) return "wall";
   if (b === 7 && a <= 2) return d === 0 ? "engine" : z < 0 ? "counter" : "bed";
   if (a === 3 && b === 3) return "locker";
@@ -38,7 +59,7 @@ export function tile(d: number, x: number, z: number) {
   return "floor";
 }
 export function open(d: number, x: number, z: number) {
-  return ["walk", "door", "ladder", "floor"].includes(tile(d, x, z));
+  return ["walk", "door", "landing", "floor", "cab"].includes(tile(d, x, z));
 }
 export function move(p: Position, dx: number, dz: number) {
   // Test the four corners separately on each axis so the player slides along walls.
@@ -68,7 +89,11 @@ export function passage(p: Position): Passage | undefined {
   if (next !== undefined)
     return {
       start: { x, z, deck },
-      end: { x, z, deck: next },
+      end: {
+        x,
+        z: z + Math.sign(deck - next) * (Math.abs(next - deck) + 1),
+        deck: next,
+      },
       sign: Math.sign(deck - next),
       progress: 0,
     };
@@ -79,7 +104,7 @@ export function passage(p: Position): Passage | undefined {
     const end = deck === 0 ? -1 : 0;
     return {
       start: { x, z, deck },
-      end: { x: Math.sign(x) * (end === 0 ? 5 : 6), z, deck: end },
+      end: { x: Math.sign(x) * (end === 0 ? 5 : 7), z, deck: end },
       sign: deck === 0 ? 1 : -1,
       progress: 0,
     };
@@ -99,9 +124,13 @@ export class Walker {
   }
   get height() {
     const r = this.route;
-    return r
-      ? r.start.deck + (r.end.deck - r.start.deck) * r.progress
-      : this.p.deck;
+    if (!r) return this.p.deck;
+    const rises = Math.abs(r.end.deck - r.start.deck);
+    const climbed = Math.max(
+      0,
+      Math.min(rises, r.progress * (rises + 1) - 0.5),
+    );
+    return r.start.deck - r.sign * climbed;
   }
   step(horizontal: number, vertical: number, dt: number) {
     const p = this.p;
@@ -120,14 +149,25 @@ export class Walker {
       horizontal === 0 &&
       this.frame === this.side
     ) {
+      // Walk to the center of the landing before engaging the run.
+      const axis = this.side ? "x" : "z";
+      const offset = candidate.start[axis] - p[axis];
+      const dir = this.side ? x : z;
+      if (offset * dir > dt * 2.9) {
+        p[axis] += dir * dt * 2.9;
+        return { x, z, climbing: false };
+      }
       this.route = candidate;
-      Object.assign(p, candidate.start);
+      candidate.progress =
+        Math.max(0, -offset * dir) /
+        Math.abs(candidate.end[axis] - candidate.start[axis]);
     }
     if (this.route) {
       const r = this.route;
       const delta =
         (vertical * r.sign * dt * 1.45) / Math.abs(r.end.deck - r.start.deck);
       r.progress = Math.min(1, Math.max(0, r.progress + delta));
+      p.z = r.start.z + (r.end.z - r.start.z) * r.progress;
       p.x = r.start.x + (r.end.x - r.start.x) * r.progress;
       if (r.progress === 1 || r.progress === 0) {
         Object.assign(p, r.progress === 1 ? r.end : r.start);
@@ -139,7 +179,7 @@ export class Walker {
     const before = { ...p };
     move(p, x * scale, z * scale);
     // Center a doorway crossing on the narrow gangway.
-    if (p.deck === -1) p.x = Math.sign(p.x) * 6;
+    if (p.deck === -1) p.x = Math.sign(p.x) * 7;
     if (p.deck >= 0) {
       if (Math.abs(before.x) < 4.5 && this.side) p.x = this.side * 4.71;
       if (!this.frame && this.side && Math.abs(p.x) > 5) p.x = 5 * this.side;

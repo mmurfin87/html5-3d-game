@@ -3,9 +3,10 @@ import { solar } from "./solar.ts";
 import { highway } from "./highway.ts";
 import { atmosphere, daylightFactor } from "./sky.ts";
 import * as T from "three";
-import { decks, Walker, passage } from "./ship.ts";
+import { decks, Walker, passage, stationAt } from "./ship.ts";
 import {
   Parts,
+  cab,
   fittings,
   deck,
   person,
@@ -31,7 +32,16 @@ const { actor, limbs } = person();
 const canopy = roof(),
   details = fittings();
 const vehicle = new T.Group();
-vehicle.add(details, wheelGangs(), canopy, body, ...levels, actor, arrays.root);
+vehicle.add(
+  cab(),
+  details,
+  wheelGangs(),
+  canopy,
+  body,
+  ...levels,
+  actor,
+  arrays.root,
+);
 vehicle.traverse((obj) => {
   if (obj instanceof T.Mesh && !obj.material.transparent) {
     obj.castShadow = true;
@@ -175,10 +185,9 @@ let overview = true,
   fast = false;
 const el = (id: string) => document.getElementById(id)!;
 function toggle() {
-  journey.requested = !journey.requested;
-  overview = true;
+  journey.operate(walker, overview);
 }
-el("solar").onclick = toggle;
+el("station").onclick = toggle;
 el("view").onclick = () => (overview = !overview);
 el("time").onclick = () => (fast = !fast);
 const player = { x: 0, z: 0, deck: 1 };
@@ -192,7 +201,7 @@ addEventListener("keydown", (e) => {
   if (e.key.startsWith("Arrow")) e.preventDefault();
 
   if (!e.repeat && !e.metaKey && !e.ctrlKey) {
-    if (e.code === "KeyP") toggle();
+    if (e.code === "KeyE") toggle();
     if (e.code === "KeyV") overview = !overview;
     if (e.code === "KeyT") fast = !fast;
   }
@@ -229,7 +238,11 @@ function step(dt: number) {
   const walking = x !== 0 || z !== 0;
   if (walking || climbing) {
     actor.rotation.y = climbing
-      ? (walker.side * Math.PI) / 2
+      ? walker.side
+        ? (walker.side * Math.PI) / 2
+        : held("s", "down")
+          ? Math.PI
+          : 0
       : Math.atan2(-x, -z);
     phase += dt * 13;
   }
@@ -248,7 +261,7 @@ function render() {
   const { x, z, deck: d } = player;
   const y = walker.height * rise;
   actor.position.set(x, y + 0.045, z);
-  const outside = overview || Math.abs(side) > 0.93;
+  const outside = overview || (Math.abs(side) > 0.93 && walker.side !== 0);
   details.visible = canopy.visible = outside;
   arrays.root.visible = outside;
   arrays.update(journey.extension);
@@ -282,7 +295,7 @@ function render() {
   const center = new T.Vector3(
     x * (0.66 + 0.34 * blend),
     y + 0.45,
-    z * (0.72 + 0.28 * blend),
+    z * (0.72 + 0.28 * blend) + Math.min(0, z + 5) * 0.58 * (1 - blend),
   );
   camera.position
     .set(
@@ -309,6 +322,7 @@ function render() {
   }
   sky(journey.hour, camera);
   renderer.render(scene, camera);
+  const inCab = d === 0 && z <= -7.5 && x >= -3.5;
   const link = walker.route ?? passage(player);
   action.hidden = overview || !link;
   if (link)
@@ -316,17 +330,20 @@ function render() {
       ? "↑ / ↓  Climb"
       : (link.sign < 0 ? "↑  " : "↓  ") +
         (decks[link.end.deck] ?? "Wheel gangway");
-  status.textContent =
-    d === -1
+  status.textContent = inCab
+    ? "01 / Cab"
+    : d === -1
       ? "Wheel gangway"
       : "0" + (d + 1) + " / " + (walker.side ? "Catwalk" : decks[d]);
   const help = overview
     ? ""
-    : d === -1
-      ? "← → Walk beside wheels　·　↑ Climb on stripes"
-      : walker.side
-        ? "← → Walk along rail　·　↑ Enter doorway"
-        : "WASD / arrows　·　↑ ↓ Climb on stripes";
+    : inCab
+      ? "Cyan · Autopilot　 Amber · Solar　 E · Use station"
+      : d === -1
+        ? "← → Walk beside wheels　·　↑ Climb on stripes"
+        : walker.side
+          ? "← → Walk along rail　·　↑ Enter doorway"
+          : "WASD / arrows　·　↑ ↓ Climb on stripes";
   footer.hidden = overview;
   if (footer.textContent !== help) footer.textContent = help;
   const minutes = Math.floor(journey.hour * 60);
@@ -341,9 +358,25 @@ function render() {
   el("state").textContent = journey.state;
   el("charge").textContent = Math.round(journey.charge) + "%";
   el("fill").style.width = journey.charge + "%";
-  el("solar").textContent = journey.requested
-    ? "Retract solar"
-    : "Deploy solar";
+  const station = !overview && !walker.route ? stationAt(player) : undefined;
+  const button = el("station");
+  button.hidden = !station;
+  const prefix = matchMedia("(pointer: coarse), (max-width:760px)").matches
+    ? ""
+    : "E · ";
+  if (station)
+    button.textContent =
+      prefix +
+      (station === "solar"
+        ? journey.requested
+          ? "Retract solar"
+          : "Deploy solar"
+        : journey.autopilot
+          ? "Disengage pilot"
+          : "Engage pilot");
+  el("pilot").textContent = journey.autopilot
+    ? "Autopilot on"
+    : "Autopilot off";
   el("view").textContent = overview ? "Walk" : "Truck view";
   el("time").textContent = fast ? "Time ×8" : "Time ×1";
   el("time").setAttribute("aria-pressed", String(fast));

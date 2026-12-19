@@ -1,3 +1,4 @@
+import { stationAt, type Walker } from "./ship.ts";
 // A game hour lasts ten seconds at normal simulation speed.
 export class Journey {
   hour = 14;
@@ -7,6 +8,13 @@ export class Journey {
   extension = 1;
   requested = true;
   speed = 0;
+  autopilot = false;
+  operate(walker: Walker, overview: boolean) {
+    if (overview || walker.route) return;
+    const control = stationAt(walker.p);
+    if (control === "solar") this.requested = !this.requested;
+    if (control === "autopilot") this.autopilot = !this.autopilot;
+  }
   get daylight() {
     return this.hour >= 6 && this.hour < 18;
   }
@@ -18,7 +26,7 @@ export class Journey {
   get state() {
     if (this.extension > 0 && this.extension < 1)
       return this.requested ? "Deploying" : "Retracting";
-    if (this.requested && this.speed > 0) return "Braking";
+    if ((!this.autopilot || this.requested) && this.speed > 0) return "Braking";
     if (this.extension === 1)
       return this.daylight
         ? this.charge >= 100
@@ -27,7 +35,11 @@ export class Journey {
         : "Retract to drive";
     if (this.speed > 0) return this.daylight ? "Braking" : "In transit";
     if (!this.charge) return "Battery empty";
-    return this.daylight ? "Parked" : "Starting";
+    return this.daylight
+      ? "Parked"
+      : this.autopilot
+        ? "Starting"
+        : "Autopilot off";
   }
   step(dt: number) {
     this.hour += dt / 10;
@@ -36,6 +48,7 @@ export class Journey {
       this.day++;
     }
     const canDrive =
+      this.autopilot &&
       !this.daylight &&
       !this.requested &&
       this.extension === 0 &&

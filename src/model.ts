@@ -1,5 +1,12 @@
 import * as T from "three";
-import { tile, destination, wheelStops } from "./ship.ts";
+import {
+  tile,
+  destination,
+  wheelStops,
+  links,
+  stations,
+  upperZ,
+} from "./ship.ts";
 const cube = new T.BoxGeometry();
 const material = new T.MeshLambertMaterial({});
 const steel = 0x345057,
@@ -49,6 +56,43 @@ export function deck(d: number) {
   for (let x = -5; x <= 5; x++)
     for (let z = -7; z <= 7; z++) {
       const t = tile(d, x, z);
+      if (t === "stairs") {
+        const l = links.find(
+          (l) =>
+            l.x === x && z < l.z && z > upperZ(l) && d >= l.from && d <= l.to,
+        )!;
+        const base = l.from + l.z - z - 1;
+        if (d === base) {
+          for (let j = 0; j < 9; j++) {
+            b(x, (rise * j) / 9, z + 0.45 - j / 9, 0.87, 0.08, 0.135, steel);
+            b(
+              x,
+              (rise * j) / 9 + 0.05,
+              z + 0.5 - j / 9,
+              0.86,
+              0.025,
+              0.035,
+              gold,
+            );
+          }
+        }
+        for (const i of [-1, 1]) {
+          b(x + i * 0.46, 0.29, z, 0.06, 0.58, 1, dark);
+          b(x + i * 0.46, 0.58, z, 0.07, 0.06, 1, gold);
+          if (d === base)
+            for (let j = 0; j < 9; j++)
+              b(
+                x + i * 0.46,
+                (rise * j) / 9 + 0.47,
+                z + 0.45 - j / 9,
+                0.053,
+                0.28,
+                0.075,
+                gold,
+              );
+        }
+        continue;
+      }
       const wood = d === 1;
       b(x, -0.12, z, 1, 0.2, 1, dark);
       b(
@@ -103,7 +147,7 @@ export function deck(d: number) {
             b(x + k * 0.25, h - 0.07, z + 0.22, 0.13, 0.14, 0.14, 0xe9481a);
         }
       }
-      if (t === "wall" || t === "shaft") {
+      if (t === "wall") {
         const edge = Math.abs(x) === 4;
         if (edge) {
           const s = Math.sign(x);
@@ -149,39 +193,24 @@ export function deck(d: number) {
             if (z % 2 === 0) lights.box(x, 1.43, z, 0.82, 0.067, 0.7, 0xffcf77);
           }
         } else {
-          const h = t === "shaft" ? 1.7 : 0.69;
+          const h = 0.69;
           b(x, h / 2, z, 0.99, h, 0.99, d === 1 ? 0x895635 : steel);
           b(x, h, z, 1, 0.06, 1, trim);
-          if (t === "shaft")
-            for (let i = -1; i <= 1; i++)
-              b(x + i * 0.24, h + 0.04, z, 0.09, 0.03, 0.78, gold);
         }
       }
       if (t === "door") {
         for (const s of [-1, 1]) b(x, 0.01, z + s * 0.41, 1, 0.025, 0.1, gold);
         b(x, 0.01, z, 0.8, 0.02, 0.62, 0x849693);
       }
-      if (t === "ladder") {
-        const up = destination({ deck: d, x, z })! > d;
-        b(x, 0.02, z, 0.98, 0.04, 0.98, dark);
+      if (t === "landing") {
+        const sign = destination({ deck: d, x, z })! > d ? -1 : 1;
+        b(x, 0.015, z, 0.97, 0.035, 0.98, dark);
         for (const i of [-1, 1]) {
-          b(x + i * 0.44, 0.05, z, 0.09, 0.06, 1, gold);
-          b(
-            x + i * 0.31,
-            up ? 0.78 : 0.33,
-            z - 0.32,
-            0.056,
-            up ? 1.54 : 0.65,
-            0.075,
-            gold,
-          );
+          b(x + i * 0.42, 0.046, z, 0.1, 0.03, 0.97, gold);
+          b(x + i * 0.13, 0.055, z + sign * 0.07, 0.13, 0.03, 0.36, 0xffe9a4);
+          b(x + i * 0.067, 0.056, z + sign * 0.26, 0.12, 0.03, 0.1, 0xffe9a4);
         }
-        for (let i = 0; i < 5; i++) {
-          b(x, 0.055, z - 0.36 + i * 0.18, 0.66, 0.04, 0.074, trim);
-          if (up) b(x, 0.2 + i * 0.29, z - 0.32, 0.62, 0.05, 0.095, trim);
-          for (const s of [-1, 1])
-            b(x + s * 0.44, 0.09, z - 0.4 + i * 0.2, 0.095, 0.02, 0.085, dark);
-        }
+        b(x, 0.054, z - sign * 0.22, 0.32, 0.03, 0.1, gold);
       }
       if (t === "plant") {
         b(x, 0.18, z, 0.42, 0.36, 0.42, rust);
@@ -234,6 +263,7 @@ export function deck(d: number) {
             0xffc16a,
           );
         }
+        if (d === 0 && z === -7 && (x === 0 || x === -5)) continue;
         const end = z + Math.sign(z) * 0.47;
         b(x, 0.32, end, 0.055, 0.65, 0.055, dark);
         for (const y of [0.25, 0.62]) b(x, y, end, 1, 0.06, 0.06, gold);
@@ -252,20 +282,14 @@ export function chassis() {
   const tire = new T.CylinderGeometry(1, 1, 1, 40);
   // Narrow frame, exposed cab and a stepped radiator nose.
   b(0, -1.18, 0, 6.5, 1.85, 15, dark);
-  b(0, -1.41, -8.2, 7.28, 3.07, 2.45, yellow);
+  b(0, -1.55, -8.2, 7.28, 3.07, 2.45, yellow);
   b(0, -1.43, -9.45, 6.46, 2.78, 0.18, black);
   for (let i = -16; i <= 16; i++)
     b(i * 0.18, -1.4, -9.56, 0.036, 2.5, 0.04, 0x625446);
   for (let i = -5; i <= 5; i++)
     b(0, i * 0.21 - 1.42, -9.6, 6.26, 0.056, 0.1, 0x4b4038);
   b(0, -3, -9.61, 7.65, 0.41, 0.58, yellow);
-  b(0, 0.07, -8.51, 8.8, 0.23, 2.32, yellow);
-  b(-1.65, 1, -8.35, 3.92, 1.68, 1.97, yellow);
-  b(-1.65, 1.15, -8.38, 4, 0.89, 2.09, 0x173040);
-  b(-1.65, 1.68, -8.4, 4.25, 0.19, 2.3, yellow);
-  for (const x of [-3.59, -1.65, 0.29])
-    b(x, 1.15, -9.45, 0.095, 0.95, 0.14, black);
-  b(-1.65, 0.69, -9.45, 3.98, 0.06, 0.08, 0x74fdfa);
+  b(0, -0.11, -8.51, 8.8, 0.18, 2.32, yellow);
   for (let j = 0; j < 15; j++) {
     const x = -2.7 + j * 0.28,
       y = -2.72 + j * 0.2;
@@ -281,7 +305,7 @@ export function chassis() {
     for (const k of [-1, 1])
       b(x + k * 0.3, -0.22, -9.94, 0.44, 0.25, 0.1, 0xfffedd);
     b(x, -3, -9.94, 0.25, 0.19, 0.18, black);
-    b(s * 4.36, 0.53, -8.48, 0.059, 0.068, 2.25, gold);
+    if (s === 1) b(s * 4.36, 0.53, -8.48, 0.059, 0.068, 2.25, gold);
     b(s * 4.36, 0.27, -9.56, 0.068, 0.56, 0.07, gold);
     b(s * 4, -0.33, 0.1, 1.1, 0.29, 15, yellow);
     for (let i = -1; i <= 1; i++) {
@@ -432,7 +456,7 @@ export function wheelGangs() {
   const parts = new Parts(),
     b = parts.box.bind(parts);
   for (const sign of [-1, 1]) {
-    const x = sign * 6;
+    const x = sign * 7;
     b(x, -rise - 0.08, 0, 1, 0.14, 15, steel);
     for (let z = -7; z <= 7; z++) {
       const gate = wheelStops.includes(z);
@@ -449,7 +473,7 @@ export function wheelGangs() {
       if (!gate) continue;
       for (const i of [-1, 1]) {
         b(
-          sign * 5.5,
+          sign * 6,
           -rise / 2 + 0.2,
           z + i * 0.41,
           0.066,
@@ -458,10 +482,10 @@ export function wheelGangs() {
           gold,
           sign * 0.48,
         );
-        b(sign * 5.5, -rise - 0.19, z + i * 0.4, 2, 0.16, 0.1, steel);
+        b(sign * 6, -rise - 0.19, z + i * 0.4, 3, 0.16, 0.1, steel);
       }
       for (let k = 1; k < 9; k++)
-        b(sign * (5 + k / 9), (-rise * k) / 9, z, 0.18, 0.07, 0.82, trim);
+        b(sign * (5.5 + k / 9), (-rise * k) / 9, z, 0.18, 0.07, 0.82, trim);
     }
   }
   return parts.finish();
@@ -471,6 +495,8 @@ export function fittings() {
     b = p.box.bind(p),
     light = new Parts();
   const cylinder = new T.CylinderGeometry(1, 1, 1, 16);
+  b(-1.5, 1.68, -8.45, 4.25, 0.19, 2.13, gold);
+  b(-1.5, 0.69, -9.49, 3.98, 0.06, 0.08, 0x74fdfa);
   // Riveted camper brow, storage over the cab and a striped fabric sunshade.
   for (const s of [-1, 1]) {
     b(s * 3.87, 2.73, -7.47, 0.74, 1.69, 0.19, 0xd9b987);
@@ -513,5 +539,61 @@ export function fittings() {
   light.box(-3.62, 6.68, -7.09, 0.083, 0.085, 0.083, 0xff482a);
   const g = p.finish();
   g.add(light.finish(new T.MeshBasicMaterial()));
+  return g;
+}
+function cabLabel(text: string, color: number) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 72;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#0c1f2c";
+  ctx.fillRect(0, 0, 256, 72);
+  ctx.fillStyle = "#" + color.toString(16).padStart(6, "0");
+  ctx.textAlign = "center";
+  ctx.font = "bold 38px sans-serif";
+  ctx.fillText(text, 128, 50);
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  const label = new T.Mesh(
+    new T.PlaneGeometry(1.47, 0.42),
+    new T.MeshBasicMaterial({ map }),
+  );
+  label.rotation.x = -1.02;
+  return label;
+}
+export function cab() {
+  const p = new Parts(),
+    b = p.box.bind(p),
+    labels = [];
+  // Continuous row from the port gangway across both consoles.
+  b(-2.5, -0.1, -8, 6, 0.19, 1, steel);
+  b(-1.5, 0.01, -8, 4, 0.03, 0.95, 0x526367);
+  b(-4.5, 0, -8, 2, 0.045, 0.96, 0x82653f);
+  for (const x of [-5.44, -4.5, -3.56])
+    b(x, 0.29, -8.46, 0.055, 0.63, 0.06, gold);
+  b(-4.5, 0.6, -8.46, 2, 0.06, 0.06, gold);
+  b(-5.45, 0.6, -8, 0.05, 0.06, 1, gold);
+  b(-1.5, 0.76, -9.4, 4, 1.5, 0.08, 0x1c4654);
+  for (const x of [-3.5, -1.5, 0.5]) b(x, 0.81, -9.35, 0.09, 1.65, 0.12, gold);
+  b(0.49, 0.65, -8.46, 0.07, 1.3, 1.92, steel);
+  b(-2, 0.26, -7.51, 3, 0.49, 0.065, steel);
+  for (const s of stations) {
+    b(s.x, 0.31, -8.92, 1.76, 0.66, 0.79, dark);
+    b(s.x, 0.72, -9.11, 1.65, 0.34, 0.14, steel);
+    b(s.x, 0.68, -8.64, 1.56, 0.05, 0.18, s.color);
+    for (const i of [-1, 1])
+      b(s.x + i * 0.42, 0.045, -8, 0.065, 0.03, 0.87, s.color);
+    const label = cabLabel(s.name.toUpperCase(), s.color);
+    label.position.set(s.x, 0.94, -8.94);
+    labels.push(label);
+  }
+  const sign = cabLabel("CAB   ↑", gold);
+  sign.position.set(0, 0.06, -6.7);
+  sign.rotation.x = -Math.PI / 2;
+  const port = cabLabel("CAB   →", gold);
+  port.position.set(-4.5, 0.06, -8);
+  port.rotation.x = -Math.PI / 2;
+  const g = p.finish();
+  g.add(...labels, sign, port);
   return g;
 }

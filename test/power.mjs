@@ -10,6 +10,7 @@ function run(j, seconds) {
 }
 test("daylight charges only deployed panels and the vehicle waits at sunset", () => {
   const j = new Journey();
+  j.autopilot = true;
   run(j, 41);
   assert.ok(j.charge > 52);
   assert.equal(j.distance, 0);
@@ -22,6 +23,7 @@ test("daylight charges only deployed panels and the vehicle waits at sunset", ()
 });
 test("night deployment brakes first and can be reversed in mid stroke", () => {
   const j = new Journey();
+  j.autopilot = true;
   Object.assign(j, { hour: 20, requested: false, extension: 0 });
   run(j, 6);
   j.requested = true;
@@ -35,6 +37,7 @@ test("night deployment brakes first and can be reversed in mid stroke", () => {
 });
 test("automatic dawn stop, depletion, full solar recovery and midnight rollover", () => {
   const j = new Journey();
+  j.autopilot = true;
   Object.assign(j, { hour: 23, extension: 0, requested: false, charge: 2 });
   run(j, 14);
   assert.equal(j.day, 2);
@@ -52,8 +55,33 @@ test("automatic dawn stop, depletion, full solar recovery and midnight rollover"
 });
 test("stowed panels provide no daytime charge", () => {
   const j = new Journey();
+  j.autopilot = true;
   j.requested = false;
   run(j, 35);
   assert.equal(j.charge, 52);
   assert.equal(j.distance, 0);
+});
+import { Walker } from "../src/ship.ts";
+test("vehicle commands require the corresponding cab station in walk view", () => {
+  const j = new Journey();
+  const w = new Walker({ x: 0, z: 0, deck: 1 });
+  j.operate(w, false);
+  assert.equal(j.requested, true);
+  assert.equal(j.autopilot, false);
+  w.p = { x: -1, z: -8, deck: 0 };
+  j.operate(w, true);
+  assert.equal(j.requested, true);
+  j.operate(w, false);
+  assert.equal(j.requested, false);
+  j.hour = 20;
+  run(j, 10);
+  assert.equal(j.distance, 0);
+  w.p.x = -3;
+  j.operate(w, false);
+  assert.equal(j.requested, false);
+  run(j, 5);
+  assert.equal(j.speed, 5);
+  j.operate(w, false);
+  run(j, 3);
+  assert.equal(j.speed, 0);
 });
