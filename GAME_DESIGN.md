@@ -1,0 +1,80 @@
+# Sanctuary in Transit
+
+Working title · Design brief for the HTML5 game. The repository currently contains a rendering test. The following describes the intended game.
+
+## 1. The vibe
+
+> You are on a journey, even while sleeping.
+
+The player can get up, walk through a familiar room, step onto a steel catwalk and watch the forest slide by. The homeship carries everyone toward the same destination, even when nobody is giving orders. Preserve that feeling of riding a train through unfamiliar country.
+
+### Home and landscape
+
+Use the scale and exterior walkways of a Caterpillar 794 AC mining truck as a reference. Imagine living quarters where the haul body once sat. Connect rooms, machinery, lookout points and weapons with doors, stairs and railed walkways. Make it possible to recognize the way home from a glance at a doorway.
+
+Earth after the collapse is lush. A clearing can be full of life and still offer almost nothing safe to eat. The families cannot settle here. The route is fixed, but the reason for choosing its destination is open. They may have heard of a region with abundant resources or learned how to farm again and need fertile soil.
+
+The player leads the group, an ordinary man trained to operate and maintain the machine. Start with perhaps two small families. Keep the changing population at or below fifteen. People follow their own routines, respond to alarms and can die. Show what is at stake through ordinary moments, such as someone putting a meal aside to take watch.
+
+The tone is a cozy apocalypse. Leave time between threats for people to resume their lives. Keep the living quarters safe throughout the MVP. Reserve a possible single invasion for a later story climax. Dangerous room-by-room exploration belongs off the ship.
+
+### Two views of one place
+
+| View | Composition | Play |
+| --- | --- | --- |
+| Primary | Elevated third person, looking down with the bow toward screen north. Align room walls with the screen axes. Remove the diagonal 45-degree rotation. | Walk between rooms, operate equipment, repair systems and explore sites on foot. |
+| Scenic | Side-on along exterior walkways, with a view past the railing to the landscape. | Keep movement responsive. The player can fight here. Every danger gets an advance alarm, even during quiet scenic moments. |
+
+Use restrained detail, realistic proportions and readable silhouettes. Keep the warmth of the interior against the greens outside. Avoid exaggerated cartoon shapes and dense surface grime. A useful framing test from the concept discussion shows the leader at a console, several rooms visible around him and grass passing under the vehicle in a forest clearing.
+
+### Defense during travel
+
+1. During normal travel the homeship follows its course automatically. The player moves around freely. Simple stop and go commands remain an option.
+2. An alarm identifies an approaching threat early enough to reach a station. Crew members respond independently. Give the player time to see what they are doing.
+3. In combat the player gains limited control over the homeship and uses mounted weapons against rival heavy vehicles, smaller attackers or raiders on foot. Ranged positioning matters. Breaking contact with everyone alive counts as success.
+4. Damage can reduce speed, disable equipment or force a stop. Visit the affected system, repair or replace it and get moving again. Let damage persist when the crew can only manage a partial recovery.
+5. Restore the sound and rhythm of ordinary travel. A small upgrade or a replacement part should change what the crew can do next time.
+
+Off the ship, use the same top-down controls to search bounded sites for parts and fuel. Give cover and sight lines a purpose. A successful trip ends with getting supplies back to the families.
+
+### Energy and forced stops
+
+The homeship runs on stored energy. A fueled reactor provides high output. Solar and wind replenish batteries slowly. Running out of reactor fuel still leaves the energy already stored in the batteries available for travel.
+
+| Condition | Consequence | Recovery |
+| --- | --- | --- |
+| Reactor fuel exhausted | The battery must cover any shortfall in renewable output. | Find fuel or rely on slower renewable charging. |
+| Battery depleted and generation insufficient | Propulsion stops. Exposure to raiders grows. | Resume once enough energy is available. |
+| Wheel broken | The homeship stops even with full batteries. | Repair or replace the wheel. |
+| Multiple failures | Each unresolved fault still matters. | Clear every condition preventing travel. |
+
+Stop duration follows the cause. Terrain may influence where the player prefers to stop. Keep preparation light. The strategic choice is how much time and exposure the crew can afford in order to conserve fuel.
+
+## 2. The technology
+
+### Project constraints
+
+Build a custom 3D browser game with fixed camera perspectives. Use Node.js for tooling, TypeScript for game code, Vite for development and builds, and Three.js for WebGL rendering. Keep gameplay logic independent of the renderer. Add low-level libraries only for concrete needs. Build original assets and gameplay systems. The starter's orbit control is a rendering aid and should leave the playable build.
+
+### Proposed implementation
+
+These are starting points for prototyping. Exact dimensions, timing, weapon behavior and camera parameters require playtesting.
+
+- **Movement and cameras.** Keep onboard positions relative to the deck. Track route distance separately and use it to move nearby scenery. Entering the walkway changes framing and the audio mix while preserving player position and simulation time. Fade obstructing roofs or walls. Test orthographic and narrow perspective projections for interior readability.
+- **Simulation.** Start with a fixed update step, initially 60 Hz. Store crew, ship systems and threats as plain data with stable IDs. Update movement, energy, damage, weapons and crew behavior independently of frame rate. Use simple character volumes, box colliders and raycasts for visibility and shots.
+- **Warnings.** Schedule detection, alarm and earliest possible damage in that order. Feed the same bearing, location and arrival estimate to crew behavior, sound and the HUD. A camera change must never skip the warning interval.
+- **Crew.** Start with authored paths between rooms and stations. Give each person a routine and a response to an alarm. When danger clears, let them resume work or help with repairs.
+- **Presentation.** Build modular floors, walls, rails and machinery on a common scale. Try Blender and GLB with simple rigs and separate collision shapes. Instance repeated parts where useful. Measure frame time, draw calls and load size before adding visual effects.
+- **Interface and audio.** Use HTML and CSS over the canvas for speed, battery, generation source, faults, crew alerts and threat direction. Mix engine rumble with interior hum or exterior wind. Lower ambient sound during alarms and pair audio alerts with visible cues.
+- **Content and saves.** Keep tunable rates, repair costs, roles and encounters in validated data. Save route progress, crew health, supplies, ship condition, battery, fuel and encounter state. Start with a small versioned browser save.
+
+### Proposed playable milestones
+
+1. **Walk through a moving home.** Cross from a furnished room to a catwalk and back. A crew member continues a routine. The landscape advances while the player stands still. Both cameras preserve control and orientation.
+2. **Survive one attack.** Signal a hostile vehicle, let the player reach a weapon and allow escape. Verify that switching views cannot cause an unannounced hit.
+3. **Recover mobility.** Test a broken wheel, an empty battery and both together. Show why the ship stopped and let the player fix each cause. Test one upgrade that changes the next journey.
+4. **Return from a scavenging trip.** Explore one small site, use cover, collect a needed part and bring it back to restore a system.
+
+### Open design questions
+
+How much steering should combat allow? Can the player order a voluntary stop? What happens to the homeship during a scavenging trip? Which destination story fits the families? Set the vehicle dimensions, camera pitch and walking speed together after testing the first room and walkway.
