@@ -9,7 +9,7 @@ import {
   destination,
   wheelStops,
   ladderTop,
-  ladderFoot,
+  ladderFoot, midpoint,
   roadHeight,
   links,
 
@@ -293,6 +293,66 @@ export function deck(d: number) {
   g.position.y = d === roofDeck ? 2 * rise + ridgeRise : d * rise;
   return g;
 }
+function serviceDeck() {
+  const p = new Parts(),
+    b = p.box.bind(p);
+  const copper = 0xdc7438,
+    cyan = 0x67efed;
+  // Build the cutaway directly from the walkable plan, including motor plinths.
+  for (let z = -10; z <= 7; z++) {
+    for (let x = -3; x <= 3; x++) {
+      if (tile(-1, x, z) === "void") continue;
+      b(x, -0.09, z, 1, 0.16, 1, dark);
+      b(x, -0.01, z, 0.96, 0.025, 0.96, steel);
+      for (const s of [-1, 1]) {
+        if (!x) b(s * 0.39, 0.01, z, 0.035, 0.015, 0.86, gold);
+        if (tile(-1, x + s, z) === "void") {
+          b(x + s * 0.54, 0.4, z, 0.08, 0.85, 1, dark);
+          b(x + s * 0.52, 0.84, z, 0.09, 0.05, 1, trim);
+          if (z % 2 === 0) b(x + s * 0.49, 0.61, z, 0.04, 0.09, 0.65, cyan);
+        }
+        if (tile(-1, x, z + s) === "void")
+          b(x, 0.24, z + s * 0.54, 1, 0.5, 0.08, dark);
+      }
+    }
+  }
+  const drum = new T.CylinderGeometry(1, 1, 1, 20);
+  for (const s of [-1, 1]) {
+    // Low board racks along the aft bulkhead, with paired orange power trunks.
+    for (let i = 1; i <= 3; i++) {
+      const x = s * i;
+      b(x, 0.56, -7.19, 0.96, 1.12, 0.28, dark);
+      b(x, 1.13, -7.1, 0.88, 0.05, 0.05, s < 0 ? cyan : gold);
+      b(x, 1.12, -7.31, 0.88, 0.055, 0.38, 0x287763);
+      for (let j = -2; j <= 2; j++) {
+        b(x + j * 0.16, 1.19, -7.29, 0.115, 0.1, 0.23, s < 0 ? trim : 0x15212b);
+        b(x + j * 0.16, 1.17, -7.45, 0.06, 0.05, 0.04, j === i ? gold : cyan);
+        b(x + j * 0.16, 0.46, -7.35, 0.08, 0.45, 0.055, steel);
+      }
+      b(x, 0.18, -7.37, 1, 0.055, 0.055, copper);
+    }
+    for (const h of [0.15, 0.29])
+      b(s * 0.5, h, -2.6, 0.055, 0.06, 10.2, copper);
+    // Coaxial traction motors with cooling fins, exposed windings and output hubs.
+    b(s * 1.5, 0.1, 5.1, 1.96, 0.2, 2.8, dark);
+    const ring = (x: number, r: number, w: number, color: number) =>
+      b(s * x, 0.89, 5.1, r, w, r, color, Math.PI / 2, drum);
+    ring(2.69, 0.24, 1.1, trim);
+    ring(1.55, 0.68, 1.86, steel);
+    for (let i = 0; i < 10; i++) ring(1.12 + i * 0.1, 0.76, 0.05, 0x468888);
+    for (const x of [0.93, 2.22]) {
+      ring(x, 0.71, 0.24, copper);
+      for (const offset of [-0.14, 0.14]) ring(x + offset, 0.75, 0.06, trim);
+    }
+    ring(0.64, 0.46, 0.14, dark);
+    ring(2.52, 0.39, 0.22, gold);
+    b(s * 1.55, 1.57, 5.1, 0.61, 0.16, 0.48, dark);
+    b(s * 1.55, 1.66, 5.1, 0.43, 0.04, 0.08, cyan);
+  }
+  const group = p.finish();
+  group.position.y = -rise;
+  return group;
+}
 export function chassis() {
   const parts = new Parts(),
     b = parts.box.bind(parts);
@@ -301,73 +361,77 @@ export function chassis() {
   const tire = new T.CylinderGeometry(1, 1, 1, 40);
   // Narrow frame, exposed cab and a stepped radiator nose.
   b(0, -1.18, 0, 6.5, 1.85, 15, dark);
-  b(0, -1.55, -8.2, 7.28, 3.07, 2.45, yellow);
-  b(0, -1.43, -9.45, 6.46, 2.78, 0.18, black);
-  for (let i = -16; i <= 16; i++)
-    b(i * 0.18, -1.4, -9.56, 0.036, 2.5, 0.04, 0x625446);
-  for (let i = -5; i <= 5; i++)
-    b(0, i * 0.21 - 1.42, -9.6, 6.26, 0.056, 0.1, 0x4b4038);
+  for (const side of [-1, 1]) {
+    b(side * 2.07, -1.55, -8.2, 3.14, 3.07, 2.45, yellow);
+    b(side * 1.87, -1.43, -9.45, 2.72, 2.78, 0.18, black);
+    for (let i = 3; i <= 16; i++)
+      b(side * i * 0.18, -1.4, -9.56, 0.036, 2.5, 0.04, 0x625446);
+    for (let i = -5; i <= 5; i++)
+      b(side * 1.82, i * 0.21 - 1.42, -9.6, 2.6, 0.056, 0.1, 0x4b4038);
+    b(side * 0.55, -1.03, -9.63, 0.08, 1.82, 0.09, gold);
+  }
+  b(0, -2.48, -8.2, 1, 1.16, 2.45, yellow);
+  b(0, -1.98, -10, 1, 0.16, 1, steel);
   b(0, -3, -9.61, 7.65, 0.41, 0.58, yellow);
   b(0, -0.11, -8.51, 8.8, 0.18, 2.32, yellow);
-  // Horizontal travel includes half a flat landing at each end.
-  const { x: top, z } = ladderTop;
-  const foot = ladderFoot.x;
-  const run = top - foot - 1;
-  const count = run * 10;
-  const flight = new Parts();
-  const stepBox = flight.box.bind(flight);
-  for (const [x, y] of [
-    [top, 0],
-    [foot, roadHeight],
-  ]) {
-    stepBox(x, y - 0.08, z, 1, 0.16, 1, steel);
-    for (let i = -2; i <= 2; i++)
-      stepBox(x + i * 0.18, y + 0.012, z, 0.095, 0.024, 0.91, gold);
+  const { z } = ladderTop;
+  const fixed = new Parts(),
+    lower = new Parts();
+  for (const [high, low, drop, parts] of [
+    [ladderTop.x, midpoint.x, rise, fixed],
+    [midpoint.x, ladderFoot.x, -roadHeight - rise, lower],
+  ] as const) {
+    const step = parts.box.bind(parts);
+    for (const x of [high, low]) {
+      if (x === midpoint.x && parts === lower) continue;
+      const y = x === high ? 0 : -drop;
+      step(x, y - 0.08, z, 1, 0.16, 1, steel);
+      for (let i = -2; i <= 2; i++)
+        step(x + i * 0.18, y + 0.012, z, 0.095, 0.024, 0.91, gold);
+      const edge = x === low && parts === lower ? 1 : -1;
+      step(x, y + 0.61, z + edge * 0.46, 1, 0.055, 0.06, gold);
+      step(x, y + 0.3, z + edge * 0.46, 0.055, 0.62, 0.055, steel);
+    }
+    for (let i = 0; i < 11; i++) {
+      const f = (i + 0.5) / 11;
+      step(high - 0.5 - f, -drop * f - 0.05, z, 0.11, 0.1, 0.9, yellow);
+      step(high - 0.5 - f, -drop * f, z, 0.035, 0.02, 0.9, trim);
+    }
+    for (const s of [-1, 1]) {
+      step(
+        high - 1,
+        0.61 - drop / 2,
+        z + s * 0.46,
+        Math.hypot(1, drop),
+        0.055,
+        0.055,
+        gold,
+        Math.atan(drop),
+      );
+      for (const f of [0, 0.5, 1])
+        step(
+          high - 0.5 - f,
+          0.3 - drop * f,
+          z + s * 0.46,
+          0.055,
+          0.62,
+          0.055,
+          steel,
+        );
+    }
   }
   b(3, -0.08, -10, 3, 0.16, 1, steel);
-  b(3, -0.08, z, 1, 0.16, 1, steel);
-  for (let j = 0; j < count; j++) {
-    const f = (j + 0.5) / count;
-    const x = top - 0.5 - run * f,
-      y = roadHeight * f;
-    stepBox(x, y - 0.045, z, run / count, 0.09, 0.9, yellow);
-    stepBox(x, y, z, 0.035, 0.018, 0.9, trim);
-    if (j % 4 === 0)
-      for (const s of [-1, 1])
-        stepBox(x, y + 0.29, z + s * 0.46, 0.045, 0.58, 0.045, gold);
-  }
-  for (const s of [-1, 1]) {
-    stepBox(
-      (top + foot) / 2,
-      roadHeight / 2 + 0.58,
-      z + s * 0.46,
-      Math.hypot(run, roadHeight),
-      0.055,
-      0.055,
-      gold,
-      Math.atan2(-roadHeight, run),
-    );
-    for (const [x, y] of [
-      [top - 0.5, 0],
-      [foot + 0.5, roadHeight],
-    ])
-      stepBox(x, y + 0.29, z + s * 0.46, 0.055, 0.58, 0.055, steel);
-  }
-  for (const [x, y] of [
-    [top, 0],
-    [foot, roadHeight],
-  ]) {
-    if (x === top) stepBox(x, y + 0.61, z - 0.46, 0.99, 0.055, 0.06, gold);
-    stepBox(
-      x + (x === top ? 0.46 : -0.46),
-      y + 0.3,
-      z - 0.46,
-      0.05,
-      0.62,
-      0.05,
-      steel,
-    );
-  }
+  fixed.box(3, -0.08, z, 1, 0.16, 1, steel);
+  // Railing-mounted aerial and sealed junction box.
+  b(4, -0.01, -10.46, 0.24, 0.22, 0.19, dark);
+  b(4, 1.67, -10.46, 0.055, 3.35, 0.055, steel);
+  b(4, 0.57, -10.42, 0.48, 0.42, 0.18, dark);
+  b(4, 0.57, -10.32, 0.41, 0.34, 0.04, yellow);
+  b(4.12, 0.57, -10.29, 0.045, 0.12, 0.04, steel);
+  for (let i = 0; i < 6; i++)
+    b(4, 3.1, -10.91 + i * 0.18, 0.93 - i * 0.08, 0.035, 0.035, dark);
+  b(4, 3.1, -10.46, 0.04, 0.04, 1.26, dark);
+  b(4, 3.36, -10.46, 0.09, 0.09, 0.09, 0xff482a);
   b(3, 0.61, z - 0.46, 1, 0.055, 0.06, gold);
   b(3.46, 0.61, z, 0.06, 0.055, 1, gold);
   b(4, 0.61, -10.46, 1, 0.055, 0.06, gold);
@@ -399,7 +463,9 @@ export function chassis() {
     for (let j = 0; j < 3; j++)
       b(s * (4.5 + j * 0.11), -0.57, 0, 0.083, 0.09, 5.85, 0xd8651b);
   }
-  const body = parts.finish(),
+  const body = new T.Group(),
+    shell = parts.finish(),
+    service = serviceDeck(),
     wheels: T.Group[] = [];
   // Both wheels rotate about the same X axis, so batch them per axle.
   for (const z of [-5.36, 5.1]) {
@@ -448,9 +514,10 @@ export function chassis() {
     body.add(axle);
     wheels.push(axle);
   }
-  const stairs = flight.finish();
-  body.add(stairs);
-  return { body, wheels, stairs };
+  const stairs = lower.finish();
+  stairs.position.y = -rise;
+  body.add(shell, service, fixed.finish(), stairs);
+  return { body, wheels, stairs, shell, service };
 }
 export function person() {
   const actor = new T.Group();
@@ -662,11 +729,6 @@ export function fittings() {
   }
   for (let j = 0; j < 4; j++)
     light.box(-2.95 + j * 0.84, 1.71, -9.59, 0.42, 0.09, 0.12, 0xe2ffff);
-  b(-3.62, 4.99, -7.09, 0.045, 3.35, 0.045, dark);
-  for (let j = 0; j < 6; j++)
-    b(-3.62, 6.4, -7.56 + j * 0.18, 0.93 - j * 0.08, 0.032, 0.035, dark);
-  b(-3.62, 6.4, -7.09, 0.04, 0.04, 1.26, dark);
-  light.box(-3.62, 6.68, -7.09, 0.083, 0.085, 0.083, 0xff482a);
   const g = p.finish();
   g.add(light.finish(new T.MeshBasicMaterial()));
   return g;
@@ -721,7 +783,7 @@ export function cab() {
   const patio = cabLabel("PATIO →", gold);
   patio.position.set(1.48, 0.048, -8);
   patio.rotation.x = -Math.PI / 2;
-  const ladder = cabLabel("↓ ROAD", gold);
+  const ladder = cabLabel("↑ STEPS", gold);
   ladder.position.set(2, 0.06, -9);
   ladder.rotation.x = -Math.PI / 2;
   labels.push(patio, ladder);

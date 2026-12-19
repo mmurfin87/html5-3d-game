@@ -91,7 +91,7 @@ test("all floor cells and walkways reachable from spawn", () => {
       [0, -1],
     ])
       todo.push({ deck, x: x + dx, z: z + dz });
-    for (const r of rearPassages(p)) todo.push(r.end);
+    for (const r of [...rearPassages(p), ...frontPassages(p)]) todo.push(r.end);
     const link = passage(p);
     if (link) todo.push(link.end);
   }
@@ -132,46 +132,72 @@ test("walk from Habitat spawn to the cab via the Engineering landing", () => {
   walk(1, 0, 62);
   assert.equal(stationAt(w.p), "map");
 });
-test("cab, patio, road and back with a reversible ladder", () => {
+import { ladderTop, ladderFoot, midpoint, frontPassages } from "../src/ship.ts";
+test("hold left from patio to road, reverse and return without remapping", () => {
   const w = new Walker({ deck: 0, x: 0, z: -8 });
-  const hold = (x, z, n, parked = true) => {
-    for (let i = 0; i < n; i++) w.step(x, z, 1 / 60, parked);
+  const hold = (x, z, n) => {
+    for (let i = 0; i < n; i++) w.step(x, z, 1 / 60);
   };
   hold(1, 0, 41);
-  hold(0, -1, 64);
-  assert.equal(passage(w.p).end.deck, -2);
-  hold(0, 1, 100, false);
-  assert.equal(w.offboard, false);
-  hold(0, 1, 40);
-  assert.ok(w.onLadder);
-  hold(0, -1, 40);
-  assert.equal(w.offboard, false);
-  hold(0, 1, 83);
-  assert.equal(w.p.deck, -2);
-  hold(0, 1, 60);
-  assert.ok(w.p.z < -12);
-  hold(0, -1, 150);
-  assert.equal(w.offboard, false);
+  hold(0, -1, 72);
+  assert.deepEqual(passage(w.p).end, midpoint);
+  hold(-1, 0, 21);
+  assert.ok(w.route);
   hold(1, 0, 21);
-  hold(0, 1, 62);
-  hold(-1, 0, 83);
-  hold(0, -1, 18);
-  assert.equal(stationAt(w.p), "solar");
+  assert.equal(w.p.deck, 0);
+  hold(-1, 0, 100);
+  assert.equal(w.p.deck, -2);
+  hold(0, -1, 60);
+  assert.ok(w.p.z < -12);
+  hold(0, 1, 80);
+  hold(1, 0, 105);
+  assert.equal(w.p.deck, 0);
+  assert.ok(w.p.x > 2);
+  assert.equal(w.offboard, false);
+  hold(0, 1, 60);
+  assert.equal(tile(0, Math.round(w.p.x), Math.round(w.p.z)), "patio");
 });
 
-import { ladderTop, ladderFoot } from "../src/ship.ts";
-test("front flight follows the tread centerline and stays level over both landing halves", () => {
-  assert.equal(ladderTop.x - ladderFoot.x, 3);
-  for (const start of [ladderTop, ladderFoot]) {
+test("service landing stays connected to patio and both rooms during travel", () => {
+  const w = new Walker({ ...ladderTop });
+  const hold = (x, z, n) => {
+    for (let i = 0; i < n; i++) {
+      w.step(x, z, 1 / 60, false);
+      assert.equal(w.offboard, false);
+    }
+  };
+  hold(-1, 0, 100);
+  assert.equal(w.p.deck, -1);
+  assert.equal(frontPassages(w.p).length, 2);
+  hold(0, 1, 42);
+  for (const side of [-1, 1]) {
+    hold(side, 0, 68);
+    assert.equal(Math.round(w.p.x), side * 3);
+    hold(-side, 0, 68);
+  }
+  hold(0, 1, 350);
+  assert.equal(Math.round(w.p.z), 7);
+  hold(0, -1, 400);
+  assert.equal(Math.round(w.p.z), -11);
+  hold(1, 0, 46);
+  assert.equal(w.p.deck, 0);
+  assert.equal(w.route, undefined);
+});
+
+test("each front flight has one slope between level landing halves", () => {
+  for (const [start, end] of [
+    [ladderFoot, midpoint],
+    [midpoint, ladderTop],
+  ]) {
+    assert.equal(end.x - start.x, 2);
     const w = new Walker({ ...start });
-    const dir = start.deck === 0 ? 1 : -1;
-    for (let i = 0; i < 83; i++) {
-      w.step(0, dir, 1 / 60);
-      assert.equal(w.p.z, ladderTop.z);
-      const expected = Math.max(-2, Math.min(0, w.p.x - (ladderTop.x - 0.5)));
+    for (let i = 0; i < 41; i++) {
+      w.step(1, 0, 1 / 60);
+      const expected =
+        start.deck + Math.max(0, Math.min(1, w.p.x - start.x - 0.5));
       assert.ok(Math.abs(w.height - expected) < 1e-8);
     }
-    assert.deepEqual(w.p, dir === 1 ? ladderFoot : ladderTop);
+    assert.equal(w.p.deck, end.deck);
   }
 });
 
@@ -243,18 +269,19 @@ test("enter off-center, sidestep across each flight and stop at both rails", () 
     [switchback[2], 0, -1, "x", 1],
     [{ deck: 0, x: -2, z: 2 }, 0, -1, "x", 1],
     [{ deck: 0, x: 5, z: 3 }, 0, 1, "z", -1],
-    [ladderTop, 0, 1, "z", -1],
+    [ladderTop, -1, 0, "z", 1],
+    [ladderFoot, 1, 0, "z", 1],
   ]) {
     const w = new Walker({ ...start, [axis]: start[axis] + 0.2 });
     const hold = (x, z, n) => {
       for (let i = 0; i < n; i++) w.step(x, z, 1 / 60);
     };
-    hold(dx, dz, start === ladderTop ? 41 : 21);
+    hold(dx, dz, 21);
     assert.ok(w.route);
     assert.equal(w.p[axis], start[axis] + 0.2);
     const height = w.height;
     for (const sign of [-1, 1]) {
-      hold(Math.abs(dz) * side * sign, dx * sign, 20);
+      hold(Math.abs(dz) * side * sign, Math.abs(dx) * sign, 20);
       const offset = (w.p[axis] - start[axis]) * sign;
       assert.ok(offset > 0.28 && offset <= 0.3);
       assert.ok(Math.abs(w.height - height) < 1e-10);

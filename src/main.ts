@@ -5,7 +5,7 @@ import { highway } from "./highway.ts";
 import { atmosphere, daylightFactor } from "./sky.ts";
 import * as T from "three";
 import {
-  rearPassages,
+  rearPassages, frontPassages,
   roofDeck,
   roadHeight,
   decks,
@@ -37,7 +37,7 @@ const sky = atmosphere(scene),
   road = highway(scene);
 const journey = new Journey();
 const arrays = solar();
-const { body, wheels, stairs } = chassis();
+const { body, wheels, stairs, shell, service } = chassis();
 const levels = decks.map((_, i) => deck(i));
 const { actor, limbs } = person();
 const canopy = roof(),
@@ -298,9 +298,13 @@ function setText(node: Element, value: string) {
 }
 function render() {
   const { x, z, deck: d } = player;
-  stairs.scale.y = 1 - 0.24 * journey.stairLift;
+  const below = d === -1 && !walker.side && !walker.route;
+  const cutaway = !overview && (below || (walker.route?.direction && z < 0) || d === -2);
+  shell.visible = cockpit.root.visible = !cutaway;
+  service.visible = !!cutaway;
+  stairs.scale.y = 1 - 0.42 * journey.stairLift;
   const y =
-    walker.height * (walker.offboard ? -roadHeight / 2 : rise) +
+    walker.height * rise + Math.max(0, -walker.height - 1) * (roadHeight + 2 * rise) +
     Math.max(0, walker.height - 2) * (ridgeRise - rise);
   actor.position.set(x, y + 0.045, z);
   if (cabUI.seated) actor.position.set(cabUI.seat.x, 0.2, cabUI.seat.z - 0.09);
@@ -309,14 +313,14 @@ function render() {
     overview ||
     walker.height > 2 ||
     d === roofDeck ||
-    walker.offboard ||
+
     (Math.abs(side) > 0.93 && walker.side !== 0);
   details.visible = canopy.visible = outside;
-  rear.top.visible = outside || !!walker.route?.direction || (d === 2 && Math.abs(x) > 1.25);
+  rear.top.visible = outside || (!!walker.route?.direction && z > 0) || (d === 2 && Math.abs(x) > 1.25);
   arrays.root.visible = outside;
   arrays.update(journey.extension);
   levels.forEach(
-    (g, i) => (g.visible = outside || i <= Math.floor(walker.height)),
+    (g, i) => (g.visible = outside || (!cutaway && i <= Math.floor(walker.height))),
   );
   road(journey.distance);
   wheels.forEach((w) => (w.rotation.x = -journey.distance / 2.09));
@@ -363,10 +367,10 @@ function render() {
     camera.position.lerp(new T.Vector3(-1.5, 0.44 + range * 0.91, -8.42 + range * 0.415), close);
   }
   camera.lookAt(center);
-  if (walker.offboard) {
-    const range = Math.max(10, 9 / camera.aspect);
-    camera.position.set(x, y + 0.52 + range * 0.47, z - range * 0.88);
-    camera.lookAt(x, y + 0.52, z);
+  if (cutaway || (d === 0 && z < -9.5)) {
+    const range = Math.max(7.6, 9 / camera.aspect);
+    camera.position.set(x, y + range * 0.96, z + range * 0.28);
+    camera.lookAt(x, y, z);
   }
   if (overview) {
     const focus = new T.Vector3(0, 0.45, -0.55);
@@ -389,12 +393,14 @@ function render() {
   const inCab = d === 0 && z <= -7.5 && x >= -3.5 && !patio;
   const link = walker.route ?? passage(player);
   if (action.hidden !== (overview || !link)) action.hidden = overview || !link;
-  const choices = rearPassages(player);
+  const choices = z < 0 ? frontPassages(player) : rearPassages(player);
   const flight = walker.route?.direction;
   if (flight || choices.length) {
     setText(action, flight ? (flight.x ? "← / →  Climb" : "↑ / ↓  Climb")
-      : choices.map(({ direction: dir, sign }) => {
+      : choices.map(({ direction: dir, sign, end }) => {
           const arrow = dir.x ? (dir.x > 0 ? "→" : "←") : (dir.z > 0 ? "↓" : "↑");
+          if (end.deck === -2 && (journey.speed || journey.stairLift)) return "Road stairs raised";
+          if (z < 0) return arrow + (end.deck === -2 ? " Road" : end.deck === 0 ? " Patio" : " Landing");
           return arrow + (sign < 0 ? " Ascend" : " Descend");
         }).join(" · "));
   }
@@ -403,22 +409,16 @@ function render() {
       action,
       walker.route
         ? "↑ / ↓  Climb"
-        : link.end.deck === -2
-          ? journey.speed > 0 || journey.stairLift > 0
-            ? "Wait for stairs"
-            : "↓ Road · → Patio"
-          : link.start.deck === -2
-            ? "↑ Patio"
-            : (link.sign < 0 ? "↑  " : "↓  ") +
+        : (link.sign < 0 ? "↑  " : "↓  ") +
               (decks[link.end.deck] ?? "Wheel gangway"),
     );
   setText(
     status,
-    flight || (d > 2 && d < roofDeck) ? "Rear stairs"
+    flight && z < 0 ? "Front stairs"
+    : below ? (z < -9.5 ? "Service landing" : z < -7.5 ? "Electronics" : z < 2.5 ? "Service corridor" : "Motor bay")
+    : flight || (d > 2 && d < roofDeck) ? "Rear stairs"
     : d === 2 && z >= 7.5 ? "Rear gangway"
-    : walker.onLadder
-      ? "Front ladder"
-      : d === -2
+    : d === -2
         ? "Interstate"
         : patio
           ? "01 / Patio"
@@ -432,10 +432,12 @@ function render() {
     ? ""
     : d >= 2 && z >= 7.5
       ? "Roof  ↓ → ↑　·　Greenhouse  ↓ ← ↑"
-    : walker.offboard
-      ? "↑ Climb to patio　·　↓ Descend"
+    : d === -2 && !walker.route ? "↓ Return to stairs　·　→ Climb"
+    : below && z > -10.5 ? "↑ Front stairs　·　↓ Rear motors"
+    : walker.offboard || below || (flight && z < 0)
+      ? "← Road　·　↓ Electronics at midpoint　·　→ Patio"
       : patio
-        ? "Striped landing · ↓ Descend · → Return to patio"
+        ? "↑ Striped landing · ← Descend · → Patio"
         : inCab
           ? "Face a station or tap it · E to interact"
           : d === -1

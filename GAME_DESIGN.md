@@ -65,6 +65,12 @@ Place the centers of adjacent-deck landings two grid cells apart along the direc
 
 Give each direction one meaning at a landing. On interior stairs, Up climbs toward the bow and Down descends toward the stern. On a switchback, follow the direction of each flight. The two-cell rule describes the layout. Players can enter anywhere they fit between the rails, keep their lateral position while climbing, and step sideways or diagonally on the treads. Let them turn as soon as their feet clear the bend. Rails prevent stepping off the sides of a flight. The player can release to pause or reverse to back out.
 
+### Front stairs and electric drive
+
+Keep the same camera orientation on the patio, stairs, service deck and road. At Z −11, travel left from X 2 to the service landing at X 0 and left again to the road at X −2. Each flight follows the two-cell rule. Only the lower flight retracts. Occupying that flight or the pavement inhibits departure.
+
+From the middle landing, Down leads through the grille into a 7 × 2 electronics room. The battery management and motor control boards flank a one-cell center corridor to the 5 × 5 rear bay. Leave a clear path between the two rear traction motors. The electronics, motors and front railing antenna box have no player controls yet.
+
 ### Rear greenhouse switchback
 
 The center aisle opens onto a nine-cell gangway across the stern. Start two cells left of center. Each flight rises one third of the distance to the roof. Each bend has a shared flat landing where the player can stop, turn or reverse.

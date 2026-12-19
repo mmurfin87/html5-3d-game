@@ -27,7 +27,9 @@ export function destination({ x, z, deck }: Position) {
 }
 export const roadDeck = -2;
 export const ladderTop = { deck: 0, x: 2, z: -11 };
-export const ladderFoot = { deck: roadDeck, x: -1, z: -11 };
+export const ladderFoot = { deck: roadDeck, x: -2, z: -11 };
+export const midpoint = { deck: -1, x: 0, z: -11 };
+export const frontSteps = [ladderFoot, midpoint, ladderTop];
 export const roadHeight = -4.39;
 export function tile(d: number, x: number, z: number) {
   if (d === roadDeck)
@@ -45,6 +47,14 @@ export function tile(d: number, x: number, z: number) {
       (z === ladderTop.z && (x === ladderTop.x || x === 3)))
   )
     return "patio";
+  if (d === -1 && Math.abs(x) < 7) {
+    if (x === 0 && z === -11) return "landing";
+    if (x === 0 && z >= -10 && z <= 7) return "floor";
+    if (Math.abs(x) <= 3 && (z === -9 || z === -8)) return "floor";
+    if (Math.abs(x) <= 2 && z >= 3 && z <= 7)
+      return z >= 4 && z <= 6 ? "engine" : "floor";
+    return "void";
+  }
   if (d === -1) return Math.abs(x) === 7 && Math.abs(z) <= 7 ? "walk" : "void";
   const a = Math.abs(x),
     b = Math.abs(z);
@@ -123,13 +133,18 @@ export type Passage = {
   direction?: { x: number; z: number };
 };
 export function rearPassages(p: Position) {
-  if (p.z < 7.5 || p.deck < 2) return [];
-  const i = switchback.findIndex(a =>
+  return flights(p, switchback);
+}
+export function frontPassages(p: Position) {
+  return flights(p, frontSteps);
+}
+function flights(p: Position, points: Position[]) {
+  const i = points.findIndex(a =>
     a.deck === p.deck && a.x === Math.round(p.x) && a.z === Math.round(p.z));
   if (i < 0) return [];
-  const start = switchback[i];
-  return [i + 1, i - 1].filter(j => switchback[j]).map(j => {
-    const end = switchback[j];
+  const start = points[i];
+  return [i + 1, i - 1].filter(j => points[j]).map(j => {
+    const end = points[j];
     const direction = { x: (end.x - start.x) / 2, z: (end.z - start.z) / 2 };
     return { start, end, direction, sign: i - j, progress: 0 };
   });
@@ -139,12 +154,7 @@ export function passage(p: Position): Passage | undefined {
   const x = Math.round(p.x),
     z = Math.round(p.z),
     deck = p.deck;
-  if (z === ladderTop.z) {
-    if (deck === 0 && x === ladderTop.x)
-      return { start: ladderTop, end: ladderFoot, sign: 1, progress: 0 };
-    if (deck === roadDeck && x === ladderFoot.x)
-      return { start: ladderFoot, end: ladderTop, sign: -1, progress: 0 };
-  }
+  if (z === ladderTop.z) return frontPassages(p)[0];
   const next = destination(p);
   if (next !== undefined)
     return {
@@ -159,7 +169,7 @@ export function passage(p: Position): Passage | undefined {
     };
   if (
     wheelStops.includes(z) &&
-    ((deck === 0 && Math.abs(x) === 5) || deck === -1)
+    ((deck === 0 && Math.abs(x) === 5) || (deck === -1 && Math.abs(x) === 7))
   ) {
     const end = deck === 0 ? -1 : 0;
     return {
@@ -239,23 +249,13 @@ export class Walker {
       this.previous = input;
       this.frame = this.side;
     }
-    const x =
-      p.deck === roadDeck
-        ? -horizontal
-        : this.frame
-          ? vertical * this.frame
-          : horizontal;
-    const z =
-      p.deck === roadDeck
-        ? -vertical
-        : this.frame
-          ? -horizontal * this.frame
-          : vertical;
+    const x = this.frame ? vertical * this.frame : horizontal;
+    const z = this.frame ? -horizontal * this.frame : vertical;
     const scale = (dt * 2.9) / Math.max(1, Math.hypot(x, z));
     const distance = run ? scale * 1.7 : scale;
     if (!this.route && this.frame === this.side) {
-      const candidate = p.deck >= 2 && p.z >= 7.5
-        ? rearPassages(p).find(({ direction: dir }) =>
+      const candidate = Math.round(p.z) === ladderTop.z || (p.deck >= 2 && p.z >= 7.5)
+        ? (p.z < 0 ? frontPassages(p) : rearPassages(p)).find(({ direction: dir }) =>
             dir.x * horizontal + dir.z * vertical > 0)
         : passage(p);
       if (candidate && (candidate.direction || vertical === candidate.sign)) {
@@ -296,7 +296,6 @@ export class Walker {
       // The cab and wheel cameras map Left/Right to the width of the flight.
       let inputAcross = horizontal;
       if (direction && alongX) inputAcross = vertical;
-      else if (this.onLadder) inputAcross = -horizontal;
       else if (alongX) inputAcross = -horizontal * this.side;
       const rises = direction ? 1 : Math.abs(end.deck - start.deck);
       const advance = inputAlong * scale * length / (2 * rises);
@@ -319,11 +318,8 @@ export class Walker {
     }
     const before = { ...p };
     move(p, x * distance, z * distance);
-    // Stop at the center of the top landing when the climb key stays held.
-    if (p.deck === 0 && Math.round(p.x) === ladderTop.x && p.z < ladderTop.z)
-      p.z = ladderTop.z;
     // Center a doorway crossing on the narrow gangway.
-    if (p.deck === -1) p.x = Math.sign(p.x) * 7;
+    if (p.deck === -1 && this.side) p.x = Math.sign(p.x) * 7;
     if (p.deck >= 0) {
       if (Math.abs(before.x) < 4.5 && this.side) p.x = this.side * 4.71;
       if (!this.frame && this.side && Math.abs(p.x) > 5) p.x = 5 * this.side;

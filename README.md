@@ -37,7 +37,7 @@ For the greenhouse, start two cells right of the Habitat spawn and walk up the s
 
 For roof access, walk down the Greenhouse center aisle through the rear door. Turn left on the gangway and walk two cells to the striped landing. Follow **↓ → ↑** to the ridge, turning anywhere on each platform. Return with **↓ ← ↑**, then walk right to the door.
 
-The front stairs lift before departure and lower after the vehicle stops. Wait for the road prompt before descending.
+The lower front stairs lift before departure and lower after the vehicle stops. Wait for the road prompt before descending.
 
 For wheel access, take either Engineering catwalk and walk three cells toward the bow or stern from the center doorway. Hold down at a striped opening. Left and right follow the wheel gangway. Hold up at either striped landing to return to Engineering.
 
@@ -49,6 +49,8 @@ Each stair flight has two flat landing cells and one sloped cell per level cross
 
 ## Front patio and road access
 
-Walk right past the solar station through the cab door. Follow the ROAD marker toward the bow to the striped landing. While parked, hold Down to descend the front ladder. Release to pause, or reverse to climb. The ground camera faces the vehicle. You can walk a short stretch of pavement in front of it.
+Walk right out of the cab and follow the STEPS marker toward the bow. The radio mast and junction box are on the front patio rail. Hold **Left** to descend, **Right** to climb. Up and Down let you sidestep between the rails.
 
-Return to the foot of the ladder and hold Up. At the top, move right to clear the landing, then down onto the patio and left into the cab. Autopilot waits while you are on the ladder or road and can resume once you reach the patio.
+At the middle landing, walk **Down** through the grille into Electronics. Follow the center corridor to the rear motors. Walk Up to return to the landing. This route stays open while driving.
+
+While parked, continue left from the landing to the road. Walk Up onto the pavement and Down to return to the foot of the stairs. Autopilot waits until you are clear of the lower flight.
