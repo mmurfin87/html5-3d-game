@@ -398,11 +398,12 @@ export function chassis() {
   }
   const body = parts.finish(),
     wheels: T.Group[] = [];
-  for (const s of [-1, 1])
-    for (const z of [-5.36, 5.1]) {
-      const p = new Parts();
+  // Both wheels rotate about the same X axis, so batch them per axle.
+  for (const z of [-5.36, 5.1]) {
+    const p = new Parts();
+    for (const s of [-1, 1]) {
       function disc(offset: number, r: number, w: number, color: number) {
-        p.box(offset * s, 0, 0, r, w, r, color, Math.PI / 2, tire);
+        p.box((4 + offset) * s, 0, 0, r, w, r, color, Math.PI / 2, tire);
       }
       disc(0, 2.02, 1.98, 0x231f20);
       disc(0.96, 1.84, 0.17, 0x302b29);
@@ -420,7 +421,7 @@ export function chassis() {
             .multiply(new T.Matrix4().makeRotationY(e * 0.27))
             .scale(new T.Vector3(1, 0.16, 0.27))
             .setPosition(
-              e * 0.5,
+              s * 4 + e * 0.5,
               Math.cos(angle) * 2.01,
               Math.sin(angle) * 2.01,
             );
@@ -429,7 +430,7 @@ export function chassis() {
         }
         if (i % 3 === 0)
           p.box(
-            s * 1.37,
+            s * 5.37,
             0.61 * Math.cos(a),
             0.61 * Math.sin(a),
             0.084,
@@ -438,11 +439,12 @@ export function chassis() {
             trim,
           );
       }
-      const wheel = p.finish();
-      wheel.position.set(s * 4, -2.36, z);
-      body.add(wheel);
-      wheels.push(wheel);
     }
+    const axle = p.finish();
+    axle.position.set(0, -2.36, z);
+    body.add(axle);
+    wheels.push(axle);
+  }
   const stairs = flight.finish();
   body.add(stairs);
   return { body, wheels, stairs };

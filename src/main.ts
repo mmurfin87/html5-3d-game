@@ -156,6 +156,8 @@ function fitControls() {
   controls.style.width = controls.style.height = 100 / scale + "%";
   controls.style.transform = "scale(" + scale + ")";
 }
+let viewportChanged = true;
+canvas.addEventListener("webglcontextrestored", () => (viewportChanged = true));
 function resize() {
   const v = window.visualViewport;
   const w = Math.floor(
@@ -186,6 +188,7 @@ function resize() {
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(Math.min(devicePixelRatio, w < 600 ? 1.4 : 1.5));
   renderer.setSize(w, h, false);
+  viewportChanged = true;
 }
 new ResizeObserver(fitControls).observe(hud);
 resize();
@@ -470,14 +473,20 @@ function render() {
       " km",
   );
 }
+let renderedOverview: boolean | undefined;
 let last = performance.now(),
   carry = 0;
 renderer.setAnimationLoop((now) => {
   carry += Math.min(0.15, (now - last) / 1000);
   last = now;
+  // The sun and all animated geometry advance only on simulation ticks.
+  // Keep the previous canvas (including shadows) between identical frames.
+  if (carry < 1 / 60 && !viewportChanged && overview === renderedOverview) return;
   while (carry >= 1 / 60) {
     step(1 / 60);
     carry -= 1 / 60;
   }
   render();
+  renderedOverview = overview;
+  viewportChanged = false;
 });
