@@ -205,7 +205,33 @@ export class Walker {
     );
     return r.start.deck - r.sign * climbed;
   }
-  step(horizontal: number, vertical: number, dt: number, parked = true) {
+  stamina = 1;
+  running = false;
+  exhausted = false;
+  private recoveryDelay = 0;
+
+  step(horizontal: number, vertical: number, dt: number, parked = true, run = false) {
+    const canRun = run && !this.exhausted && !!(horizontal || vertical);
+    const result = this.travel(horizontal, vertical, dt, parked, canRun);
+    // Only actual strides on flat ground cost stamina.
+    this.running = canRun && result.stride;
+    if (this.running) {
+      this.stamina = Math.max(0, this.stamina - dt / 4);
+      this.recoveryDelay = 0.65;
+      if (this.stamina < 1e-9) {
+        this.stamina = 0;
+        this.exhausted = true;
+      }
+    } else if (this.recoveryDelay > 0) {
+      this.recoveryDelay = Math.max(0, this.recoveryDelay - dt);
+    } else {
+      this.stamina = Math.min(1, this.stamina + dt / 6);
+      if (this.stamina >= 0.3) this.exhausted = false;
+    }
+    return result;
+  }
+
+  private travel(horizontal: number, vertical: number, dt: number, parked: boolean, run: boolean) {
     const p = this.p;
     const input = horizontal + "," + vertical;
     if (input !== this.previous) {
@@ -225,6 +251,7 @@ export class Walker {
           ? -horizontal * this.frame
           : vertical;
     const scale = (dt * 2.9) / Math.max(1, Math.hypot(x, z));
+    const distance = run ? scale * 1.7 : scale;
     if (!this.route && this.frame === this.side) {
       const candidate = p.deck >= 2 && p.z >= 7.5
         ? rearPassages(p).find(({ direction: dir }) =>
@@ -233,7 +260,7 @@ export class Walker {
       if (candidate && (candidate.direction || vertical === candidate.sign)) {
         const { start, end } = candidate;
         const road = start.deck === roadDeck || end.deck === roadDeck;
-        if (!parked && road) return { x: 0, z: 0, climbing: false };
+        if (!parked && road) return { x: 0, z: 0, climbing: false, stride: false };
 
         // Walk freely on the platform until the leading edge meets the flight.
         const alongX = start.x !== end.x;
@@ -247,9 +274,9 @@ export class Walker {
           const shift = -Math.sign(across) * Math.min(scale, Math.abs(across) - clearance);
           if (alongX) p.z += shift;
           else p.x += shift;
-          return { x: alongX ? 0 : shift, z: alongX ? shift : 0, climbing: false };
+          return { x: alongX ? 0 : shift, z: alongX ? shift : 0, climbing: false, stride: false };
         }
-        if (forward + scale >= threshold || (alongX && !candidate.direction))
+        if (forward + distance >= threshold || (alongX && !candidate.direction))
           this.route = candidate;
       }
     }
@@ -287,10 +314,10 @@ export class Walker {
         if (!edge || distance < 0) p[axis] = landing[axis];
         this.route = undefined;
       }
-      return { x: p.x - before.x, z: p.z - before.z, climbing: advance !== 0 };
+      return { x: p.x - before.x, z: p.z - before.z, climbing: advance !== 0, stride: false };
     }
     const before = { ...p };
-    move(p, x * scale, z * scale);
+    move(p, x * distance, z * distance);
     // Stop at the center of the top landing when the climb key stays held.
     if (p.deck === 0 && Math.round(p.x) === ladderTop.x && p.z < ladderTop.z)
       p.z = ladderTop.z;
@@ -300,6 +327,7 @@ export class Walker {
       if (Math.abs(before.x) < 4.5 && this.side) p.x = this.side * 4.71;
       if (!this.frame && this.side && Math.abs(p.x) > 5) p.x = 5 * this.side;
     }
-    return { x: p.x - before.x, z: p.z - before.z, climbing: false };
+    const dx = p.x - before.x, dz = p.z - before.z;
+    return { x: dx, z: dz, climbing: false, stride: dx * x + dz * z > 0 };
   }
 }

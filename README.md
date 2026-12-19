@@ -27,6 +27,8 @@ On a phone, use portrait or landscape. The lower-left pad controls movement. The
 
 Start on deck 2, Habitat. Use WASD, the arrow keys or the touch pad. In the overhead view, up moves toward the bow. On Engineering, walk sideways through an open doorway to reach the catwalk. After the camera turns, release the direction key. Left and right now follow the rail, and up walks through an open doorway into the ship. A held key keeps its direction through the turn.
 
+Hold **Shift** while moving or tap **Run** to toggle running. The amber stamina meter lasts four seconds at 1.7× walking speed. Walk or rest to refill it automatically. When exhausted, you walk until the meter reaches 30%. Stairs and ladders keep their usual speed.
+
 From the Habitat spawn, move two cells left to the Engineering landing and hold down. At the bottom, go right two cells to the center aisle. Hold up until you pass the CAB marker, then move left along the consoles. The amber solar station is one cell left of the door and the cyan autopilot station is three cells left.
 
 Alternatively, exit Engineering onto the left (port) gangway. Follow it all the way forward with the left arrow, then press up through the side door. The cyan station is closest.

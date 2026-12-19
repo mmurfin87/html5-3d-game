@@ -208,6 +208,13 @@ el("time").onclick = () => (fast = !fast);
 const player = { x: 0, z: 0, deck: 1 };
 const walker = new Walker(player);
 const keys = new Set<string>();
+const runButton = el("run");
+const stamina = el("stamina") as HTMLProgressElement;
+let runEnabled = false;
+runButton.onclick = () => {
+  runEnabled = !runEnabled;
+  runButton.setAttribute("aria-pressed", String(runEnabled));
+};
 const action = document.querySelector<HTMLElement>("#action")!;
 const footer = document.querySelector("footer")!;
 const status = document.querySelector("#deck")!,
@@ -250,14 +257,15 @@ function step(dt: number) {
     held("s", "down") - held("w", "up"),
     dt,
     journey.stairLift === 0 && journey.speed === 0,
+    runEnabled || keys.has("shift"),
   );
   const walking = x !== 0 || z !== 0;
   if (walking || climbing) {
     if (walking) actor.rotation.y = Math.atan2(-x, -z);
-    phase += dt * 13;
+    phase += dt * (walker.running ? 20 : 13);
   }
   for (const { leg, arm, s } of limbs) {
-    const a = s * (walking || climbing ? Math.sin(phase) * 0.57 : 0);
+    const a = s * (walking || climbing ? Math.sin(phase) * (walker.running ? 0.8 : 0.57) : 0);
     leg.rotation.x = a;
     leg.position.z = -Math.sin(a) * 0.21;
     leg.position.y = 0.43 - Math.cos(a) * 0.215;
@@ -411,6 +419,12 @@ function render() {
               : "WASD / arrows　·　↑ ↓ Climb on stripes";
   if (footer.hidden !== overview) footer.hidden = overview;
   if (footer.textContent !== help) footer.textContent = help;
+  const percent = Math.round(walker.stamina * 100);
+  if (stamina.value !== percent) stamina.value = percent;
+  if (stamina.classList.contains("tired") !== walker.exhausted)
+    stamina.classList.toggle("tired", walker.exhausted);
+  setText(el("effort"), walker.exhausted ? "Restoring" : walker.running ? "Running" : "Stamina");
+  setText(runButton, runEnabled ? "Run on" : compactControls.matches ? "Run" : "Run · Shift");
   const minutes = Math.floor(journey.hour * 60);
   const pad = (n: number) => String(n).padStart(2, "0");
   setText(

@@ -339,6 +339,32 @@
           font-size: 12px;
         }
       }
+      #endurance {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin-top: 7px;
+        color: #ffe2a6;
+        font: bold 10px monospace;
+        text-transform: uppercase;
+      }
+      #stamina {
+        flex: 1;
+        width: 58px;
+        height: 6px;
+        border: 0;
+        background: #ffffff26;
+        appearance: none;
+        --bar: #ffca68;
+      }
+      #stamina.tired { --bar: #ff886c; }
+      #stamina::-webkit-progress-bar { background: transparent; }
+      #stamina::-webkit-progress-value { background: var(--bar); }
+      #stamina::-moz-progress-bar { background: var(--bar); }
+      #run[aria-pressed="true"] { border-color: #ffca68; }
+      @media (pointer: coarse), (max-width: 760px) {
+        #run { grid-column: span 2; }
+      }
     </style>
   </head>
   <body>
@@ -352,6 +378,10 @@
               <i><span id="fill"></span></i><span id="charge"></span>
             </div>
             <span id="speed"></span><span id="pilot"></span>
+            <label id="endurance">
+              <span id="effort">Stamina</span>
+              <progress id="stamina" aria-label="Stamina" max="100" value="100"></progress>
+            </label>
           </header>
           <aside>
             <small id="clock"></small><span id="state"></span
@@ -360,6 +390,7 @@
           <section>
             <button id="station" hidden>Use station</button
             ><button id="view">Walk</button><button id="time">Time ×1</button>
+            <button id="run" aria-pressed="false" title="Toggle running or hold Shift">Run</button>
           </section>
           <footer>WASD or arrows</footer>
           <nav>
