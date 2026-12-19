@@ -31,9 +31,9 @@ From the Habitat spawn, move two cells left to the Engineering landing and hold 
 
 Alternatively, exit Engineering onto the left (port) gangway. Follow it all the way forward with the left arrow, then press up through the side door. The cyan station is closest.
 
-For the greenhouse, start two cells right of the Habitat spawn and walk up the stairs. A direct flight also connects Engineering to the greenhouse. Its lower landing is one cell right of the center aisle and three cells forward of the middle row. Release to pause or reverse to back out. The through flight has no Habitat exit.
+For the greenhouse, start two cells right of the Habitat spawn and walk up the stairs. A direct flight also connects Engineering to the greenhouse. Its lower landing is one cell right of the center aisle and three cells forward of the middle row. Steer sideways or diagonally between the rails. Release to pause or reverse to back out. The through flight has no Habitat exit.
 
-For roof access, walk down the Greenhouse center aisle through the rear door. Turn left on the gangway and walk two cells to the striped landing. Follow **↓ → ↑** to the ridge, turning at each platform. Return with **↓ ← ↑**, then walk right to the door.
+For roof access, walk down the Greenhouse center aisle through the rear door. Turn left on the gangway and walk two cells to the striped landing. Follow **↓ → ↑** to the ridge, turning anywhere on each platform. Return with **↓ ← ↑**, then walk right to the door.
 
 The front stairs lift before departure and lower after the vehicle stops. Wait for the road prompt before descending.
 

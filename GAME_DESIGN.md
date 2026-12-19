@@ -53,7 +53,7 @@ The prototype includes a wide exterior inspection view to watch both arrays move
 
 Place the centers of adjacent-deck landings two grid cells apart along the direction of travel. Reserve the intervening cell for the slope. A flight spanning multiple decks needs one sloped cell per level crossed. Only the flat landings connect to the surrounding floor.
 
-Give each direction one meaning at a landing. On interior stairs, Up climbs toward the bow and Down descends toward the stern. On a switchback, follow the direction of each flight. Keep the tread cell closed to ordinary walking so the climb key can never also be the way out. The player can release to pause or reverse to back out.
+Give each direction one meaning at a landing. On interior stairs, Up climbs toward the bow and Down descends toward the stern. On a switchback, follow the direction of each flight. The two-cell rule describes the layout. Players can enter anywhere they fit between the rails, keep their lateral position while climbing, and step sideways or diagonally on the treads. Let them turn as soon as their feet clear the bend. Rails prevent stepping off the sides of a flight. The player can release to pause or reverse to back out.
 
 ### Rear greenhouse switchback
 

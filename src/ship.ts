@@ -97,11 +97,14 @@ export function open(d: number, x: number, z: number) {
     tile(d, x, z),
   );
 }
+// A one-cell walkway leaves this much travel on each side of the player.
+const radius = 0.2;
+const clearance = 0.5 - radius - 1e-6;
 export function move(p: Position, dx: number, dz: number) {
   // Test the four corners separately on each axis so the player slides along walls.
   function fits(x: number, z: number) {
-    return [-0.2, 0.2].every((i) =>
-      [-0.2, 0.2].every((j) =>
+    return [-radius, radius].every((i) =>
+      [-radius, radius].every((j) =>
         open(p.deck, Math.round(x + i), Math.round(z + j)),
       ),
     );
@@ -221,52 +224,71 @@ export class Walker {
         : this.frame
           ? -horizontal * this.frame
           : vertical;
-    const rear = p.deck >= 2 && p.z >= 7.5;
-    const candidate = rear
-      ? rearPassages(p).find(r => r.direction?.x === horizontal && r.direction.z === vertical)
-      : passage(p);
-    if (
-      !this.route &&
-      candidate &&
-      (candidate.direction || (vertical === candidate.sign && horizontal === 0)) &&
-      this.frame === this.side
-    ) {
-      if (
-        !parked &&
-        (candidate.end.deck === roadDeck || candidate.start.deck === roadDeck)
-      )
-        return { x: 0, z: 0, climbing: false };
-      // Approach the center of either landing without snapping across the tile.
-      const dx = candidate.start.x - p.x,
-        dz = candidate.start.z - p.z;
-      const distance = Math.hypot(dx, dz);
-      if (distance > dt * 2.9) {
-        const factor = (dt * 2.9) / distance;
-        p.x += dx * factor;
-        p.z += dz * factor;
-        return { x: dx, z: dz, climbing: false };
+    const scale = (dt * 2.9) / Math.max(1, Math.hypot(x, z));
+    if (!this.route && this.frame === this.side) {
+      const candidate = p.deck >= 2 && p.z >= 7.5
+        ? rearPassages(p).find(({ direction: dir }) =>
+            dir.x * horizontal + dir.z * vertical > 0)
+        : passage(p);
+      if (candidate && (candidate.direction || vertical === candidate.sign)) {
+        const { start, end } = candidate;
+        const road = start.deck === roadDeck || end.deck === roadDeck;
+        if (!parked && road) return { x: 0, z: 0, climbing: false };
+
+        // Walk freely on the platform until the leading edge meets the flight.
+        const alongX = start.x !== end.x;
+        const across = alongX ? p.z - start.z : p.x - start.x;
+        const forward = alongX
+          ? (p.x - start.x) * Math.sign(end.x - start.x)
+          : (p.z - start.z) * Math.sign(end.z - start.z);
+        const threshold = candidate.direction ? clearance : 0;
+        if (Math.abs(across) > 0.5 - radius) {
+          // Ease past a rail post only as far as needed to fit the opening.
+          const shift = -Math.sign(across) * Math.min(scale, Math.abs(across) - clearance);
+          if (alongX) p.z += shift;
+          else p.x += shift;
+          return { x: alongX ? 0 : shift, z: alongX ? shift : 0, climbing: false };
+        }
+        if (forward + scale >= threshold || (alongX && !candidate.direction))
+          this.route = candidate;
       }
-      this.route = candidate;
     }
     if (this.route) {
       const r = this.route;
-      const delta = r.direction
-        ? (horizontal * r.direction.x + vertical * r.direction.z) * dt * 1.45
-        : (vertical * r.sign * dt * 1.45) / Math.abs(r.end.deck - r.start.deck);
-      r.progress = Math.min(1, Math.max(0, r.progress + delta));
-      p.z = r.start.z + (r.end.z - r.start.z) * r.progress;
-      p.x = r.start.x + (r.end.x - r.start.x) * r.progress;
-      if (r.progress === 1 || r.progress === 0) {
-        Object.assign(p, r.progress === 1 ? r.end : r.start);
+      const { start, end, direction } = r;
+      const alongX = start.x !== end.x;
+      const axis = alongX ? "x" : "z";
+      const cross = alongX ? "z" : "x";
+      const span = end[axis] - start[axis];
+      const length = Math.abs(span);
+      const before = { ...p };
+      const inputAlong = direction
+        ? horizontal * direction.x + vertical * direction.z
+        : vertical * r.sign;
+      // The cab and wheel cameras map Left/Right to the width of the flight.
+      let inputAcross = horizontal;
+      if (direction && alongX) inputAcross = vertical;
+      else if (this.onLadder) inputAcross = -horizontal;
+      else if (alongX) inputAcross = -horizontal * this.side;
+      const rises = direction ? 1 : Math.abs(end.deck - start.deck);
+      const advance = inputAlong * scale * length / (2 * rises);
+      const distance = (p[axis] - start[axis]) * Math.sign(span) + advance;
+      const offset = p[cross] - start[cross] + inputAcross * scale;
+      p[cross] = start[cross] + Math.max(-clearance, Math.min(clearance, offset));
+      r.progress = Math.min(1, Math.max(0, distance / length));
+      p[axis] = start[axis] + Math.sign(span) * Math.min(length, distance);
+      // Release the flight as soon as the whole footprint fits on a bend.
+      const turning = inputAcross !== 0 && !alongX;
+      const backingOut = inputAlong < 0 && this.onLadder;
+      const edge = direction || turning || backingOut ? clearance : 0;
+      if (distance >= length - edge || (distance <= edge && inputAlong <= 0)) {
+        const landing = distance >= length - edge ? end : start;
+        p.deck = landing.deck;
+        if (!edge || distance < 0) p[axis] = landing[axis];
         this.route = undefined;
       }
-      if (r.direction)
-        return { x: r.direction.x * delta, z: r.direction.z * delta, climbing: delta !== 0 };
-      return { x: 0, z: 0, climbing: delta !== 0 };
+      return { x: p.x - before.x, z: p.z - before.z, climbing: advance !== 0 };
     }
-    // Stay centered at the two bends until the player turns or reverses.
-    if (p.deck > 2 && p.deck < roofDeck) return { x: 0, z: 0, climbing: false };
-    const scale = (dt * 2.9) / Math.max(1, Math.hypot(x, z));
     const before = { ...p };
     move(p, x * scale, z * scale);
     // Stop at the center of the top landing when the climb key stays held.

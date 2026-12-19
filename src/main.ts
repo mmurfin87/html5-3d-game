@@ -253,16 +253,7 @@ function step(dt: number) {
   );
   const walking = x !== 0 || z !== 0;
   if (walking || climbing) {
-    actor.rotation.y =
-      climbing && walking ? Math.atan2(-x, -z) : climbing && walker.onLadder
-        ? ((held("s", "down") ? 1 : -1) * Math.PI) / 2
-        : climbing
-          ? walker.side
-            ? (walker.side * Math.PI) / 2
-            : held("s", "down")
-              ? Math.PI
-              : 0
-          : Math.atan2(-x, -z);
+    if (walking) actor.rotation.y = Math.atan2(-x, -z);
     phase += dt * 13;
   }
   for (const { leg, arm, s } of limbs) {
