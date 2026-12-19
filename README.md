@@ -33,7 +33,7 @@ Alternatively, exit Engineering onto the left (port) gangway. Follow it all the 
 
 For the greenhouse, start two cells right of the Habitat spawn and walk up the stairs. A direct flight also connects Engineering to the greenhouse. Its lower landing is one cell right of the center aisle and three cells forward of the middle row. Release to pause or reverse to back out. The through flight has no Habitat exit.
 
-For roof access, walk aft down the Greenhouse center aisle to the ladder at the end. Hold up to climb and continue forward along the ridge. Walk back and hold down to descend.
+For roof access, walk aft one cell to either side of the Greenhouse centerline. At the stern, step sideways onto the striped center landing. Hold Up to climb and continue along the ridge. Hold Down to return and descend, then step left or right to leave the stairs.
 
 The front stairs lift before departure and lower after the vehicle stops. Wait for the road prompt before descending.
 

@@ -177,12 +177,22 @@ test("only the ridge and the two lower gangway levels remain", () => {
         assert.equal(tile(d, side * 4, z), "wall");
       }
     }
-    for (let x = -5; x <= 5; x++) assert.equal(open(3, x, z), x === 0);
+    for (let x = -5; x <= 5; x++) assert.equal(open(3, x, z), x === 0 && z <= 5);
   }
-  const w = new Walker({ deck: 2, x: 0, z: 7 });
+});
+
+test("rear stairs separate walking off the landing from climbing", () => {
+  const w = new Walker({ deck: 2, x: 1, z: 5 });
+  for (let i = 0; i < 41; i++) w.step(0, 1, 1 / 60);
+  for (let i = 0; i < 21; i++) w.step(-1, 0, 1 / 60);
+  assert.equal(w.route, undefined);
+  assert.equal(passage(w.p).end.z, 5);
   for (let i = 0; i < 350; i++) w.step(0, -1, 1 / 60);
   assert.equal(w.p.deck, 3);
   assert.ok(w.p.z <= -7);
   for (let i = 0; i < 370; i++) w.step(0, 1, 1 / 60);
   assert.equal(w.p.deck, 2);
+  for (let i = 0; i < 21; i++) w.step(-1, 0, 1 / 60);
+  assert.equal(Math.round(w.p.x), -1);
+  assert.equal(w.route, undefined);
 });

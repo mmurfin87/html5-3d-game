@@ -2,7 +2,6 @@ import * as T from "three";
 import {
   tile,
   roofDeck,
-  hatchZ,
   destination,
   wheelStops,
   ladderTop,
@@ -68,13 +67,14 @@ export function deck(d: number) {
           (l) =>
             l.x === x && z < l.z && z > upperZ(l) && d >= l.from && d <= l.to,
         )!;
+        const stepRise = l.to === roofDeck ? ridgeRise : rise;
         const base = l.from + l.z - z - 1;
         if (d === base) {
           for (let j = 0; j < 9; j++) {
-            b(x, (rise * j) / 9, z + 0.45 - j / 9, 0.87, 0.08, 0.135, steel);
+            b(x, (stepRise * j) / 9, z + 0.45 - j / 9, 0.87, 0.08, 0.135, steel);
             b(
               x,
-              (rise * j) / 9 + 0.05,
+              (stepRise * j) / 9 + 0.05,
               z + 0.5 - j / 9,
               0.86,
               0.025,
@@ -90,7 +90,7 @@ export function deck(d: number) {
             for (let j = 0; j < 9; j++)
               b(
                 x + i * 0.46,
-                (rise * j) / 9 + 0.47,
+                (stepRise * j) / 9 + 0.47,
                 z + 0.45 - j / 9,
                 0.053,
                 0.28,
@@ -119,19 +119,16 @@ export function deck(d: number) {
               ? 0x637575
               : 0x88958e,
       );
+      if (d === roofDeck)
+        for (const side of [-1, 1]) {
+          b(side * 0.46, 0.32, z, 0.05, 0.65, 0.055, dark);
+          for (const y of [0.28, 0.64])
+            b(side * 0.46, y, z, 0.055, 0.052, 1, gold);
+        }
       if (t === "walk") {
         for (let i = -2; i <= 2; i++)
           b(x, 0.01, z + i * 0.18, 0.83, 0.02, 0.04, dark);
-        if (d === roofDeck) {
-          for (const side of [-1, 1]) {
-            b(side * 0.46, 0.32, z, 0.05, 0.65, 0.055, dark);
-            for (const y of [0.28, 0.64])
-              b(side * 0.46, y, z, 0.055, 0.052, 1, gold);
-          }
-          if (z === hatchZ)
-            for (let i = -2; i <= 2; i++)
-              b(0, 0.035, z + i * 0.18, 0.8, 0.03, 0.08, gold);
-        } else {
+        if (d !== roofDeck) {
           const r = x + Math.sign(x) * 0.46;
           if (d === 0 && wheelStops.includes(z)) {
             b(x, 0.025, z, 0.95, 0.045, 0.91, gold);
@@ -221,14 +218,7 @@ export function deck(d: number) {
         b(x, 0.01, z, 0.8, 0.02, 0.62, 0x849693);
       }
       if (t === "landing") {
-        const hatch = d === 2 && z === hatchZ;
-        if (hatch) {
-          for (const side of [-1, 1])
-            b(side * 0.34, ridgeRise / 2, z + 0.37, 0.06, ridgeRise, 0.06, steel);
-          for (let i = 1; i <= 10; i++)
-            b(0, i * 0.29, z + 0.37, 0.7, 0.05, 0.07, gold);
-        }
-        const sign = hatch || destination({ deck: d, x, z })! > d ? -1 : 1;
+        const sign = destination({ deck: d, x, z })! > d ? -1 : 1;
         b(x, 0.015, z, 0.97, 0.035, 0.98, dark);
         for (const i of [-1, 1]) {
           b(x + i * 0.42, 0.046, z, 0.1, 0.03, 0.97, gold);

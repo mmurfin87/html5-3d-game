@@ -1,7 +1,8 @@
 export const decks = ["Engineering", "Habitat", "Greenhouse", "Roof gangway"];
 export const roofDeck = 3;
-export const hatchZ = 7;
+const roofFlight = { x: 0, z: 7, from: 2, to: roofDeck };
 export const links = [
+  roofFlight,
   { x: -2, z: 2, from: 0, to: 1 },
   { x: 2, z: 0, from: 1, to: 2 },
   { x: 1, z: -3, from: 0, to: 2 },
@@ -54,8 +55,13 @@ export function tile(d: number, x: number, z: number) {
     return x === -5 ? "walk" : x === -4 ? "door" : "cab";
   if (d === 0 && z === -7 && x === 0) return "door";
   if (d === 0 && z === -7 && x === -3) return "locker";
-  if (d === roofDeck) return x === 0 && b <= 7 ? "walk" : "void";
-  if (d === 2 && x === 0 && z === hatchZ) return "landing";
+  if (d === roofDeck) {
+    if (x !== roofFlight.x || z < -7 || z >= roofFlight.z) return "void";
+    const top = upperZ(roofFlight);
+    return z < top ? "walk" : z === top ? "landing" : "stairs";
+  }
+  // Both side aisles must reach the lower landing without crossing the treads.
+  if (d === roofFlight.from && z === roofFlight.z && a === 1) return "floor";
   if (a > 5 || b > 7) return "void";
   if (a === 5) return d === 0 ? "walk" : "void";
   if (a === 4) return d === 0 && (b === 0 || b === 5) ? "door" : "wall";
@@ -112,10 +118,6 @@ export function passage(p: Position): Passage | undefined {
   const x = Math.round(p.x),
     z = Math.round(p.z),
     deck = p.deck;
-  if (x === 0 && z === hatchZ && (deck === 2 || deck === roofDeck)) {
-    const sign = deck === 2 ? -1 : 1;
-    return { start: { x, z, deck }, end: { x, z, deck: deck - sign }, sign, progress: 0 };
-  }
   if (z === ladderTop.z) {
     if (deck === 0 && x === ladderTop.x)
       return { start: ladderTop, end: ladderFoot, sign: 1, progress: 0 };
@@ -172,8 +174,6 @@ export class Walker {
     const r = this.route;
     if (!r) return this.p.deck;
 
-    if (Math.max(r.start.deck, r.end.deck) === roofDeck)
-      return r.start.deck - r.sign * r.progress;
     const rises = Math.abs(r.end.deck - r.start.deck);
     const climbed = Math.max(
       0,

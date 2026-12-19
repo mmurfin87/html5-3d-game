@@ -49,6 +49,14 @@ The cab opens onto the Engineering center aisle and the port gangway. Its amber 
 
 The prototype includes a wide exterior inspection view to watch both arrays move. Walking restores the character camera.
 
+### Two-cell rule for stairs
+
+Place the centers of adjacent-deck landings two grid cells apart along the direction of travel. Reserve the intervening cell for the slope. A flight spanning multiple decks needs one sloped cell per level crossed. Only the flat landings connect to the surrounding floor.
+
+Give each direction one meaning at a landing. Up climbs toward the bow. Down descends toward the stern. Keep the tread cell closed to ordinary walking so the climb key can never also be the way out. The player can release to pause or reverse to back out.
+
+At the greenhouse stern, enter the lower landing from either side. Hold Up to cross the slope and continue along the ridge. Hold Down to return, then leave to either side. Test both directions with held keys and verify that walking away never starts a climb.
+
 ## 2. The technology
 
 ### Project constraints
