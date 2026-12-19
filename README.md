@@ -1,5 +1,9 @@
 # Sanctuary in Transit
 
+[Play on GitHub Pages](https://mmurfin87.github.io/html5-3d-game/)
+
+Pushes to main run the traversal tests and production build before GitHub Actions publishes the dist directory to Pages.
+
 An HTML5 homeship traversal prototype. See [the design brief](GAME_DESIGN.md) for the broader game.
 
 Use Node.js 24. Run `npm ci`, then `npm run dev`. Run `npm test` for traversal checks and `npm run build` for type checking and the static site in `dist/`. Serve that directory with `npm run preview`.
