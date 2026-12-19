@@ -25,7 +25,7 @@ On a phone, use portrait or landscape. The lower-left pad controls movement. The
 
 ## A first walk
 
-Start on deck 2, Habitat. Use WASD, the arrow keys or the touch pad. In the overhead view, up moves toward the bow. Walk sideways through an open doorway to reach the catwalk. After the camera turns, release the direction key. Left and right now follow the rail, and up walks through an open doorway into the ship. A held key keeps its direction through the turn.
+Start on deck 2, Habitat. Use WASD, the arrow keys or the touch pad. In the overhead view, up moves toward the bow. On Engineering, walk sideways through an open doorway to reach the catwalk. After the camera turns, release the direction key. Left and right now follow the rail, and up walks through an open doorway into the ship. A held key keeps its direction through the turn.
 
 From the Habitat spawn, move two cells left to the Engineering landing and hold down. At the bottom, go right two cells to the center aisle. Hold up until you pass the CAB marker, then move left along the consoles. The amber solar station is one cell left of the door and the cyan autopilot station is three cells left.
 
@@ -33,11 +33,15 @@ Alternatively, exit Engineering onto the left (port) gangway. Follow it all the 
 
 For the greenhouse, start two cells right of the Habitat spawn and walk up the stairs. A direct flight also connects Engineering to the greenhouse. Its lower landing is one cell right of the center aisle and three cells forward of the middle row. Release to pause or reverse to back out. The through flight has no Habitat exit.
 
+For roof access, walk aft down the Greenhouse center aisle to the ladder at the end. Hold up to climb and continue forward along the ridge. Walk back and hold down to descend.
+
+The front stairs lift before departure and lower after the vehicle stops. Wait for the road prompt before descending.
+
 For wheel access, take either Engineering catwalk and walk three cells toward the bow or stern from the center doorway. Hold down at a striped opening. Left and right follow the wheel gangway. Hold up at either striped landing to return to Engineering.
 
 ## Layout
 
-Each main deck measures 11 by 15 cells. The cab and its port entrance extend one row forward of Engineering. The wheel gangways run at X = ±7 on level −1. Negative Z points forward.
+Engineering measures 11 by 15 cells. Habitat and Greenhouse each measure 9 by 15 cells. The cab and its port entrance extend one row forward of Engineering. The wheel gangways run at X = ±7 on level −1. Negative Z points forward.
 
 Each stair flight has two flat landing cells and one sloped cell per level crossed. An adjacent flight uses three cells and the express flight uses four. In src/ship.ts each interior link starts at its lower landing and rises toward the bow. Wheel stairs run laterally. Only landings connect to a deck. The simulation runs at 60 Hz with a top speed of 32.4 km/h.
 

@@ -1,6 +1,8 @@
 import * as T from "three";
 import {
   tile,
+  roofDeck,
+  hatchZ,
   destination,
   wheelStops,
   ladderTop,
@@ -52,6 +54,7 @@ export class Parts {
     return g;
   }
 }
+export const ridgeRise = 3.33;
 export function deck(d: number) {
   const lights = new Parts();
   const parts = new Parts(),
@@ -59,6 +62,7 @@ export function deck(d: number) {
   for (let x = -5; x <= 5; x++)
     for (let z = -7; z <= 7; z++) {
       const t = tile(d, x, z);
+      if (t === "void") continue;
       if (t === "stairs") {
         const l = links.find(
           (l) =>
@@ -118,16 +122,27 @@ export function deck(d: number) {
       if (t === "walk") {
         for (let i = -2; i <= 2; i++)
           b(x, 0.01, z + i * 0.18, 0.83, 0.02, 0.04, dark);
-        const r = x + Math.sign(x) * 0.46;
-        if (d === 0 && wheelStops.includes(z)) {
-          b(x, 0.025, z, 0.95, 0.045, 0.91, gold);
-          for (let j = -2; j <= 2; j++)
-            b(x + j * 0.18, 0.055, z, 0.09, 0.03, 0.8, dark);
-          continue;
+        if (d === roofDeck) {
+          for (const side of [-1, 1]) {
+            b(side * 0.46, 0.32, z, 0.05, 0.65, 0.055, dark);
+            for (const y of [0.28, 0.64])
+              b(side * 0.46, y, z, 0.055, 0.052, 1, gold);
+          }
+          if (z === hatchZ)
+            for (let i = -2; i <= 2; i++)
+              b(0, 0.035, z + i * 0.18, 0.8, 0.03, 0.08, gold);
+        } else {
+          const r = x + Math.sign(x) * 0.46;
+          if (d === 0 && wheelStops.includes(z)) {
+            b(x, 0.025, z, 0.95, 0.045, 0.91, gold);
+            for (let j = -2; j <= 2; j++)
+              b(x + j * 0.18, 0.055, z, 0.09, 0.03, 0.8, dark);
+            continue;
+          }
+          b(r, 0.32, z, 0.05, 0.65, 0.055, dark);
+          for (const y of [0.28, 0.64]) b(r, y, z, 0.055, 0.052, 1, gold);
+          b(x - Math.sign(x) * 0.41, 0.02, z, 0.05, 0.02, 1, gold);
         }
-        b(r, 0.32, z, 0.05, 0.65, 0.055, dark);
-        for (const y of [0.28, 0.64]) b(r, y, z, 0.055, 0.052, 1, gold);
-        b(x - Math.sign(x) * 0.41, 0.02, z, 0.05, 0.02, 1, gold);
       }
       if (t === "crop") {
         b(x, 0.18, z, 0.96, 0.36, 0.97, 0x8a4928);
@@ -206,7 +221,14 @@ export function deck(d: number) {
         b(x, 0.01, z, 0.8, 0.02, 0.62, 0x849693);
       }
       if (t === "landing") {
-        const sign = destination({ deck: d, x, z })! > d ? -1 : 1;
+        const hatch = d === 2 && z === hatchZ;
+        if (hatch) {
+          for (const side of [-1, 1])
+            b(side * 0.34, ridgeRise / 2, z + 0.37, 0.06, ridgeRise, 0.06, steel);
+          for (let i = 1; i <= 10; i++)
+            b(0, i * 0.29, z + 0.37, 0.7, 0.05, 0.07, gold);
+        }
+        const sign = hatch || destination({ deck: d, x, z })! > d ? -1 : 1;
         b(x, 0.015, z, 0.97, 0.035, 0.98, dark);
         for (const i of [-1, 1]) {
           b(x + i * 0.42, 0.046, z, 0.1, 0.03, 0.97, gold);
@@ -274,7 +296,7 @@ export function deck(d: number) {
     }
   const g = parts.finish();
   g.add(lights.finish(new T.MeshBasicMaterial()));
-  g.position.y = d * rise;
+  g.position.y = d === roofDeck ? 2 * rise + ridgeRise : d * rise;
   return g;
 }
 export function chassis() {
@@ -298,13 +320,15 @@ export function chassis() {
   const foot = ladderFoot.x;
   const run = top - foot - 1;
   const count = run * 10;
+  const flight = new Parts();
+  const stepBox = flight.box.bind(flight);
   for (const [x, y] of [
     [top, 0],
     [foot, roadHeight],
   ]) {
-    b(x, y - 0.08, z, 1, 0.16, 1, steel);
+    stepBox(x, y - 0.08, z, 1, 0.16, 1, steel);
     for (let i = -2; i <= 2; i++)
-      b(x + i * 0.18, y + 0.012, z, 0.095, 0.024, 0.91, gold);
+      stepBox(x + i * 0.18, y + 0.012, z, 0.095, 0.024, 0.91, gold);
   }
   b(3, -0.08, -10, 3, 0.16, 1, steel);
   b(3, -0.08, z, 1, 0.16, 1, steel);
@@ -312,14 +336,14 @@ export function chassis() {
     const f = (j + 0.5) / count;
     const x = top - 0.5 - run * f,
       y = roadHeight * f;
-    b(x, y - 0.045, z, run / count, 0.09, 0.9, yellow);
-    b(x, y, z, 0.035, 0.018, 0.9, trim);
+    stepBox(x, y - 0.045, z, run / count, 0.09, 0.9, yellow);
+    stepBox(x, y, z, 0.035, 0.018, 0.9, trim);
     if (j % 4 === 0)
       for (const s of [-1, 1])
-        b(x, y + 0.29, z + s * 0.46, 0.045, 0.58, 0.045, gold);
+        stepBox(x, y + 0.29, z + s * 0.46, 0.045, 0.58, 0.045, gold);
   }
   for (const s of [-1, 1]) {
-    b(
+    stepBox(
       (top + foot) / 2,
       roadHeight / 2 + 0.58,
       z + s * 0.46,
@@ -333,14 +357,14 @@ export function chassis() {
       [top - 0.5, 0],
       [foot + 0.5, roadHeight],
     ])
-      b(x, y + 0.29, z + s * 0.46, 0.055, 0.58, 0.055, steel);
+      stepBox(x, y + 0.29, z + s * 0.46, 0.055, 0.58, 0.055, steel);
   }
   for (const [x, y] of [
     [top, 0],
     [foot, roadHeight],
   ]) {
-    if (x === top) b(x, y + 0.61, z - 0.46, 0.99, 0.055, 0.06, gold);
-    b(
+    if (x === top) stepBox(x, y + 0.61, z - 0.46, 0.99, 0.055, 0.06, gold);
+    stepBox(
       x + (x === top ? 0.46 : -0.46),
       y + 0.3,
       z - 0.46,
@@ -428,7 +452,9 @@ export function chassis() {
       body.add(wheel);
       wheels.push(wheel);
     }
-  return { body, wheels };
+  const stairs = flight.finish();
+  body.add(stairs);
+  return { body, wheels, stairs };
 }
 export function person() {
   const actor = new T.Group();

@@ -99,3 +99,19 @@ test("autopilot waits during a ground excursion", () => {
   run(j, 3);
   assert.ok(j.distance > 0);
 });
+
+test("stairs lift before departure and stay raised through braking", () => {
+  const j = new Journey();
+  Object.assign(j, { hour: 20, autopilot: true, extension: 0, requested: false });
+  run(j, 0.3);
+  assert.ok(j.stairLift > 0 && j.stairLift < 1);
+  assert.equal(j.distance, 0);
+  run(j, 5);
+  j.autopilot = false;
+  while (j.speed > 0) {
+    assert.equal(j.stairLift, 1);
+    j.step(1 / 60);
+  }
+  run(j, 1);
+  assert.equal(j.stairLift, 0);
+});

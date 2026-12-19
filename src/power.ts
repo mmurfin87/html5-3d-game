@@ -8,6 +8,7 @@ export class Journey {
   extension = 1;
   requested = true;
   speed = 0;
+  stairLift = 0;
   autopilot = false;
   waitingForCrew = false;
   operate(walker: Walker, overview: boolean) {
@@ -56,8 +57,11 @@ export class Journey {
       this.extension === 0 &&
       this.charge > 0;
     this.waitingForCrew = canDrive && offboard;
+    const depart = canDrive && !offboard;
+    if (depart) this.stairLift = Math.min(1, this.stairLift + dt * 1.5);
+    else if (!this.speed) this.stairLift = Math.max(0, this.stairLift - dt * 1.5);
     this.speed =
-      canDrive && !offboard
+      depart && this.stairLift === 1
         ? Math.min(5, this.speed + dt * 1.5)
         : Math.max(0, this.speed - dt * 3);
     if (!this.speed)

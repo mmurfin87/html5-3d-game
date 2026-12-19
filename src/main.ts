@@ -3,12 +3,13 @@ import { solar } from "./solar.ts";
 import { highway } from "./highway.ts";
 import { atmosphere, daylightFactor } from "./sky.ts";
 import * as T from "three";
-import { roadHeight, decks, Walker, passage, stationAt } from "./ship.ts";
+import { roofDeck, roadHeight, decks, Walker, passage, stationAt } from "./ship.ts";
 import {
   Parts,
   cab,
   fittings,
   deck,
+  ridgeRise,
   person,
   chassis,
   rise,
@@ -26,7 +27,7 @@ const sky = atmosphere(scene),
   road = highway(scene);
 const journey = new Journey();
 const arrays = solar();
-const { body, wheels } = chassis();
+const { body, wheels, stairs } = chassis();
 const levels = decks.map((_, i) => deck(i));
 const { actor, limbs } = person();
 const canopy = roof(),
@@ -234,7 +235,7 @@ function step(dt: number) {
     held("d", "right") - held("a", "left"),
     held("s", "down") - held("w", "up"),
     dt,
-    journey.speed === 0,
+    journey.stairLift === 0 && journey.speed === 0,
   );
   const walking = x !== 0 || z !== 0;
   if (walking || climbing) {
@@ -263,10 +264,12 @@ function step(dt: number) {
 }
 function render() {
   const { x, z, deck: d } = player;
-  const y = walker.height * (walker.offboard ? -roadHeight / 2 : rise);
+  stairs.scale.y = 1 - 0.24 * journey.stairLift;
+  const y = walker.height * (walker.offboard ? -roadHeight / 2 : rise)
+    + Math.max(0, walker.height - 2) * (ridgeRise - rise);
   actor.position.set(x, y + 0.045, z);
   const outside =
-    overview || walker.offboard || (Math.abs(side) > 0.93 && walker.side !== 0);
+    overview || d === roofDeck || walker.offboard || (Math.abs(side) > 0.93 && walker.side !== 0);
   details.visible = canopy.visible = outside;
   arrays.root.visible = outside;
   arrays.update(journey.extension);
@@ -340,8 +343,8 @@ function render() {
     action.textContent = walker.route
       ? "↑ / ↓  Climb"
       : link.end.deck === -2
-        ? journey.speed > 0
-          ? "Park to descend"
+        ? journey.speed > 0 || journey.stairLift > 0
+          ? "Wait for stairs"
           : "↓ Road · → Patio"
         : link.start.deck === -2
           ? "↑ Patio"

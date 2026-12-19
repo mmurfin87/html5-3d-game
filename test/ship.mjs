@@ -90,15 +90,15 @@ test("all floor cells and walkways reachable from spawn", () => {
     const link = passage(p);
     if (link) todo.push(link.end);
   }
-  for (let d = -2; d < 3; d++)
+  for (let d = -2; d <= 3; d++)
     for (let x = -7; x <= 7; x++)
       for (let z = -18; z <= 7; z++)
         if (open(d, x, z))
           assert.ok(seen.has([d, x, z].join()), [d, x, z].join());
 });
-test("doorways allow passage while walls, railing and the shaft block movement", () => {
+test("Habitat walls and the shaft block movement", () => {
   for (const [x, z, max] of [
-    [0, 0, 5.3],
+    [0, 0, 3.3],
     [0, 1, 2.3],
     [-1, -5, 0.3],
   ]) {
@@ -165,4 +165,24 @@ test("front flight follows the tread centerline and stays level over both landin
     }
     assert.deepEqual(w.p, dir === 1 ? ladderFoot : ladderTop);
   }
+});
+
+test("only the ridge and the two lower gangway levels remain", () => {
+  for (let z = -7; z <= 7; z++) {
+    for (const side of [-1, 1]) {
+      assert.equal(tile(-1, side * 7, z), "walk");
+      assert.equal(tile(0, side * 5, z), "walk");
+      for (const d of [1, 2]) {
+        assert.equal(tile(d, side * 5, z), "void");
+        assert.equal(tile(d, side * 4, z), "wall");
+      }
+    }
+    for (let x = -5; x <= 5; x++) assert.equal(open(3, x, z), x === 0);
+  }
+  const w = new Walker({ deck: 2, x: 0, z: 7 });
+  for (let i = 0; i < 350; i++) w.step(0, -1, 1 / 60);
+  assert.equal(w.p.deck, 3);
+  assert.ok(w.p.z <= -7);
+  for (let i = 0; i < 370; i++) w.step(0, 1, 1 / 60);
+  assert.equal(w.p.deck, 2);
 });
