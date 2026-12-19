@@ -3,6 +3,9 @@ import {
   tile,
   destination,
   wheelStops,
+  ladderTop,
+  ladderFoot,
+  roadHeight,
   links,
   stations,
   upperZ,
@@ -290,25 +293,67 @@ export function chassis() {
     b(0, i * 0.21 - 1.42, -9.6, 6.26, 0.056, 0.1, 0x4b4038);
   b(0, -3, -9.61, 7.65, 0.41, 0.58, yellow);
   b(0, -0.11, -8.51, 8.8, 0.18, 2.32, yellow);
-  // Front access stair and its two landing plates.
-  for (let j = 0; j <= 20; j++) {
-    const f = j / 20,
-      x = 2 - 4 * f,
-      y = -4.39 * f;
-    b(x, y - 0.045, -10.72, 0.22, 0.09, 0.87, yellow);
-    if (j % 4 === 0) b(x, y + 0.29, -11.12, 0.05, 0.62, 0.05, gold);
+  // Horizontal travel includes half a flat landing at each end.
+  const { x: top, z } = ladderTop;
+  const foot = ladderFoot.x;
+  const run = top - foot - 1;
+  const count = run * 10;
+  for (const [x, y] of [
+    [top, 0],
+    [foot, roadHeight],
+  ]) {
+    b(x, y - 0.08, z, 1, 0.16, 1, steel);
+    for (let i = -2; i <= 2; i++)
+      b(x + i * 0.18, y + 0.012, z, 0.095, 0.024, 0.91, gold);
   }
-  for (const z of [-10.3, -11.13])
-    b(0, -1.59, z, 5.94, 0.07, 0.07, gold, 0.832);
-  b(-2, -4.41, -10.15, 1, 0.08, 1.35, steel);
-  b(3, -0.1, -10, 3, 0.19, 1.04, steel);
-  b(2, -0.1, -10.48, 1, 0.19, 0.45, steel);
-  for (let i = -2; i <= 2; i++)
-    b(2 + i * 0.18, 0.015, -10, 0.095, 0.03, 0.95, gold);
-  for (const x of [3, 4]) {
-    b(x, 0.62, -10.48, 1, 0.055, 0.06, gold);
-    b(x + 0.45, 0.29, -10.48, 0.06, 0.64, 0.06, steel);
+  b(3, -0.08, -10, 3, 0.16, 1, steel);
+  b(3, -0.08, z, 1, 0.16, 1, steel);
+  for (let j = 0; j < count; j++) {
+    const f = (j + 0.5) / count;
+    const x = top - 0.5 - run * f,
+      y = roadHeight * f;
+    b(x, y - 0.045, z, run / count, 0.09, 0.9, yellow);
+    b(x, y, z, 0.035, 0.018, 0.9, trim);
+    if (j % 4 === 0)
+      for (const s of [-1, 1])
+        b(x, y + 0.29, z + s * 0.46, 0.045, 0.58, 0.045, gold);
   }
+  for (const s of [-1, 1]) {
+    b(
+      (top + foot) / 2,
+      roadHeight / 2 + 0.58,
+      z + s * 0.46,
+      Math.hypot(run, roadHeight),
+      0.055,
+      0.055,
+      gold,
+      Math.atan2(-roadHeight, run),
+    );
+    for (const [x, y] of [
+      [top - 0.5, 0],
+      [foot + 0.5, roadHeight],
+    ])
+      b(x, y + 0.29, z + s * 0.46, 0.055, 0.58, 0.055, steel);
+  }
+  for (const [x, y] of [
+    [top, 0],
+    [foot, roadHeight],
+  ]) {
+    if (x === top) b(x, y + 0.61, z - 0.46, 0.99, 0.055, 0.06, gold);
+    b(
+      x + (x === top ? 0.46 : -0.46),
+      y + 0.3,
+      z - 0.46,
+      0.05,
+      0.62,
+      0.05,
+      steel,
+    );
+  }
+  b(3, 0.61, z - 0.46, 1, 0.055, 0.06, gold);
+  b(3.46, 0.61, z, 0.06, 0.055, 1, gold);
+  b(4, 0.61, -10.46, 1, 0.055, 0.06, gold);
+  for (const x of [3.46, 4.46]) b(x, 0.3, -10.46, 0.055, 0.62, 0.055, steel);
   b(4.4, 0.62, -9.95, 0.07, 0.07, 1, gold);
   b(1, 0.6, -9.49, 1, 0.065, 0.06, gold);
   for (const x of [0.54, 1.46]) b(x, 0.29, -9.49, 0.05, 0.62, 0.05, steel);

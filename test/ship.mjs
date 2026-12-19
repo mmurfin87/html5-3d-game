@@ -131,7 +131,7 @@ test("cab, patio, road and back with a reversible ladder", () => {
     for (let i = 0; i < n; i++) w.step(x, z, 1 / 60, parked);
   };
   hold(1, 0, 41);
-  hold(0, -1, 42);
+  hold(0, -1, 64);
   assert.equal(passage(w.p).end.deck, -2);
   hold(0, 1, 100, false);
   assert.equal(w.offboard, false);
@@ -143,10 +143,26 @@ test("cab, patio, road and back with a reversible ladder", () => {
   assert.equal(w.p.deck, -2);
   hold(0, 1, 60);
   assert.ok(w.p.z < -12);
-  hold(0, -1, 143);
+  hold(0, -1, 150);
   assert.equal(w.offboard, false);
   hold(1, 0, 21);
-  hold(0, 1, 41);
+  hold(0, 1, 62);
   hold(-1, 0, 83);
   assert.equal(stationAt(w.p), "solar");
+});
+
+import { ladderTop, ladderFoot } from "../src/ship.ts";
+test("front flight follows the tread centerline and stays level over both landing halves", () => {
+  assert.equal(ladderTop.x - ladderFoot.x, 3);
+  for (const start of [ladderTop, ladderFoot]) {
+    const w = new Walker({ ...start });
+    const dir = start.deck === 0 ? 1 : -1;
+    for (let i = 0; i < 83; i++) {
+      w.step(0, dir, 1 / 60);
+      assert.equal(w.p.z, ladderTop.z);
+      const expected = Math.max(-2, Math.min(0, w.p.x - (ladderTop.x - 0.5)));
+      assert.ok(Math.abs(w.height - expected) < 1e-8);
+    }
+    assert.deepEqual(w.p, dir === 1 ? ladderFoot : ladderTop);
+  }
 });

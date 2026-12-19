@@ -3,7 +3,7 @@ import { solar } from "./solar.ts";
 import { highway } from "./highway.ts";
 import { atmosphere, daylightFactor } from "./sky.ts";
 import * as T from "three";
-import { decks, Walker, passage, stationAt } from "./ship.ts";
+import { roadHeight, decks, Walker, passage, stationAt } from "./ship.ts";
 import {
   Parts,
   cab,
@@ -238,13 +238,16 @@ function step(dt: number) {
   );
   const walking = x !== 0 || z !== 0;
   if (walking || climbing) {
-    actor.rotation.y = climbing
-      ? walker.side
-        ? (walker.side * Math.PI) / 2
-        : held("s", "down")
-          ? Math.PI
-          : 0
-      : Math.atan2(-x, -z);
+    actor.rotation.y =
+      climbing && walker.onLadder
+        ? ((held("s", "down") ? 1 : -1) * Math.PI) / 2
+        : climbing
+          ? walker.side
+            ? (walker.side * Math.PI) / 2
+            : held("s", "down")
+              ? Math.PI
+              : 0
+          : Math.atan2(-x, -z);
     phase += dt * 13;
   }
   for (const { leg, arm, s } of limbs) {
@@ -260,7 +263,7 @@ function step(dt: number) {
 }
 function render() {
   const { x, z, deck: d } = player;
-  const y = walker.height * (walker.offboard ? 2.195 : rise);
+  const y = walker.height * (walker.offboard ? -roadHeight / 2 : rise);
   actor.position.set(x, y + 0.045, z);
   const outside =
     overview || walker.offboard || (Math.abs(side) > 0.93 && walker.side !== 0);
