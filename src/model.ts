@@ -2,6 +2,7 @@ import * as T from "three";
 import {
   tile,
   roofDeck,
+  switchback,
   destination,
   wheelStops,
   ladderTop,
@@ -67,14 +68,13 @@ export function deck(d: number) {
           (l) =>
             l.x === x && z < l.z && z > upperZ(l) && d >= l.from && d <= l.to,
         )!;
-        const stepRise = l.to === roofDeck ? ridgeRise : rise;
         const base = l.from + l.z - z - 1;
         if (d === base) {
           for (let j = 0; j < 9; j++) {
-            b(x, (stepRise * j) / 9, z + 0.45 - j / 9, 0.87, 0.08, 0.135, steel);
+            b(x, (rise * j) / 9, z + 0.45 - j / 9, 0.87, 0.08, 0.135, steel);
             b(
               x,
-              (stepRise * j) / 9 + 0.05,
+              (rise * j) / 9 + 0.05,
               z + 0.5 - j / 9,
               0.86,
               0.025,
@@ -90,7 +90,7 @@ export function deck(d: number) {
             for (let j = 0; j < 9; j++)
               b(
                 x + i * 0.46,
-                (stepRise * j) / 9 + 0.47,
+                (rise * j) / 9 + 0.47,
                 z + 0.45 - j / 9,
                 0.053,
                 0.28,
@@ -279,6 +279,7 @@ export function deck(d: number) {
           );
         }
         if (d === 0 && z === -7 && (x === 0 || x === -5 || x === 3)) continue;
+        if (z === 7 && x === 0 && d >= 2) continue;
         const end = z + Math.sign(z) * 0.47;
         b(x, 0.32, end, 0.055, 0.65, 0.055, dark);
         for (const y of [0.25, 0.62]) b(x, y, end, 1, 0.06, 0.06, gold);
@@ -491,6 +492,52 @@ export function person() {
   return { actor, limbs };
 }
 
+export function rearGangway() {
+  const lower = new Parts(), upper = new Parts();
+  let parts = lower;
+  function platform(x: number, y: number, z: number, striped: boolean) {
+    parts.box(x, y - 0.09, z, 1, 0.18, 1, steel);
+    for (let j = -2; j <= 2; j++)
+      parts.box(x, y + 0.01, z + j * 0.18, 0.83, 0.02, 0.07, striped ? gold : dark);
+  }
+  function rail(x: number, y: number, z: number, alongX: boolean) {
+    parts.box(x, y + 0.32, z, 0.055, 0.65, 0.055, dark);
+    for (const h of [0.28, 0.64])
+      parts.box(x, y + h, z, alongX ? 1 : 0.05, 0.05, alongX ? 0.05 : 1, gold);
+  }
+  for (let x = -4; x <= 4; x++) {
+    platform(x, 0, 8, x === switchback[0].x);
+    if (x !== switchback[0].x) rail(x, 0, 8.46, true);
+    if (Math.abs(x) === 4) rail(Math.sign(x) * 4.46, 0, 8, false);
+    if (x % 2 === 0) lower.box(x, -0.22, 7.7, 0.13, 0.15, 1.58, dark);
+  }
+  for (let i = 1; i < switchback.length; i++) {
+    if (i === 3) parts = upper;
+    const a = switchback[i - 1], b = switchback[i];
+    const dx = (b.x - a.x) / 2, dz = (b.z - a.z) / 2;
+    const y = (b.deck - 2) * ridgeRise;
+    platform(b.x, y, b.z, true);
+    // Guard only the outside edges of each turn.
+    if (i < 3) rail(b.x, y, b.z + 0.46, true);
+    if (i !== 2) rail(b.x - 0.46, y, b.z, false);
+    if (i !== 1) rail(b.x + 0.46, y, b.z, false);
+    for (let j = 0; j < 8; j++) {
+      const t = (j + 0.5) / 8;
+      const x = a.x + dx * (0.5 + t), z = a.z + dz * (0.5 + t);
+      const h = y - (1 - t) * ridgeRise / 3;
+      parts.box(x, h - 0.08, z, dx ? 0.14 : 0.95, 0.16, dz ? 0.14 : 0.95, steel);
+      for (const side of [-1, 1]) {
+        const rx = x + side * dz * 0.46, rz = z + side * dx * 0.46;
+        parts.box(rx, h + 0.3, rz, 0.045, 0.65, 0.045, dark);
+        parts.box(rx, h + 0.64, rz, dx ? 0.14 : 0.06, 0.15, dz ? 0.14 : 0.06, gold);
+      }
+    }
+  }
+  const base = lower.finish(), top = upper.finish();
+  base.position.y = top.position.y = 2 * rise;
+  return { base, top };
+}
+
 export function roof() {
   const p = new Parts(),
     b = p.box.bind(p),
@@ -508,9 +555,14 @@ export function roof() {
     }
     b(s * 1.95, 2.39, 0, 0.05, 0.06, 15, frame);
     for (let k = -3; k <= 3; k++) {
+      if (s === 1 && k === 0) continue;
       b(k, 1.19, s * 7.5, 0.07, 2.3, 0.07, frame);
     }
-    glass.box(0, 0.9, s * 7.5, 7.8, 1.7, 0.03, 0xabdbef);
+    if (s < 0) glass.box(0, 0.9, -7.5, 7.8, 1.7, 0.03, 0xabdbef);
+    else for (const side of [-1, 1]) {
+      glass.box(side * 2.22, 0.9, 7.5, 3.36, 1.7, 0.03, 0xabdbef);
+      b(side * 0.53, 0.85, 7.5, 0.08, 1.7, 0.09, gold);
+    }
     for (const z of [-4, 0, 4]) {
       b(s * 1.8, 2.05, z, 0.03, 0.6, 0.03, dark);
       b(s * 1.8, 1.78, z, 0.52, 0.13, 0.52, 0xc3822c);

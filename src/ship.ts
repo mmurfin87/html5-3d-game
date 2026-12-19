@@ -1,8 +1,12 @@
 export const decks = ["Engineering", "Habitat", "Greenhouse", "Roof gangway"];
 export const roofDeck = 3;
-const roofFlight = { x: 0, z: 7, from: 2, to: roofDeck };
+export const switchback = [
+  { x: -2, z: 8, deck: 2 },
+  { x: -2, z: 10, deck: 2 + 1 / 3 },
+  { x: 0, z: 10, deck: 2 + 2 / 3 },
+  { x: 0, z: 8, deck: roofDeck },
+];
 export const links = [
-  roofFlight,
   { x: -2, z: 2, from: 0, to: 1 },
   { x: 2, z: 0, from: 1, to: 2 },
   { x: 1, z: -3, from: 0, to: 2 },
@@ -55,13 +59,12 @@ export function tile(d: number, x: number, z: number) {
     return x === -5 ? "walk" : x === -4 ? "door" : "cab";
   if (d === 0 && z === -7 && x === 0) return "door";
   if (d === 0 && z === -7 && x === -3) return "locker";
-  if (d === roofDeck) {
-    if (x !== roofFlight.x || z < -7 || z >= roofFlight.z) return "void";
-    const top = upperZ(roofFlight);
-    return z < top ? "walk" : z === top ? "landing" : "stairs";
-  }
-  // Both side aisles must reach the lower landing without crossing the treads.
-  if (d === roofFlight.from && z === roofFlight.z && a === 1) return "floor";
+  if (d === 2 && z === 7 && x === 0) return "door";
+  if (d === 2 && z === 8 && a <= 4) return x === -2 ? "landing" : "walk";
+  if (d === roofDeck && x === 0 && b <= 7) return "walk";
+  if (d > 2)
+    return switchback.some(p => p.deck === d && p.x === x && p.z === z)
+      ? "landing" : "void";
   if (a > 5 || b > 7) return "void";
   if (a === 5) return d === 0 ? "walk" : "void";
   if (a === 4) return d === 0 && (b === 0 || b === 5) ? "door" : "wall";
@@ -113,8 +116,22 @@ export type Passage = {
   end: Position;
   sign: number;
   progress: number;
+  direction?: { x: number; z: number };
 };
+export function rearPassages(p: Position) {
+  if (p.z < 7.5 || p.deck < 2) return [];
+  const i = switchback.findIndex(a =>
+    a.deck === p.deck && a.x === Math.round(p.x) && a.z === Math.round(p.z));
+  if (i < 0) return [];
+  const start = switchback[i];
+  return [i + 1, i - 1].filter(j => switchback[j]).map(j => {
+    const end = switchback[j];
+    const direction = { x: (end.x - start.x) / 2, z: (end.z - start.z) / 2 };
+    return { start, end, direction, sign: i - j, progress: 0 };
+  });
+}
 export function passage(p: Position): Passage | undefined {
+  if (p.deck >= 2 && p.z >= 7.5) return rearPassages(p)[0];
   const x = Math.round(p.x),
     z = Math.round(p.z),
     deck = p.deck;
@@ -174,6 +191,10 @@ export class Walker {
     const r = this.route;
     if (!r) return this.p.deck;
 
+    if (r.direction) {
+      const t = Math.max(0, Math.min(1, 2 * r.progress - 0.5));
+      return r.start.deck + (r.end.deck - r.start.deck) * t;
+    }
     const rises = Math.abs(r.end.deck - r.start.deck);
     const climbed = Math.max(
       0,
@@ -200,12 +221,14 @@ export class Walker {
         : this.frame
           ? -horizontal * this.frame
           : vertical;
-    const candidate = passage(p);
+    const rear = p.deck >= 2 && p.z >= 7.5;
+    const candidate = rear
+      ? rearPassages(p).find(r => r.direction?.x === horizontal && r.direction.z === vertical)
+      : passage(p);
     if (
       !this.route &&
       candidate &&
-      vertical === candidate.sign &&
-      horizontal === 0 &&
+      (candidate.direction || (vertical === candidate.sign && horizontal === 0)) &&
       this.frame === this.side
     ) {
       if (
@@ -227,8 +250,9 @@ export class Walker {
     }
     if (this.route) {
       const r = this.route;
-      const delta =
-        (vertical * r.sign * dt * 1.45) / Math.abs(r.end.deck - r.start.deck);
+      const delta = r.direction
+        ? (horizontal * r.direction.x + vertical * r.direction.z) * dt * 1.45
+        : (vertical * r.sign * dt * 1.45) / Math.abs(r.end.deck - r.start.deck);
       r.progress = Math.min(1, Math.max(0, r.progress + delta));
       p.z = r.start.z + (r.end.z - r.start.z) * r.progress;
       p.x = r.start.x + (r.end.x - r.start.x) * r.progress;
@@ -236,8 +260,12 @@ export class Walker {
         Object.assign(p, r.progress === 1 ? r.end : r.start);
         this.route = undefined;
       }
+      if (r.direction)
+        return { x: r.direction.x * delta, z: r.direction.z * delta, climbing: delta !== 0 };
       return { x: 0, z: 0, climbing: delta !== 0 };
     }
+    // Stay centered at the two bends until the player turns or reverses.
+    if (p.deck > 2 && p.deck < roofDeck) return { x: 0, z: 0, climbing: false };
     const scale = (dt * 2.9) / Math.max(1, Math.hypot(x, z));
     const before = { ...p };
     move(p, x * scale, z * scale);

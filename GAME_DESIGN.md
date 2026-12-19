@@ -53,9 +53,19 @@ The prototype includes a wide exterior inspection view to watch both arrays move
 
 Place the centers of adjacent-deck landings two grid cells apart along the direction of travel. Reserve the intervening cell for the slope. A flight spanning multiple decks needs one sloped cell per level crossed. Only the flat landings connect to the surrounding floor.
 
-Give each direction one meaning at a landing. Up climbs toward the bow. Down descends toward the stern. Keep the tread cell closed to ordinary walking so the climb key can never also be the way out. The player can release to pause or reverse to back out.
+Give each direction one meaning at a landing. On interior stairs, Up climbs toward the bow and Down descends toward the stern. On a switchback, follow the direction of each flight. Keep the tread cell closed to ordinary walking so the climb key can never also be the way out. The player can release to pause or reverse to back out.
 
-At the greenhouse stern, enter the lower landing from either side. Hold Up to cross the slope and continue along the ridge. Hold Down to return, then leave to either side. Test both directions with held keys and verify that walking away never starts a climb.
+### Rear greenhouse switchback
+
+The center aisle opens onto a nine-cell gangway across the stern. Start two cells left of center. Each flight rises one third of the distance to the roof. Each bend has a shared flat landing where the player can stop, turn or reverse.
+
+| Flight | From (X, Z) | To (X, Z) | Ascent |
+| --- | --- | --- | --- |
+| Aft | (−2, 8) | (−2, 10) | ↓ |
+| Across | (−2, 10) | (0, 10) | → |
+| Onto the ridge | (0, 10) | (0, 8) | ↑ |
+
+Keep the bow at the top of the screen throughout the turn. Cut away the overhead landing while walking beneath it. Test both directions with held keys and verify that walking along the rear gangway never starts a climb.
 
 ## 2. The technology
 

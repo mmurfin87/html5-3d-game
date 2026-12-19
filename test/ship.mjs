@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   Walker,
+  switchback,
+  rearPassages,
   passage,
   move,
   open,
@@ -87,12 +89,13 @@ test("all floor cells and walkways reachable from spawn", () => {
       [0, -1],
     ])
       todo.push({ deck, x: x + dx, z: z + dz });
+    for (const r of rearPassages(p)) todo.push(r.end);
     const link = passage(p);
     if (link) todo.push(link.end);
   }
   for (let d = -2; d <= 3; d++)
     for (let x = -7; x <= 7; x++)
-      for (let z = -18; z <= 7; z++)
+      for (let z = -18; z <= 8; z++)
         if (open(d, x, z))
           assert.ok(seen.has([d, x, z].join()), [d, x, z].join());
 });
@@ -177,22 +180,49 @@ test("only the ridge and the two lower gangway levels remain", () => {
         assert.equal(tile(d, side * 4, z), "wall");
       }
     }
-    for (let x = -5; x <= 5; x++) assert.equal(open(3, x, z), x === 0 && z <= 5);
+    for (let x = -5; x <= 5; x++) assert.equal(open(3, x, z), x === 0);
   }
 });
 
-test("rear stairs separate walking off the landing from climbing", () => {
-  const w = new Walker({ deck: 2, x: 1, z: 5 });
-  for (let i = 0; i < 41; i++) w.step(0, 1, 1 / 60);
-  for (let i = 0; i < 21; i++) w.step(-1, 0, 1 / 60);
-  assert.equal(w.route, undefined);
-  assert.equal(passage(w.p).end.z, 5);
-  for (let i = 0; i < 350; i++) w.step(0, -1, 1 / 60);
+test("rear gangway spans the greenhouse and each flight has one tread between landings", () => {
+  for (let x = -4; x <= 4; x++) assert.ok(open(2, x, 8));
+  for (let i = 1; i <= 3; i++) {
+    const a = switchback[i - 1], b = switchback[i];
+    assert.equal(Math.hypot(a.x - b.x, a.z - b.z), 2);
+    assert.ok(Math.abs(b.deck - a.deck - 1 / 3) < 1e-9);
+    for (const d of [a.deck, b.deck])
+      assert.ok(!open(d, (a.x + b.x) / 2, (a.z + b.z) / 2));
+    const w = new Walker({ ...a });
+    const dx = (b.x - a.x) / 2, dz = (b.z - a.z) / 2;
+    for (let n = 0; n < 20; n++) w.step(dx, dz, 1 / 60);
+    const h = w.height;
+    assert.ok(h > a.deck && h < b.deck);
+    w.step(0, 0, 1 / 60);
+    assert.equal(w.height, h);
+    for (let n = 0; n < 21; n++) w.step(-dx, -dz, 1 / 60);
+    assert.equal(w.p.deck, a.deck);
+  }
+});
+
+test("walk from greenhouse to ridge and back with held turn inputs", () => {
+  const w = new Walker({ deck: 2, x: 0, z: 5 });
+  function hold(x, z, frames = 55) {
+    for (let n = 0; n < frames; n++) w.step(x, z, 1 / 60);
+  }
+  hold(0, 1, 63);
+  hold(-1, 0, 41);
+  hold(0, 1);
+  assert.deepEqual(w.p, switchback[1]);
+  hold(1, 0);
+  assert.deepEqual(w.p, switchback[2]);
+  hold(0, -1, 90);
   assert.equal(w.p.deck, 3);
-  assert.ok(w.p.z <= -7);
-  for (let i = 0; i < 370; i++) w.step(0, 1, 1 / 60);
+  assert.ok(w.p.z < 6);
+  hold(0, 1, 110);
+  hold(-1, 0);
+  hold(0, -1);
   assert.equal(w.p.deck, 2);
-  for (let i = 0; i < 21; i++) w.step(-1, 0, 1 / 60);
-  assert.equal(Math.round(w.p.x), -1);
-  assert.equal(w.route, undefined);
+  hold(1, 0, 41);
+  hold(0, -1);
+  assert.ok(w.p.z < 6);
 });

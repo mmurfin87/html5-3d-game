@@ -4,6 +4,7 @@ import { highway } from "./highway.ts";
 import { atmosphere, daylightFactor } from "./sky.ts";
 import * as T from "three";
 import {
+  rearPassages,
   roofDeck,
   roadHeight,
   decks,
@@ -16,6 +17,7 @@ import {
   cab,
   fittings,
   deck,
+  rearGangway,
   ridgeRise,
   person,
   chassis,
@@ -40,7 +42,9 @@ const { actor, limbs } = person();
 const canopy = roof(),
   details = fittings();
 const vehicle = new T.Group();
+const rear = rearGangway();
 vehicle.add(
+  rear.base, rear.top,
   cab(),
   details,
   wheelGangs(),
@@ -247,7 +251,7 @@ function step(dt: number) {
   const walking = x !== 0 || z !== 0;
   if (walking || climbing) {
     actor.rotation.y =
-      climbing && walker.onLadder
+      climbing && walking ? Math.atan2(-x, -z) : climbing && walker.onLadder
         ? ((held("s", "down") ? 1 : -1) * Math.PI) / 2
         : climbing
           ? walker.side
@@ -280,12 +284,15 @@ function render() {
     walker.height * (walker.offboard ? -roadHeight / 2 : rise) +
     Math.max(0, walker.height - 2) * (ridgeRise - rise);
   actor.position.set(x, y + 0.045, z);
+  const stern = d >= 2 ? T.MathUtils.smoothstep(z, 6, 8) : 0;
   const outside =
     overview ||
+    walker.height > 2 ||
     d === roofDeck ||
     walker.offboard ||
     (Math.abs(side) > 0.93 && walker.side !== 0);
   details.visible = canopy.visible = outside;
+  rear.top.visible = outside || !!walker.route?.direction || (d === 2 && Math.abs(x) > 1.25);
   arrays.root.visible = outside;
   arrays.update(journey.extension);
   levels.forEach(
@@ -307,7 +314,7 @@ function render() {
     blend,
   );
   const pitch = T.MathUtils.lerp(
-    1.12,
+    1.12 - stern * 0.36,
     walker.height > 1
       ? 0.01
       : walker.height > 0
@@ -318,7 +325,7 @@ function render() {
   const center = new T.Vector3(
     x * (0.66 + 0.34 * blend),
     y + 0.45,
-    z * (0.72 + 0.28 * blend) + Math.min(0, z + 5) * 0.58 * (1 - blend),
+    z * (0.72 + stern * 0.28 + 0.28 * blend) + Math.min(0, z + 5) * 0.58 * (1 - blend),
   );
   camera.position
     .set(
@@ -354,7 +361,16 @@ function render() {
   const inCab = d === 0 && z <= -7.5 && x >= -3.5 && !patio;
   const link = walker.route ?? passage(player);
   if (action.hidden !== (overview || !link)) action.hidden = overview || !link;
-  if (link)
+  const choices = rearPassages(player);
+  const flight = walker.route?.direction;
+  if (flight || choices.length) {
+    setText(action, flight ? (flight.x ? "← / →  Climb" : "↑ / ↓  Climb")
+      : choices.map(({ direction: dir, sign }) => {
+          const arrow = dir.x ? (dir.x > 0 ? "→" : "←") : (dir.z > 0 ? "↓" : "↑");
+          return arrow + (sign < 0 ? " Ascend" : " Descend");
+        }).join(" · "));
+  }
+  else if (link)
     setText(
       action,
       walker.route
@@ -370,7 +386,9 @@ function render() {
     );
   setText(
     status,
-    walker.onLadder
+    flight || (d > 2 && d < roofDeck) ? "Rear stairs"
+    : d === 2 && z >= 7.5 ? "Rear gangway"
+    : walker.onLadder
       ? "Front ladder"
       : d === -2
         ? "Interstate"
@@ -384,6 +402,8 @@ function render() {
   );
   const help = overview
     ? ""
+    : d >= 2 && z >= 7.5
+      ? "Roof  ↓ → ↑　·　Greenhouse  ↓ ← ↑"
     : walker.offboard
       ? "↑ Climb to patio　·　↓ Descend"
       : patio

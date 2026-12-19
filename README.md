@@ -33,7 +33,7 @@ Alternatively, exit Engineering onto the left (port) gangway. Follow it all the 
 
 For the greenhouse, start two cells right of the Habitat spawn and walk up the stairs. A direct flight also connects Engineering to the greenhouse. Its lower landing is one cell right of the center aisle and three cells forward of the middle row. Release to pause or reverse to back out. The through flight has no Habitat exit.
 
-For roof access, walk aft one cell to either side of the Greenhouse centerline. At the stern, step sideways onto the striped center landing. Hold Up to climb and continue along the ridge. Hold Down to return and descend, then step left or right to leave the stairs.
+For roof access, walk down the Greenhouse center aisle through the rear door. Turn left on the gangway and walk two cells to the striped landing. Follow **↓ → ↑** to the ridge, turning at each platform. Return with **↓ ← ↑**, then walk right to the door.
 
 The front stairs lift before departure and lower after the vehicle stops. Wait for the road prompt before descending.
 
@@ -43,7 +43,7 @@ For wheel access, take either Engineering catwalk and walk three cells toward th
 
 Engineering measures 11 by 15 cells. Habitat and Greenhouse each measure 9 by 15 cells. The cab and its port entrance extend one row forward of Engineering. The wheel gangways run at X = ±7 on level −1. Negative Z points forward.
 
-Each stair flight has two flat landing cells and one sloped cell per level crossed. An adjacent flight uses three cells and the express flight uses four. In src/ship.ts each interior link starts at its lower landing and rises toward the bow. Wheel stairs run laterally. Only landings connect to a deck. The simulation runs at 60 Hz with a top speed of 32.4 km/h.
+Each stair flight has two flat landing cells and one sloped cell per level crossed on interior stairs. Each of the three rear flights has one sloped cell. An adjacent flight uses three cells and the express flight uses four. In src/ship.ts each interior link starts at its lower landing and rises toward the bow. Wheel stairs run laterally. Only landings connect to a deck. The simulation runs at 60 Hz with a top speed of 32.4 km/h.
 
 ## Front patio and road access
 
