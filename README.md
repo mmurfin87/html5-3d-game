@@ -8,18 +8,18 @@ An HTML5 homeship traversal prototype. See [the design brief](GAME_DESIGN.md) fo
 
 Use Node.js 24. Run `npm ci`, then `npm run dev`. Run `npm test` for traversal checks and `npm run build` for type checking and the static site in `dist/`. Serve that directory with `npm run preview`.
 
-## Charge by day, travel by night
+## Cruising and charging
 
 Start parked at 14:00 on a cleared stretch of interstate with the solar wings deployed and the battery at 52%. Check the upper corners for speed, distance, charge, time and operating state.
 
 | Button | Key | Action |
 | --- | --- | --- |
-| Solar controls | E | Amber cab station only. Stow or extend both arrays. |
-| Navigation controls | E | Cyan cab station only. Enable night travel or brake to a stop. |
+| Solar controls | E | Amber station or driver HUD. Stow or extend both arrays. |
+| Navigation controls | E | Cyan station or driver HUD. Set cruise speed and toggle autopilot. |
 | Walk / Truck view | V | Switch between the full truck and the character. Moving also enters walking mode. |
 | Time ×1 / Time ×8 | T | Speed up the journey and charging cycle. Walking speed stays the same. |
 
-A day lasts four minutes at normal speed. Autopilot starts off. Engage it in the cab and let the battery charge until 18:00, then retract the panels at the solar console. Both settings persist when you leave the cab. The truck accelerates automatically at night with the panels stowed. Deploying while in motion brakes before unfolding. At 06:00 the truck stops for the day. Deploy again to collect sunlight. Full extension is required. The charging rate peaks at noon and falls to zero at sunset. An empty battery leaves the truck parked until you recharge. Reloading resets the journey.
+A day lasts four minutes at normal speed. Engage autopilot to drive at the selected cruise speed at any hour. Both cruise and solar settings persist when you leave the cab. Fully extended panels generate power in daylight even while moving. At zero charge the truck stops and disengages drive. Recharge in sunlight and engage drive again. Reloading resets the journey.
 
 On a phone, use portrait or landscape. The lower-left pad controls movement. The right side has view and time buttons. A station button appears only when standing at its console in walking view.
 
@@ -37,7 +37,7 @@ For the greenhouse, start two cells right of the Habitat spawn and walk up the s
 
 For roof access, walk down the Greenhouse center aisle through the rear door. Turn left on the gangway and walk two cells to the striped landing. Follow **↓ → ↑** to the ridge, turning anywhere on each platform. Return with **↓ ← ↑**, then walk right to the door.
 
-The lower front stairs lift before departure and lower after the vehicle stops. Wait for the road prompt before descending.
+The lower front stairs lift as you depart and lower after the vehicle stops. Wait for the road prompt before descending.
 
 For wheel access, take either Engineering catwalk and walk three cells toward the bow or stern from the center doorway. Hold down at a striped opening. Left and right follow the wheel gangway. Hold up at either striped landing to return to Engineering.
 
@@ -53,10 +53,10 @@ Walk right out of the cab and follow the STEPS marker toward the bow. The radio 
 
 At the middle landing, walk **Down** through the grille into Electronics. Follow the center corridor to the rear motors. Walk Up to return to the landing. This route stays open while driving.
 
-While parked, continue left from the landing to the road. Walk Up onto the pavement and Down to return to the foot of the stairs. Autopilot waits until you are clear of the lower flight.
+While parked, continue left from the landing to the road. Walk Up onto the pavement and Down to return to the foot of the stairs.
 
 ## Driving and weather
 
-Face the driver's chair and press **E** or tap **Sit**. The first-person windshield view combines the dashboard, navigation and solar controls. Retract the panels and engage autopilot for night travel. Emergency stop cuts speed and disengages autopilot. Press **E** or tap **Stand** to leave the chair.
+Face the driver's chair and press **E** or tap **Sit**. The first-person windshield view combines the dashboard, navigation and solar controls. Drag the joystick up or down for proportional forward or reverse drive, or hold W/S or ↑/↓. Manual input disengages autopilot and preserves the cruise setting. Release to brake. The speed meter shows motor draw and metres per 1% of battery before solar generation. Emergency stop cuts speed and disengages autopilot. Press **E** or tap **Stand** to leave the chair.
 
 Storms bring crosswinds, rain, lightning and sometimes hail. The weather readout shows wind direction and speed. Reduced motion disables lightning flashes and bolts.

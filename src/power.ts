@@ -11,13 +11,33 @@ export class Journey {
   speed = 0;
   stairLift = 0;
   autopilot = false;
-  waitingForCrew = false;
+  odometer = 0;
+  cruise = 5;
+  throttle = 0;
+  manual(value: number) {
+    this.throttle = Math.max(-1, Math.min(1, value));
+    if (this.throttle) this.autopilot = false;
+  }
+  get batteryLabel() {
+    return this.charge > 0 && this.charge < 1
+      ? "<1"
+      : String(Math.round(this.charge));
+  }
+  get draw() {
+    // Rolling resistance plus aerodynamic drag. Both consume energy in reverse.
+    const v = Math.abs(this.speed);
+    return v * (0.06 + 0.08 * (v / 5) ** 2);
+  }
+  get efficiency() {
+    return this.speed ? (Math.abs(this.speed) * 1.8) / this.draw : 0;
+  }
   operate(walker: Walker, overview: boolean, target?: Target) {
     if (overview || walker.route) return;
     const control = select(walker.p, undefined, target);
     if (control === "solar" || control === "nav") this.command(control);
   }
   command(control: "nav" | "solar" | "stop") {
+    if (control !== "solar") this.throttle = 0;
     if (control === "stop") {
       this.autopilot = false;
       this.speed = 0;
@@ -34,54 +54,40 @@ export class Journey {
       : 0;
   }
   get state() {
-    if (this.waitingForCrew) return "Awaiting return";
-    if (this.extension > 0 && this.extension < 1)
-      return this.requested ? "Deploying" : "Retracting";
-    if ((!this.autopilot || this.requested) && this.speed > 0) return "Braking";
-    if (this.extension === 1)
-      return this.daylight
-        ? this.charge >= 100
-          ? "Fully charged"
-          : "Charging"
-        : "Retract to drive";
-    if (this.speed > 0) return this.daylight ? "Braking" : "In transit";
     if (!this.charge) return "Battery empty";
-    return this.daylight
-      ? "Parked"
-      : this.autopilot
-        ? "Starting"
-        : "Autopilot off";
+    if (this.autopilot) return "Cruising";
+    if (this.throttle) return this.throttle > 0 ? "Forward" : "Reverse";
+    if (this.speed) return "Braking";
+    return this.solar && this.charge < 100 ? "Charging" : "Parked";
   }
-  step(dt: number, offboard = false) {
+  step(dt: number) {
     this.hour += dt / 10;
     if (this.hour >= 24) {
       this.hour -= 24;
       this.day++;
     }
-    const canDrive =
-      this.autopilot &&
-      !this.daylight &&
-      !this.requested &&
-      this.extension === 0 &&
-      this.charge > 0;
-    this.waitingForCrew = canDrive && offboard;
-    const depart = canDrive && !offboard;
-    if (depart) this.stairLift = Math.min(1, this.stairLift + dt * 1.5);
-    else if (!this.speed)
-      this.stairLift = Math.max(0, this.stairLift - dt * 1.5);
-    this.speed =
-      depart && this.stairLift === 1
-        ? Math.min(5, this.speed + dt * 1.5)
-        : Math.max(0, this.speed - dt * 3);
-    if (!this.speed)
-      this.extension = Math.max(
-        0,
-        Math.min(1, this.extension + ((this.requested ? 1 : -1) * dt) / 3),
-      );
-    this.distance += this.speed * dt;
-    this.charge = Math.min(
-      100,
-      Math.max(0, this.charge + (this.solar - this.speed * 0.14) * dt),
+    if (!this.charge) this.command("stop");
+    const target = this.autopilot
+      ? Math.max(0.5, Math.min(5, this.cruise))
+      : this.throttle * 5;
+    const braking =
+      this.speed * target < 0 || Math.abs(target) < Math.abs(this.speed);
+    const delta = (braking ? 3 : 1.5) * dt;
+    this.speed += Math.max(-delta, Math.min(delta, target - this.speed));
+    this.stairLift = Math.min(
+      1,
+      Math.max(0, this.stairLift + (this.speed ? 1 : -1) * dt * 1.5),
     );
+    this.extension = Math.max(
+      0,
+      Math.min(1, this.extension + ((this.requested ? 1 : -1) * dt) / 3),
+    );
+    // Limit the last stride to the energy remaining in this tick.
+    const net = this.draw - this.solar;
+    const poweredTime = net > 0 ? Math.min(dt, this.charge / net) : dt;
+    this.distance += this.speed * poweredTime;
+    this.odometer += Math.abs(this.speed) * poweredTime;
+    this.charge = Math.min(100, Math.max(0, this.charge - net * dt));
+    if (!this.charge) this.command("stop");
   }
 }

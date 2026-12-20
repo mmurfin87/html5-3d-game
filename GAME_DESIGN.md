@@ -49,12 +49,11 @@ Each target supplies a contextual verb and an action (Use, Open, Take, Place, Ha
 
 ### Energy and forced stops
 
-The cab opens onto the Engineering center aisle, front patio and port gangway. Its amber console operates the solar wings. The cyan console switches autopilot on or off. Neither station can be operated remotely. The crew parks in daylight, unfolds both arrays and charges batteries for the next night. From 18:00 through 06:00 the truck travels automatically with autopilot engaged, sufficient charge and folded panels. The player can interrupt travel by deploying the arrays. The truck comes to a stop before deployment. The greenhouse keeps access to daylight between the wings.
+The cab opens onto the Engineering center aisle, front patio and port gangway. Its amber console operates the solar wings. The cyan console switches autopilot on or off. Neither station can be operated remotely. Autopilot follows the highway at the selected cruise speed with any positive battery charge. Solar panels deploy or retract independently at any speed. Fully extended panels produce daylight power. Motor draw combines rolling resistance and aerodynamic drag, so higher speeds reduce distance per unit of energy. The driver sees motor draw and solar generation separately.
 
 | Condition | Consequence | Recovery |
 | --- | --- | --- |
-| Panels out at sunset | The homeship remains parked. | Retract both arrays. |
-| Battery depleted | The crew loses travel time. | Deploy in daylight and resume after sunset. |
+| Battery depleted | Both drive modes stop and disengage. | Deploy in daylight and re-engage after charging. |
 | Wheel broken (planned) | The homeship stops even with full batteries. | Repair or replace the wheel. |
 
 The prototype includes a wide exterior inspection view to watch both arrays move. Walking restores the character camera.
@@ -67,7 +66,7 @@ Give each direction one meaning at a landing. On interior stairs, Up climbs towa
 
 ### Front stairs and electric drive
 
-Keep the same camera orientation on the patio, stairs, service deck and road. At Z −11, travel left from X 2 to the service landing at X 0 and left again to the road at X −2. Each flight follows the two-cell rule. Only the lower flight retracts. Occupying that flight or the pavement inhibits departure.
+Keep the same camera orientation on the patio, stairs, service deck and road. At Z −11, travel left from X 2 to the service landing at X 0 and left again to the road at X −2. Each flight follows the two-cell rule. Only the lower flight retracts. Road access closes while the truck moves.
 
 From the middle landing, Down leads through the grille into a 7 × 2 electronics room. The battery management and motor control boards flank a one-cell center corridor to the 5 × 5 rear bay. Leave a clear path between the two rear traction motors. The electronics, motors and front railing antenna box have no player controls yet.
 
@@ -114,6 +113,6 @@ How much steering should combat allow? Can the player order a voluntary stop? Wh
 
 ### Driver view and storms
 
-Sitting moves the camera to the driver's eyes and keeps instruments, navigation and solar controls visible together. Standing returns the player to the original approach position. Seated commands share the station logic. The joystick remains decorative while autopilot handles travel.
+Sitting moves the camera to the driver's eyes and keeps instruments, navigation and solar controls visible together. Standing returns the player to the original approach position. Seated commands share the station logic. Dragging the joystick takes over from autopilot. Deflection sets signed manual speed independently of the cruise setting. Release to brake.
 
 Clear stretches alternate with brief storm fronts. Gusts drive the clouds and precipitation, and severe storms have a hail core. Lightning cooldowns use real time even at accelerated simulation speed. Respect reduced motion by suppressing bolts and flashes. Weather affects visibility and the weather monitor. It currently causes no damage, steering changes or charging penalty.

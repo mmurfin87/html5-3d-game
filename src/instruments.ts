@@ -64,7 +64,7 @@ export function instruments(id: string, width: number, depth: number) {
   function update(j: Journey) {
     const key =
       id === "dash"
-        ? [j.speed, Math.round(j.charge)].join()
+        ? [j.speed, j.batteryLabel].join()
         : id === "solar"
           ? j.solar.toFixed(2)
           : id === "nav"
@@ -75,12 +75,12 @@ export function instruments(id: string, width: number, depth: number) {
     c.fillStyle = ink;
     c.fillRect(0, 0, 512, 300);
     if (id === "dash") {
-      dial(129, j.speed / 5, "KM/H");
-      dial(383, j.speed / 5, "RPM");
+      dial(129, Math.abs(j.speed) / 5, "KM/H");
+      dial(383, Math.abs(j.speed) / 5, "RPM");
       c.fillStyle = "#9ed54e";
       c.fillRect(18, 239, (244 * j.charge) / 100, 40);
-      label("BAT " + Math.round(j.charge) + "%", 139, 271, 32, ink);
-      label("TEMP " + Math.round(28 + j.speed * 9) + "°", 390, 270, 32);
+      label("BAT " + j.batteryLabel + "%", 139, 271, 32, ink);
+      label("TEMP " + Math.round(28 + Math.abs(j.speed) * 9) + "°", 390, 270, 32);
     } else if (id === "nav") {
       for (let i = 0; i < 520; i += 50) {
         line([i, 0, i, 300], "#215764", 2);

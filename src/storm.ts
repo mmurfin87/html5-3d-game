@@ -55,7 +55,7 @@ export function storm(scene: T.Scene) {
     for (const [a, b, c] of seeds) {
       const x = T.MathUtils.euclideanModulo(a + w.drift, 50) - 25;
       const y = T.MathUtils.euclideanModulo(b - fall, 28) - 4.4;
-      const z = ((c + travel) % 50) - 29;
+      const z = T.MathUtils.euclideanModulo(c + travel, 50) - 29;
       if (
         Math.abs(x) < 4.6 &&
         z > -9.8 &&

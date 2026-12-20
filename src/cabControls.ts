@@ -7,6 +7,7 @@ export function cabControls(
   walker: Walker,
   j: Journey,
   root: T.Group,
+  stick: T.Group,
   chartUrl: string,
   camera: T.Camera,
   canvas: HTMLCanvasElement,
@@ -36,12 +37,14 @@ export function cabControls(
         return (
           (j.speed * 6.48).toFixed(1) +
           " km/h   ·   Battery " +
-          Math.round(j.charge) +
+          j.batteryLabel +
           "%\nMotor (estimated)   " +
-          Math.round(j.speed * 600) +
+          Math.round(Math.abs(j.speed) * 600) +
           " RPM   ·   " +
-          Math.round(28 + j.speed * 9) +
-          " °C\n" +
+          Math.round(28 + Math.abs(j.speed) * 9) +
+          " °C\nDrive draw " +
+          j.draw.toFixed(2) +
+          " %/s\n" +
           j.state
         );
       case "nav":
@@ -51,7 +54,7 @@ export function cabControls(
         return (
           "Heading N   ·   " +
           j.state +
-          "\nNight travel requires stowed arrays and battery power."
+          "\nCruise speed applies while autopilot is on."
         );
       case "solar":
         command.textContent = j.requested ? "Retract arrays" : "Deploy arrays";
@@ -61,7 +64,7 @@ export function cabControls(
           " %/s\nExtension   " +
           Math.round(j.extension * 100) +
           "%   ·   Battery " +
-          Math.round(j.charge) +
+          j.batteryLabel +
           "%"
         );
       case "radio":
@@ -76,7 +79,7 @@ export function cabControls(
       case "map":
         return (
           "Highway chart   ·   " +
-          (j.distance * 0.0018).toFixed(2) +
+          (j.odometer * 0.0018).toFixed(2) +
           " km travelled"
         );
       default:
@@ -92,9 +95,11 @@ export function cabControls(
     if (!id) return;
     keys.clear();
     if (id === "seat") {
+      release();
       seated = !seated;
       return;
     }
+    el("navCruise").hidden = id !== "nav";
     active = id;
     title.textContent = targets[id].prompt;
     command.hidden = targets[id].action !== "configure";
@@ -126,12 +131,88 @@ export function cabControls(
     ["arrays", "solar"],
   ] as const) {
     el(id).onclick = () => {
-      if (seated && !overview()) j.command(action);
+      if (seated && !overview()) {
+        if (action !== "solar") {
+          release();
+          keys.clear();
+        }
+        j.command(action);
+      }
     };
   }
   el("stand").onclick = () => {
     if (seated) use();
   };
+  const ranges = document.querySelectorAll<HTMLInputElement>(".cruise");
+  function syncCruise() {
+    for (const input of ranges) {
+      input.value = String(j.cruise);
+      const value = (j.cruise * 6.48).toFixed(1) + " km/h";
+      input.setAttribute("aria-valuetext", value);
+      input.previousElementSibling!.textContent = "Cruise " + value;
+    }
+  }
+  for (const input of ranges)
+    input.oninput = () => {
+      j.cruise = input.valueAsNumber;
+      syncCruise();
+    };
+  syncCruise();
+
+  // Project the physical handle so the hit area follows the camera and viewport.
+  let drag: number | undefined,
+    origin = 0;
+  function release() {
+    if (drag !== undefined && canvas.hasPointerCapture(drag))
+      canvas.releasePointerCapture(drag);
+    drag = undefined;
+    j.manual(0);
+  }
+  canvas.addEventListener("pointerdown", (e) => {
+    if (!seated || drag !== undefined || e.button !== 0) return;
+    const rect = canvas.getBoundingClientRect();
+    camera.updateMatrixWorld();
+    const point = stick.localToWorld(new T.Vector3(0, 0.22, 0)).project(camera);
+    const dx = e.clientX - rect.left - ((1 + point.x) * rect.width) / 2;
+    const dy = e.clientY - rect.top - ((1 - point.y) * rect.height) / 2;
+    if (Math.hypot(dx, dy) > Math.max(34, rect.height * 0.09)) return;
+    origin = e.clientY;
+    drag = e.pointerId;
+    canvas.setPointerCapture(drag);
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== drag) return;
+    const delta = origin - e.clientY;
+    j.manual(
+      Math.abs(delta) < 4
+        ? 0
+        : delta / Math.min(90, canvas.clientHeight * 0.17),
+    );
+  });
+  for (const event of [
+    "pointerup",
+    "pointercancel",
+    "lostpointercapture",
+  ] as const)
+    canvas.addEventListener(event, (e) => {
+      if (e.pointerId === drag) release();
+    });
+  window.addEventListener("blur", release);
+  const driveKeys = new Set(["w", "s", "arrowup", "arrowdown"]);
+  function keyboard(e: KeyboardEvent) {
+    const key = e.key.toLowerCase();
+    if (!seated || !driveKeys.has(key) || drag !== undefined) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    if (e.type === "keydown") keys.add(key);
+    else keys.delete(key);
+    j.manual(
+      Number(keys.has("w") || keys.has("arrowup")) -
+        Number(keys.has("s") || keys.has("arrowdown")),
+    );
+  }
+  window.addEventListener("keydown", keyboard);
+  window.addEventListener("keyup", keyboard);
   function updateDriver() {
     function show(id: string, text: string) {
       const node = el(id);
@@ -140,19 +221,22 @@ export function cabControls(
     show("conditions", el("clock").textContent + " · " + weather());
     show("rate", el("time").textContent!);
     show("driveSpeed", (j.speed * 6.48).toFixed(1) + " km/h");
+    show("draw", "Draw " + j.draw.toFixed(2) + " %/s");
+    show("economy", j.speed ? j.efficiency.toFixed(1) + " m / 1%" : "— m / 1%");
+    (el("load") as HTMLMeterElement).value = j.draw;
     show(
       "gauges",
       "Battery " +
-        Math.round(j.charge) +
+        j.batteryLabel +
         "%\n" +
-        Math.round(j.speed * 600) +
+        Math.round(Math.abs(j.speed) * 600) +
         " RPM\nMotor " +
-        Math.round(28 + j.speed * 9) +
+        Math.round(28 + Math.abs(j.speed) * 9) +
         " °C",
     );
     show(
       "heading",
-      "N · " + (j.distance * 0.0018).toFixed(2) + " km\n" + j.state,
+      "N · " + (j.odometer * 0.0018).toFixed(2) + " km\n" + j.state,
     );
     show("auto", "Autopilot " + (j.autopilot ? "on" : "off"));
     el("auto").setAttribute("aria-pressed", String(j.autopilot));

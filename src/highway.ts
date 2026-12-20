@@ -191,7 +191,7 @@ export function highway(scene: T.Scene) {
       g.position.set(
         0,
         -4.47,
-        (i - 1) * length + ((distance + length / 2) % length) - length / 2,
+        (i - 1) * length + T.MathUtils.euclideanModulo(distance + length / 2, length) - length / 2,
       ),
     );
 }

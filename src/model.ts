@@ -801,6 +801,7 @@ export function cab() {
 
 function furnishCab(root: T.Group) {
   let chart = "";
+  const stick=new T.Group();
   const updates: ((j: Journey) => void)[] = [];
   const groups = new Map<Target, T.Group>();
   const disc = new T.CylinderGeometry(0.5, 0.5, 1, 12);
@@ -915,8 +916,14 @@ function furnishCab(root: T.Group) {
       b(0, 0.72, -d / 2 + 0.02, w, 0.13, 0.04, trim);
       if (nav) {
         b(0, 0.77, 0.2, 0.18, 0.05, 0.18, dark, 0, disc);
-        b(0, 0.89, 0.2, 0.055, 0.23, 0.055, steel);
-        b(0, 1, 0.2, 0.105, 0.103, 0.105, dark, 0, disc);
+        const lever=new Parts();
+        lever.box(0,0.11,0,0.055,0.23,0.055,steel);
+        lever.box(0,0.22,0,0.12,0.105,0.12,dark,0,disc);
+        lever.box(0,0.245,0,0.122,0.015,0.122,gold,0,disc);
+        stick.add(lever.finish());
+        stick.position.set(x,0.78,z+0.2);
+        stick.userData.target="nav";
+        root.add(stick);
         b(0.32, 0.8, 0.2, 0.135, 0.09, 0.135, red, 0, disc);
         b(-0.32, 0.78, 0.2, 0.15, 0.06, 0.09, cyan);
       } else
@@ -936,6 +943,7 @@ function furnishCab(root: T.Group) {
   const outline = new T.Box3Helper(new T.Box3(), 0xfff191);
   root.add(outline);
   function update(j: Journey, selected?: Target) {
+    stick.rotation.x=-j.throttle*0.55;
     for (const draw of updates) draw(j);
     outline.visible = !!selected;
     for (const [id, g] of groups) {
@@ -944,5 +952,5 @@ function furnishCab(root: T.Group) {
       if (id === selected) outline.box.setFromObject(g).expandByScalar(0.012);
     }
   }
-  return { root, update, chart };
+  return { root, update, chart, stick };
 }

@@ -211,7 +211,7 @@ el("time").onclick = () => (fast = !fast);
 const player = { x: 0, z: 0, deck: 1 };
 const walker = new Walker(player);
 const keys = new Set<string>();
-const cabUI = cabControls(walker, journey, cockpit.root, cockpit.chart, camera, canvas, () => overview, keys,()=>weather.report);
+const cabUI = cabControls(walker, journey, cockpit.root, cockpit.stick, cockpit.chart, camera, canvas, () => overview, keys,()=>weather.report);
 el("rate").onclick=()=>fast=!fast;
 const runButton = el("run");
 const stamina = el("stamina") as HTMLProgressElement;
@@ -256,7 +256,7 @@ function step(dt: number) {
   frameSeconds+=dt;
   weather.step(dt,fast?8:1);
   seatBlend=T.MathUtils.clamp(seatBlend+(cabUI.seated?1:-1)*dt*2,0,1);
-  for (let i = 0; i < (fast ? 8 : 1); i++) journey.step(dt, walker.offboard);
+  for (let i = 0; i < (fast ? 8 : 1); i++) journey.step(dt);
   if (
     held("d", "right") ||
     held("a", "left") ||
@@ -400,7 +400,7 @@ function render() {
   actor.visible=blendSeat<0.35;
   if(blendSeat){
     camera.position.lerp(new T.Vector3(cabUI.seat.x,1.24,cabUI.seat.z-0.17),blendSeat);
-    camera.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(-0.09,0,0)),blendSeat);
+    camera.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(-0.19,0,0)),blendSeat);
   }
   const fov=44+blendSeat*20;
   if(camera.fov!==fov){
@@ -489,7 +489,7 @@ function render() {
       pad(minutes % 60),
   );
   setText(el("state"), journey.state);
-  setText(el("charge"), Math.round(journey.charge) + "%");
+  setText(el("charge"), journey.batteryLabel + "%");
   el("fill").style.transform = "scaleX(" + journey.charge / 100 + ")";
   setText(el("pilot"), journey.autopilot ? "Autopilot on" : "Autopilot off");
   setText(el("view"), overview ? "Walk" : "Truck view");
@@ -498,20 +498,14 @@ function render() {
     el("time").setAttribute("aria-pressed", String(fast));
   setText(
     el("hint"),
-    journey.daylight
-      ? journey.requested
-        ? "Sunset 18:00"
-        : "Deploy to charge"
-      : journey.requested
-        ? "Panels out"
-        : "Sunrise 06:00",
+    "Solar +"+journey.solar.toFixed(2)+" %/s",
   );
   setText(
     speed,
     (journey.speed * 6.48).toFixed(1) +
       " km/h  ·  " +
-      (journey.distance * 0.0018).toFixed(2) +
-      " km",
+      (journey.odometer * 0.0018).toFixed(2) +
+      " km · "+journey.draw.toFixed(2)+" %/s",
   );
 }
 let renderedOverview: boolean | undefined;
