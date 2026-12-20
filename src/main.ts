@@ -279,7 +279,7 @@ const walker = new Walker(player);
 const keys = new Set<string>();
 const zombies = horde(scene);
 const struggle = new Struggle();
-const drawGrab = grabView(struggle);
+const drawGrab = grabView(struggle, captureMouse);
 const guns = mounts(vehicle, levels, walker, canvas, keys, zombies);
 let firstPerson = false;
 const walkingLook = () => !struggle.active && firstPerson && !overview && !guns.active;
@@ -328,11 +328,12 @@ controlPanel.addEventListener("close", () => {
   if (walkingLook()) captureMouse();
 });
 const mouseLocked = () => document.pointerLockElement === canvas;
-const canLook = () => !cabUI.seated && (walkingLook() || guns.active) && !document.querySelector("dialog[open]");
+const canLook = () => !cabUI.seated && (walkingLook() || guns.active || (struggle.recoil > 0 && firstPerson && !overview)) && !document.querySelector("dialog[open]");
 let hoverLook = false;
 const arsenal = combat(scene, camera, canvas, guns, zombies,
-  () => walkingLook() && !cabUI.seated && !document.querySelector("dialog[open]"),
-  () => mouseLocked() || hoverLook);
+  () => !overview && !struggle.active && !cabUI.seated && !document.querySelector("dialog[open]"),
+  () => !firstPerson || mouseLocked() || hoverLook,
+  {active: () => !firstPerson, walker, actor});
 function captureMouse() {
   if (!canLook() || mouseLocked()) return;
   // Embedded browsers may deny pointer lock. Keep mouse look within the canvas.
@@ -451,7 +452,7 @@ addEventListener("keydown", (e) => {
     if (e.code === "KeyV" && !cabUI.seated && !guns.active) toggleOverview(true);
     if (e.code === "KeyT") fast = !fast;
   }
-  if (canLook() && e.code === "Space") e.preventDefault();
+  if ((canLook() || (!overview && !cabUI.seated)) && e.code === "Space") e.preventDefault();
   keys.add(e.key.toLowerCase());
 });
 addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));

@@ -3,7 +3,7 @@ import { mixer } from "./audio.ts";
 import { Struggle, requiredPresses, escapeWindow } from "./struggle.ts";
 
 // A separate near-field pass keeps the jaws clear of the deck and weapon meshes.
-export function grabView(state: Struggle) {
+export function grabView(state: Struggle, onEscape: () => void) {
   const scene = new T.Scene(), eye = new T.PerspectiveCamera(60,1,.025,8);
   const body = new T.Group(), head = new T.Group();
   scene.add(body, new T.HemisphereLight(0xffd9bf,0x98658a,1.35));
@@ -68,12 +68,18 @@ export function grabView(state: Struggle) {
   const time = document.getElementById("resistTime")!;
   const ticks = document.getElementById("resistTicks")!;
   for(let i=0;i<requiredPresses;i++) ticks.append(document.createElement("i"));
-  button.addEventListener("click",()=>state.press());
+  function resist() {
+    if (state.recoil) return;
+    state.press();
+    // Pointer lock needs the actual key or click event, before recoil ends.
+    if (state.recoil) onEscape();
+  }
+  button.addEventListener("click",resist);
   window.addEventListener("keydown",e=>{
     if (!state.active || e.metaKey || e.ctrlKey || e.altKey) return;
     e.stopImmediatePropagation();
     e.preventDefault();
-    if (e.code==="KeyE" && !e.repeat) state.press();
+    if (e.code==="KeyE" && !e.repeat) resist();
   },true);
   let previous = -1;
   return (renderer:T.WebGLRenderer,aspect:number,reduced:boolean) => {

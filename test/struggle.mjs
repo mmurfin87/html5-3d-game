@@ -55,49 +55,86 @@ test("only a live overhead attacker can hold the player",()=>{
   assert.ok(!grip.active && !a.grabbed);
 });
 
-test("a locked side entrance prevents an overhead ambush until unlocked",async()=>{
-  const {CabDoors} = await import("../src/doors.ts");
+import { CabDoors } from "../src/doors.ts";
+
+function patrol(side){
   const doors = new CabDoors();
-  const door = doors.leaves.find(d=>d.name==="Starboard fore");
-  door.setMode("Locked");
-  const enemies = horde(new Scene(),[{x:6,z:-5,count:1,heading:0,skitter:true}]);
-  const player = {deck:0,x:3,z:-5};
+  const enemies = horde(new Scene(),[{x:6*side,z:-5,count:1,heading:0,skitter:true}]);
+  const player = {deck:0,x:3*side,z:-5};
   const a = enemies.voices[0];
-  function advance(){
-    for(let i=0;i<300;i++){
-      doors.step(player,0,0,1/60);
-      enemies.step(1/60,0,false,undefined,undefined,undefined,undefined,0,player,doors);
-    }
+  function tick(){
+    doors.step(player,0,0,1/60);
+    enemies.step(1/60,0,false,undefined,undefined,undefined,undefined,0,player,doors);
   }
-  advance();
-  assert.ok(a.climbing && a.x>4.5 && !a.attacking);
-  door.setMode("Auto");
-  advance();
+  return {doors,a,tick,player};
+}
+
+for (const [side,mode] of [[1,"Locked"],[-1,"Manual"]])
+  test("Skitter bypasses "+mode+" fore door via mid entrance",()=>{
+    const {doors,a,tick} = patrol(side);
+    const prefix = side>0 ? "Starboard " : "Port ";
+    const fore = doors.leaves.find(d=>d.name===prefix+"fore");
+    fore.setMode(mode);
+    const mid = doors.leaves.find(d=>d.name===prefix+"mid");
+    if (side<0) {
+      mid.setMode("Manual");
+      mid.toggleManual();
+    }
+    let entered = false;
+    for(let i=0;i<950 && !a.attacking;i++){
+      tick();
+      assert.equal(fore.open,0);
+      if (a.aboard && !a.climbing && !entered) {
+        assert.equal(a.z,0);
+        assert.equal(mid.open,1);
+        entered = true;
+      }
+    }
+    assert.ok(entered && a.attacking);
+    if(side<0) assert.equal(mid.open,1);
+  });
+
+test("a sealed vehicle keeps the Skitter outside until it revisits a reopened door",()=>{
+  const {doors,a,tick} = patrol(1);
+  doors.setAll("Locked");
+  let crossedRear = false, crossedCab = false;
+  for(let i=0;i<3600 && !crossedCab;i++){
+    tick();
+    if (a.z>7.5 && a.x<0) crossedRear=true;
+    if (crossedRear && a.z< -9.5) crossedCab=true;
+    assert.ok(!a.aboard || a.climbing);
+    assert.ok(!a.attacking);
+  }
+  assert.ok(crossedCab);
+  doors.leaves.find(d=>d.name==="Starboard fore").setMode("Auto");
+  for(let i=0;i<1000 && !a.attacking;i++) tick();
   assert.ok(a.attacking && a.surface===Math.PI);
 });
 
-test("a Skitter waits at a manual entrance until opened and leaves it open",async()=>{
-  const {CabDoors} = await import("../src/doors.ts");
-  const doors = new CabDoors();
-  const door = doors.leaves.find(d=>d.name==="Port fore");
-  door.setMode("Manual");
-  const enemies = horde(new Scene(),[{x:-6,z:-5,count:1,heading:0,skitter:true}]);
-  const player = {deck:0,x:-3,z:-5};
-  const a = enemies.voices[0];
-  function advance(){
-    for(let i=0;i<300;i++){
-      doors.step(player,0,0,1/60);
-      enemies.step(1/60,0,false,undefined,undefined,undefined,undefined,0,player,doors);
-    }
+test("a port cab entry leads across the seat to the cockpit doorway",()=>{
+  const {doors,a,tick} = patrol(1);
+  doors.setAll("Locked");
+  for(const d of doors.leaves)
+    if (d.name==="Port" || d.name==="Cockpit") d.setMode("Auto");
+  let enteredCab = false;
+  for(let i=0;i<3800 && !a.attacking;i++){
+    tick();
+    if (a.aboard && !a.climbing && a.z===-8) enteredCab=true;
   }
-  advance();
-  assert.ok(a.climbing && a.x < -4.5 && !a.attacking);
-  assert.equal(door.open,0);
-  door.toggleManual();
-  advance();
-  assert.ok(a.attacking && a.surface===Math.PI);
-  assert.equal(door.open,1);
-  door.toggleManual();
-  advance();
-  assert.equal(door.open,0);
+  assert.ok(enteredCab && a.attacking);
+});
+
+test("a Skitter cut off by the cockpit bulkhead goes outside and enters the cab",()=>{
+  const {doors,a,tick,player} = patrol(1);
+  for(let i=0;i<480 && !a.attacking;i++) tick();
+  assert.ok(a.attacking);
+  doors.leaves.find(d=>d.name==="Cockpit").setMode("Locked");
+  Object.assign(player,{x:-1,z:-8});
+  let outside = false;
+  for(let i=0;i<3600;i++){
+    tick();
+    if(a.climbing && a.x>4.5) outside=true;
+    if(a.attacking) break;
+  }
+  assert.ok(outside && a.attacking && a.z< -7.5);
 });

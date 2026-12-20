@@ -1,8 +1,9 @@
+import { nearestTarget, clearRange } from "./autoAim.ts";
 import * as T from "three";
 import { mixer } from "./audio.ts";
 import { roadHeight } from "./exterior.ts";
-import { rise, ridgeRise } from "./model.ts";
-import { open } from "./ship.ts";
+import { elevation, rise, ridgeRise } from "./model.ts";
+import { open, type Walker } from "./ship.ts";
 import { Loadout, type Ammo, type Launcher } from "./weapons.ts";
 import type { horde } from "./horde.ts";
 import type { mounts } from "./mounts.ts";
@@ -12,7 +13,8 @@ const radius = 4;
 
 export function combat(scene: T.Scene, camera: T.Camera, canvas: HTMLCanvasElement,
   guns: ReturnType<typeof mounts>, targets: ReturnType<typeof horde>,
-  walking: () => boolean, mouseReady: () => boolean) {
+  walking: () => boolean, mouseReady: () => boolean,
+  overhead?: { active: () => boolean; walker: Walker; actor: T.Group }) {
   const el = (id: string) => document.getElementById(id)!;
   let kit = new Loadout();
   let alternate = false;
@@ -58,6 +60,30 @@ export function combat(scene: T.Scene, camera: T.Camera, canvas: HTMLCanvasEleme
   gun.add(flash);
   gun.rotation.y = .17;
 
+  const marker = new T.Mesh(new T.RingGeometry(.27,.31,32),
+    new T.MeshBasicMaterial({color:0xffb32c,depthTest:false,depthWrite:false,transparent:true}));
+  marker.renderOrder = 100;
+  marker.visible = false;
+  scene.add(marker);
+  const origin = new T.Vector3(), aim = new T.Quaternion();
+  const forward = new T.Vector3(0,0,-1);
+  function sight() {
+    if (!overhead?.active() || guns.active) {
+      origin.copy(camera.position);
+      aim.copy(camera.quaternion);
+      return;
+    }
+    const {walker,actor} = overhead;
+    origin.set(walker.p.x,elevation(walker.height)+.75,walker.p.z);
+    const target = nearestTarget(origin,walker,targets.voices);
+    if (target) {
+      const delta = direction.subVectors(target,origin);
+      actor.rotation.y = Math.atan2(-delta.x,-delta.z);
+      aim.setFromUnitVectors(forward,delta.normalize());
+    } else aim.copy(actor.quaternion);
+    return target;
+  }
+
   const shell = new T.Mesh(new T.IcosahedronGeometry(.11),new T.MeshBasicMaterial({color:0xffb835}));
   const bloom = new T.Mesh(new T.IcosahedronGeometry(1,1),
     new T.MeshBasicMaterial({color:0xff792d,transparent:true,depthWrite:false}));
@@ -76,10 +102,16 @@ export function combat(scene: T.Scene, camera: T.Camera, canvas: HTMLCanvasEleme
     mixer?.hit(950,.45,.24,true);
     mixer?.hit(470,.16,.13,true,.38);
     targets.gunshot();
+    sight();
     for (let i=0; i<10; i++) {
       const angle = i * 2.4, spread = .018 * Math.sqrt(i);
-      direction.set(Math.cos(angle)*spread,Math.sin(angle)*spread,-1).applyQuaternion(camera.quaternion);
-      targets.hit(camera.position,end.copy(camera.position).addScaledVector(direction,32));
+      direction.set(Math.cos(angle)*spread,Math.sin(angle)*spread,-1).applyQuaternion(aim);
+      end.copy(origin).addScaledVector(direction,32);
+      if (overhead?.active()) {
+        const limit = clearRange(origin,end,overhead.walker);
+        end.copy(origin).addScaledVector(direction.normalize(),limit);
+      }
+      targets.hit(origin,end);
     }
   }
   function launch() {
@@ -88,9 +120,16 @@ export function combat(scene: T.Scene, camera: T.Camera, canvas: HTMLCanvasEleme
     if (!from || !round || !kit.launch(from)) return;
     round.age = 0;
     round.body.visible = true;
-    round.body.position.copy(camera.position);
-    camera.getWorldDirection(round.velocity).multiplyScalar(from === "hand" ? 14 : 33);
-    round.velocity.y += from === "hand" ? 4 : 1;
+    const target = sight();
+    round.body.position.copy(origin);
+    if (target) {
+      const time = Math.max(.1,origin.distanceTo(target)/14);
+      round.velocity.subVectors(target,origin).divideScalar(time);
+      round.velocity.y += 6*time;
+    } else {
+      round.velocity.copy(forward).applyQuaternion(aim).multiplyScalar(from === "hand" ? 14 : 33);
+      round.velocity.y += from === "hand" ? 4 : 1;
+    }
     mixer?.hit(165,.24,.18);
     targets.gunshot();
   }
@@ -103,6 +142,10 @@ export function combat(scene: T.Scene, camera: T.Camera, canvas: HTMLCanvasEleme
     if (e.button === 2) launch();
     if (e.button === 0) shoot();
   });
+  // An aimed shot should not also operate a console behind the target.
+  canvas.addEventListener("click", e => {
+    if (source()==="hand" && overhead?.active()) e.stopImmediatePropagation();
+  },true);
   canvas.addEventListener("contextmenu", e => { if (source()) e.preventDefault(); });
   el("shoot").onclick = shoot;
   el("throw").onclick = launch;
@@ -156,6 +199,9 @@ export function combat(scene: T.Scene, camera: T.Camera, canvas: HTMLCanvasEleme
   function render() {
     const from = source(), ammo = kit.ammo;
     gun.visible = from === "hand";
+    marker.visible = false;
+    const top = gun.visible && overhead?.active();
+    document.body.classList.toggle("autoAim",!!top);
     hands.hidden = !!guns.active || !walking();
     const label = armed ? "Holster" : "Draw shotgun";
     if (holster.textContent !== label) holster.textContent = label;
@@ -163,7 +209,21 @@ export function combat(scene: T.Scene, camera: T.Camera, canvas: HTMLCanvasEleme
     if (!from) return;
     const loading = kit.loading ? "Loading " + kit.loading.toFixed(1) + "s" : "";
     if (from === "hand") {
-      gun.position.set(.15,-.17 - kit.loading*.05,Math.max(0,kit.pump-.6)*.42);
+      if (top) {
+        const target = sight();
+        if (gun.parent !== scene) scene.add(gun);
+        gun.position.copy(origin);
+        gun.quaternion.copy(aim);
+        if (target) {
+          marker.visible = true;
+          marker.position.copy(target);
+          marker.quaternion.copy(camera.quaternion);
+        }
+      } else {
+        if (gun.parent !== camera) camera.add(gun);
+        gun.rotation.set(0,.17,0);
+        gun.position.set(.15,-.17 - kit.loading*.05,Math.max(0,kit.pump-.6)*.42);
+      }
       flash.visible = kit.pump > .68;
       pump.position.z = -.57 + .09*Math.sin(Math.PI*kit.pump/.75);
       el("shells").textContent = loading || "Reload · " + ammo.shells + "/6";

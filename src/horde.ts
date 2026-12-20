@@ -1,4 +1,4 @@
-import { climb } from "./skitter.ts";
+import { climb, type Search } from "./skitter.ts";
 import { windStep, windThreshold } from "./exposure.ts";
 import { wind, touchdown, projectile, obstacle, type Flight, type Storm } from "./tornadoPhysics.ts";
 import type { CabDoors } from "./doors.ts";
@@ -39,6 +39,8 @@ function spawn(i: number, group: Encounter) {
     grounded: false,
     stun: 0,
     surface: 0,
+    search: undefined as Search | undefined,
+    wallTurn: 0,
     tuck: 0,
     cycle: 0,
     speed: 1.2 * (0.65 + rand() * 1.55),
@@ -141,6 +143,7 @@ export function horde(
     const corner = Math.max(0,angle-Math.PI/2);
     frame.multiply(new T.Matrix4().makeRotationX(corner-Math.min(angle,Math.PI/2)));
     frame.multiply(new T.Matrix4().makeRotationZ(2*corner*Math.sign(a.x || 1)));
+    if (a.wallTurn) frame.multiply(new T.Matrix4().makeRotationY(a.wallTurn));
     frame.scale(new vector(1-0.58*fold,1-0.73*fold,1-0.53*fold));
     frame.setPosition(a.x,a.y,a.z);
     const shell = 0x292332, joint = 0x674339, ivory = 0xe0c398;

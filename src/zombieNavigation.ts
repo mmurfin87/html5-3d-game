@@ -70,11 +70,14 @@ function deckRoutes(overhead = false) {
           z = cell.z + dir.z;
         const key = x + "," + z;
         const dest = cells.get(key) ?? { deck: 0, x, z };
-        if (
+        // The cab ceiling spans the seat and consoles. Only the cockpit
+        // doorway at x=0 connects it to the main ceiling.
+        const cabSpan = overhead && tile(0,x,z)==="cab" && tile(0,cell.x,cell.z)==="cab";
+        if (!cabSpan && (
           (overhead && tile(0,x,z) !== "cab" && ["void","stairs"].includes(tile(1,x,z))) ||
           !fitsFloor(dest) ||
           !fitsFloor({ deck: 0, x: x - dir.x / 2, z: z - dir.z / 2 })
-        )
+        ))
           continue;
         cells.set(key, dest);
         neighbors.push(dest);

@@ -252,3 +252,32 @@ test("Wheel and touch switch to empty hands without changing ammo", () => {
   arsenal.render();
   assert.equal(button.textContent, "Draw shotgun");
 });
+
+test("top-down weapons fire from the walker and aim at the closest unobstructed enemy", () => {
+  const {guns,canvas,camera,walker} = fixture();
+  const scene = new T.Scene(), actor = new T.Group();
+  camera.position.set(12,18,20);
+  Object.assign(walker.p,{deck:0,x:0,z:-7});
+  const enemy = (x,z) => ({aboard:true,centers:[new T.Vector3(x,1,z),new T.Vector3(x,1.4,z)]});
+  const cab = enemy(0,-8), hall = enemy(0,-4);
+  let shot, blast;
+  const targets = {
+    voices:[{...enemy(0,-6.9),delay:1},cab,hall], gunshot(){}, status:"",
+    hit(start,end){ shot ??= new T.Ray(start.clone(),end.clone().sub(start).normalize()); },
+    blast(p){blast=p.clone();}
+  };
+  const kit = combat(scene,camera,canvas,guns,targets,()=>true,()=>true,
+    {actor,walker,active:()=>true});
+  kit.toggleWeapon();
+  kit.render();
+  kit.shoot();
+  assert.deepEqual(shot.origin.toArray(),[0,.75,-7]);
+  assert.ok(shot.distanceToPoint(hall.centers[1])<1e-6);
+  const door = walker.doors.leaves.find(d=>d.name==="Cockpit");
+  door.setMode("Manual");
+  door.toggleManual();
+  walker.doors.step(walker.p,0,0,1);
+  kit.launch();
+  for(let i=0;i<20;i++) kit.step(1/60,0);
+  assert.ok(blast.distanceTo(cab.centers[1])<.5);
+});
