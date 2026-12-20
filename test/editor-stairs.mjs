@@ -11,6 +11,7 @@ import {
 } from "../src/ship.ts";
 import {
   proposed,
+  allLevels,
   changeFlight,
   validateLayout,
   cycleStair,
@@ -64,17 +65,6 @@ test("express reserves all three decks and saves a reversible climb with no midd
     const w = new Walker({ deck: 0, x: -1, z: 1 });
     for (let i = 0; i < 41; i++) w.step(0, -1, 1 / 60);
     assert.ok(w.route);
-    const settings = {
-      overview: false,
-      fast: false,
-      run: false,
-      seated: false,
-      channel: 1,
-      headlights: "Auto",
-      cabLight: false,
-      yaw: 0,
-      pitch: -0.19,
-    };
     const data = JSON.stringify(
       capture(new Journey(), w, new Weather(), settings),
     );
@@ -135,11 +125,63 @@ test("blocked options are skipped without deleting stairs or furnishings", () =>
 });
 
 test("Habitat connectivity errors use the numbered editor grid", () => {
-  assert.throws(
-    () => validateLayout({ "1,3,6": "wall" }),
-    {
-      message: "Level 2 · Habitat · column 9, row 15 · This area is unreachable.",
-      cell: { deck: 1, x: 3, z: 7 },
-    },
-  );
+  assert.throws(() => validateLayout({ "1,3,6": "wall" }), {
+    message: "Level 2 · Habitat · column 9, row 15 · This area is unreachable.",
+    cell: { deck: 1, x: 3, z: 7 },
+  });
+});
+
+const settings = {
+  overview: false,
+  fast: false,
+  run: false,
+  seated: false,
+  channel: 1,
+  headlights: "Auto",
+  cabLight: false,
+  yaw: 0,
+  pitch: -0.19,
+};
+
+test("one staircase from any deck connects all decks with a walkable Habitat stop", () => {
+  const empty = links.reduce((p, l) => changeFlight(p, l, false), {});
+  const plan = allLevels(empty, 1, -1, 0);
+  validateLayout(plan);
+  assert.deepEqual(plan, allLevels(empty, 0, -1, 2));
+  assert.deepEqual(plan, allLevels(empty, 2, -1, -2));
+  setLayout(plan);
+  try {
+    const w = new Walker({ deck: 0, x: -1, z: 2 });
+    const hold = (x, z, n) => {
+      for (let i = 0; i < n; i++) w.step(x, z, 1 / 60);
+    };
+    hold(0, -1, 42);
+    assert.equal(w.p.deck, 1);
+    assert.ok(!w.route);
+    hold(1, 0, 21);
+    assert.ok(Math.abs(w.p.x) < 0.1);
+    hold(-1, 0, 21);
+    hold(0, -1, 42);
+    assert.equal(w.p.deck, 2);
+    hold(0, 1, 84);
+    assert.equal(w.p.deck, 0);
+    hold(0, -1, 84);
+    assert.equal(w.p.deck, 2);
+    for (const dir of [-1, 1]) {
+      const mid = new Walker({ deck: 1, x: -1, z: 0 });
+      mid.step(0, dir, 1 / 60);
+      const save = decode(
+        JSON.stringify(capture(new Journey(), mid, new Weather(), settings)),
+      );
+      assert.equal(save.route.end.deck, 1 - dir);
+    }
+  } finally {
+    setLayout({});
+  }
+});
+test("shared landing requires a side exit and failed placement leaves the plan intact", () => {
+  const blocked = { "1,-1,4": "wall", "1,1,4": "wall" };
+  const before = { ...blocked };
+  assert.throws(() => allLevels(blocked, 1, 0, 4), /exit/);
+  assert.deepEqual(blocked, before);
 });

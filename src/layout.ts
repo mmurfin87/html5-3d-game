@@ -9,7 +9,7 @@ import {
   type Flight,
   open,
   original,
-  passage,
+  destinations,
   type Layout,
   type Position,
 } from "./ship.ts";
@@ -96,16 +96,48 @@ function clearance(plan: Layout, l: Flight, others: Flight[]) {
     for (let z = l.z; z >= upperZ(l); z--) {
       if (!flightAt(d, l.x, z, [l])) continue;
 
-      if (!editable(d, l.x, z))
+      const end = z === l.z || z === upperZ(l);
+      // The spawn must stay walkable. A landing keeps the full cell clear.
+      if (!editable(d, l.x, z) && !(end && d === 1 && l.x === 0 && z === 0))
         throw new CellError(d, l.x, z, "Outside editable floor.");
-      if (flightAt(d, l.x, z, others))
+      const other = flightAt(d, l.x, z, others);
+      // Only an incoming and an outgoing flight can share a platform.
+      if (
+        other &&
+        !(
+          end &&
+          ((d === l.from && other.to === d && upperZ(other) === z) ||
+            (d === l.to && other.from === d && other.z === z))
+        )
+      )
         throw new CellError(d, l.x, z, "Another staircase is here.");
       const kind = baseTile(d, l.x, z, plan);
-      const end = z === l.z || z === upperZ(l);
       if (kind !== "floor" && !(end && kind === "platform"))
         throw new CellError(d, l.x, z, "Clear " + kind + " first.");
     }
   }
+}
+export function allLevels(plan: Layout, d: number, x: number, z: number) {
+  const middle = z + 2 * (d - 1);
+  let next = plan;
+  for (const l of [
+    { from: 0, to: 1, x, z: middle + 2 },
+    { from: 1, to: 2, x, z: middle },
+  ]) {
+    if (!stairsFor(next).some((other) => stairKey(other) === stairKey(l)))
+      next = changeFlight(next, l, true);
+  }
+  checkMiddleExit(next, x, middle);
+  return next;
+}
+function checkMiddleExit(plan: Layout, x: number, z: number) {
+  if (!open(1, x - 1, z, plan) && !open(1, x + 1, z, plan))
+    throw new CellError(
+      1,
+      x,
+      z,
+      "Clear a cell beside the Habitat platform for an exit.",
+    );
 }
 export function changeFlight(plan: Layout, l: Flight, add: boolean) {
   const key = stairKey(l);
@@ -161,6 +193,13 @@ function validateFlights(plan: Layout) {
       throw Error("Invalid staircase.");
   }
   const list = stairsFor(plan);
+  for (const l of list) {
+    if (
+      l.from === 1 &&
+      destinations({ deck: 1, x: l.x, z: l.z }, list).length === 2
+    )
+      checkMiddleExit(plan, l.x, l.z);
+  }
   for (const l of list)
     clearance(
       plan,
@@ -206,8 +245,12 @@ export function validateLayout(plan: Layout, p?: Position) {
     seen.add(key);
     for (const offset of [-1, 1])
       todo.push({ deck: d, x: x + offset, z }, { deck: d, x, z: z + offset });
-    const link = passage(point, plan);
-    if (link) todo.push(link.end);
+    for (const target of destinations(point, stairsFor(plan)))
+      todo.push({
+        deck: target,
+        x,
+        z: z + Math.sign(d - target) * (Math.abs(d - target) + 1),
+      });
   }
   for (let d = 0; d <= 2; d++)
     for (let z = -7; z <= 7; z++)

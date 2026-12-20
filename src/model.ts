@@ -7,7 +7,7 @@ import {
   tile,
   roofDeck,
   switchback,
-  destination,
+  destinations,
   wheelStops,
   ladderTop,
   ladderFoot, midpoint,
@@ -245,14 +245,29 @@ export function deck(d: number) {
           b(x, 0.04, z + i * 0.17, 0.73, 0.02, 0.055, trim);
       }
       if (t === "landing") {
-        const sign = destination({ deck: d, x, z })! > d ? -1 : 1;
+        const exits = destinations({ deck: d, x, z });
+        const sign = exits[0] > d ? -1 : 1;
         b(x, 0.015, z, 0.97, 0.035, 0.98, dark);
         for (const i of [-1, 1]) {
           b(x + i * 0.42, 0.046, z, 0.1, 0.03, 0.97, gold);
+          if (exits.length === 2) {
+            for (const side of [-1, 1])
+              b(
+                x + i * 0.08,
+                0.055,
+                z + side * 0.22,
+                0.12,
+                0.03,
+                0.14,
+                0xffe9a4,
+              );
+            continue;
+          }
           b(x + i * 0.13, 0.055, z + sign * 0.07, 0.13, 0.03, 0.36, 0xffe9a4);
           b(x + i * 0.067, 0.056, z + sign * 0.26, 0.12, 0.03, 0.1, 0xffe9a4);
         }
-        b(x, 0.054, z - sign * 0.22, 0.32, 0.03, 0.1, gold);
+        if (exits.length === 2) b(x, 0.055, z, 0.1, 0.03, 0.72, gold);
+        else b(x, 0.054, z - sign * 0.22, 0.32, 0.03, 0.1, gold);
       }
       if (t === "plant") {
         b(x, 0.18, z, 0.42, 0.36, 0.42, rust);

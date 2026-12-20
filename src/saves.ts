@@ -79,7 +79,7 @@ function readRoute(p: Position, r: Passage, plan: Save["layout"]) {
   position(r.start);
   position(r.end);
   const link = [
-    passage(r.start, plan),
+    passage(r.start, plan, Math.sign(r.start.deck - r.end.deck)),
     ...frontPassages(r.start),
     ...rearPassages(r.start),
   ].find((l) => l && same(l.start, r.start) && same(l.end, r.end));

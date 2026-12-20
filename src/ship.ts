@@ -19,12 +19,17 @@ export type Position = { x: number; z: number; deck: number };
 export function upperZ(l: (typeof links)[number]) {
   return l.z - (l.to - l.from) - 1;
 }
-export function destination({ x, z, deck }: Position, list = activeLinks) {
+export function destinations({ x, z, deck }: Position, list = activeLinks) {
+  const result: number[] = [];
   for (const l of list) {
     if (l.x !== Math.round(x)) continue;
-    if (deck === l.from && Math.round(z) === l.z) return l.to;
-    if (deck === l.to && Math.round(z) === upperZ(l)) return l.from;
+    if (deck === l.from && Math.round(z) === l.z) result.push(l.to);
+    if (deck === l.to && Math.round(z) === upperZ(l)) result.push(l.from);
   }
+  return result;
+}
+export function destination(p: Position, list = activeLinks) {
+  return destinations(p, list)[0];
 }
 export const roadDeck = -2;
 export const ladderTop = { deck: 0, x: 2, z: -11 };
@@ -190,13 +195,19 @@ function flights(p: Position, points: Position[]) {
     return { start, end, direction, sign: i - j, progress: 0 };
   });
 }
-export function passage(p: Position, plan=layout): Passage | undefined {
+export function passage(
+  p: Position,
+  plan = layout,
+  vertical?: number,
+): Passage | undefined {
   if (p.deck >= 2 && p.z >= 7.5) return rearPassages(p)[0];
   const x = Math.round(p.x),
     z = Math.round(p.z),
     deck = p.deck;
   if (z === ladderTop.z) return frontPassages(p)[0];
-  const next = destination(p,stairsFor(plan));
+  const next = destinations(p, stairsFor(plan)).find(
+    (target) => vertical === undefined || Math.sign(deck - target) === vertical,
+  );
   if (next !== undefined)
     return {
       start: { x, z, deck },
@@ -307,7 +318,7 @@ export class Walker {
       const candidate = Math.round(p.z) === ladderTop.z || (p.deck >= 2 && p.z >= 7.5)
         ? (p.z < 0 ? frontPassages(p) : rearPassages(p)).find(({ direction: dir }) =>
             dir.x * horizontal + dir.z * vertical > 0)
-        : passage(p);
+        : passage(p, layout, vertical);
       if (candidate && (candidate.direction || vertical === candidate.sign)) {
         const { start, end } = candidate;
         const road = start.deck === roadDeck || end.deck === roadDeck;

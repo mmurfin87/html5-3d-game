@@ -10,7 +10,7 @@ import { highway } from "./highway.ts";
 import { atmosphere, daylightFactor } from "./sky.ts";
 import * as T from "three";
 import {
-  rearPassages, frontPassages,
+  destinations, rearPassages, frontPassages,
   roofDeck,
   roadHeight,
   decks,
@@ -448,6 +448,8 @@ function render() {
           return arrow + (sign < 0 ? " Ascend" : " Descend");
         }).join(" · "));
   }
+  else if (link && !walker.route && destinations(player).length === 2)
+    setText(action, "↑ Greenhouse · ↓ Engineering");
   else if (link)
     setText(
       action,

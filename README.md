@@ -85,6 +85,8 @@ The editor keeps the cab, main entrances, outer structure, roof, exterior stairs
 
 ### Stairs and platforms
 
+For a staircase with a stop on every deck, select **All levels** and tap the desired platform on any deck. On the factory layout try **Level 2 · Habitat, column 5, row 8**. The other platforms land in column 5 on Engineering row 10 and Greenhouse row 6. Hold Up or Down to continue, or walk sideways onto Habitat. Clear the shared platform to remove both flights, or clear one tread to remove just that flight. Through stairs skip Habitat.
+
 Choose **Menu → Edit layout → Stairs**. Tap a teal cell to place stairs. With Stairs selected, tap the same **tread** again to cycle through the available connections. Habitat cycles ↑ Up, ↓ Down, ↕ Through. Engineering and Greenhouse toggle between one floor and two (↑2 or ↓2). Blocked choices are skipped. Each tap is one undo step. Tap a blocked editable cell for the deck and coordinates of the obstruction. The bow is at the top of the grid.
 
 | Direction | Where to start | Result |
