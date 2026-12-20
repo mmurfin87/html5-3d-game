@@ -30,15 +30,14 @@ On a phone, use portrait or landscape. The lower-left pad controls movement. The
 
 ## A first walk
 
-New games start in top-down view on level 01, Engineering, at the CAB marker. Use WASD, the arrow keys or the touch pad. In the overhead view, up moves toward the bow. On Engineering, walk sideways through an open doorway to reach the catwalk. After the camera turns, release the direction key. Left and right now follow the rail, and up walks through an open doorway into the ship. A held key keeps its direction through the turn.
+New games start in Truck view on the level 01 port gangway outside the cab. Move to enter walking view. Use WASD, the arrow keys or the touch pad. In the overhead view, up moves toward the bow. On Engineering, walk sideways through an open doorway to reach the catwalk. After the camera turns, release the direction key. Left and right now follow the rail, and up walks through an open doorway into the ship. A held key keeps its direction through the turn.
 
 Hold **Shift** while moving or tap **Run** to toggle running. The amber stamina meter lasts four seconds at 1.7× walking speed. Walk or rest to refill it automatically. When exhausted, you walk until the meter reaches 30%. Running does not speed up climbing.
 
 On exposed walkways, the patio and road, gusts above 45 km/h push you downwind, even while standing still. At 100 km/h walking directly upwind slows to 6% of normal speed. Rails and walls still block movement. On exterior stairs wind affects climbing speed, and releasing the controls lets you hold on. Indoor routes stay sheltered.
 
-Walk up through the cab door, then move left along the consoles. The amber solar station is one cell left of the door and the cyan navigation station is two cells left. Face the highlighted target and press E or tap the prompt. Click or tap a nearby component to choose it directly. Use E again to close the panel or stand up.
+Enter through the port side door beside the dashboard. Step forward into the gap between the seat and navigation to cross the cab. The amber solar station is one cell left of the door and the cyan navigation station is two cells left. Face the highlighted target and press E or tap the prompt. Click or tap a nearby component to choose it directly. Use E again to close the panel or stand up.
 
-Alternatively, exit Engineering onto the left (port) gangway. Follow it all the way forward with the left arrow, then press up through the side door. The dashboard is closest. Step forward into the gap between the seat and navigation to cross the cab.
 
 For the greenhouse, start two cells right of the center of Habitat and walk up the stairs. A direct flight also connects Engineering to the greenhouse. Its lower landing is one cell right of the center aisle and three cells forward of the middle row. Steer sideways or diagonally between the rails. Release to pause or reverse to back out. The through flight has no Habitat exit.
 

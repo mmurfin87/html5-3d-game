@@ -239,7 +239,7 @@ for (const event of ["resize", "scroll"])
   window.visualViewport?.addEventListener(event, resize);
 addEventListener("resize", resize);
 addEventListener("pageshow", resize);
-let overview = false,
+let overview = true,
   fast = false;
 const el = (id: string) => document.getElementById(id)!;
 function toggleOverview(mouse: boolean) {
@@ -248,7 +248,7 @@ function toggleOverview(mouse: boolean) {
 }
 el("view").onclick = (e) => toggleOverview(e.pointerType === "mouse");
 el("time").onclick = () => (fast = !fast);
-const player = { x: 0, z: -7, deck: 0 };
+const player = { x: -5, z: -8, deck: 0 };
 const walker = new Walker(player);
 const keys = new Set<string>();
 const zombies = horde(scene);
