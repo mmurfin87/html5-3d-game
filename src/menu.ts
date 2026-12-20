@@ -1,5 +1,8 @@
+import { directions, occupies, turn, turns, type Landing, type Heading } from "./staircase.ts";
 import { turretEntry, faces, fittings, slots as wallSlots, wallKey } from "./walls.ts";
 import {
+  customPassages,
+  interiorStairs,
   flightAt,
   stairsFor,
   upperZ,
@@ -11,6 +14,7 @@ import {
   type Walker,
 } from "./ship.ts";
 import {
+  addTurn, turnOptions,
   editable,
   CellError,
   levelName,
@@ -167,6 +171,7 @@ export function menu(
     platform: "◇",
     landing: "◆",
     stairs: "↕",
+    turn: "↱",
     wall: "▰",
     crop: "Cr",
     counter: "Co",
@@ -177,11 +182,14 @@ export function menu(
     table: "T",
   };
 
+  let start: Landing | undefined;
+  let path = "";
   const up = el("levelUp") as HTMLButtonElement;
   const down = el("levelDown") as HTMLButtonElement;
   for (let d = 0; d < 3; d++) deck.add(new Option(levelName(d), String(d)));
   function switchDeck(d: number) {
     if (d < 0 || d >= deck.length) return;
+    start = undefined;
     deck.value = String(d);
     draw();
   }
@@ -234,9 +242,10 @@ export function menu(
   }
   const choices = Object.entries(tools);
   choices.splice(1, 0, ["mounts", "Wall fittings"]);
-  choices.splice(1, 0, ["stairs", "Stairs"]);
+  choices.splice(1, 0, ["stairs", "Stairs"], ["turn","Switchback"]);
   for (const [id, name] of choices) {
     const item = button(name, () => {
+      start = undefined;
       brush = id;
       draw();
     });
@@ -255,7 +264,13 @@ export function menu(
   }
   const help = el("stairHelp");
   function describe() {
-    help.hidden = brush !== "stairs";
+    help.hidden = brush !== "stairs" && brush !== "turn";
+    if (brush === "turn") {
+      help.textContent = deck.value === "2" ? "Start on Engineering or Habitat to climb one level."
+        : !start ? "Tap a clear starting platform. Each flight climbs ⅓ level over one tread."
+        : "Tap a teal arrow for landing " + (path.length+1) + " of 3. Tap the current platform to go back.";
+      return;
+    }
     help.textContent =
       "Tap to place. Tap the same cell again to cycle " +
       (deck.value === "1"
@@ -266,6 +281,10 @@ export function menu(
   function validateDraft() {
     validateLayout(draft, walker.route ? undefined : walker.p);
     const r = walker.route;
+    if (r?.direction && Math.min(r.start.deck,r.end.deck) >= 0 && Math.max(r.start.deck,r.end.deck) <= 2 &&
+        !customPassages(r.start,draft).some(({end}) =>
+          end.deck === r.end.deck && end.x === r.end.x && end.z === r.end.z))
+      throw Error("Finish climbing before replacing this switchback.");
     if (
       r &&
       !r.direction &&
@@ -276,6 +295,7 @@ export function menu(
       throw Error("Finish climbing before replacing this staircase.");
   }
   function change(next: Layout) {
+    start = undefined;
     undo.push(draft);
     redo = [];
     draft = next;
@@ -285,6 +305,11 @@ export function menu(
     describe();
     grid.replaceChildren();
     const flights = stairsFor(draft);
+    const built = turns(draft);
+    const paths = interiorStairs(draft);
+    const preview = start && brush === "turn" ? turn(start,path) : undefined;
+    const current = preview?.landings.at(-1);
+    const available = start ? turnOptions(draft,start,path) : [];
     const d = Number(deck.value);
     if (d !== 1 && brush === "mounts") brush = "floor";
     palette.querySelector<HTMLButtonElement>('[data-tool="mounts"]')!.style.display = d === 1 ? "" : "none";
@@ -299,7 +324,11 @@ export function menu(
       axis(String(z + 8));
       for (let x = -5; x <= 5; x++) {
         const key = [d, x, z].join(),
-          kind = tile(d, x, z, draft);
+          kind = tile(d, x, z, draft, paths);
+        const existing = built.find(s => occupies(s,d,x,z));
+        const selectedStep = current && current.x === x && current.z === z;
+        const heading = current && (Object.keys(directions) as Heading[]).find(h =>
+          current.x + 2*directions[h].x === x && current.z + 2*directions[h].z === z);
         const flight = flightAt(d, x, z, flights);
         const shared =
           kind === "landing" &&
@@ -308,6 +337,47 @@ export function menu(
         const cell = button("", () => {
           if (brush === "mounts" && edge) {
             selected = edge;
+            draw();
+            return;
+          }
+          if (existing && !(brush === "turn" && heading && path.length === 2)) {
+            if (brush === "floor") {
+              const next = { ...draft };
+              delete next[existing.key];
+              change(next);
+            } else message.textContent = "Select Clear to remove the whole switchback.";
+            return;
+          }
+          if (brush === "turn") {
+            if (d === 2) return;
+            if (!start) {
+              if (kind !== "floor" && kind !== "platform") {
+                message.textContent = "Choose a clear floor or platform.";
+                return;
+              }
+              start = { deck: d, x, z };
+              path = "";
+            } else if (selectedStep) {
+              if (path) path = path.slice(0, -1);
+              else start = undefined;
+            } else if (heading) {
+              try {
+                const next = path + heading;
+                if (next.length === 3) {
+                  change(addTurn(draft, start, next));
+                  return;
+                }
+                if (!available.includes(heading)) {
+                  message.textContent =
+                    "No room to finish in that direction. Clear the path on both decks.";
+                  return;
+                }
+                path = next;
+              } catch (e) {
+                fail(e);
+                return;
+              }
+            } else return;
             draw();
             return;
           }
@@ -389,11 +459,25 @@ export function menu(
             /* Tap an unavailable cell to see the obstruction. */
           }
         }
+        if (existing) {
+          const n = existing.landings.findIndex((p) => p.x === x && p.z === z);
+          cell.textContent = n < 0 ? "↱" : ["◆↑", "⅓", "⅔", "◆↓"][n];
+        }
+        if (preview) {
+          const n = preview.landings.findIndex((p) => p.x === x && p.z === z);
+          if (n >= 0 || preview.shaft.some((p) => p.x === x && p.z === z)) {
+            cell.classList.add("selectedWall");
+            cell.textContent = n < 0 ? "↱" : ["◆", "⅓", "⅔"][n];
+          } else if (heading && available.includes(heading)) {
+            cell.dataset.available = "yes";
+            cell.textContent = { N: "↑", E: "→", S: "↓", W: "←" }[heading];
+          }
+        }
         const here =
           walker.p.deck === d &&
           Math.round(walker.p.x) === x &&
           Math.round(walker.p.z) === z;
-        if (here) cell.className = "here";
+        if (here) cell.classList.add("here");
         if (edge && brush === "mounts") {
           const active = selected.x === x && selected.z === z;
           cell.classList.toggle("selectedWall", active);
@@ -403,7 +487,7 @@ export function menu(
         const hatch = turretEntry(d, x, z);
         if (hatch) cell.textContent = x < 0 ? "◀" : "▶";
         cell.title =
-          (hatch ? "Turret hatch" : kind) +
+          (existing ? "Switchback " + cell.textContent : heading ? "Next landing " + heading : hatch ? "Turret hatch" : kind) +
           (shared
             ? " · All levels · exit sideways"
             : flight
@@ -429,9 +513,11 @@ export function menu(
     (el("redo") as HTMLButtonElement).disabled = !redo.length;
     message.textContent =
       brush === "mounts" ? "Choose a perimeter cell. ▤ Furniture · □ Window · Solid clears a fitting."
+        : brush === "turn" ? "Clear the treads and turns on both levels. Select Switchback again to restart."
         : brush === "stairs"
           ? "Teal cells have clearance. Tap another cell to check the obstruction."
           : "Bow ↑ · ◆ Landing · Cyan marks your position. Dim cells are fixed.";
+    if (start && !available.length) message.textContent = "No clear path from here. Tap the start to cancel or clear space on both decks.";
     try {
       validateDraft();
     } catch (e) {
@@ -440,6 +526,7 @@ export function menu(
   }
   el("edit").onclick = () => {
     if (busy) return;
+    start = undefined;
     draft = getLayout();
     undo = [];
     redo = [];
@@ -448,10 +535,11 @@ export function menu(
     el("editor").hidden = false;
     draw();
   };
-  deck.onchange = draw;
+  deck.onchange = () => switchDeck(Number(deck.value));
   el("undo").onclick = () => {
     if (undo.length) {
       redo.push(draft);
+      start = undefined;
       draft = undo.pop()!;
       draw();
     }
@@ -459,6 +547,7 @@ export function menu(
   el("redo").onclick = () => {
     if (redo.length) {
       undo.push(draft);
+      start = undefined;
       draft = redo.pop()!;
       draw();
     }
@@ -471,6 +560,7 @@ export function menu(
   };
   el("apply").onclick = () => {
     try {
+      if (start) throw Error("Finish the switchback or select another tool to cancel it.");
       validateDraft();
       apply(draft);
       el("back").click();
@@ -481,6 +571,7 @@ export function menu(
   };
   el("export").onclick = () => {
     try {
+      if (start) throw Error("Finish the switchback or select another tool to cancel it.");
       validateLayout(draft);
       const file = new Blob(
         [JSON.stringify({ version: 1, layout: draft }, null, 2)],

@@ -220,7 +220,7 @@ test("shared platform opens to both flights and guards their far ends", async ()
           ends.push(Number(e[14].toFixed(2)));
       }
     });
-    assert.deepEqual(ends, [-1.46, 1.46]);
+    assert.deepEqual(ends.sort((a,b) => a-b), [-1.46, 1.46]);
   } finally {
     setLayout({});
   }

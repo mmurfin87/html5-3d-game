@@ -13,7 +13,7 @@ import * as T from "three";
 import {
   destinations, rearPassages, frontPassages,
   roofDeck,
-  roadHeight,
+  customPassages,
   decks,
   Walker,
   passage,
@@ -25,10 +25,10 @@ import {
   fittings,
   deck,
   rearGangway,
-  ridgeRise,
+  elevation,
   person,
   chassis,
-  rise,
+
   roof,
   wheelGangs,
 } from "./model.ts";
@@ -392,13 +392,14 @@ function render() {
   const { x, z, deck: d } = player;
   const below = d === -1 && !walker.side && !walker.route;
   const eyes = walkingLook();
-  const cutaway = !eyes && !overview && (below || (walker.route?.direction && z < 0) || d === -2);
+  const frontFlight = walker.route?.direction && Math.min(walker.route.start.deck,walker.route.end.deck) < 0;
+  const rearFlight = walker.route?.direction && Math.max(walker.route.start.deck,walker.route.end.deck) > 2;
+  const insideFlight = walker.route?.direction && !frontFlight && !rearFlight;
+  const cutaway = !eyes && !overview && (below || frontFlight || d === -2);
   shell.visible = cockpit.root.visible = !cutaway;
   service.visible = eyes || !!cutaway;
   stairs.scale.y = 1 - 0.42 * journey.stairLift;
-  const y =
-    walker.height * rise + Math.max(0, -walker.height - 1) * (roadHeight + 2 * rise) +
-    Math.max(0, walker.height - 2) * (ridgeRise - rise);
+  const y = elevation(walker.height);
   actor.position.set(x, y + 0.045, z);
   if (cabUI.seated) actor.position.set(cabUI.seat.x, 0.2, cabUI.seat.z - 0.09);
   const stern = d >= 2 ? T.MathUtils.smoothstep(z, 6, 8) : 0;
@@ -417,7 +418,7 @@ function render() {
   );
   rear.base.visible = levels[2].visible;
   rear.top.visible = rear.base.visible &&
-    (eyes || outside || (!!walker.route?.direction && z > 0) || (d === 2 && Math.abs(x) > 1.25));
+    (eyes || outside || rearFlight || (d === 2 && Math.abs(x) > 1.25));
   road(journey.distance);
   wheels.forEach((w) => (w.rotation.x = -journey.distance / 2.09));
   const light = daylightFactor(journey.hour);
@@ -514,14 +515,15 @@ function render() {
   const inCab = d === 0 && z <= -7.5 && x >= -3.5 && !patio;
   const link = walker.route ?? passage(player);
   if (action.hidden !== (overview || !link)) action.hidden = overview || !link;
-  const choices = z < 0 ? frontPassages(player) : rearPassages(player);
+  const custom = customPassages(player);
+  const choices = custom.length ? custom : z < 0 ? frontPassages(player) : rearPassages(player);
   const flight = walker.route?.direction;
   if (flight || choices.length) {
     setText(action, flight ? (flight.x ? "← / →  Climb" : "↑ / ↓  Climb")
       : choices.map(({ direction: dir, sign, end }) => {
           const arrow = dir.x ? (dir.x > 0 ? "→" : "←") : (dir.z > 0 ? "↓" : "↑");
           if (end.deck === -2 && (journey.speed || journey.stairLift)) return "Road stairs raised";
-          if (z < 0) return arrow + (end.deck === -2 ? " Road" : end.deck === 0 ? " Patio" : " Landing");
+          if (z <= -10.5) return arrow + (end.deck === -2 ? " Road" : end.deck === 0 ? " Patio" : " Landing");
           return arrow + (sign < 0 ? " Ascend" : " Descend");
         }).join(" · "));
   }
@@ -538,7 +540,8 @@ function render() {
   if (eyes && link) setText(action, "Follow the stairs to climb");
   setText(
     status,
-    flight && z < 0 ? "Front stairs"
+    frontFlight ? "Front stairs"
+    : insideFlight || (!Number.isInteger(d) && d < 2) ? "Switchback"
     : below ? (z < -9.5 ? "Service landing" : z < -7.5 ? "Electronics" : z < 2.5 ? "Service corridor" : "Motor bay")
     : flight || (d > 2 && d < roofDeck) ? "Rear stairs"
     : d === 2 && z >= 7.5 ? "Rear gangway"
@@ -557,13 +560,14 @@ function render() {
     : eyes ? mouseLocked() ? "Esc to release mouse · F for top down"
       : hoverLook ? "Move mouse to look · F for top down"
       : "Click to capture mouse · Drag on touch · F for top down"
+    : insideFlight || custom.length ? "Follow the arrows · Turn on the striped platforms"
     : d === roofDeck ? "↑ Rail MG at bow · Rail MG midway"
     : d === 1 ? "Twin turrets · Midway along both side walls"
     : d >= 2 && z >= 7.5
       ? "Roof  ↓ → ↑　·　Greenhouse  ↓ ← ↑"
     : d === -2 && !walker.route ? "↓ Return to stairs　·　→ Climb"
     : below && z > -10.5 ? "↑ Front stairs　·　↓ Rear motors"
-    : walker.offboard || below || (flight && z < 0)
+    : walker.offboard || below || frontFlight
       ? "← Road　·　↓ Electronics at midpoint　·　→ Patio"
       : patio
         ? "↑ Striped landing · ← Descend · → Patio"

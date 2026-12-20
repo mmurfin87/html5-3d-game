@@ -1,20 +1,21 @@
+import { staircase, straight, connections, turns, occupies, type Landing } from "./staircase.ts";
 import { wallBlocked } from "./walls.ts";
 import { CabDoors } from "./doors.ts";
 import { blocked, consoleEdge } from "./furniture.ts";
 export const decks = ["Engineering", "Habitat", "Greenhouse", "Roof gangway"];
 export const roofDeck = 3;
-export const switchback = [
-  { x: -2, z: 8, deck: 2 },
-  { x: -2, z: 10, deck: 2 + 1 / 3 },
-  { x: 0, z: 10, deck: 2 + 2 / 3 },
-  { x: 0, z: 8, deck: roofDeck },
-];
+export const rearStairs = staircase({ x: -2, z: 8, deck: 2 }, [
+  ["S", 1],
+  ["E", 1],
+  ["N", 1],
+]);
+export const switchback = rearStairs.landings;
 export const links = [
   { x: -2, z: 2, from: 0, to: 1 },
   { x: 2, z: 0, from: 1, to: 2 },
   { x: 1, z: -3, from: 0, to: 2 },
 ];
-export type Position = { x: number; z: number; deck: number };
+export type Position = Landing;
 
 // The lower landing is at z. Each rise takes a full grid cell toward the bow.
 export function upperZ(l: (typeof links)[number]) {
@@ -33,24 +34,40 @@ export function destination(p: Position, list = activeLinks) {
   return destinations(p, list)[0];
 }
 export const roadDeck = -2;
-export const ladderTop = { deck: 0, x: 2, z: -11 };
-export const ladderFoot = { deck: roadDeck, x: -2, z: -11 };
-export const midpoint = { deck: -1, x: 0, z: -11 };
-export const frontSteps = [ladderFoot, midpoint, ladderTop];
+export const frontStairs = staircase({ deck: roadDeck, x: -2, z: -11 }, [
+  ["E", 3],
+  ["E", 3],
+]);
+export const frontSteps = frontStairs.landings;
+export const [ladderFoot, midpoint, ladderTop] = frontSteps;
 export const roadHeight = -4.39;
 export type Layout = Record<string, string>;
 let layout: Layout = {};
 let activeLinks = links;
+let activeTurns = turns(layout);
+let activeInterior = [...links.map(straight), ...activeTurns];
+export function interiorStairs(plan = layout) {
+  return plan === layout ? activeInterior : [...stairsFor(plan).map(straight), ...turns(plan)];
+}
+export function turnsFor(plan = layout) {
+  return plan === layout ? activeTurns : turns(plan);
+}
+export function customPassages(p: Position, plan = layout) {
+  return turnsFor(plan).flatMap((s) => connections(s, p));
+}
 export function setLayout(next: Layout) {
   const nextLinks = stairsFor(next);
+  activeTurns = turns(next);
   layout = { ...next };
   activeLinks = nextLinks;
+  activeInterior = [...activeLinks.map(straight), ...activeTurns];
 }
 export function getLayout() {
   return { ...layout };
 }
-export type Flight = (typeof links)[number];
-export function stairKey(l: Flight) {
+// Compact straight-link format retained for editor cycling and version 1 saves.
+export type StairLink = (typeof links)[number];
+export function stairKey(l: StairLink) {
   return ["stair", l.from, l.to, l.x, l.z].join(",");
 }
 export function stairsFor(plan: Layout = layout) {
@@ -63,7 +80,7 @@ export function stairsFor(plan: Layout = layout) {
   }
   return list;
 }
-export function flightAt(d: number, x: number, z: number, list: Flight[]) {
+export function flightAt(d: number, x: number, z: number, list: StairLink[]) {
   return list.find(
     (l) =>
       l.x === x &&
@@ -74,9 +91,11 @@ export function flightAt(d: number, x: number, z: number, list: Flight[]) {
         (z < l.z && z > upperZ(l))),
   );
 }
-export function tile(d: number, x: number, z: number, plan = layout) {
-  const link = flightAt(d, x, z, stairsFor(plan));
-  if (link) return z === link.z || z === upperZ(link) ? "landing" : "stairs";
+export function tile(d: number, x: number, z: number, plan = layout, paths = interiorStairs(plan)) {
+  if (!Number.isInteger(d) && d < 2)
+    return customPassages({ deck: d, x, z }, plan).length ? "landing" : "void";
+  const stairs = paths.find((s) => occupies(s, d, x, z));
+  if (stairs) return connections(stairs, { deck: d, x, z }).length ? "landing" : "stairs";
   return baseTile(d, x, z, plan);
 }
 export function baseTile(d: number, x: number, z: number, plan: Layout) {
@@ -143,9 +162,9 @@ export function original(d: number, x: number, z: number) {
   if (a === 3 && b === 1) return "plant";
   return "floor";
 }
-export function open(d: number, x: number, z: number, plan=layout) {
+export function open(d: number, x: number, z: number, plan=layout, paths = interiorStairs(plan)) {
   return ["walk", "door", "landing", "platform", "floor", "cab", "patio", "road"].includes(
-    tile(d, x, z,plan),
+    tile(d, x, z,plan,paths),
   );
 }
 // A one-cell walkway leaves this much travel on each side of the player.
@@ -182,21 +201,10 @@ export type Passage = {
   direction?: { x: number; z: number };
 };
 export function rearPassages(p: Position) {
-  return flights(p, switchback);
+  return connections(rearStairs, p);
 }
 export function frontPassages(p: Position) {
-  return flights(p, frontSteps);
-}
-function flights(p: Position, points: Position[]) {
-  const i = points.findIndex(a =>
-    a.deck === p.deck && a.x === Math.round(p.x) && a.z === Math.round(p.z));
-  if (i < 0) return [];
-  const start = points[i];
-  return [i + 1, i - 1].filter(j => points[j]).map(j => {
-    const end = points[j];
-    const direction = { x: (end.x - start.x) / 2, z: (end.z - start.z) / 2 };
-    return { start, end, direction, sign: i - j, progress: 0 };
-  });
+  return connections(frontStairs, p);
 }
 export function passage(
   p: Position,
@@ -208,20 +216,14 @@ export function passage(
     z = Math.round(p.z),
     deck = p.deck;
   if (z === ladderTop.z) return frontPassages(p)[0];
-  const next = destinations(p, stairsFor(plan)).find(
-    (target) => vertical === undefined || Math.sign(deck - target) === vertical,
-  );
-  if (next !== undefined)
-    return {
-      start: { x, z, deck },
-      end: {
-        x,
-        z: z + Math.sign(deck - next) * (Math.abs(next - deck) + 1),
-        deck: next,
-      },
-      sign: Math.sign(deck - next),
-      progress: 0,
-    };
+  const matches = (r: Passage) => vertical === undefined || r.sign === vertical;
+  for (const stairs of interiorStairs(plan)) {
+    const route = connections(stairs,p).find(matches);
+    if (!route) continue;
+    if (stairs.flights[0].thirds === 1) return route;
+    // Straight interiors keep the original centered entry and camera controls.
+    return { start: route.start, end: route.end, sign: route.sign, progress: 0 };
+  }
   if (
     wheelStops.includes(z) &&
     ((deck === 0 && Math.abs(x) === 5) || (deck === -1 && Math.abs(x) === 7))
@@ -261,16 +263,10 @@ export class Walker {
     const r = this.route;
     if (!r) return this.p.deck;
 
-    if (r.direction) {
-      const t = Math.max(0, Math.min(1, 2 * r.progress - 0.5));
-      return r.start.deck + (r.end.deck - r.start.deck) * t;
-    }
-    const rises = Math.abs(r.end.deck - r.start.deck);
-    const climbed = Math.max(
-      0,
-      Math.min(rises, r.progress * (rises + 1) - 0.5),
-    );
-    return r.start.deck - r.sign * climbed;
+    // Each endpoint contributes half a cell of flat travel.
+    const span = Math.hypot(r.end.x-r.start.x, r.end.z-r.start.z);
+    const t = Math.max(0, Math.min(1, (span*r.progress-0.5)/(span-1)));
+    return r.start.deck + (r.end.deck-r.start.deck)*t;
   }
   stamina = 1;
   running = false;
@@ -318,8 +314,10 @@ export class Walker {
     const scale = (dt * 2.9) / Math.max(1, Math.hypot(x, z));
     const distance = run ? scale * 1.7 : scale;
     if (!this.route && this.frame === this.side) {
-      const candidate = Math.round(p.z) === ladderTop.z || (p.deck >= 2 && p.z >= 7.5)
-        ? (p.z < 0 ? frontPassages(p) : rearPassages(p)).find(({ direction: dir }) =>
+      const options = Math.round(p.z) === ladderTop.z ? frontPassages(p)
+        : p.deck >= 2 && p.z >= 7.5 ? rearPassages(p) : customPassages(p);
+      const candidate = options.length
+        ? options.find(({ direction: dir }) =>
             dir.x * horizontal + dir.z * vertical > 0.5)
         : passage(p, layout, Math.sign(vertical));
       if (candidate && (candidate.direction || vertical * candidate.sign > 0.5)) {
@@ -361,8 +359,8 @@ export class Walker {
       let inputAcross = horizontal;
       if (direction && alongX) inputAcross = vertical;
       else if (alongX) inputAcross = -horizontal * this.side;
-      const rises = direction ? 1 : Math.abs(end.deck - start.deck);
-      const advance = inputAlong * scale * length / (2 * rises);
+      const run = length - 1;
+      const advance = inputAlong * scale * length / (2 * run);
       const distance = (p[axis] - start[axis]) * Math.sign(span) + advance;
       const offset = p[cross] - start[cross] + inputAcross * scale;
       p[cross] = start[cross] + Math.max(-clearance, Math.min(clearance, offset));

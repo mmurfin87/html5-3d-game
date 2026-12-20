@@ -46,7 +46,7 @@ For wheel access, take either Engineering catwalk and walk three cells toward th
 
 Engineering measures 11 by 15 cells. Habitat and Greenhouse each measure 9 by 15 cells. The four-cell-wide cab extends two rows forward of Engineering. The wheel gangways run at X = ±7 on level −1. Negative Z points forward.
 
-Each stair flight has two flat landing cells and one sloped cell per level crossed on interior stairs. Each of the three rear flights has one sloped cell. An adjacent flight uses three cells and the express flight uses four. In src/ship.ts each interior link starts at its lower landing and rises toward the bow. Wheel stairs run laterally. Only landings connect to a deck. The simulation runs at 60 Hz with a top speed of 32.4 km/h.
+Interior, front and rear stairs use the same staircase, flight and landing model in `src/staircase.ts`. Each flight has flat landings at both ends. A full-level climb spans one sloped cell, an express climb spans two, and a switchback uses three one-cell climbs of a third of a level each. Wheel stairs run laterally. Only landings connect to a deck. The simulation runs at 60 Hz with a top speed of 32.4 km/h.
 
 ## Front patio and road access
 
@@ -85,6 +85,10 @@ Each slot includes your deck edits, position and stair progress, stamina, day an
 The editor keeps the cab, main entrances, outer structure, roof, exterior stairs, gangways and lower service deck fixed. It checks floor connectivity and player clearance before applying an edit. Columns 1–11 run left to right and rows 1–15 run from bow to stern. A red outline marks a reported obstruction or unreachable cell. Use **Show cell** if the issue is on another level.
 
 ### Stairs and platforms
+
+To build a **Switchback**, start on Engineering or Habitat. Tap the lower platform, then choose three teal arrows. Each arrow places a landing two cells away and raises it by ⅓ of a level. Tap the current platform to go back one step. Each tread and intermediate platform needs clear space on both decks. **Clear** removes the entire staircase from either deck.
+
+Try a U-turn on the factory layout. Choose **Habitat, column 5, row 9** and tap **↑ → ↓** (columns and rows 5/7, 7/7, 7/9). Apply the layout. From the lower platform walk toward the bow, turn right, then walk toward the stern to reach Greenhouse.
 
 For a staircase with a stop on every deck, select **Stairs** and tap the same Habitat cell until it shows **◆↕ All levels**. On the factory layout try **Level 2 · Habitat, column 5, row 8**. The other platforms land in column 5 on Engineering row 10 and Greenhouse row 6. Hold Up or Down to continue, or walk sideways onto Habitat. Clear the shared platform to remove both flights, or clear one tread to remove just that flight. Through stairs skip Habitat.
 

@@ -1,14 +1,15 @@
+import { turns, occupies, turnKey, directions, type Landing } from "./staircase.ts";
 import { turretEntry, faces, wallKey, fittings, slots, wallBlocked } from "./walls.ts";
 import {
   decks,
   tile,
   links,
   stairKey,
-  stairsFor,
+  stairsFor, interiorStairs,
   flightAt,
   upperZ,
   baseTile,
-  type Flight,
+  type StairLink,
   open,
   original,
   destinations,
@@ -85,7 +86,7 @@ export function proposed(
   x: number,
   z: number,
   mode: StairMode,
-): Flight {
+): StairLink {
   return {
     x,
     z: z + 1,
@@ -93,7 +94,7 @@ export function proposed(
     to: mode === "down" ? d : d + 1,
   };
 }
-function clearance(plan: Layout, l: Flight, others: Flight[]) {
+function clearance(plan: Layout, l: StairLink, others: StairLink[]) {
   if (l.from < 0 || l.to > 2 || l.from >= l.to)
     throw Error("Choose a direction within the three decks.");
   for (let d = l.from; d <= l.to; d++) {
@@ -104,6 +105,8 @@ function clearance(plan: Layout, l: Flight, others: Flight[]) {
       // The spawn must stay walkable. A landing keeps the full cell clear.
       if (!editable(d, l.x, z) && !(end && d === 1 && l.x === 0 && z === 0))
         throw new CellError(d, l.x, z, "Outside editable floor.");
+      if (turns(plan).some(s => occupies(s,d,l.x,z)))
+        throw new CellError(d,l.x,z,"A switchback is here.");
       const other = flightAt(d, l.x, z, others);
       // Only an incoming and an outgoing flight can share a platform.
       if (
@@ -143,7 +146,7 @@ function checkMiddleExit(plan: Layout, x: number, z: number) {
       "Clear a cell beside the Habitat platform for an exit.",
     );
 }
-export function changeFlight(plan: Layout, l: Flight, add: boolean) {
+export function changeFlight(plan: Layout, l: StairLink, add: boolean) {
   const key = stairKey(l);
   if (add) clearance(plan, l, stairsFor(plan));
   const next = { ...plan };
@@ -197,6 +200,51 @@ export function cycleStair(plan: Layout, d: number, x: number, z: number) {
   }
   throw obstruction;
 }
+export function addTurn(plan: Layout, start: Landing, path: string) {
+  const next = { ...plan, [turnKey(start, path)]: "add" };
+  validateTurns(next);
+  return next;
+}
+
+// A highlighted turn must leave enough space for the remaining flights.
+export function turnOptions(plan: Layout, start: Landing, prefix: string) {
+  const headings = Object.keys(directions);
+  function fits(path: string): boolean {
+    if (path.length < 3) return headings.some((h) => fits(path + h));
+    try {
+      addTurn(plan, start, path);
+      return true;
+    } catch (e) {
+      if (e instanceof CellError) return false;
+      throw e;
+    }
+  }
+  return headings.filter((h) => fits(prefix + h));
+}
+
+function validateTurns(plan: Layout) {
+  const used = new Set<string>();
+  const list = stairsFor(plan);
+  for (const s of turns(plan)) {
+    const low = s.landings[0],
+      high = s.landings.at(-1)!;
+
+    for (const endpoint of [low, high]) {
+      const d = endpoint.deck;
+      for (const { x, z } of [...s.shaft, endpoint]) {
+        const key = [d, x, z].join();
+        if (!editable(d, x, z)) throw new CellError(d, x, z, "Outside editable floor.");
+        if (used.has(key) || flightAt(d, x, z, list))
+          throw new CellError(d, x, z, "Staircases cannot overlap.");
+        used.add(key);
+        const kind = baseTile(d, x, z, plan);
+        if (kind !== "floor" && !(kind === "platform" && x === endpoint.x && z === endpoint.z))
+          throw new CellError(d, x, z, "Clear " + kind + " first.");
+      }
+    }
+  }
+}
+
 function validateFlights(plan: Layout) {
   for (const [key, value] of Object.entries(plan)) {
     if (!key.startsWith("stair,")) continue;
@@ -231,6 +279,8 @@ export function validateLayout(plan: Layout, p?: Position) {
   if (!plan || typeof plan !== "object" || Array.isArray(plan))
     throw Error("Invalid layout.");
   validateFlights(plan);
+  validateTurns(plan);
+  const paths = interiorStairs(plan);
   for (const [key, value] of Object.entries(plan)) {
     if (key.startsWith("wall,")) {
       const face = faces.find(f => wallKey(f) === key);
@@ -239,7 +289,7 @@ export function validateLayout(plan: Layout, p?: Position) {
         throw Error("Invalid Habitat wall at " + key);
       continue;
     }
-    if (key.startsWith("stair,")) continue;
+    if (key.startsWith("stair,") || key.startsWith("turn,")) continue;
     const [d, x, z] = key.split(",").map(Number);
     if (
       key !== [d, x, z].join() ||
@@ -252,7 +302,7 @@ export function validateLayout(plan: Layout, p?: Position) {
   }
   for (const face of faces) {
     const { x, z } = face;
-    const kind = tile(1, x, z, plan);
+    const kind = tile(1, x, z, plan, paths);
     // Beds fit below the middle third. Other floor furniture clears the top third.
     const occupied = kind === "floor" || kind === "platform" ? 0
       : kind === "bed" ? 1 : kind === "stairs" || kind === "landing" ? 3 : 2;
@@ -272,23 +322,22 @@ export function validateLayout(plan: Layout, p?: Position) {
       Math.abs(x) > 5 ||
       Math.abs(z) > 7 ||
       seen.has(key) ||
-      !open(d, x, z, plan)
+      !open(d, x, z, plan, paths)
     )
       continue;
     seen.add(key);
     for (const offset of [-1, 1])
       todo.push({ deck: d, x: x + offset, z }, { deck: d, x, z: z + offset });
-    for (const target of destinations(point, stairsFor(plan)))
-      todo.push({
-        deck: target,
-        x,
-        z: z + Math.sign(d - target) * (Math.abs(d - target) + 1),
-      });
+    for (const s of paths) {
+      const low = s.landings[0], high = s.landings.at(-1)!;
+      if (low.deck === d && low.x === x && low.z === z) todo.push(high);
+      if (high.deck === d && high.x === x && high.z === z) todo.push(low);
+    }
   }
   for (let d = 0; d <= 2; d++)
     for (let z = -7; z <= 7; z++)
       for (let x = -5; x <= 5; x++) {
-        if (open(d, x, z, plan) && !seen.has([d, x, z].join()))
+        if (open(d, x, z, plan, paths) && !seen.has([d, x, z].join()))
           throw new CellError(d, x, z, "This area is unreachable.");
       }
 }

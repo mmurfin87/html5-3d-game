@@ -1,3 +1,4 @@
+import { connections, shaftGuards, guards, type Landing, type Staircase, type StairFlight } from "./staircase.ts";
 import { faces, fittings as depths, mount, slots } from "./walls.ts";
 import { entrances, type CabDoors } from "./doors.ts";
 import {cabItems,type Target} from "./furniture.ts";
@@ -9,14 +10,11 @@ import {
   getLayout,
   roofDeck,
   switchback,
-  destinations,
   wheelStops,
   ladderTop,
-  ladderFoot, midpoint,
+  frontStairs, rearStairs,
   roadHeight,
-  stairsFor,
-
-  upperZ,
+  interiorStairs,
 } from "./ship.ts";
 const cube = new T.BoxGeometry();
 const material = new T.MeshLambertMaterial({});
@@ -118,58 +116,156 @@ function habitatWalls(parts: Parts, glass: Parts) {
       parts.box(x, height / 2, z, 0.2, height, 0.2, trim);
 }
 
+export function elevation(deck: number) {
+  return (
+    deck * rise +
+    Math.max(0, -deck - 1) * (roadHeight + 2 * rise) +
+    Math.max(0, deck - 2) * (ridgeRise - rise)
+  );
+}
+
+// The same flight can be batched into separate deck groups for cutaway views.
+function drawFlight(
+  parts: Parts,
+  f: StairFlight,
+  origin: number,
+  style: "front" | "inside" | "turn",
+  segment = 0,
+) {
+  const { x: dx, z: dz } = f.direction;
+  const count = style === "front" ? 11 : style === "inside" ? 9 : 8;
+  const y0 = elevation(f.start.deck) - elevation(origin);
+  const slope = (elevation(f.end.deck) - elevation(f.start.deck)) / f.run;
+  const b = parts.box.bind(parts);
+  for (let i = 0; i < count; i++) {
+    const t = segment + (i + 0.5) / count;
+    const x = f.start.x + dx * (0.5 + t),
+      z = f.start.z + dz * (0.5 + t);
+    const y = y0 + slope * t;
+    const width = style === "inside" ? 0.87 : 0.91;
+    const depth = 1.15 / count;
+    b(
+      x,
+      y - 0.055,
+      z,
+      dx ? depth : width,
+      0.11,
+      dz ? depth : width,
+      style === "front" ? 0xe69b18 : steel,
+    );
+    if (style !== "turn")
+      b(
+        x - dx * 0.04,
+        y + 0.01,
+        z - dz * 0.04,
+        dx ? 0.035 : width,
+        0.02,
+        dz ? 0.035 : width,
+        style === "front" ? trim : gold,
+      );
+    for (const side of [-1, 1]) {
+      const rx = x + side * dz * 0.46,
+        rz = z + side * dx * 0.46;
+      b(rx, y + 0.3, rz, 0.045, 0.63, 0.045, dark);
+      if (style === "front") {
+        if (i === 0)
+          b(
+            f.start.x + dx,
+            y0 + slope / 2 + 0.61,
+            rz,
+            Math.hypot(1, slope),
+            0.055,
+            0.055,
+            gold,
+            Math.atan(slope),
+          );
+      } else {
+        b(rx, y + 0.58, rz, dx ? depth : 0.06, 0.15, dz ? depth : 0.06, gold);
+      }
+    }
+  }
+}
+
+function drawLanding(parts: Parts, s: Staircase, p: Landing, origin: number, striped = true) {
+  const { x, z, deck } = p,
+    y = elevation(deck) - elevation(origin);
+  const b = parts.box.bind(parts);
+  b(x, y - 0.09, z, 1, 0.18, 1, steel);
+  const across = s === frontStairs;
+  for (let i = -2; i <= 2; i++)
+    b(
+      x + (across ? i * 0.18 : 0),
+      y + 0.01,
+      z + (across ? 0 : i * 0.18),
+      across ? 0.08 : 0.83,
+      0.02,
+      across ? 0.91 : 0.07,
+      striped ? gold : dark,
+    );
+  for (const edge of guards(s, p, (a, b) => {
+    const kind = tile(deck, a, b);
+    return kind !== "void" && kind !== "stairs";
+  })) {
+    const rx = x + edge.x * 0.46,
+      rz = z + edge.z * 0.46;
+    b(rx, y + 0.32, rz, 0.055, 0.65, 0.055, dark);
+    for (const h of [0.28, 0.64])
+      b(rx, y + h, rz, edge.z ? 1 : 0.05, 0.05, edge.x ? 1 : 0.05, gold);
+  }
+}
+
+function interior(parts: Parts, s: Staircase, d: number) {
+  if (d < s.landings[0].deck || d > s.landings.at(-1)!.deck) return;
+  for (const f of s.flights) {
+    for (let i = 0; i < f.run; i++)
+      if (Math.floor(f.start.deck) + i === d)
+        drawFlight(parts, f, d, f.thirds === 1 ? "turn" : "inside", i);
+  }
+  for (const p of s.landings)
+    if (!Number.isInteger(p.deck) && Math.floor(p.deck) === d) drawLanding(parts, s, p, d);
+  // Protect the shaft perimeter except where a flight meets this deck.
+  for (const { c, edge } of shaftGuards(s, d)) {
+    const rx = c.x + edge.x * 0.46,
+      rz = c.z + edge.z * 0.46;
+    const horizontal = s.flights.some((f) => f.direction.x !== 0);
+    parts.box(rx, 0.29, rz, edge.x ? 0.06 : horizontal ? 1 : 0.86, 0.58, edge.z ? 0.06 : 1, dark);
+    parts.box(rx, 0.58, rz, edge.x ? 0.07 : horizontal ? 1 : 0.85, 0.06, edge.z ? 0.07 : 1, gold);
+  }
+}
+
+// Floor landings can serve two independent flights. Rotate their markings
+// into the first flight's local frame and draw a double arrow for a pair.
+function markLanding(parts: Parts, stairs: Staircase[], p: Landing) {
+  const exits = stairs.flatMap((s) => connections(s, p));
+  const { x: dx, z: dz } = exits[0].direction;
+  function mark(u: number, v: number, y: number, w: number, l: number, color: number) {
+    parts.box(p.x + dz * u + dx * v, y, p.z - dx * u + dz * v, dx ? l : w, 0.03, dx ? w : l, color);
+  }
+  mark(0, 0, 0.015, 0.97, 0.98, dark);
+  for (const i of [-1, 1]) {
+    mark(i * 0.42, 0, 0.046, 0.1, 0.97, gold);
+    if (exits.length === 2) {
+      for (const side of [-1, 1]) mark(i * 0.08, side * 0.22, 0.055, 0.12, 0.14, 0xffe9a4);
+    } else {
+      mark(i * 0.13, 0.07, 0.055, 0.13, 0.36, 0xffe9a4);
+      mark(i * 0.067, 0.26, 0.056, 0.12, 0.1, 0xffe9a4);
+    }
+  }
+  if (exits.length === 2) mark(0, 0, 0.055, 0.1, 0.72, gold);
+  else mark(0, -0.22, 0.054, 0.32, 0.1, gold);
+}
+
 export function deck(d: number) {
   const lights = new Parts();
   const parts = new Parts(),
     b = parts.box.bind(parts);
+  const stairs = interiorStairs();
+  for (const s of stairs) interior(parts,s,d);
   for (let x = -5; x <= 5; x++)
     for (let z = -7; z <= 7; z++) {
       const t = tile(d, x, z);
       if (t === "void") continue;
-      if (t === "stairs") {
-        const l = stairsFor().find(
-          (l) =>
-            l.x === x && z < l.z && z > upperZ(l) && d >= l.from && d <= l.to,
-        )!;
-        // Each end opens only onto its own landing. Skipped decks have neither.
-        function endRail(end: number) {
-          b(x, 0.29, end, 0.86, 0.58, 0.06, dark);
-          b(x, 0.58, end, 0.85, 0.06, 0.07, gold);
-        }
-        if (z === l.z - 1 && d !== l.from) endRail(z + 0.46);
-        if (z === upperZ(l) + 1 && d !== l.to) endRail(z - 0.46);
-        const base = l.from + l.z - z - 1;
-        if (d === base) {
-          for (let j = 0; j < 9; j++) {
-            b(x, (rise * j) / 9, z + 0.45 - j / 9, 0.87, 0.08, 0.135, steel);
-            b(
-              x,
-              (rise * j) / 9 + 0.05,
-              z + 0.5 - j / 9,
-              0.86,
-              0.025,
-              0.035,
-              gold,
-            );
-          }
-        }
-        for (const i of [-1, 1]) {
-          b(x + i * 0.46, 0.29, z, 0.06, 0.58, 1, dark);
-          b(x + i * 0.46, 0.58, z, 0.07, 0.06, 1, gold);
-          if (d === base)
-            for (let j = 0; j < 9; j++)
-              b(
-                x + i * 0.46,
-                (rise * j) / 9 + 0.47,
-                z + 0.45 - j / 9,
-                0.053,
-                0.28,
-                0.075,
-                gold,
-              );
-        }
-        continue;
-      }
+      if (t === "stairs") continue;
       const wood = d === 1;
       b(x, -0.12, z, 1, 0.2, 1, dark);
       b(
@@ -279,31 +375,7 @@ export function deck(d: number) {
         for (let i = -2; i <= 2; i++)
           b(x, 0.04, z + i * 0.17, 0.73, 0.02, 0.055, trim);
       }
-      if (t === "landing") {
-        const exits = destinations({ deck: d, x, z });
-        const sign = exits[0] > d ? -1 : 1;
-        b(x, 0.015, z, 0.97, 0.035, 0.98, dark);
-        for (const i of [-1, 1]) {
-          b(x + i * 0.42, 0.046, z, 0.1, 0.03, 0.97, gold);
-          if (exits.length === 2) {
-            for (const side of [-1, 1])
-              b(
-                x + i * 0.08,
-                0.055,
-                z + side * 0.22,
-                0.12,
-                0.03,
-                0.14,
-                0xffe9a4,
-              );
-            continue;
-          }
-          b(x + i * 0.13, 0.055, z + sign * 0.07, 0.13, 0.03, 0.36, 0xffe9a4);
-          b(x + i * 0.067, 0.056, z + sign * 0.26, 0.12, 0.03, 0.1, 0xffe9a4);
-        }
-        if (exits.length === 2) b(x, 0.055, z, 0.1, 0.03, 0.72, gold);
-        else b(x, 0.054, z - sign * 0.22, 0.32, 0.03, 0.1, gold);
-      }
+      if (t === "landing") markLanding(parts,stairs,{deck:d,x,z});
       if (t === "plant") {
         b(x, 0.18, z, 0.42, 0.36, 0.42, rust);
         for (let i = -1; i <= 1; i++)
@@ -442,49 +514,10 @@ export function chassis() {
   const { z } = ladderTop;
   const fixed = new Parts(),
     lower = new Parts();
-  for (const [high, low, drop, parts] of [
-    [ladderTop.x, midpoint.x, rise, fixed],
-    [midpoint.x, ladderFoot.x, -roadHeight - rise, lower],
-  ] as const) {
-    const step = parts.box.bind(parts);
-    for (const x of [high, low]) {
-      if (x === midpoint.x && parts === lower) continue;
-      const y = x === high ? 0 : -drop;
-      step(x, y - 0.08, z, 1, 0.16, 1, steel);
-      for (let i = -2; i <= 2; i++)
-        step(x + i * 0.18, y + 0.012, z, 0.095, 0.024, 0.91, gold);
-      const edge = x === low && parts === lower ? 1 : -1;
-      step(x, y + 0.61, z + edge * 0.46, 1, 0.055, 0.06, gold);
-      step(x, y + 0.3, z + edge * 0.46, 0.055, 0.62, 0.055, steel);
-    }
-    for (let i = 0; i < 11; i++) {
-      const f = (i + 0.5) / 11;
-      step(high - 0.5 - f, -drop * f - 0.05, z, 0.11, 0.1, 0.9, yellow);
-      step(high - 0.5 - f, -drop * f, z, 0.035, 0.02, 0.9, trim);
-    }
-    for (const s of [-1, 1]) {
-      step(
-        high - 1,
-        0.61 - drop / 2,
-        z + s * 0.46,
-        Math.hypot(1, drop),
-        0.055,
-        0.055,
-        gold,
-        Math.atan(drop),
-      );
-      for (const f of [0, 0.5, 1])
-        step(
-          high - 0.5 - f,
-          0.3 - drop * f,
-          z + s * 0.46,
-          0.055,
-          0.62,
-          0.055,
-          steel,
-        );
-    }
-  }
+  for (const f of frontStairs.flights)
+    drawFlight(f.start.deck === -2 ? lower : fixed,f,f.end.deck,"front");
+  for (const p of frontStairs.landings)
+    drawLanding(p.deck === -2 ? lower : fixed,frontStairs,p,p.deck === -2 ? -1 : 0);
   b(3, -0.08, -10, 3, 0.16, 1, steel);
   fixed.box(3, -0.08, z, 1, 0.16, 1, steel);
   // Railing-mounted aerial and sealed junction box.
@@ -631,44 +664,14 @@ export function person() {
 
 export function rearGangway() {
   const lower = new Parts(), upper = new Parts();
-  let parts = lower;
-  function platform(x: number, y: number, z: number, striped: boolean) {
-    parts.box(x, y - 0.09, z, 1, 0.18, 1, steel);
-    for (let j = -2; j <= 2; j++)
-      parts.box(x, y + 0.01, z + j * 0.18, 0.83, 0.02, 0.07, striped ? gold : dark);
-  }
-  function rail(x: number, y: number, z: number, alongX: boolean) {
-    parts.box(x, y + 0.32, z, 0.055, 0.65, 0.055, dark);
-    for (const h of [0.28, 0.64])
-      parts.box(x, y + h, z, alongX ? 1 : 0.05, 0.05, alongX ? 0.05 : 1, gold);
-  }
   for (let x = -4; x <= 4; x++) {
-    platform(x, 0, 8, x === switchback[0].x);
-    if (x !== switchback[0].x) rail(x, 0, 8.46, true);
-    if (Math.abs(x) === 4) rail(Math.sign(x) * 4.46, 0, 8, false);
+    drawLanding(lower,rearStairs,{x,z:8,deck:2},2,x === switchback[0].x);
     if (x % 2 === 0) lower.box(x, -0.22, 7.7, 0.13, 0.15, 1.58, dark);
   }
-  for (let i = 1; i < switchback.length; i++) {
-    if (i === 3) parts = upper;
-    const a = switchback[i - 1], b = switchback[i];
-    const dx = (b.x - a.x) / 2, dz = (b.z - a.z) / 2;
-    const y = (b.deck - 2) * ridgeRise;
-    platform(b.x, y, b.z, true);
-    // Guard only the outside edges of each turn.
-    if (i < 3) rail(b.x, y, b.z + 0.46, true);
-    if (i !== 2) rail(b.x - 0.46, y, b.z, false);
-    if (i !== 1) rail(b.x + 0.46, y, b.z, false);
-    for (let j = 0; j < 8; j++) {
-      const t = (j + 0.5) / 8;
-      const x = a.x + dx * (0.5 + t), z = a.z + dz * (0.5 + t);
-      const h = y - (1 - t) * ridgeRise / 3;
-      parts.box(x, h - 0.08, z, dx ? 0.14 : 0.95, 0.16, dz ? 0.14 : 0.95, steel);
-      for (const side of [-1, 1]) {
-        const rx = x + side * dz * 0.46, rz = z + side * dx * 0.46;
-        parts.box(rx, h + 0.3, rz, 0.045, 0.65, 0.045, dark);
-        parts.box(rx, h + 0.64, rz, dx ? 0.14 : 0.06, 0.15, dz ? 0.14 : 0.06, gold);
-      }
-    }
+  for (const f of rearStairs.flights) {
+    const parts = f.end.deck === roofDeck ? upper : lower;
+    drawFlight(parts,f,2,"turn");
+    drawLanding(parts,rearStairs,f.end,2);
   }
   const base = lower.finish(), top = upper.finish();
   base.position.y = top.position.y = 2 * rise;

@@ -70,7 +70,7 @@ function position(p: Position) {
     p &&
       within(p.x, -8, 8) &&
       within(p.z, -19, 11) &&
-      [-2, -1, 0, 1, 2, 3, ...switchback.map((s) => s.deck)].includes(p.deck),
+      [-2, -1, 0, 1/3, 2/3, 1, 4/3, 5/3, 2, 3, ...switchback.map((s) => s.deck)].includes(p.deck),
   );
 }
 function same(a: Position, b: Position) {
