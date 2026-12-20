@@ -11,6 +11,7 @@ Use Node.js 24. Run `npm ci`, then `npm run dev`. Run `npm test` for traversal c
 ## Sound
 
 Press a key or tap to start audio. Adjust **Menu → Sound volume** or set it to zero to mute. The setting persists in this browser. The engine, road, ventilation, footsteps, weather and mechanisms use synthesized Web Audio. Try stepping through the port door into the cab in a downpour.
+When radar confirms rotation, a two-tone siren sounds throughout the vehicle every five seconds. Tap the red strip under the radar or use **Clear red light** (**G**) from the driver’s seat to clear the light for this warning. The siren continues until rotation clears.
 
 Stereo follows the camera orientation and your position on the truck. Listen for individual tyres along the wheel gangways, doorways admitting wind, hail on glass, runoff and lingering drips. Nearby zombies groan, shuffle and strike. Mounted guns have powered aiming, distinct reports, casing sounds, reload and heat cues. Use F8 to spawn a group or seed a storm.
 

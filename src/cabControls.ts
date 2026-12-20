@@ -414,6 +414,11 @@ export function cabControls(
     const hit = ray
       .intersectObject(root)
       .find((h) => h.object instanceof T.Mesh && h.object.parent?.parent?.visible!==false);
+    if(hit?.object.userData.clearLamp && current("weather")){
+      e.preventDefault();
+      hit.object.userData.clearLamp();
+      return;
+    }
     let node: T.Object3D | null = hit?.object ?? null;
     while (node && !node.userData.target) node = node.parent;
     if(!node) return;

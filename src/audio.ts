@@ -60,6 +60,38 @@ function createMixer() {
     source.stop(t + length);
   }
 
+  // The vehicle PA bypasses distance, cabin filtering and radio reception.
+  // Schedule on the audio clock so fast travel never speeds up the alarm.
+  let siren:ReturnType<typeof voice> | undefined;
+  let nextCall=0;
+  function tornadoAlarm(active:boolean){
+    const now=ctx.currentTime;
+    if(!active){
+      if(siren){
+        siren.gain.cancelScheduledValues(now);
+        siren.gain.setTargetAtTime(0,now,.015);
+        siren.source.stop(now+.1);
+        siren=undefined;
+      }
+      return;
+    }
+    if(!siren){
+      siren=voice(false);
+      nextCall=now;
+    }
+    if(now<nextCall) return;
+    const {frequency,gain}=siren;
+    for(let beat=0;beat<4;beat++){
+      const t=now+beat*.36;
+      frequency.setValueAtTime(beat%2?880:587,t);
+      gain.setValueAtTime(0,t);
+      gain.linearRampToValueAtTime(.18,t+.025);
+      gain.setValueAtTime(.18,t+.26);
+      gain.linearRampToValueAtTime(0,t+.33);
+    }
+    nextCall=now+5;
+  }
+
   const motor = layer(false), harmonic = layer(false), road = layer(), fan = layer();
   const wind = layer(), rain = layer(), actuator = layer(true, 9), hum = layer(false);
   const doors = new Map<string, number>();
@@ -245,7 +277,7 @@ function createMixer() {
     hit(snow > 0.01 ? 2850 : metal ? 1600 : deck === -2 ? 2100 : 690, 0.19, snow > 0.01 ? 0.29 : 0.13, true);
     if (metal && snow < 0.01) hit(493, 0.026, 0.23, false, 0.015);
   }
-  return {radio:radioAudio(ctx,output,noise), ctx, output, noise, update, step, hit, shot, turn};
+  return {tornadoAlarm,radio:radioAudio(ctx,output,noise), ctx, output, noise, update, step, hit, shot, turn};
 }
 
 export let mixer: ReturnType<typeof createMixer> | undefined;

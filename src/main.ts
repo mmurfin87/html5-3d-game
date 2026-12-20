@@ -1,3 +1,4 @@
+import {WarningLamp} from "./warningLamp.ts";
 import { mixer, installAudio } from "./audio.ts";
 import {radioReceiver} from "./radio.ts";
 import { tireRadius } from "./tires.ts";
@@ -100,6 +101,19 @@ const lamps = new Parts();
 const lenses = new Parts();
 const headlights = new T.Group();
 const scattering = {value:0};
+const lamp=new WarningLamp();
+const lampOn=new T.Color(0xff3526);
+const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
+const beacon=new T.Mesh(new T.BoxGeometry(.23,.035,.05),new T.MeshBasicMaterial({color:0x500b0b}));
+beacon.name="cab.warningLamp";
+beacon.position.set(0,-.163,-.018);
+cockpit.barometer.add(beacon);
+const redLight=new T.PointLight(0xff1008,0,2.25,1.5);
+redLight.position.set(-2,1.22,-8.86);
+cockpit.root.add(redLight);
+const lampSwitch=document.querySelector<HTMLButtonElement>("#lampSwitch")!;
+lampSwitch.onclick=()=>lamp.clear();
+beacon.userData.clearLamp=()=>lamp.clear();
 const dome = new T.PointLight(0xffd798, 2.8, 3.2, 1.65);
 dome.position.set(-1.65,1.46,-8.36);
 const diffuser = new T.Mesh(new T.BoxGeometry(.64,.035,.18),new T.MeshBasicMaterial({color:0xffedc8}));
@@ -345,6 +359,8 @@ const status = document.querySelector("#deck")!,
   speed = document.querySelector("#speed")!;
 addEventListener("keydown", (e) => {
   if(management.open)return;
+  if(e.code==="KeyG" && cabUI.seated && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey)
+    lamp.clear();
   if (e.code === "F8" && !e.repeat) {
     e.preventDefault();
     if (lab.panel.open) lab.panel.close();
@@ -837,6 +853,12 @@ renderer.setAnimationLoop((now) => {
   }
   station.update(journey.distance*1.8);
   if(radio.update(cabUI.channel,journey.distance*1.8,station.rx.online.radio,journey.hour,broadcastTime)) cockpit.radioMap.needsUpdate=true;
+  const tornado=!!station.rx.rotation;
+  mixer?.tornadoAlarm(tornado);
+  const intensity=lamp.update(tornado,now/1000,reducedMotion.matches);
+  redLight.intensity=intensity*3.8;
+  beacon.material.color.setHex(0x500b0b).lerp(lampOn,intensity);
+  lampSwitch.hidden=!intensity;
   const drawing=performance.now();
   render();
   const {calls,triangles}=renderer.info.render;
