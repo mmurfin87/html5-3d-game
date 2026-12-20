@@ -19,8 +19,11 @@ test("glass, exposed decks, ground and eight individual sections retain deposits
   const prior=structuredClone(snow);
   snowStep(snow,{...calm,mm:0},1);
   snow.forEach((s,i)=>{
-    assert.equal(s.mass,prior[i].mass);
-    assert.ok(s.depth<prior[i].depth);
+    // Loose snow can continue crossing open thresholds during a lull.
+    if(["Patio","Rear gangway","Port catwalk","Starboard catwalk","Doorway drifts"].includes(surfaces[i].name))
+      assert.ok(s.mass<=prior[i].mass);
+    else assert.equal(s.mass,prior[i].mass);
+    if(s.mass) assert.ok(s.depth<prior[i].depth);
   });
 });
 
@@ -58,7 +61,7 @@ test("wind moves powder leeward, sunshine and warm air melt it",()=>{
   assert.ok(snow.every(d=>!d.mass && !d.depth));
 });
 
-test("blizzard deposits agree across clock rates, survive scrubbing and pause with climate",()=>{
+test("batched blizzard retains snowfall and stays close to normal depth across clock rates",()=>{
   const a=new Weather(), b=new Weather();
   for(const w of [a,b]){
     w.seed=w.stormSeed=123;
@@ -66,11 +69,16 @@ test("blizzard deposits agree across clock rates, survive scrubbing and pause wi
   }
   a.step(60,1,1,12,0,1);
   for(let i=0;i<60;i++) b.step(.125,8,1,12,0,1);
-  assert.deepEqual(a.snow,b.snow);
-  assert.ok(a.snow[0].depth>.03);
+  assert.ok(Math.abs(a.snow.at(-1).mass-b.snow.at(-1).mass)<1e-9);
+  // Fewer slope, wind and compaction passes change the local distribution.
+  for(const i of [0,roofIndex,at("Patio"),at("Ground")]){
+    assert.ok(a.snow[i].depth>.03);
+    assert.ok(Math.abs(a.snow[i].depth-b.snow[i].depth)<.002);
+  }
+  const before=structuredClone(b.snow);
   b.seek(600,12,0);
   b.step(10,1,0,12,0,1);
-  assert.deepEqual(a.snow,b.snow);
+  assert.deepEqual(before,b.snow);
 });
 
 import { Walker, midpoint } from "../src/ship.ts";
@@ -206,7 +214,7 @@ test("exterior paths conserve mass underfoot and loose stair snow reaches the lo
   assert.ok(footing(snow,frontStairs.landings[0])===0);
   assert.ok(footing(snow,{deck:-2,x:-1.56,z:-11})>0);
   seedExterior(snow);
-  for(const s of zones.filter(z=>!z.lower)){
+  for(const s of zones.filter(z=>!z.lower && z.name!=="Doorway drifts")){
     const t=s.tiles[0],d=snow[s.index];
     const initial=footing(snow,t);
     assert.ok(initial>0);
@@ -224,4 +232,81 @@ test("a buried step stops ascent before the midpoint and allows a retreat",()=>{
   assert.ok(w.snowBlocked && w.p.x<=-1.5);
   for(let i=0;i<30;i++) w.step(-1,0,1/60,true,false,undefined,snow);
   assert.ok(!w.route && w.p.deck===-2);
+});
+
+import {applySnow,snowSample} from "../src/snow.ts";
+test("8× applies four seconds per pass at the half-second and second boundaries",()=>{
+  for(const climateRate of [1,60]){
+    const w=new Weather(),stats={snowTicks:0,snowPhysicsMs:0};
+    const frames=60/climateRate;
+    for(let i=1;i<=frames*8;i++){
+      w.step(1/480,8,climateRate,12,0,1,stats);
+      assert.equal(stats.snowTicks,Math.floor(i/(frames*4)));
+    }
+    assert.equal(w.climateTime,8);
+  }
+});
+
+test("a batch includes every precipitation sample, including bursts and lulls",()=>{
+  const snow=newSnow();
+  const batch=[30,0,60,30].map(mm=>snowSample({...calm,mm},1));
+  applySnow(snow,batch);
+  assert.equal(snow.at(-1).mass,1);
+  assert.equal(snow[roofIndex].grid.revision,1);
+  assert.equal(snow[roofIndex].mass,1);
+  applySnow(snow,batch);
+  assert.equal(snow.at(-1).mass,2);
+  assert.equal(snow[roofIndex].grid.revision,2);
+});
+
+test("partial groups survive snapshots, speed changes, pauses and scrubbing",()=>{
+  for(const mode of ["normal","pause","seek"]){
+    const w=new Weather(),stats={snowTicks:0,snowPhysicsMs:0};
+    seedExterior(w.snow);
+    w.step(3/8,8,1,12,0,1,stats);
+    assert.equal(stats.snowTicks,0);
+    const saved=w.snapshotSnow();
+    assert.equal(saved[roofIndex].grid.revision,w.snow[roofIndex].grid.revision+1);
+    if(mode==="seek") w.seek(600,12,0);
+    else w.step(.01,mode==="pause"?8:1,mode==="pause"?0:1,12,0,1,stats);
+    assert.deepEqual(w.snow,saved);
+    w.flushSnow();
+    assert.deepEqual(w.snow,saved);
+  }
+});
+
+import {CabDoors} from "../src/doors.ts";
+import {drifts,spillDoors} from "../src/walkSnow.ts";
+
+test("drifts enter open thresholds, conserve mass and remain walkable after doors close",()=>{
+  const snow=newSnow(),doors=new CabDoors();
+  for(let i=0;i<5;i++) seedExterior(snow);
+  const inside=[
+    {deck:0,x:-3.43,z:-8},{deck:0,x:.43,z:-8},{deck:-1,x:0,z:-9.43}
+  ];
+  const total=()=>zones.reduce((sum,s)=>sum+snow[s.index].mass*s.count,0);
+  const before=total();
+  spillDoors(snow,doors,true);
+  for(const p of inside) assert.equal(footing(snow,p),0);
+  for(const side of [-1,1]) for(const z of [-5,0,5])
+    assert.ok(footing(snow,{deck:0,x:side*4.4,z})>0);
+  assert.ok(footing(snow,{deck:2,x:0,z:7.4})>0);
+  assert.ok(footing(snow,{deck:0,x:3,z:-7.4})>0);
+  doors.leaves[0].open=.5;
+  spillDoors(snow,doors,true);
+  assert.equal(footing(snow,{...inside[0],z:-8.3}),0);
+  assert.ok(footing(snow,{...inside[0],z:-7.7})>0);
+  for(const d of doors.leaves) d.open=1;
+  spillDoors(snow,doors,true);
+  assert.ok(Math.abs(total()-before)<1e-7);
+  for(const d of doors.leaves) d.open=0;
+  spillDoors(snow,doors,true);
+  for(const p of inside) {
+    const h=footing(snow,p);
+    assert.ok(h>.05 && snowPace(h)<1);
+    localSnow(snow,p,.1,0,1);
+    assert.ok(footing(snow,p)<h);
+  }
+  assert.ok(snow[drifts.index].mass>0);
+  assert.equal(footing(snow,{deck:0,x:2,z:0}),0);
 });

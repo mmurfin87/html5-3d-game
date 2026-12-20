@@ -1,4 +1,4 @@
-import {zones,walkStep,localSnow} from "./walkSnow.ts";
+import {zones,walkStep,localSnow,drifts,spillDoors} from "./walkSnow.ts";
 import {roofDepth,roofStep,type RoofGrid} from "./roofSnow.ts";
 import type { Conditions } from "./fronts.ts";
 import { sectionCount, solarPose } from "./solarGeometry.ts";
@@ -36,7 +36,8 @@ export function newSnow():Deposit[] {
 export const roofIndex=surfaces.findIndex(s=>s.name==="Roof gangway");
 export function seedExterior(snow:Deposit[]) {
   seedRoof(snow);
-  for(const zone of zones) walkStep(zone,snow,20,100,0,0);
+  for(const zone of zones) if(zone!==drifts) walkStep(zone,snow,20,100,0,0);
+  spillDoors(snow);
 }
 const panes=surfaces.flatMap((s,i)=>s.kind==="glass" ? [i] : []);
 // Developer control. Add 20 cm of powder without changing the weather.
@@ -46,48 +47,81 @@ export function seedRoof(snow:Deposit[]) {
 
 const clamp = (n:number)=>Math.max(0,Math.min(1,n));
 
-// One climate second. Scale deposition separately from the four-minute
-// day so a storm lasts long enough to watch the panes fill in.
-export function snowStep(snow:Deposit[], air:Conditions, extension:number) {
+// Keep the forcing from every climate second, even when multiple seconds
+// share one expensive height-map traversal.
+export function snowSample(air:Conditions,extension:number) {
   const {surface,irradiance,ground,type,mm,gust}=air;
   const wind=Math.hypot(surface.east,surface.forward)*gust;
-  const slide=solarPose(extension).slide;
-  const snowfall=type==="Snow" ? mm/120 : type==="Sleet" ? mm/480 : 0;
-  const density=90+80*clamp((surface.temperature+10)/10);
-  const scour=clamp((wind-32)/80)*.012;
-  const crosswind=surface.east*gust;
+  return {
+    temperature:surface.temperature, irradiance, ground,
+    slide:solarPose(extension).slide,
+    snowfall:type==="Snow" ? mm/120 : type==="Sleet" ? mm/480 : 0,
+    density:90+80*clamp((surface.temperature+10)/10),
+    rain:type==="Rain" || type==="Drizzle" ? mm*.0006 : 0,
+    scour:clamp((wind-32)/80)*.012,
+    cross:wind ? surface.east*gust/wind : 0,
+  };
+}
+export type SnowSample=ReturnType<typeof snowSample>;
+
+export function snowStep(snow:Deposit[], air:Conditions, extension:number) {
+  applySnow(snow,[snowSample(air,extension)]);
+}
+
+export function applySnow(snow:Deposit[], samples:SnowSample[]) {
+  if(!samples.length) return;
+  let scour=0, crosswind=0, slide=0;
+  for(const sample of samples){
+    scour+=(1-scour)*sample.scour;
+    crosswind+=sample.cross*sample.scour;
+    slide+=sample.slide;
+  }
+  slide/=samples.length;
+  const drift=scour ? clamp(Math.abs(crosswind)/scour) : 0;
   for (let i=0;i<snow.length;i++) {
     const s=surfaces[i], d=snow[i];
     const glass=s.kind==="glass", panel=s.kind==="panel", land=s.kind==="ground";
-    // The top section remains exposed when the wings stack.
-    const exposure=panel && s.index>0 ? clamp(slide*2.21/2.16) :
-      s.name.endsWith("catwalk") ? 1-.8*slide : 1;
-    const heat=irradiance/1000*(panel?10:glass?5:3)*exposure;
-    const target=(land ? ground*.45+surface.temperature*.55 : surface.temperature)+heat;
-    d.temperature += (target-d.temperature)*(land ? .055 : glass ? .11 : .18);
-    const slope=glass ? .82 : 1;
-    const catchFraction=clamp(1-d.temperature/3);
-    const added=snowfall*slope*exposure*catchFraction;
-    if (!d.mass && !added) continue;
-    const melt=Math.max(0,d.temperature)*.005 + Math.max(0,heat)*.0015 +
-      (type==="Rain" || type==="Drizzle" ? mm*.0006*exposure : 0);
+    if(i===drifts.index) {
+      // Sheltered snow gets no direct precipitation or wind exposure.
+      d.temperature=8;
+      walkStep(drifts,snow,0,100,.04*samples.length,0,1-.997**samples.length);
+      continue;
+    }
+    let added=0, freshDepth=0, melt=0, settle=0;
+    for(const sample of samples){
+      const {temperature,ground,irradiance,slide,snowfall,rain}=sample;
+      const exposure=panel && s.index>0 ? clamp(slide*2.21/2.16) :
+        s.name.endsWith("catwalk") ? 1-.8*slide : 1;
+      const heat=irradiance/1000*(panel?10:glass?5:3)*exposure;
+      const target=(land ? ground*.45+temperature*.55 : temperature)+heat;
+      d.temperature += (target-d.temperature)*(land ? .055 : glass ? .11 : .18);
+      const amount=snowfall*(glass ? .82 : 1)*exposure*clamp(1-d.temperature/3);
+      added+=amount;
+      freshDepth+=amount/sample.density;
+      if(!d.mass && !added) continue;
+      melt+=Math.max(0,d.temperature)*.005+heat*.0015+rain*exposure;
+      settle+=(1-settle)*(d.temperature>-1 ? .003 : .0009);
+    }
+    if(!d.mass && !added) continue;
+    const density=freshDepth ? added/freshDepth : 100;
     if(i===roofIndex) {
-      roofStep(d,snow,panes,added,density,melt,scour);
+      roofStep(d,snow,panes,added,density,melt,scour,settle);
       continue;
     }
     if(s.kind==="deck") {
-      walkStep(zones[i-roofIndex-1],snow,added,density,melt,scour);
+      walkStep(zones[i-roofIndex-1],snow,added,density,melt,scour,settle);
       continue;
     }
     d.mass+=added;
-    d.depth+=added/density;
+    d.depth+=freshDepth;
     const loss=clamp(melt/d.mass);
     d.mass*=1-loss;
     d.depth*=1-loss;
     // A warm wet pack settles faster, without losing mass.
-    d.depth+=(d.mass/380-d.depth)*(d.temperature>-1 ? .003 : .0009);
+    d.depth+=(d.mass/380-d.depth)*settle;
     if (d.mass<.0001) d.mass=d.depth=0;
   }
+  spillDoors(snow);
   // Transfer a share of loose snow from windward to leeward panes
   // of equal area. The remainder blows off the vehicle.
   if(!scour) return;
@@ -101,7 +135,7 @@ export function snowStep(snow:Deposit[], air:Conditions, extension:number) {
     const fraction=scour*loose*exposed;
     if (s.kind==="glass" && s.side*crosswind<0) {
       const lee=snow[i-s.side*(10+sectionCount)];
-      const transfer=.8*fraction*Math.abs(crosswind)/wind;
+      const transfer=.8*fraction*drift;
       lee.mass+=d.mass*transfer;
       lee.depth+=d.depth*transfer;
     }

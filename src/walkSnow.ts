@@ -1,3 +1,4 @@
+import type {CabDoors} from "./doors.ts";
 import {sectionCount} from "./solarGeometry.ts";
 import {frontStairs,rearStairs,wheelStops} from "./exterior.ts";
 import {balance,transfer,weatherColumns,type RoofGrid} from "./roofSnow.ts";
@@ -10,7 +11,7 @@ export const n=8;
 type Layer="deck"|"wheel"|"rear"|"top"|"front"|"lift";
 export type Tile=Landing & {
   offset:number; layer:Layer; rows:number; dx:number; dz:number;
-  high:number; size:number; trim:number;
+  high:number; size:number; trim:number; inward?:{x:number;z:number};
 };
 type Zone={
   name:string; tiles:Tile[]; count:number; left:number[]; prev:number[];
@@ -48,12 +49,17 @@ for(const wheel of [false,true]) for(const side of [-1,1]){
   for(let z=side<0 && !wheel ? -8 : -7;z<=7;z++)
     add(s,wheel?"wheel":"deck",wheel?-1:0,side*(wheel?7:5),z,
       wheel ? .028 : wheelStops.includes(z) ? .071 : .025);
+  // The port walkway turns inward for one more tile before the cab door.
+  if(!wheel && side<0) add(s,"deck",0,-4,-8,.025);
 }
 const landings=zone("Stair landings");
 add(landings,"lift",-2,-2,-11);
 add(landings,"front",-1,0,-11);
 for(const {deck,x,z} of rearStairs.landings.slice(1))
   add(landings,deck===3?"top":"rear",deck,x,z);
+
+// The last tile before the Electronics door is outside the hull.
+add(landings,"front",-1,0,-10);
 
 function flight(name:string,layer:Layer,start:Landing,end:Landing,rows:number,size:number,trim:number) {
   const s=zone(name),dx=(end.x-start.x)/2,dz=(end.z-start.z)/2;
@@ -67,6 +73,72 @@ for(const side of [-1,1]) for(const z of wheelStops)
   flight((side<0?"Port":"Starboard")+" wheel stairs "+(z<0?"fore":"aft"),"wheel",
     {deck:-1,x:side*7,z},{deck:0,x:side*5,z},8,.82,.038);
 
+// Store the first sheltered tile behind each exterior opening separately.
+// Local u runs across the aperture and v increases into the room.
+export const drifts=zone("Doorway drifts");
+function opening(deck:number,x:number,z:number,dx:number,dz:number,door?:string) {
+  const {zone:s,tile}=at.get(key(deck,x,z))!;
+  const inside:Tile=add(drifts,tile.layer,deck,x+dx,z+dz,.025);
+  inside.inward={x:dx,z:dz};
+  const lanes=Array.from({length:n},(_,u)=>{
+    const line=[];
+    for(let v=-n;v<n;v++){
+      const t=v<0 ? tile : inside;
+      const k=(v+n)%n;
+      const along=dx+dz>0 ? k : n-1-k;
+      line.push(t.offset+(dx ? u*n+along : along*n+u));
+    }
+    return line;
+  });
+  return {s,door,lanes};
+}
+const openings=[
+  opening(0,-4,-8,1,0,"Port"),opening(0,1,-8,-1,0,"Patio"),
+  opening(0,3,-8,0,1),opening(-1,0,-10,0,1,"Electronics"),opening(2,0,8,0,-1),
+  ...[-1,1].flatMap(side=>[-5,0,5].map(z=>opening(0,5*side,z,-side,0)))
+];
+
+export function spillDoors(snow:Deposit[],doors?:CabDoors,slidingOnly=false) {
+  const dest=snow[drifts.index];
+  for(const {s,door,lanes} of openings){
+    const open=door ? doors?.leaves.find(d=>d.name===door)?.open ?? 0 : 1;
+    const src=snow[s.index];
+    if(!open || !src.mass || (slidingOnly && !door)) continue;
+    const outside=grid(src,s);
+    let mass=0, depth=0;
+    const limit=.225*(.72+.5*Math.min(1,Math.max(0,(src.temperature+8)/8)));
+    for(let u=n-Math.round(open*n);u<n;u++){
+      const lane=lanes[u],a=lane[n-1],b=lane[n];
+      // The door retracts toward the negative side. Only exposed lanes
+      // exchange snow. Several short sweeps form a ramp in a single update.
+      for(let pass=0;pass<4;pass++){
+        const h=outside.depth[a], inside=dest.grid?.depth[b] ?? 0;
+        const amount=(h-inside-Math.min(limit,h*.5))*.5;
+        if(amount<=0) break;
+        const m=outside.mass[a]*(amount/h);
+        const g=grid(dest,drifts);
+        outside.depth[a]-=amount;
+        outside.mass[a]-=m;
+        g.depth[b]+=amount;
+        g.mass[b]+=m;
+        mass+=m;
+        depth+=amount;
+        for(let j=1;j<n;j++){
+          balance(g,lane[n+j-1],lane[n+j],limit);
+          balance(outside,lane[n-j],lane[n-j-1],limit);
+        }
+      }
+    }
+    if(!mass) continue;
+    src.mass-=mass/s.count;
+    src.depth-=depth/s.count;
+    dest.mass+=mass/drifts.count;
+    dest.depth+=depth/drifts.count;
+    outside.revision++;
+    dest.grid!.revision++;
+  }
+}
+
 function adjacent(s:Zone,t:Tile,x:number,z:number) {
   const other=at.get(key(t.deck,t.x+x,t.z+z));
   return other?.zone===s ? other.tile : undefined;
@@ -78,8 +150,10 @@ for(const s of zones) for(const t of s.tiles){
     s.left[i]=c ? i-1 : left ? left.offset+r*n+n-1 : -1;
     s.prev[i]=r ? i-n : prev ? prev.offset+n*(n-1)+c : -1;
     // Hull walls retain banks. Excess at exposed rails falls off the truck.
+    if(s===drifts) continue;
     if(s.lower ? c===0 || c===n-1 :
        t.layer==="wheel" ? c===0 || c===n-1 :
+       t.x===-4 && t.z===-8 ? r===0 :
        Math.abs(t.x)===5 ? c===(t.x<0?0:n-1) :
        s===rear ? r===n-1 :
        s===patio ? (c===n-1 && t.x===4) || (r===0 && !prev) :
@@ -89,11 +163,11 @@ for(const s of zones) for(const t of s.tiles){
 const grid=(d:Deposit,s:Zone):RoofGrid=>d.grid??={
   depth:Array(s.count).fill(d.depth),mass:Array(s.count).fill(d.mass),revision:0
 };
-export function walkStep(s:Zone,snow:Deposit[],added:number,density:number,melt:number,scour:number) {
+export function walkStep(s:Zone,snow:Deposit[],added:number,density:number,melt:number,scour:number,settle?:number) {
   const d=snow[s.index];
   if(!d.mass && !added) return;
   const g=grid(d,s);
-  weatherColumns(g,d,added,density,melt,scour);
+  weatherColumns(g,d,added,density,melt,scour,settle);
   const limit=1.8/n*(.72+.5*Math.min(1,Math.max(0,(d.temperature+8)/8)));
   for(let j=0;j<s.count;j++){
     const i=g.revision%2 ? s.count-1-j : j;

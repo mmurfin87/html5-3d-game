@@ -50,13 +50,13 @@ function spill(g:RoofGrid,i:number,pane:Deposit,limit:number) {
   g.mass[i]-=mass;
 }
 
-// One bounded relaxation pass per climate tick. Alternate sweep directions
+// One bounded relaxation pass per snow update. Alternate sweep directions
 // so the solver doesn't systematically favour one end of the gangway.
-export function roofStep(d:Deposit,snow:Deposit[],panes:number[],added:number,density:number,melt:number,scour:number) {
+export function roofStep(d:Deposit,snow:Deposit[],panes:number[],added:number,density:number,melt:number,scour:number,settle?:number) {
   if(!d.mass && !added) return;
   const g=gridFor(d);
   const slope=.72+.5*Math.min(1,Math.max(0,(d.temperature+8)/8));
-  weatherColumns(g,d,added,density,melt,scour);
+  weatherColumns(g,d,added,density,melt,scour,settle);
   for(let j=0;j<samples;j++){
     const i=g.revision%2 ? samples-1-j : j;
     if(i%width) balance(g,i,i-1,slope*dx);
@@ -100,8 +100,8 @@ export function tread(d:Deposit,x:number,z:number,distance:number) {
   g.revision++;
 }
 
-export function weatherColumns(g:RoofGrid,d:Deposit,added:number,density:number,melt:number,scour:number) {
-  const settle=d.temperature>-1 ? .003 : .0009;
+export function weatherColumns(g:RoofGrid,d:Deposit,added:number,density:number,melt:number,scour:number,settle?:number) {
+  settle ??= d.temperature>-1 ? .003 : .0009;
   for(let i=0;i<g.mass.length;i++){
     const m=g.mass[i]+added;
     if(m<=melt+.000001) {

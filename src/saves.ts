@@ -1,4 +1,4 @@
-import {zones} from "./walkSnow.ts";
+import {zones,n} from "./walkSnow.ts";
 import {samples as roofSamples} from "./roofSnow.ts";
 import { roofIndex, newSnow, bare, surfaces } from "./snow.ts";
 import { strikeModel } from "./severe.ts";
@@ -54,7 +54,7 @@ export function capture(
     savedAt: Date.now(),
     layout: getLayout(),
     journey: { ...j, throttle: 0 },
-    weather: { ...weather, snow: structuredClone(weather.snow), strike: {...weather.strike}, cells: structuredClone(weather.cells) },
+    weather: { ...weather, snow: weather.snapshotSnow(), strike: {...weather.strike}, cells: structuredClone(weather.cells) },
     settings,
     player: { ...w.p },
     route: w.route ? structuredClone(w.route) : null,
@@ -138,6 +138,9 @@ export function decode(raw: string): Save {
   // The original 36 surfaces ended with the regional ground pack.
   if(Array.isArray(s.weather.snow) && s.weather.snow.length===36)
     s.weather.snow.splice(35,0,...newSnow().slice(35,-1));
+  // Doorway drifts were inserted immediately before the ground deposit.
+  if(Array.isArray(s.weather.snow) && s.weather.snow.length===surfaces.length-1)
+    s.weather.snow.splice(-1,0,{...bare});
   check(Array.isArray(s.weather.snow) && s.weather.snow.length===surfaces.length);
   for(const [index,deposit] of s.weather.snow.entries()) {
     const samples=index===roofIndex ? roofSamples : zones[index-roofIndex-1]?.count;
@@ -146,8 +149,16 @@ export function decode(raw: string): Save {
       const g=deposit.grid;
       fields(g,{depth:[],mass:[],revision:0});
       check(Number.isSafeInteger(g.revision) && g.revision>=0);
-      check(Array.isArray(g.mass) && Array.isArray(g.depth) &&
-        g.mass.length===samples && g.depth.length===samples);
+      check(Array.isArray(g.mass) && Array.isArray(g.depth));
+      // Earlier walkway saves stopped one tile short of two exterior doors.
+      // Preserve the existing tracks and seed each new tile with its zone mean.
+      const name=surfaces[index].name;
+      if((name==="Port catwalk" || name==="Stair landings") &&
+         g.mass.length===samples-n*n && g.depth.length===samples-n*n){
+        g.mass.push(...Array(n*n).fill(deposit.mass));
+        g.depth.push(...Array(n*n).fill(deposit.depth));
+      }
+      check(g.mass.length===samples && g.depth.length===samples);
       let mass=0,depth=0;
       for(let i=0;i<samples;i++){
         check(within(g.mass[i],0,1e6) && within(g.depth[i],g.mass[i]/400,g.mass[i]/80));

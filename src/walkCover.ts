@@ -9,9 +9,11 @@ export function walkCover(scene:T.Scene) {
   const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,alphaTest:.01});
   const layers=(["deck","wheel","rear","top","front","lift"] as const).map(layer=>{
     const xyz:number[]=[],indices:number[]=[],source:number[]=[],skirt:boolean[]=[];
+    const fade:number[]=[];
     const edges=new Map<string,number[]>();
     const blocks:{index:number;start:number;end:number;last?:Deposit;version?:number;depth?:number}[]=[];
     function patch(t:Tile,step=-1) {
+      const inside=t.inward;
       const flight=step>=0, count=flight?1:n;
       const y0=elevation(t.deck);
       const wheel=flight && layer==="wheel";
@@ -27,7 +29,12 @@ export function walkCover(scene:T.Scene) {
           if(!edges.has(key)) edges.set(key,[]);
           edges.get(key)!.push(source.length);
         }
-        xyz.push(x,y,z);
+        // Round the advancing front and shoulders down to the room floor.
+        const inward=inside?.z ? (inside.z>0 ? r : n-r) : (inside?.x===1 ? c : n-c);
+        const lateral=inside?.z ? c : r;
+        const shoulder=Math.min(lateral,n-lateral);
+        fade.push(inside && inward ? Math.min(1,shoulder*.75,(n-inward)*.75) : 1);
+        xyz.push(x,inside ? y0-.005 : y,z);
         source.push(t.offset+(flight?step:Math.min(n-1,r))*n+Math.min(n-1,c));
         skirt.push(r<0);
         if(c && (flight || r>0) && r>=0){
@@ -82,7 +89,7 @@ export function walkCover(scene:T.Scene) {
         dirty=true;
         const mean=Math.max(.01,d.depth);
         for(let i=b.start;i<b.end;i++){
-          const h=d.grid?.depth[source[i]] ?? d.depth;
+          const h=fade[i]*(d.grid?.depth[source[i]] ?? d.depth);
           heights[i]=xyz[i*3+1]+(skirt[i]?0:Math.min(1.2,h)/1.8);
           position.setY(i,heights[i]);
           const tone=skirt[i] ? .68 : .55+.43*Math.min(1,h/mean);

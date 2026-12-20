@@ -221,3 +221,26 @@ test("stair and deck tracks survive saves and roof-only saves retain ground snow
   assert.equal(older[stair.index].depth,0);
   assert.deepEqual(older[roofIndex],w.snow[roofIndex]);
 });
+
+test("pre-doorway saves gain dry interior cells without losing exterior tracks",()=>{
+  const w=new Weather();
+  seedExterior(w.snow);
+  const save=capture(new Journey(),new Walker({...spawn}),w,{...settings});
+  const snow=save.weather.snow;
+  const drift=zones.find(s=>s.name==="Doorway drifts");
+  snow.splice(drift.index,1);
+  for(const s of zones.filter(s=>["Port catwalk","Stair landings"].includes(s.name))){
+    const d=snow[s.index];
+    for(const k of ["mass","depth"]){
+      d.grid[k].splice(-64);
+      d[k]=d.grid[k].reduce((a,b)=>a+b)/d.grid[k].length;
+    }
+  }
+  const restored=decode(JSON.stringify(save)).weather.snow;
+  assert.equal(restored[drift.index].mass,0);
+  assert.deepEqual(restored.at(-1),snow.at(-1));
+  assert.deepEqual(restored[roofIndex],snow[roofIndex]);
+  const port=zones.find(s=>s.name==="Port catwalk");
+  assert.equal(restored[port.index].grid.depth.length,port.count);
+  assert.deepEqual(restored[port.index].grid.depth.slice(0,-64),snow[port.index].grid.depth);
+});

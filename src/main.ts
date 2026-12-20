@@ -1,4 +1,4 @@
-import {localSnow} from "./walkSnow.ts";
+import {localSnow,spillDoors} from "./walkSnow.ts";
 import {tread} from "./roofSnow.ts";
 import { FrameStats } from "./performance.ts";
 import { roofIndex, footing, snowPace, snowReport } from "./snow.ts";
@@ -415,7 +415,12 @@ function step(dt: number) {
     weather.snow,
   );
   const walking = x !== 0 || z !== 0;
-  if (walking && walker.exposed) {
+  if (walker.doors.leaves.some(d=>d.open>0)) {
+    const start=performance.now();
+    spillDoors(weather.snow,walker.doors,true);
+    stats.snowPhysicsMs+=performance.now()-start;
+  }
+  if (walking) {
     const start=performance.now();
     const travel=Math.hypot(x,z)*1.8;
     if(player.deck===roofDeck && player.z<7.5)
@@ -721,6 +726,7 @@ const management=menu(new LocalStore(),walker,
   save=>{
     applyLayout(save.layout);
     Object.assign(journey,save.journey);
+    weather.flushSnow();
     Object.assign(weather,save.weather);
     weather.refresh(journey.hour,journey.distance*1.8);
     journey.setSun(weather.local);

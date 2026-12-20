@@ -166,12 +166,14 @@ export function weatherLab(w: Weather, j: Journey) {
     });
   }
   panel.querySelector<HTMLButtonElement>(".allPowder")!.onclick = () => {
+    w.flushSnow();
     seedExterior(w.snow);
     const select=panel.querySelector<HTMLSelectElement>(".loads select")!;
     if(surfaces[select.selectedIndex].kind!=="deck") select.selectedIndex=roofIndex+1;
     update();
   };
   panel.querySelector<HTMLButtonElement>(".powder")!.onclick = () => {
+    w.flushSnow();
     seedRoof(w.snow);
     panel.querySelector<HTMLSelectElement>(".loads select")!.selectedIndex=roofIndex;
     update();

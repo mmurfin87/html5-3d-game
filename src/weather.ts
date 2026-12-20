@@ -1,8 +1,28 @@
-import { newSnow, snowStep } from "./snow.ts";
+import { newSnow, snowSample, applySnow, type SnowSample } from "./snow.ts";
 import { discharge, disturbance, strikeModel, type Scenario } from "./severe.ts";
 import { conditions, evolve, type Cell } from "./fronts.ts";
 
+type SnowStats={snowPhysicsMs:number; snowTicks:number};
+
 export class Weather {
+  #pending:SnowSample[]=[];
+  flushSnow(stats?:SnowStats) {
+    if(!this.#pending.length) return;
+    const start=stats ? performance.now() : 0;
+    applySnow(this.snow,this.#pending);
+    this.#pending.length=0;
+    if(stats){
+      stats.snowPhysicsMs+=performance.now()-start;
+      stats.snowTicks++;
+    }
+  }
+  // A save captures any partial group without changing live simulation timing.
+  snapshotSnow(){
+    const copy=structuredClone(this.snow);
+    applySnow(copy,this.#pending);
+    return copy;
+  }
+
   elapsed = 0;
   climateTime = 0;
   seed = Math.floor(Math.random() * 4294967296);
@@ -47,6 +67,7 @@ export class Weather {
   // Developer scrubbing replaces the active population. Replay one maximum
   // lifetime at this location so previews don't inherit another season's cells.
   seek(time: number, hour: number, road: number) {
+    this.flushSnow();
     this.climateTime = time;
     this.stormSeed = this.seed;
     this.cells = [];
@@ -57,22 +78,23 @@ export class Weather {
     this.refresh(hour,road);
   }
   step(dt: number, rate: number, climateRate = 1, hour = 14, road = 0, extension = 0,
-       stats?: {snowPhysicsMs:number; snowTicks:number}) {
+       stats?: SnowStats) {
+    const group=rate===8 ? 4 : 1;
+    if(group===1 || !climateRate) this.flushSnow(stats);
     const sim = dt*rate;
     this.elapsed += sim;
     const start = Math.floor(this.climateTime);
     this.climateTime += sim*climateRate;
+    // 480 additions of 1/60 can otherwise miss the eighth climate tick.
+    const nearest=Math.round(this.climateTime);
+    if(climateRate && Math.abs(nearest-this.climateTime)<1e-9) this.climateTime=nearest;
     this.flash = Math.max(0,this.flash-dt*4);
     this.nextStrike -= dt;
     for (let t=start+1;t<=this.climateTime;t++) {
       evolve(this.cells,this.seed,t,hour,road,this.#random);
       const air=conditions(this.seed,t,hour,0,road,this.cells);
-      const startSnow=stats ? performance.now() : 0;
-      snowStep(this.snow,air,extension);
-      if(stats) {
-        stats.snowPhysicsMs+=performance.now()-startSnow;
-        stats.snowTicks++;
-      }
+      this.#pending.push(snowSample(air,extension));
+      if(this.#pending.length===group) this.flushSnow(stats);
       // Physical strikes use climate time. Flash limits use real seconds.
       if (this.strike.time>=0 && t-this.strike.time<9) continue;
       let source: Cell | undefined, range=1200;

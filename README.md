@@ -78,6 +78,8 @@ To test snow, open **Menu → Weather console** or press **F8**, develop a **Bli
 
 On any exterior walkway or stair, walk through snow to compact a path and push banks to either side. For a quick test, open **Menu → Weather console** and tap **Add 20 cm to all walkways and stairs**. This adds powder directly and leaves the weather unchanged. Select a deck or flight to check mean and peak depth, then walk out and back. Snow can slide down stairs onto the landing. Roof edges shed snow onto greenhouse glass. Tracks persist in saves.
 
+Deep snow spills through open exterior entrances onto the first interior floor tile. Sliding doors admit snow as they open. Tracks and drifts persist after the door closes and gradually melt indoors. Select **Doorway drifts** in the weather console for mean and peak depth.
+
 Snow deeper than 5 cm slows you on the road and exterior walkways. At 1 m, the route closes. If snow builds up around you, wait for settling or thaw. The deck readout shows snow underfoot and the weather console shows mean and peak depths for mapped surfaces.
 
 ## Cab doors
@@ -124,4 +126,4 @@ Use **Platform** for a standalone walkable pad or an extension beside a landing.
 
 Run `gamePerf()` in the browser console to get the mobile and desktop targets, recent rendered FPS, frame time, CPU timings, draw calls and triangles. The window holds up to 180 rendered intervals. For a clean comparison switch views or weather, run `gamePerf(true)` to clear history, play for a few seconds, then run `gamePerf()` again. The menu and tab visibility changes break the timing interval. View, weather and speed describe the moment of inspection.
 
-Each per-frame value includes mean, 95th percentile and peak. Simulation includes weather, which includes snow physics. Rendering CPU time includes snow mesh preparation. Avoid adding nested timings. Check snowTicks and peak cost because most frames have no snow update. Browser timing precision can round short work to zero. Snow GPU time and total snow memory are unavailable (null). Measure those budgets separately with a profiler.
+Each per-frame value includes mean, 95th percentile and peak. Simulation includes weather, which includes snow physics. Rendering CPU time includes snow mesh preparation. Avoid adding nested timings. Check snowTicks and peak cost because most frames have no snow update. At 8×, snowTicks counts two snow updates for every eight climate seconds. Each update combines four successive weather readings. Browser timing precision can round short work to zero. Snow GPU time and total snow memory are unavailable (null). Measure those budgets separately with a profiler.
