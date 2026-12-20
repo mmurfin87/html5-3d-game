@@ -27,7 +27,7 @@ export function cabControls(
   const button = document.getElementById("station")!;
   const title = panel.querySelector("h2")!;
   const readout = panel.querySelector("p")!;
-  const command = panel.querySelector("button")!;
+  const command = panel.querySelector<HTMLButtonElement>("#panelCommand")!;
   const stop = document.getElementById("stop")!;
   const chart = panel.querySelector("img")!;
   let active: Target | undefined,
@@ -49,6 +49,8 @@ export function cabControls(
   function refresh() {
     switch (active) {
       case "dash":
+        show("panelCabLight", "Cab lights · " + (view.cabLight ? "On" : "Off"));
+        el("panelCabLight").setAttribute("aria-pressed",String(view.cabLight));
         command.textContent = "Headlights · " + view.headlights;
         return (
           (j.speed * 6.48).toFixed(1) +
@@ -68,7 +70,7 @@ export function cabControls(
           ? "Disengage autopilot"
           : "Engage autopilot";
         return (
-          "Heading N   ·   " +
+          (j.speed*6.48).toFixed(1)+" km/h   ·   Heading N   ·   " +
           j.state +
           "\nCruise speed applies while autopilot is on."
         );
@@ -117,10 +119,12 @@ export function cabControls(
       return;
     }
     el("navCruise").hidden = id !== "nav";
+    el("panelCabLight").hidden = id !== "dash";
+    el("manualDrive").hidden = id !== "nav";
+    if(document.pointerLockElement===canvas) document.exitPointerLock();
     if(seated){
       release();
       endPan();
-      if(document.pointerLockElement===canvas) document.exitPointerLock();
     }
     el("radioPanel").hidden=id!=="radio";
     active = id;
@@ -133,6 +137,7 @@ export function cabControls(
     panel.showModal();
   }
   panel.onclose = () => {
+    if(active==="nav") releaseThrottle();
     active = undefined;
     keys.clear();
   };
@@ -235,7 +240,7 @@ export function cabControls(
           : "Auto";
   }
   el("headlights").onclick = cycleHeadlights;
-  el("cabLight").onclick = () => {
+  el("panelCabLight").onclick = el("cabLight").onclick = () => {
     view.cabLight = !view.cabLight;
   };
   window.addEventListener("keydown", (e) => {
@@ -333,6 +338,17 @@ export function cabControls(
       if (e.pointerId === pan?.id) endPan();
     });
   window.addEventListener("blur", release);
+  const throttle = panel.querySelector<HTMLInputElement>("#throttle")!;
+  function releaseThrottle(){
+    throttle.value="0";
+    j.manual(0);
+  }
+  throttle.oninput=()=>{
+    if(active==="nav" && current("nav")) j.manual(throttle.valueAsNumber);
+  };
+  for(const event of ["pointerup","pointercancel","blur","keyup"])
+    throttle.addEventListener(event,releaseThrottle);
+  window.addEventListener("blur",()=>{if(active==="nav") releaseThrottle();});
   const driveKeys = new Set(["w", "s", "arrowup", "arrowdown"]);
   function keyboard(e: KeyboardEvent) {
     const key = e.key.toLowerCase();
@@ -354,11 +370,11 @@ export function cabControls(
   }
   window.addEventListener("keydown", keyboard);
   window.addEventListener("keyup", keyboard);
-  function updateDriver() {
-    function show(id: string, text: string) {
+  function show(id: string, text: string) {
       const node = el(id);
       if (node.textContent !== text) node.textContent = text;
     }
+  function updateDriver() {
     show("lookHelp", document.pointerLockElement === canvas ? "Esc for cursor" : "Drag to look");
     show("headlights", "Headlights · " + view.headlights);
     show("cabLight", "Cab · " + (view.cabLight ? "On" : "Off"));
@@ -452,6 +468,7 @@ export function cabControls(
       syncCruise();
     },
     get channel(){return channel;},
+    get radarOpen() { return panel.open && active==="weather"; },
     get seated() {
       return seated;
     },

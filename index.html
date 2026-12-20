@@ -382,6 +382,8 @@
       #radar.unavailable > :not(#scope):not(#outlook), #radar.noScan .legend {display:none}
       dialog:has(#radar:not([hidden])) form {position:absolute;top:2px;right:10px}
       dialog:has(#radar:not([hidden])) h2 {padding:0 70px 6px 0}
+      #radar #radarClear:disabled {background:#203641;border-color:#486471;color:#adc2ca;cursor:default}
+      #manualDrive input {display:block;width:100%;height:36px;touch-action:none}
       #radar select {background:#132d36;color:#e1f2ec;border:1px solid #407075;padding:8px;border-radius:6px;font:inherit;margin:3px 0}
       #radar .couplet {color:#ffb599;font-weight:bold;padding:4px}
       #scope {width:min(100%,30dvh);height:auto;margin:auto}
@@ -434,7 +436,7 @@
       #driver div {display:flex; align-items:center; gap:6px; padding:6px; background:#0b1b28ec}
       #driver div span {flex:1; color:#c4e9ed}
       #driver button {position:static; padding:8px 5px; border-radius:5px; background:#204357; min-height:34px}
-      #driver #lampSwitch {background:#971e23;color:white;border-color:#ff8e82}
+      #driver #lampSwitch, #radar #radarClear {background:#971e23;color:white;border-color:#ff8e82}
       #driver #brake {background:#992e24}
       #driver article {position:absolute; bottom:0; left:50%; transform:translateX(-50%); width:min(100%,940px); display:grid; grid-template-columns:repeat(3,1fr); gap:3px; padding:4px}
       #driver fieldset {min-width:0; margin:0; padding:clamp(4px,1vw,12px); background:#0b1c29f5; border:1px solid #496679; border-top:3px solid #75e6da; border-radius:6px; display:flex; flex-direction:column; gap:4px}
@@ -617,7 +619,7 @@
               <button id="center" title="C · Face forward">Center</button>
               <button id="rate">Time ×1</button><button id="stand">E · Stand</button></div>
             <article>
-              <fieldset><b>Dashboard</b><strong id="driveSpeed"></strong><meter id="load" min="0" max="0.7" low="0.27" high="0.53" optimum="0.1" aria-label="Motor draw"></meter><output id="draw"></output><output id="economy"></output><output id="gauges"></output><button id="lampSwitch" hidden title="G · Clear this warning light only">Clear red light</button><button id="headlights" title="H · Cycle automatic, on and off">Headlights · Auto</button></fieldset>
+              <fieldset><b>Dashboard</b><strong id="driveSpeed"></strong><meter id="load" min="0" max="0.7" low="0.27" high="0.53" optimum="0.1" aria-label="Motor draw"></meter><output id="draw"></output><output id="economy"></output><output id="gauges"></output><button id="lampSwitch" hidden title="G · Acknowledge this warning">Clear siren &amp; light</button><button id="headlights" title="H · Cycle automatic, on and off">Headlights · Auto</button></fieldset>
               <fieldset><b>Navigation</b><output id="heading"></output><label><span>Cruise</span><input type="range" class="cruise" min="0.5" max="5" step="0.1"></label><button id="auto"></button><button id="brake">Emergency stop</button></fieldset>
               <fieldset><b>Solar</b><output id="generation"></output><span id="stickHelp"><span id="lookHelp">Drag to look</span><br>Stick ↑ ↓ or W/S</span><button id="arrays"></button></fieldset>
             </article>
@@ -655,6 +657,7 @@
     <dialog aria-labelledby="panel-title">
       <h2 id="panel-title"></h2>
       <div id="radar" hidden>
+        <button id="radarClear" disabled>Clear siren &amp; light</button><br>
         <select id="radarMode" aria-label="Radar mode"><option value="rain">Precipitation</option><option value="wind">Velocity</option></select>
         <select id="radarRange" aria-label="Radar range"><option value="6000">6 km</option><option value="1500">1.5 km</option></select>
         <div class="couplet" hidden></div>
@@ -674,7 +677,10 @@
       <p></p>
 <label id="navCruise"><span>Cruise</span><input type="range" class="cruise" min="0.5" max="5" step="0.1"></label>
       <img alt="Paper highway map">
-      <button></button><button id="stop">Emergency stop</button>
+      <label id="manualDrive" hidden>Reverse ← Throttle → Forward
+        <input id="throttle" type="range" min="-1" max="1" step=".05" value="0">
+      </label>
+      <button id="panelCommand"></button><button id="panelCabLight" hidden></button><button id="stop">Emergency stop</button>
       <form method="dialog"><button>Close</button></form>
     </dialog>
     <dialog id="manage" aria-label="Game menu">

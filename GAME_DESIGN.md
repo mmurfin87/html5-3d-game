@@ -333,4 +333,4 @@ Both radar modes use the same five-second sweep. Sample 50 m gates inside 1.5 km
 
 Local conditions can trigger a watch. A tornado warning requires opposing radial velocities on consecutive wet bearings at the same range, at most 300 m apart. The gold ring follows the last measured location as the vehicle moves. Lose the warning after six simulation seconds without another qualifying scan or immediately on scanner or receiver failure. Detection indicates rotation, with no direct knowledge of the funnel stage or touchdown.
 
-Radar-confirmed rotation also triggers a vehicle-wide siren and a red cab light. The light pulses once per real second or stays steady with reduced motion. Clearing the light leaves the siren and radar running. The light rearms automatically when the warning ends.
+Radar-confirmed rotation also triggers a vehicle-wide siren and a red cab light. The light pulses once per real second or stays steady with reduced motion. Acknowledging a warning from the radar or driver controls clears both the siren and light. Radar tracking continues. Both alerts rearm when rotation clears.

@@ -112,7 +112,8 @@ const redLight=new T.PointLight(0xff1008,0,2.25,1.5);
 redLight.position.set(-2,1.22,-8.86);
 cockpit.root.add(redLight);
 const lampSwitch=document.querySelector<HTMLButtonElement>("#lampSwitch")!;
-lampSwitch.onclick=()=>lamp.clear();
+const radarClear=document.querySelector<HTMLButtonElement>("#radarClear")!;
+lampSwitch.onclick=radarClear.onclick=()=>lamp.clear();
 beacon.userData.clearLamp=()=>lamp.clear();
 const dome = new T.PointLight(0xffd798, 2.8, 3.2, 1.65);
 dome.position.set(-1.65,1.46,-8.36);
@@ -359,7 +360,7 @@ const status = document.querySelector("#deck")!,
   speed = document.querySelector("#speed")!;
 addEventListener("keydown", (e) => {
   if(management.open)return;
-  if(e.code==="KeyG" && cabUI.seated && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey)
+  if(e.code==="KeyG" && (cabUI.seated || cabUI.radarOpen) && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey)
     lamp.clear();
   if (e.code === "F8" && !e.repeat) {
     e.preventDefault();
@@ -854,8 +855,11 @@ renderer.setAnimationLoop((now) => {
   station.update(journey.distance*1.8);
   if(radio.update(cabUI.channel,journey.distance*1.8,station.rx.online.radio,journey.hour,broadcastTime)) cockpit.radioMap.needsUpdate=true;
   const tornado=!!station.rx.rotation;
-  mixer?.tornadoAlarm(tornado);
   const intensity=lamp.update(tornado,now/1000,reducedMotion.matches);
+  mixer?.tornadoAlarm(intensity>0);
+  radarClear.disabled=!intensity;
+  const caption=tornado && !intensity ? "Warning acknowledged" : "Clear siren & light";
+  if(radarClear.textContent!==caption) radarClear.textContent=caption;
   redLight.intensity=intensity*3.8;
   beacon.material.color.setHex(0x500b0b).lerp(lampOn,intensity);
   lampSwitch.hidden=!intensity;

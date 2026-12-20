@@ -11,7 +11,7 @@ Use Node.js 24. Run `npm ci`, then `npm run dev`. Run `npm test` for traversal c
 ## Sound
 
 Press a key or tap to start audio. Adjust **Menu → Sound volume** or set it to zero to mute. The setting persists in this browser. The engine, road, ventilation, footsteps, weather and mechanisms use synthesized Web Audio. Try stepping through the port door into the cab in a downpour.
-When radar confirms rotation, a two-tone siren sounds throughout the vehicle every five seconds. Tap the red strip under the radar or use **Clear red light** (**G**) from the driver’s seat to clear the light for this warning. The siren continues until rotation clears.
+When radar confirms rotation, a two-tone siren sounds throughout the vehicle every five seconds. Tap the red strip or use **Clear siren & light** (**G**) on the radar or seated dashboard. Radar tracking continues and the alarm rearms after the all-clear.
 
 Stereo follows the camera orientation and your position on the truck. Listen for individual tyres along the wheel gangways, doorways admitting wind, hail on glass, runoff and lingering drips. Nearby zombies groan, shuffle and strike. Mounted guns have powered aiming, distinct reports, casing sounds, reload and heat cues. Use F8 to spawn a group or seed a storm.
 
@@ -78,7 +78,7 @@ Aim down from a gun and lead moving targets. Headshots and crushed heads kill in
 
 Mouse look stays active when you sit down or mount a gun. Press Esc to free the cursor for the joystick or dashboard controls. Click the scenery to resume mouse look. On touchscreens, drag away from the joystick to look around. Use I/K to look up/down and J/L to look left/right. Tap **Center** or press C to face forward.
 
-Use **Headlights** (H) to cycle Auto, On and Off. Auto follows daylight. **Cab** (B) toggles the warm interior light independently. Both settings stay in effect when you stand.
+Use **Headlights** (H) to cycle Auto, On and Off. Auto follows daylight. **Cab** (B) toggles the warm interior light independently. Both settings stay in effect when you stand. In first person or top-down view, open the dashboard to control both lights. Open Navigation to drag the throttle toward reverse or forward. Release to return to neutral.
 
 Moving storm cells bring drizzle, rain, sleet, snow, lightning and hail. Cloud cover, precipitation, fog and the length of the seasonal day affect solar charging. The cab weather station reports sunrise, sunset, wind, precipitation and available sunlight.
 
