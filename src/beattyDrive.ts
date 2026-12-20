@@ -66,8 +66,8 @@ export function beattyDrive(scene: T.Scene) {
   ground.position.y = -4.5;
   ground.receiveShadow = true;
   scene.add(world,ground);
-  return (distance: number) => {
-    viewAt(distance).decompose(world.position,world.quaternion,world.scale);
+  return (distance: number, airportRoad = false) => {
+    viewAt(distance,airportRoad).decompose(world.position,world.quaternion,world.scale);
     world.position.y = -4.47;
   };
 }

@@ -153,6 +153,7 @@ export function cabControls(
     panelSteps.hidden = stop.hidden = id !== "nav";
     el("radar").hidden = id !== "weather";
     chart.hidden = id !== "map";
+    el("mapTools").hidden = id !== "map";
     readout.textContent = refresh();
     panel.showModal();
   }

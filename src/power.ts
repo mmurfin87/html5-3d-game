@@ -29,6 +29,7 @@ export class Journey {
   reserve = false;
   #accelerationKW = 0;
   distance = 0;
+  airportRoad = false;
   extension = 1;
   requested = true;
   speed = 0;

@@ -1,4 +1,5 @@
 import { modes } from "./doors.ts";
+import {limitSpur} from "./route.ts";
 import { Struggle } from "./struggle.ts";
 import { grabView } from "./grabView.ts";
 import { beattyDrive } from "./beattyDrive.ts";
@@ -481,7 +482,9 @@ function step(dt: number) {
     stats.weatherMs+=performance.now()-weatherStart;
     journey.setSun(weather.local,sectionCover(weather.snow, panelSnow));
     const extension=journey.extension;
+    const beforeStep = journey.distance;
     journey.step(dt);
+    limitSpur(journey,beforeStep);
     if(journey.extension<extension){
       const start=performance.now();
       weather.retract(extension,journey.extension);
@@ -623,7 +626,7 @@ function render() {
   rear.base.visible = levels[2].visible;
   rear.top.visible = rear.base.visible &&
     (eyes || outside || rearFlight || (d === 2 && Math.abs(x) > 1.25));
-  road(journey.distance);
+  road(journey.distance,journey.airportRoad);
   const snowStart=performance.now();
   deposits(weather.snow,journey.extension,journey.distance,canopy.visible,levels[0].visible,rear.base.visible,rear.top.visible,stairs.scale.y,frameSeconds);
   stats.snowPrepMs=performance.now()-snowStart;
@@ -893,6 +896,7 @@ const management=menu(new LocalStore(),walker,
   save=>{
     applyLayout(save.layout);
     Object.assign(journey,save.journey);
+    if (!beatty) journey.airportRoad = false;
     weather.flushSnow();
     Object.assign(weather,save.weather);
     weather.refresh(journey.hour,journey.distance*1.8);

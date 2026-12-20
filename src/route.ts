@@ -24,6 +24,20 @@ export function frame(curve: T.Curve<T.Vector3>, t: number) {
     .setPosition(curve.getPointAt(t));
 }
 export const repeat = frame(mainRoad,1).multiply(frame(mainRoad,0).invert());
-export function viewAt(distance: number) {
+export function viewAt(distance: number, airportRoad = false) {
+  if (airportRoad) return frame(branch,Math.min(1,T.MathUtils.euclideanModulo(distance,length)/branch.getLength())).invert();
   return frame(mainRoad,T.MathUtils.euclideanModulo(distance,length)/length).invert();
+}
+
+// Airport Road is a finite spur within each repeated highway section.
+export function limitSpur(j: import("./power.ts").Journey, previous: number) {
+  if (!j.airportRoad) return;
+  const start = Math.floor(previous/length)*length;
+  const end = start + branch.getLength();
+  const bounded = T.MathUtils.clamp(j.distance,start,end);
+  if (bounded !== j.distance) {
+    j.odometer -= Math.abs(j.distance-bounded);
+    j.distance = bounded;
+    j.command("stop");
+  }
 }

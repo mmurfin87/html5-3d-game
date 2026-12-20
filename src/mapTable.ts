@@ -1,5 +1,5 @@
 import * as T from "three";
-import { branch, mainRoad, viewAt } from "./route.ts";
+import { branch, mainRoad, viewAt, length } from "./route.ts";
 import type { Journey } from "./power.ts";
 
 // North points right on the landscape paper. East points down.
@@ -8,16 +8,95 @@ function paper(p: T.Vector3) {
   return { x: 40 - p.z * scale, y: 152 + p.x * scale };
 }
 
-export function marker(distance: number, beatty: boolean) {
+export function marker(distance: number, beatty: boolean, airportRoad = false) {
   if (!beatty) {
     const metres = T.MathUtils.euclideanModulo(distance * 1.8, 5000);
     return { x: 40 + 432 * metres / 5000, y: 152, heading: 0 };
   }
-  const pose = viewAt(distance).invert();
+  const pose = viewAt(distance,airportRoad).invert();
   return {
     ...paper(new T.Vector3().setFromMatrixPosition(pose)),
     heading: Math.atan2(-pose.elements[8], pose.elements[10]),
   };
+}
+
+type Placement = {distance:number; airportRoad:boolean};
+const roads = [mainRoad,branch].map(curve=>({
+  curve, points:curve.getSpacedPoints(500).map(paper)
+}));
+
+export function snap(x:number,y:number,current:number,beatty:boolean):Placement {
+  const period = beatty ? length : 5000/1.8;
+  const start = Math.floor(current/period)*period;
+  // Keep the last point on this copy of the chart instead of wrapping.
+  const end = start+period-.0001;
+  if(!beatty) return {
+    distance:T.MathUtils.clamp(start+(x-40)*period/432,start,end),airportRoad:false
+  };
+  let best = Infinity;
+  let placement = {distance:start,airportRoad:false};
+  for(const {curve,points} of roads) {
+    for(let i=1;i<points.length;i++) {
+      const a=points[i-1], b=points[i];
+      const dx=b.x-a.x, dy=b.y-a.y;
+      const t=T.MathUtils.clamp(((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy),0,1);
+      const error=(x-a.x-t*dx)**2+(y-a.y-t*dy)**2;
+      if(error<best) {
+        best=error;
+        const offset=curve.getLength()*(i-1+t)/(points.length-1);
+        placement={distance:Math.min(end,start+offset),airportRoad:curve===branch};
+      }
+    }
+  }
+  return placement;
+}
+
+function editor(canvas:HTMLCanvasElement,beatty:boolean) {
+  const toggle=document.querySelector<HTMLInputElement>("#mapDev")!;
+  const hint=document.getElementById("mapHint")!;
+  const dialog=canvas.closest("dialog")!;
+  let journey:Journey|undefined;
+  let drag:{id:number; x:number; y:number; start:number; target?:Placement}|undefined;
+  const instructions="Drag the truck to a road. Release to reposition and stop.";
+  function reset() {
+    drag=undefined;
+    canvas.classList.toggle("editing",toggle.checked);
+    hint.textContent=toggle.checked ? instructions : "";
+  }
+  toggle.onchange=reset;
+  dialog.addEventListener("close",()=>{toggle.checked=false; reset();});
+  // Undo the orthographic camera's tilt to intersect the paper plane.
+  function point(e:PointerEvent) {
+    const r=canvas.getBoundingClientRect();
+    return {x:512*(e.clientX-r.left)/r.width,
+      y:150+300*.92*Math.hypot(1,.55)*((e.clientY-r.top)/r.height-.5)};
+  }
+  canvas.onpointerdown=e=>{
+    if(!toggle.checked || !journey || drag || e.button!==0 || !e.isPrimary) return;
+    const p=point(e), m=marker(journey.distance,beatty,journey.airportRoad);
+    if(Math.hypot(p.x-m.x,p.y-m.y+5)>30) return;
+    canvas.setPointerCapture(e.pointerId);
+    drag={id:e.pointerId,x:p.x-m.x,y:p.y-m.y,start:journey.distance};
+  };
+  canvas.onpointermove=e=>{
+    if(!drag || drag.id!==e.pointerId) return;
+    const p=point(e);
+    drag.target=snap(p.x-drag.x,p.y-drag.y,drag.start,beatty);
+    hint.textContent=(beatty ? drag.target.airportRoad ? "Airport Road" : "US 95" : "Highway")
+      +" · Release to reposition and stop";
+  };
+  canvas.onpointerup=e=>{
+    if(!drag || drag.id!==e.pointerId) return;
+    if(drag.target && journey && toggle.checked && dialog.open) {
+      journey.command("stop");
+      Object.assign(journey,drag.target);
+    }
+    reset();
+  };
+  canvas.onpointercancel=canvas.onlostpointercapture=e=>{
+    if(drag?.id===e.pointerId) reset();
+  };
+  return (j:Journey)=>{journey=j; return drag?.target ?? j;};
 }
 
 function chart(beatty: boolean) {
@@ -122,23 +201,21 @@ export function mapTable(width:number,depth:number,beatty:boolean) {
   camera.position.set(0,-.55,1);
   camera.lookAt(0,0,0);
   let renderer:T.WebGLRenderer|undefined;
-  let last = NaN;
+  const preview = editor(canvas,beatty);
+  function place(model:T.Object3D,position:Placement,z:number) {
+    const p=marker(position.distance,beatty,position.airportRoad);
+    model.position.set((p.x/512-.5)*width,(.5-p.y/300)*depth,z);
+    model.rotation.z=-p.heading;
+  }
   function update(j:Journey) {
-    const changed = last !== j.distance;
-    if(changed) {
-      last = j.distance;
-      const p = marker(last,beatty);
-      truck.position.set((p.x/512-.5)*width,(.5-p.y/300)*depth,.021);
-      truck.rotation.z = -p.heading;
-      const token = replica.children[0];
-      token.position.set(truck.position.x,truck.position.y,0);
-      token.rotation.copy(truck.rotation);
-    }
+    place(truck,j,.021);
+    const target=preview(j);
     if(canvas.hidden || !canvas.closest("dialog")?.open) return;
     if(!renderer) {
       renderer = new T.WebGLRenderer({canvas,antialias:true,alpha:true});
       renderer.setSize(1024,540,false);
     }
+    place(replica.children[0],target,0);
     renderer.render(scene,camera);
   }
   return {face,update};

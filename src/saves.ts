@@ -139,6 +139,7 @@ export function decode(raw: string): Save {
   const defaults = new Journey();
   if (j && !Object.hasOwn(j, "circuits")) j.circuits = defaults.circuits;
   if (j && typeof j === "object" && !Object.hasOwn(j, "reserve")) j.reserve = false;
+  if (j && typeof j === "object" && !Object.hasOwn(j,"airportRoad")) j.airportRoad = false;
   fields(j, defaults);
   fields(j.circuits, defaults.circuits);
   check(!Array.isArray(j.circuits));
