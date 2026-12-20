@@ -54,6 +54,7 @@ function draw(screen:HTMLCanvasElement, rx:Receiver, road:number, time:number){
 export function weatherStation(roof:T.Group, receiver:T.Group, weather:Weather){
   const rx=new Receiver();
   const screen=document.querySelector<HTMLCanvasElement>("#scope")!;
+  const outlook=document.getElementById("outlook")!;
   const texture=new T.CanvasTexture(screen);
   texture.colorSpace=T.SRGBColorSpace;
   const display=new T.Mesh(new T.PlaneGeometry(.218,.218),new T.MeshBasicMaterial({map:texture}));
@@ -111,6 +112,7 @@ export function weatherStation(roof:T.Group, receiver:T.Group, weather:Weather){
     previous=t;
     if(t>=last && t-last<.125) return;
     last=t;
+    if(outlook.textContent!==rx.forecast.summary) outlook.textContent=rx.forecast.summary;
     draw(screen,rx,road,t);
     texture.needsUpdate=true;
     const trend=document.querySelector<HTMLCanvasElement>("#trends")!.getContext("2d")!;

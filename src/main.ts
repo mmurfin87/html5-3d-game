@@ -267,7 +267,7 @@ function togglePerspective(mouse: boolean) {
 el("perspective").onclick = (e) => togglePerspective(e.pointerType === "mouse");
 const lab = weatherLab(weather, journey, () => zombies.spawnGroup());
 function weatherReport(detail = false) {
-  if (!detail) return weather.warning || weather.report;
+  if (!detail) return weather.warning || station.rx.forecast.warning || weather.report;
   const air = weather.local;
   const wind=station.rx.history.at(-1);
   const bearing=wind ? Math.round(Math.atan2(wind.east,wind.forward)*180/Math.PI+360)%360 : 0;
@@ -607,7 +607,7 @@ function render() {
   const focusDistance = overview ? camera.position.length() : guns.active || eyes ? 0 :
     camera.position.distanceTo(actor.position) + (walker.route ? 2 : 0);
   sky(journey.hour, camera, weather, T.MathUtils.lerp(focusDistance, 1.25, blendSeat));
-  setText(el("forecast"),weather.warning || (weather.strength || weather.local.sight.metres<100 ? weather.report:""));
+  setText(el("forecast"),weather.warning || station.rx.forecast.warning || (weather.strength || weather.local.sight.metres<100 ? weather.report:""));
   cockpit.walls.update(walker.doors,details.visible);
   cockpit.update(journey, cabUI.update(compactControls.matches));
   renderer.render(scene, camera);

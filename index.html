@@ -377,7 +377,8 @@
       dialog:has(#radar:not([hidden])) {max-height:92dvh;padding:14px}
       dialog:has(#radar:not([hidden])) p {font-size:13px;line-height:1.45}
       #radar {font:12px monospace;color:#abccc9;text-align:center;background:#06141d;margin-top:8px;padding:6px;border-radius:8px}
-      #scope {width:min(100%,34dvh);height:auto;margin:auto}
+      #outlook {white-space:pre-line;color:#ffdb91;line-height:1.55;padding:4px;background:#132d36}
+      #scope {width:min(100%,30dvh);height:auto;margin:auto}
       #trends {height:auto;margin-top:6px}
       #radar small {display:block;font-size:11px;margin-top:6px}
       dialog img {width:100%; max-height:32vh; object-fit:contain}
@@ -643,6 +644,7 @@
     <dialog aria-labelledby="panel-title">
       <h2 id="panel-title"></h2>
       <div id="radar" hidden>
+        <div id="outlook"></div>
         <canvas id="scope" width="480" height="480" aria-label="Precipitation radar, road ahead up, six kilometre radius"></canvas>
         <span style="color:#56dfa3">Rain</span> · <span style="color:#83caff">Snow</span> · <span style="color:#ff8abb">Sleet / hail</span>
         <small>Brighter echoes indicate heavier precipitation</small>

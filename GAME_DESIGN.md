@@ -49,7 +49,7 @@ The Engineering cab spans X −3 through 0 and Z −9 through −8. The windshie
 
 Use E or the touch prompt to act on the highlighted target. Choose by distance to the reachable surface and facing direction. A direct click or tap chooses a specific component within the same reach and visibility limits. The map, radio and weather monitor share one physical table and expose separate working edges. Decorative parts belong to their fixture. Portable objects retain an identity while carried or placed in a surface slot.
 
-Each target supplies a contextual verb and an action (Use, Open, Take, Place, Harvest or Configure). The cab currently uses Use and Configure. Storage and harvesting belong to future fixtures. Radio channels have no broadcasts yet. The chart is illustrative, heading is fixed and the weather screen reports daylight without a forecast. RPM and temperature are estimates derived from speed.
+Each target supplies a contextual verb and an action (Use, Open, Take, Place, Harvest or Configure). The cab currently uses Use and Configure. Storage and harvesting belong to future fixtures. Radio channels have no broadcasts yet. The chart is illustrative, heading is fixed and the weather screen shows daylight and a short-range forecast. RPM and temperature are estimates derived from speed.
 
 ### Energy and forced stops
 
@@ -312,3 +312,9 @@ The weather console queues 20 climate seconds of region-wide snowfall per press.
 Provide separate electronics and power control boards on the radar, weather sensor and aft radio masts facing the gangway. Mount a rotating radar on the top gangway clear of walkways and solar travel. Give the scanner, mast anemometer and vane, sheltered temperature and humidity probe, barometer, receiver and cab display separate component identities and mount positions. Route observations through these devices so a future failed scanner can remove radar returns while local readings remain available.
 
 Feed a small range-ring screen at the cab weather station with precipitation echoes from successive sweeps. Show the vehicle at center, road forward up, range and last sweep age. The developer pressure map is a diagnostic. Radar measures precipitation and can miss dry hazards. Use local history for pressure trends and successive scans for uncertain arrival windows. Distinguish stale or missing observations from clear skies. Keep the driver summary short and leave detailed trends and warnings at the station.
+
+### Stage 6C · Forecasts and advance warnings
+
+After each five-second sweep, group neighbouring precipitation returns across the forward seam. Track their intensity-weighted centres in world coordinates. Project the measured area and motion against the vehicle's course for up to 90 simulation seconds. The cab station reports a wider arrival window on early scans, approximate crossing duration and the recent pressure change. Weak, newly formed or changing echoes may lack reliable timing. Changing speed, storm growth and dissipating cells can invalidate a prediction.
+
+Use local wind, pressure, thermal and shear readings alongside recent precipitation to watch for tornadoes, lightning, blizzards and dangerous wind. Watches can be wrong. Prioritize confirmed nearby funnels and vehicle strikes on the HUD, then risks, then incoming weather. Discard old tracks when replacing the weather population.
