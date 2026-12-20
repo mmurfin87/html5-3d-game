@@ -1,4 +1,6 @@
-import { climb, type Search } from "./skitter.ts";
+import { elevation } from "./model.ts";
+import { interiorStairs } from "./ship.ts";
+import { climb, roofSlope, type DeckTarget, type WallPoint, type Search } from "./skitter.ts";
 import { windStep, windThreshold } from "./exposure.ts";
 import { wind, touchdown, projectile, obstacle, type Flight, type Storm } from "./tornadoPhysics.ts";
 import type { CabDoors } from "./doors.ts";
@@ -38,6 +40,9 @@ function spawn(i: number, group: Encounter) {
     grabbed: false,
     grounded: false,
     stun: 0,
+    deck: 0,
+    layout: interiorStairs(),
+    transit: [] as WallPoint[],
     surface: 0,
     search: undefined as Search | undefined,
     wallTurn: 0,
@@ -145,6 +150,8 @@ export function horde(
     frame.multiply(new T.Matrix4().makeRotationZ(2*corner*Math.sign(a.x || 1)));
     if (a.wallTurn) frame.multiply(new T.Matrix4().makeRotationY(a.wallTurn));
     frame.scale(new vector(1-0.58*fold,1-0.73*fold,1-0.53*fold));
+    if (a.deck===2 && a.surface===Math.PI && !a.fall)
+      frame.premultiply(new T.Matrix4().makeRotationZ(-Math.sign(a.x)*Math.atan(roofSlope)));
     frame.setPosition(a.x,a.y,a.z);
     const shell = 0x292332, joint = 0x674339, ivory = 0xe0c398;
     const live = 1 - a.fall;
@@ -430,10 +437,11 @@ export function horde(
     stats?: { snowPhysicsMs: number },
     player?: Point,
     speedNow = dt ? scroll / dt : 0,
-    deckPlayer?: Point,
+    deckPlayer?: DeckTarget,
     doors?: CabDoors,
     storm?: Storm,
     motion?: T.Matrix4,
+    visibleDeck = Infinity,
   ) {
     if (motion) moveGround(motion,scroll);
     shotAge += dt;
@@ -448,6 +456,12 @@ export function horde(
     const windy = gust && Math.hypot(gust.east,gust.forward)>windThreshold;
     nav.begin(crowd);
     boxes.count = 0;
+    // Keep hit centers up to date even on floors hidden by the cutaway.
+    function drawVisible(a: Zombie) {
+      const count = boxes.count;
+      draw(a, scroll);
+      if (a.skitter && a.aboard && !a.search && a.deck>visibleDeck) boxes.count = count;
+    }
     timer -= dt;
     for (let i = crowd.length - 1; i >= 0; i--) {
       const a = crowd[i];
@@ -456,9 +470,9 @@ export function horde(
         if (a.delay <= 0) crowd.splice(i, 1);
         else {
           if (!a.aboard) a.z += scroll;
-          a.y = Math.max(a.aboard && a.y >= 0 ? 0 : ground, a.y - 7 * dt);
+          a.y = Math.max(a.aboard && !a.search ? elevation(a.deck) : ground, a.y - 7 * dt);
           a.fall = Math.min(1, a.fall + dt * 3);
-          draw(a, scroll);
+          drawVisible(a);
         }
         continue;
       }
@@ -466,7 +480,7 @@ export function horde(
       if (a.stun > 0) {
         if (!a.aboard && !a.climbing) a.z += scroll;
         a.stun = Math.max(0,a.stun-dt);
-        a.y = Math.max(0,a.y-3*dt);
+        a.y = Math.max(elevation(a.deck),a.y-3*dt);
         a.phase += dt*15;
         a.dx = a.dz = 0;
         continue;
@@ -498,7 +512,7 @@ export function horde(
       const x = a.x,
         z = a.z + (a.aboard ? 0 : scroll);
       const oldY = a.y;
-      const attached = a.skitter && !a.grounded && climb(a,dt*speed*(1-0.45*a.tuck),scroll,player,range,deckPlayer,nav.ceilingRoute,doors);
+      const attached = a.skitter && climb(a,dt*speed*(1-0.45*a.tuck),scroll,player,range,deckPlayer,nav.ceilingRoute,doors);
       if (!attached) nav.advance(
         a,
         dt * speed,
@@ -508,7 +522,7 @@ export function horde(
         dt,
         player,
         range,
-        deckPlayer,
+        deckPlayer?.deck ? undefined : deckPlayer,
         doors,
       );
       if (windy && !a.climbing && !a.aboard) {
@@ -563,7 +577,7 @@ export function horde(
       if (stats) stats.snowPhysicsMs += performance.now() - start;
     }
     if (storm) throwDebris(dt, scroll, storm, core);
-    for (const a of crowd) if (!a.delay && !a.grabbed) draw(a, scroll);
+    for (const a of crowd) if (!a.delay && !a.grabbed) drawVisible(a);
     for (let i = debris.length - 1; i >= 0; i--) {
       const f = debris[i];
       f.life -= dt;

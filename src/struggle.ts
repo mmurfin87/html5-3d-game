@@ -1,3 +1,4 @@
+import { elevation } from "./model.ts";
 export const requiredPresses = 8;
 export const escapeWindow = 4;
 const dropTime = 0.36;
@@ -6,7 +7,7 @@ const recoilTime = 0.32;
 type Predator = {
   skitter: boolean; aboard: boolean; attacking: boolean; surface: number;
   delay: number; grabbed: boolean; grounded: boolean; stun: number;
-  y: number; tuck: number; strike: number;
+  deck: number; y: number; tuck: number; strike: number;
 };
 
 export class Struggle {
@@ -52,7 +53,7 @@ export class Struggle {
         a.stun = 3;
         a.surface = a.strike = 0;
         a.tuck = 0.54;
-        a.y = 0.65;
+        a.y = elevation(a.deck)+0.65;
         a.attacking = false;
       }
       this.attacker = undefined;

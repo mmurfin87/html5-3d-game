@@ -39,9 +39,9 @@ export function nearestTarget(origin: Vector3, walker: Walker, crowd: Threat[]) 
   let best = 32;
   let target: Vector3 | undefined;
   for (const a of crowd) {
-    if (a.delay || a.grabbed || a.flight || a.aboard !== (walker.p.deck===0)) continue;
+    if (a.delay || a.grabbed || a.flight || (a.aboard ? (a.deck ?? 0) !== walker.p.deck : walker.p.deck!==-2)) continue;
     const point = a.centers[1];
-    if (Math.abs(point.y-origin.y)>1.25) continue;
+    if (Math.abs(point.y-origin.y)>(a.skitter && a.deck===2 ? 2.4 : 1.25)) continue;
     const distance = origin.distanceTo(point);
     if (distance < best && clearRange(origin,point,walker) >= distance) {
       target = point;

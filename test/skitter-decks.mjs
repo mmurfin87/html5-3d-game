@@ -1,0 +1,141 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Scene, Vector3 } from "three";
+import { horde } from "../src/horde.ts";
+import { Struggle, requiredPresses } from "../src/struggle.ts";
+import { climb, underside } from "../src/skitter.ts";
+import { navigation } from "../src/zombieNavigation.ts";
+import { CabDoors } from "../src/doors.ts";
+import { interiorStairs, links, setLayout, tile } from "../src/ship.ts";
+import { changeFlight, allLevels, validateLayout, addTurn } from "../src/layout.ts";
+import { elevation } from "../src/model.ts";
+import { nearestTarget } from "../src/autoAim.ts";
+
+function hunt(start={deck:0,x:0,z:0}) {
+  const enemies = horde(new Scene(),[{x:0,z:0,count:1,heading:0,skitter:true}]);
+  const a = enemies.voices[0];
+  const doors = new CabDoors();
+  const nav = navigation();
+  Object.assign(a,start,{aboard:true, waypoint:{...start},surface:Math.PI,
+    y:underside(start.deck,start.x), tuck:1});
+  function follow(player,check=()=>{}) {
+    for(let i=0;i<3200;i++){
+      doors.step(player,0,0,1/60);
+      climb(a,.05,0,undefined,14,player,nav.ceilingRoute,doors);
+      check(a);
+      if (a.attacking) {
+        assert.equal(a.deck,player.deck);
+        assert.equal(a.surface,Math.PI);
+        assert.ok(Math.abs(a.y-underside(a.deck,a.x))<1e-6);
+        return;
+      }
+    }
+    assert.fail("No route to "+JSON.stringify(player));
+  }
+  return {a,doors,enemies,follow};
+}
+
+test("a Skitter follows the player up and down through the shaft walls",()=>{
+  const {follow} = hunt();
+  for(const deck of [1,2,0,2,1,0]){
+    let vertical = false;
+    follow({deck,x:0,z:0},a=>{
+      if (a.surface===Math.PI/2 && a.transit.length) {
+        vertical=true;
+        assert.ok(interiorStairs().some(s=>s.shaft.some(c=>
+          c.x===Math.round(a.x) && c.z===Math.round(a.z))));
+      }
+    });
+    assert.ok(vertical);
+  }
+});
+
+test("replacing all stairs during a climb invalidates the old shaft and uses both new flights",t=>{
+  t.after(()=>setLayout({}));
+  const {follow} = hunt();
+  const empty = links.reduce((p,l)=>changeFlight(p,l,false),{});
+  const plan = allLevels(empty,1,-1,0);
+  validateLayout(plan);
+  const arrivals = new Set();
+  let replaced = false;
+  follow({deck:2,x:0,z:0},a=>{
+    if(!replaced && a.surface===Math.PI/2){
+      setLayout(plan);
+      replaced = true;
+    } else if(replaced && a.transit.length){
+      assert.equal(a.waypoint.x,-1);
+      arrivals.add(a.waypoint.deck);
+    }
+  });
+  assert.deepEqual([...arrivals],[1,2]);
+});
+
+test("edited switchbacks work in both directions",t=>{
+  t.after(()=>setLayout({}));
+  const start = {deck:0,x:-1,z:-1};
+  const plan = addTurn({},start,"SEN");
+  validateLayout(plan);
+  setLayout(plan);
+  const stairs = interiorStairs().at(-1);
+  const {follow} = hunt(start);
+  for(const p of [stairs.landings.at(-1),start]){
+    const visited = new Set();
+    follow(p,a=>{
+      if (a.transit.length) visited.add([Math.round(a.x),Math.round(a.z)].join());
+    });
+    for (const c of stairs.shaft) assert.ok(visited.has([c.x,c.z].join()));
+  }
+});
+
+test("Engineering uses the exterior grille and respects its locked door",()=>{
+  const {follow,doors} = hunt();
+  const door = doors.leaves.find(d=>d.name==="Engineering");
+  door.setMode("Locked");
+  let reached=false;
+  follow({deck:-1,x:0,z:-8},a=>{
+    if (a.z< -9.6 && Math.abs(a.x)<.1 && !reached) {
+      assert.equal(door.open,0);
+      assert.equal(a.deck,0);
+      reached=true;
+      door.setMode("Auto");
+    }
+  });
+  assert.ok(reached);
+  follow({deck:0,x:0,z:0});
+});
+
+test("upper deck grabs, shots and stun stay on the player's floor",()=>{
+  const p={deck:2,x:0,z:0};
+  const {a,enemies,doors} = hunt(p);
+  const grip = new Struggle();
+  function tick(){
+    enemies.step(1/60,0,false,undefined,undefined,undefined,undefined,0,p,doors);
+    grip.step(1/60,enemies.voices,true);
+  }
+  tick();
+  assert.ok(grip.active);
+  for(let i=0;i<requiredPresses;i++) grip.press();
+  for(let i=0;i<60;i++) tick();
+  assert.equal(a.y,elevation(2));
+  const hand = new Vector3(0,elevation(2)+.75,0);
+  assert.equal(nearestTarget(hand,{p,doors},enemies.voices),a.centers[1]);
+  assert.equal(nearestTarget(hand,{p:{...p,deck:1},doors},enemies.voices),undefined);
+});
+
+test("placing a partition on the next ceiling tile reroutes an active pursuit",t=>{
+  t.after(()=>setLayout({}));
+  const {follow} = hunt({deck:1,x:0,z:-1});
+  const plan = {"1,-1,-1":"wall"};
+  validateLayout(plan);
+  let edited = false;
+  follow({deck:1,x:-2,z:-1},a=>{
+    if (!edited) {
+      assert.equal(a.waypoint.x,-1);
+      setLayout(plan);
+      edited = true;
+    } else {
+      assert.notEqual(tile(1,Math.round(a.x),Math.round(a.z)),"wall");
+    }
+  });
+  assert.ok(edited);
+});

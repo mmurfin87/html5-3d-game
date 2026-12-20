@@ -512,16 +512,18 @@ function step(dt: number) {
   stats.snowPhysicsMs+=performance.now()-trackStart;
   const {surface,gust} = weather.local;
   const wind = {east:surface.east*gust,forward:surface.forward*gust};
-  zombies.step(dt, cabTravel, journey.stairLift === 0 && journey.speed === 0,tracks,weather.snow,stats, player.deck === -2 ? player : undefined, journey.speed, player.deck === 0 ? player : undefined, walker.doors, {
+  const indoorDeck = player.deck>=-1 && player.deck<=2 && Number.isInteger(player.deck);
+  zombies.step(dt, cabTravel, journey.stairLift === 0 && journey.speed === 0,tracks,weather.snow,stats, player.deck === -2 ? player : undefined, journey.speed, indoorDeck ? player : undefined, walker.doors, {
     funnel: weather.local.funnel, distance: journey.distance, cars, gust: wind,
     impact(x) {
       const pan = T.MathUtils.clamp(x/6,-1,1);
       mixer?.hit(98,.31,.36,false,0,pan);
       mixer?.hit(750,.17,.16,true,0,pan);
     },
-  },roadMotion(previousRoad,journey,beatty));
+  },roadMotion(previousRoad,journey,beatty),
+    overview || walkingLook() || guns.active || walker.side ? Infinity : Math.floor(walker.height));
   const heldBefore = struggle.active;
-  struggle.step(dt,zombies.voices,player.deck===0 && !walker.route && !walker.side &&
+  struggle.step(dt,zombies.voices,indoorDeck && !walker.route && !walker.side &&
     !guns.active && !cabUI.seated && !document.querySelector("dialog[open]"));
   if (heldBefore !== struggle.active) {
     keys.clear();

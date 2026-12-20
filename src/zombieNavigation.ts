@@ -1,6 +1,6 @@
 import { tile, fitsFloor, interiorStairs, type Position } from "./ship.ts";
 import { directions } from "./staircase.ts";
-import type { CabDoors } from "./doors.ts";
+import { entrances, type CabDoors } from "./doors.ts";
 import { nearbyTarget, type Point } from "./roaming.ts";
 import { ladderFoot, ladderTop, midpoint, roadHeight } from "./exterior.ts";
 import { elevation } from "./model.ts";
@@ -60,42 +60,64 @@ function deckRoutes(overhead = false) {
     layout = interiorStairs();
     edges.clear();
     goal = undefined;
-    const start = overhead ? {deck:0, x:0, z:-7} : ladderTop;
-    const cells = new Map([[start.x + "," + start.z, start]]);
+    const cockpit = entrances.find(d=>d.name==="Cockpit")!;
+    const grille = entrances.find(d=>d.name==="Engineering")!;
+    const start = overhead ? {deck:cockpit.deck, x:cockpit.x, z:Math.ceil(cockpit.z)} : ladderTop;
+    const key = (p: Position) => p.deck + "," + p.x + "," + p.z;
+    const cells = new Map([[key(start), start]]);
+    // Engineering has a separate ceiling reached through the grille.
+    const service = {deck:grille.deck,x:grille.x,z:Math.ceil(grille.z)};
+    if (overhead) cells.set(key(service),service);
     for (const cell of cells.values()) {
       const neighbors: Position[] = [];
       edges.set(cell, neighbors);
-      for (const dir of Object.values(directions)) {
-        const x = cell.x + dir.x,
-          z = cell.z + dir.z;
-        const key = x + "," + z;
-        const dest = cells.get(key) ?? { deck: 0, x, z };
-        // The cab ceiling spans the seat and consoles. Only the cockpit
-        // doorway at x=0 connects it to the main ceiling.
-        const cabSpan = overhead && tile(0,x,z)==="cab" && tile(0,cell.x,cell.z)==="cab";
-        if (!cabSpan && (
-          (overhead && tile(0,x,z) !== "cab" && ["void","stairs"].includes(tile(1,x,z))) ||
-          !fitsFloor(dest) ||
-          !fitsFloor({ deck: 0, x: x - dir.x / 2, z: z - dir.z / 2 })
-        ))
-          continue;
-        cells.set(key, dest);
+      function connect(p: Position) {
+        const dest = cells.get(key(p)) ?? p;
+        cells.set(key(p), dest);
         neighbors.push(dest);
+      }
+      const {deck} = cell;
+      for (const dir of Object.values(directions)) {
+        const x = cell.x + dir.x, z = cell.z + dir.z;
+        const dest = {deck,x,z};
+        if (overhead) {
+          // Furniture and crops leave room overhead. Shafts interrupt the
+          // slab above the lower landing, and the greenhouse has its own roof.
+          const type = tile(deck,x,z);
+          if (type==="void" || type==="wall" || type==="walk" || type==="patio") continue;
+          if (deck===service.deck && (z<service.z || type==="engine")) continue;
+          if (deck===0 && (type==="cab") !== (tile(deck,cell.x,cell.z)==="cab") &&
+              (x!==cockpit.x || (z+cell.z)/2!==cockpit.z)) continue;
+          if (deck===0 || deck===1) {
+            const above = tile(deck+1,x,z);
+            if (above==="stairs" || (above==="void" && type!=="cab")) continue;
+          }
+        } else if (!fitsFloor(dest) ||
+          !fitsFloor({deck,x:x-dir.x/2,z:z-dir.z/2})) continue;
+        connect(dest);
+      }
+      if (overhead) for (const stairs of layout) {
+        const bottom = stairs.landings[0], top = stairs.landings.at(-1)!;
+        if (key(cell)===key(bottom)) connect(top);
+        if (key(cell)===key(top)) connect(bottom);
       }
     }
   }
-  let targetX = NaN,
+  let targetDeck = NaN, targetX = NaN,
     targetZ = NaN;
-  return (cell: Position, player?: Point) => {
+  return (cell: Position, player?: Point & {deck?:number}, anchor = false) => {
     if (!edges.size || layout !== interiorStairs()) rebuild();
     const x = Math.round(player?.x ?? 0),
       z = Math.round(player?.z ?? -7);
-    if (!goal || x !== targetX || z !== targetZ) {
+    const deck = overhead ? player?.deck ?? cell.deck : 0;
+    if (!goal || deck !== targetDeck || x !== targetX || z !== targetZ) {
+      targetDeck = deck;
       targetX = x;
       targetZ = z;
       let best = Infinity;
       goal = ladderTop;
       for (const option of edges.keys()) {
+        if (option.deck!==deck) continue;
         const d = Math.hypot(x - option.x, z - option.z);
         if (d < best) {
           best = d;
@@ -108,10 +130,11 @@ function deckRoutes(overhead = false) {
         for (const neighbor of edges.get(from)!)
           if (!next.has(neighbor)) next.set(neighbor, from);
     }
+    if (anchor) return goal.deck===deck ? goal : undefined;
     // A layout edit replaces cell objects.
     if (!next.has(cell))
       for (const option of edges.keys())
-        if (option.x === cell.x && option.z === cell.z) return next.get(option);
+        if (option.deck===cell.deck && option.x === cell.x && option.z === cell.z) return next.get(option);
     return next.get(cell);
   };
 }
