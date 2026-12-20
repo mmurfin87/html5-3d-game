@@ -1,3 +1,4 @@
+import { climb } from "./skitter.ts";
 import { windStep, windThreshold } from "./exposure.ts";
 import { wind, touchdown, projectile, obstacle, type Flight, type Storm } from "./tornadoPhysics.ts";
 import type { CabDoors } from "./doors.ts";
@@ -34,6 +35,8 @@ function spawn(i: number, group: Encounter) {
       group.heading,
     ),
     skitter,
+    surface: 0,
+    tuck: 0,
     cycle: 0,
     speed: 1.2 * (0.65 + rand() * 1.55),
     strike: 0,
@@ -128,7 +131,15 @@ export function horde(
   }
 
   function drawSkitter(a: Zombie, scroll: number) {
-    const sin = Math.sin(a.yaw), cos = Math.cos(a.yaw);
+    const frame = new T.Matrix4().makeRotationY(a.yaw);
+    const angle = a.surface * (1-a.fall);
+    const fold = a.tuck * (1-a.fall);
+    // Pitch into the climb, then roll underneath the overhead slab.
+    const corner = Math.max(0,angle-Math.PI/2);
+    frame.multiply(new T.Matrix4().makeRotationX(corner-Math.min(angle,Math.PI/2)));
+    frame.multiply(new T.Matrix4().makeRotationZ(2*corner*Math.sign(a.x || 1)));
+    frame.scale(new vector(1-0.58*fold,1-0.73*fold,1-0.53*fold));
+    frame.setPosition(a.x,a.y,a.z);
     const shell = 0x292332, joint = 0x674339, ivory = 0xe0c398;
     const live = 1 - a.fall;
     const snap = a.strike * Math.max(0, Math.sin(a.cycle * 11)) ** 5;
@@ -136,10 +147,15 @@ export function horde(
     const belly = 0.12 + live * (0.34 + 0.04 * Math.sin(a.phase * 2) + snap * 0.18);
     function plate(x: number, y: number, z: number, w: number, h: number,
       d: number, color: number, index = -1, turn = 0, pitch = 0) {
-      const px = a.x + x*cos + z*sin, pz = a.z - x*sin + z*cos;
-      box(px, a.y+y, pz, w, h, d, color, a.yaw+turn, pitch);
+      pose.position.set(x,y,z);
+      pose.scale.set(w,h,d);
+      pose.rotation.set(pitch,turn,0,"YXZ");
+      pose.updateMatrix();
+      pose.matrix.premultiply(frame);
+      boxes.setMatrixAt(boxes.count,pose.matrix);
+      boxes.setColorAt(boxes.count++,tint.setHex(color));
       if (index < 0) return;
-      a.centers[index].set(px, a.y+y, pz);
+      a.centers[index].setFromMatrixPosition(pose.matrix);
       if (scroll && !a.delay && underTire(pose.matrix.elements, scroll)) {
         burst(a.centers[index], downward, 8);
         if (index < 2) kill(a, "RUN OVER");
@@ -156,15 +172,21 @@ export function horde(
     plate(0, 0.006, 0, 1.06, 0.01, 1.18, 0x332933);
     plate(0, belly, -0.1, 0.71, 0.26+0.2*live, 0.81, a.wounded ? blood : shell, 0);
     const neck = belly + live * (0.05 + twitch*0.085);
-    const reach = 0.43 + snap*0.32;
+    const reach = 0.43 + snap*(0.32-0.29*fold);
     plate(0, neck, reach, 0.49, 0.34, 0.45, joint, 1);
     for (const s of [-1, 1]) {
       if (!a.delay) {
         plate(s*0.09, neck+0.04, reach+0.23, 0.095, 0.085, 0.04, 0xff612b);
         plate(s*0.185, neck+0.09, reach+0.23, 0.05, 0.05, 0.04, 0xffb344);
       }
-      bone(s*0.17, neck, reach+0.16, s*(0.08+snap*0.14), neck-0.21,
-        reach+0.36, 0.085, ivory);
+      // Sickle jaws flare outward, then cross and pull toward the throat.
+      const gape = live*(0.29 + 0.05*twitch - 0.28*snap);
+      const bend = s*(0.22+gape);
+      const bite = neck + fold*(0.36+0.25*snap);
+      bone(s*0.18,neck,reach+0.09,bend,bite,reach+0.32,0.16,joint);
+      bone(bend,bite,reach+0.32,s*(0.13+gape),bite,reach+0.6,0.125,ivory);
+      bone(s*(0.13+gape),bite,reach+0.6,s*(gape-0.06),
+        bite+fold*0.15-0.14*(1-fold),reach+0.51,0.075,ivory);
       for (let i = 0; i < 4; i++) {
         const index = 2+i*2+Number(s>0);
         if (a.missing & (1 << index)) continue;
@@ -179,12 +201,6 @@ export function horde(
           spread+live*0.26*Math.cos(beat), 0.085, shell);
       }
     }
-    const hook = belly + live*(0.91 - snap*0.48);
-    const tip = 0.19 + snap*0.81;
-    bone(0, belly, -0.35, 0, belly+live*0.4, -0.83, 0.21, shell);
-    bone(0, belly+live*0.4, -0.83, 0, hook, -0.53, 0.17, joint);
-    bone(0, hook, -0.53, 0, hook+live*0.09, tip, 0.13, shell);
-    bone(0, hook+live*0.09, tip, 0, hook-live*0.23, tip+0.17, 0.095, ivory);
   }
 
   function draw(a: Zombie, scroll: number) {
@@ -196,7 +212,7 @@ export function horde(
       sin = Math.sin(yaw),
       cos = Math.cos(yaw);
     if (a.skitter) {
-      drawSkitter(a, checkTires ? scroll : 0);
+      drawSkitter(a, checkTires && !a.aboard ? scroll : 0);
       return;
     }
     const stride = Math.sin(a.phase);
@@ -404,7 +420,7 @@ export function horde(
         if (a.delay <= 0) crowd.splice(i, 1);
         else {
           if (!a.aboard) a.z += scroll;
-          a.y = Math.max(a.aboard ? 0 : ground, a.y - 7 * dt);
+          a.y = Math.max(a.aboard && a.y >= 0 ? 0 : ground, a.y - 7 * dt);
           a.fall = Math.min(1, a.fall + dt * 3);
           draw(a, scroll);
         }
@@ -436,11 +452,13 @@ export function horde(
         : a.speed * (crawling ? 0.32 : 1);
       const x = a.x,
         z = a.z + (a.aboard ? 0 : scroll);
-      nav.advance(
+      const oldY = a.y;
+      const attached = a.skitter && climb(a,dt*speed*(1-0.45*a.tuck),scroll,player,range,deckPlayer,nav.ceilingRoute,doors);
+      if (!attached) nav.advance(
         a,
         dt * speed,
         scroll,
-        lowered,
+        lowered && !a.skitter,
         crawling,
         dt,
         player,
@@ -466,7 +484,7 @@ export function horde(
       const pace = a.climbing || a.aboard ? 1 : Math.hypot(a.driftX, a.driftZ);
       const gait = Math.max(1, pace * (crawling ? 3 : 4 * speed));
       a.phase += a.skitter
-        ? Math.hypot(a.dx, a.dz) * 6
+        ? Math.hypot(a.dx, a.dz, a.y-oldY) * (6+6*a.tuck)
         : dt * (a.attacking ? 5 : gait);
     }
 
@@ -478,7 +496,7 @@ export function horde(
       const start = performance.now();
       for (const a of crowd) {
         const { dx, dz } = a;
-        if (a.delay || (!dx && !dz)) continue;
+        if (a.delay || (a.skitter && a.aboard) || (!dx && !dz)) continue;
         if (a.atFoot || a.aboard) {
           const deck = a.aboard
             ? 0
@@ -559,6 +577,7 @@ export function horde(
         if (a.missing & (1 << j)) continue;
         sphere.center.copy(a.centers[j]);
         sphere.radius = j === 0 ? 0.38 : j === 1 ? 0.28 : 0.235;
+        if (a.skitter) sphere.radius *= 1 - 0.6*a.tuck;
         if (!ray.intersectSphere(sphere, point)) continue;
         const d = point.distanceToSquared(start);
         if (d <= nearest) {

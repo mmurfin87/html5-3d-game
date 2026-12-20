@@ -1,4 +1,4 @@
-import { fitsFloor, interiorStairs, type Position } from "./ship.ts";
+import { tile, fitsFloor, interiorStairs, type Position } from "./ship.ts";
 import { directions } from "./staircase.ts";
 import type { CabDoors } from "./doors.ts";
 import { nearbyTarget, type Point } from "./roaming.ts";
@@ -51,7 +51,7 @@ function walk(a: Agent, x: number, z: number, step: number) {
 
 // Share one reverse breadth-first search across all boarders. Cell centers
 // alone miss bulkheads, so test the crossing between centers as well.
-function deckRoutes() {
+function deckRoutes(overhead = false) {
   let layout = interiorStairs();
   const edges = new Map<Position, Position[]>();
   const next = new Map<Position, Position>();
@@ -60,7 +60,8 @@ function deckRoutes() {
     layout = interiorStairs();
     edges.clear();
     goal = undefined;
-    const cells = new Map([[ladderTop.x + "," + ladderTop.z, ladderTop]]);
+    const start = overhead ? {deck:0, x:0, z:-7} : ladderTop;
+    const cells = new Map([[start.x + "," + start.z, start]]);
     for (const cell of cells.values()) {
       const neighbors: Position[] = [];
       edges.set(cell, neighbors);
@@ -70,6 +71,7 @@ function deckRoutes() {
         const key = x + "," + z;
         const dest = cells.get(key) ?? { deck: 0, x, z };
         if (
+          (overhead && tile(0,x,z) !== "cab" && ["void","stairs"].includes(tile(1,x,z))) ||
           !fitsFloor(dest) ||
           !fitsFloor({ deck: 0, x: x - dir.x / 2, z: z - dir.z / 2 })
         )
@@ -118,7 +120,7 @@ export function navigation() {
   const boarders: Agent[] = [];
   let climber: Agent | undefined;
   // Accumulate both sides of each pair before anyone moves.
-  function begin(crowd: (Agent & { flight?: unknown })[]) {
+  function begin(crowd: (Agent & { flight?: unknown; skitter?: boolean })[]) {
     cells.clear();
     boarders.length = 0;
     const radius = 4;
@@ -133,7 +135,7 @@ export function navigation() {
           0;
       if (a.delay || a.climbing || a.flight) continue;
       if (a.aboard) {
-        boarders.push(a);
+        if (!a.skitter) boarders.push(a);
         continue;
       }
       a.headingX = Math.sin(a.yaw);
@@ -353,5 +355,5 @@ export function navigation() {
     a.yaw +=
       Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-8 * dt));
   }
-  return { begin, advance, release };
+  return { begin, advance, release, ceilingRoute: deckRoutes(true) };
 }
