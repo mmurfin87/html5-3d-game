@@ -1,3 +1,6 @@
+import {menu} from "./menu.ts";
+import {LocalStore,capture} from "./saves.ts";
+import {setLayout,type Layout} from "./ship.ts";
 import {Weather} from "./weather.ts";
 import {storm} from "./storm.ts";
 import { cabControls } from "./cabControls.ts";
@@ -233,6 +236,7 @@ const footer = document.querySelector("footer")!;
 const status = document.querySelector("#deck")!,
   speed = document.querySelector("#speed")!;
 addEventListener("keydown", (e) => {
+  if(management.open)return;
   if (document.querySelector("dialog")!.open) {
     if (e.code === "KeyE" && !e.repeat) cabUI.use();
     return;
@@ -525,7 +529,54 @@ function render() {
 let renderedOverview: boolean | undefined;
 let last = performance.now(),
   carry = 0;
+function applyLayout(plan:Layout){
+  setLayout(plan);
+  for(let i=0;i<3;i++){
+    const old=levels[i];
+    vehicle.remove(old);
+    old.traverse(obj=>{
+      if(obj instanceof T.InstancedMesh){
+        obj.dispose();
+        if(obj.material instanceof T.MeshBasicMaterial)obj.material.dispose();
+      }
+    });
+    const next=deck(i);
+    next.traverse(obj=>{
+      if(obj instanceof T.Mesh)obj.castShadow=obj.receiveShadow=true;
+    });
+    levels[i]=next;
+    vehicle.add(next);
+  }
+}
+const management=menu(new LocalStore(),walker,
+  ()=>capture(journey,walker,weather,{overview,fast,run:runEnabled,...cabUI.settings()}),
+  save=>{
+    applyLayout(save.layout);
+    Object.assign(journey,save.journey);
+    Object.assign(weather,save.weather);
+    Object.assign(player,save.player);
+    walker.route=save.route??undefined;
+    walker.stamina=save.stamina;
+    walker.exhausted=save.exhausted;
+    walker.recoveryDelay=save.recoveryDelay;
+    walker.resetInput();
+    side=walker.side;
+    overview=save.settings.overview;
+    fast=save.settings.fast;
+    runEnabled=save.settings.run;
+    runButton.setAttribute("aria-pressed",String(runEnabled));
+    cabUI.restore(save.settings);
+    seatBlend=Number(cabUI.seated);
+    actor.rotation.y=0;
+    phase=0;
+    viewportChanged=true;
+  },applyLayout,()=>{
+    keys.clear();
+    cabUI.pause();
+  });
+management.onclose=()=>{keys.clear();viewportChanged=true;last=performance.now()};
 renderer.setAnimationLoop((now) => {
+  if(management.open){last=now;carry=0;return;}
   carry += Math.min(0.15, (now - last) / 1000);
   last = now;
   // The sun and all animated geometry advance only on simulation ticks.

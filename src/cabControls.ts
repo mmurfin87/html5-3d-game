@@ -1,3 +1,4 @@
+import type { Settings } from "./saves.ts";
 import * as T from "three";
 import { cabItems, select, targets, type Target } from "./furniture.ts";
 import type { Journey } from "./power.ts";
@@ -200,7 +201,15 @@ export function cabControls(
     view.cabLight = !view.cabLight;
   };
   window.addEventListener("keydown", (e) => {
-    if (!seated || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (
+      document.querySelector("dialog[open]") ||
+      !seated ||
+      e.repeat ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.altKey
+    )
+      return;
     if (e.code === "KeyC") center();
     if (e.code === "KeyH") el("headlights").click();
     if (e.code === "KeyB") el("cabLight").click();
@@ -269,7 +278,13 @@ export function cabControls(
   const driveKeys = new Set(["w", "s", "arrowup", "arrowdown"]);
   function keyboard(e: KeyboardEvent) {
     const key = e.key.toLowerCase();
-    if (!seated || !driveKeys.has(key) || drag !== undefined) return;
+    if (
+      document.querySelector("dialog[open]") ||
+      !seated ||
+      !driveKeys.has(key) ||
+      drag !== undefined
+    )
+      return;
     e.preventDefault();
     if (e.repeat) return;
     if (e.type === "keydown") keys.add(key);
@@ -345,6 +360,25 @@ export function cabControls(
     use,
     view,
     facing,
+    pause() {
+      endPan();
+      release();
+    },
+    settings() {
+      const { headlights, cabLight, yaw, pitch } = view;
+      return { channel, seated, headlights, cabLight, yaw, pitch };
+    },
+    restore(s: Settings) {
+      channel = s.channel;
+      seated = s.seated;
+      view.headlights = s.headlights as typeof view.headlights;
+      view.cabLight = s.cabLight;
+      view.yaw = s.yaw;
+      view.pitch = s.pitch;
+      facing.x = 0;
+      facing.z = -1;
+      syncCruise();
+    },
     get seated() {
       return seated;
     },

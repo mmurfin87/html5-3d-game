@@ -1,0 +1,164 @@
+import { Journey } from "./power.ts";
+import { Weather } from "./weather.ts";
+import {
+  getLayout,
+  passage,
+  frontPassages,
+  rearPassages,
+  switchback,
+  type Position,
+  type Walker,
+  type Passage,
+} from "./ship.ts";
+import { validateLayout } from "./layout.ts";
+
+// A remote adapter can implement the same asynchronous contract.
+export interface SaveStore {
+  read(slot: string): Promise<string | null>;
+  write(slot: string, data: string): Promise<void>;
+}
+export class LocalStore implements SaveStore {
+  readonly prefix = "sanctuary-in-transit:";
+  async read(slot: string) {
+    return localStorage.getItem(this.prefix + slot);
+  }
+  async write(slot: string, data: string) {
+    localStorage.setItem(this.prefix + slot, data);
+  }
+}
+export interface Settings {
+  overview: boolean;
+  fast: boolean;
+  run: boolean;
+  seated: boolean;
+  channel: number;
+  headlights: string;
+  cabLight: boolean;
+  yaw: number;
+  pitch: number;
+}
+export function capture(
+  j: Journey,
+  w: Walker,
+  weather: Weather,
+  settings: Settings,
+) {
+  return {
+    version: 1,
+    savedAt: Date.now(),
+    layout: getLayout(),
+    journey: { ...j, throttle: 0 },
+    weather: { ...weather },
+    settings,
+    player: { ...w.p },
+    route: w.route ? structuredClone(w.route) : null,
+    stamina: w.stamina,
+    exhausted: w.exhausted,
+    recoveryDelay: w.recoveryDelay,
+  };
+}
+type Save = ReturnType<typeof capture>;
+function check(ok: unknown): asserts ok {
+  if (!ok) throw Error("Damaged or incompatible save.");
+}
+function within(n: number, min: number, max: number) {
+  return Number.isFinite(n) && n >= min && n <= max;
+}
+function position(p: Position) {
+  check(
+    p &&
+      within(p.x, -8, 8) &&
+      within(p.z, -19, 11) &&
+      [-2, -1, 0, 1, 2, 3, ...switchback.map((s) => s.deck)].includes(p.deck),
+  );
+}
+function same(a: Position, b: Position) {
+  return a.x === b.x && a.z === b.z && a.deck === b.deck;
+}
+function readRoute(p: Position, r: Passage) {
+  position(r.start);
+  position(r.end);
+  const link = [
+    passage(r.start),
+    ...frontPassages(r.start),
+    ...rearPassages(r.start),
+  ].find((l) => l && same(l.start, r.start) && same(l.end, r.end));
+  check(link && p.deck === link.start.deck && within(r.progress, 0, 1));
+  for (const axis of ["x", "z"] as const) {
+    const span = link.end[axis] - link.start[axis];
+    check(
+      Math.abs(p[axis] - link.start[axis] - span * r.progress) <=
+        (span ? 0.00001 : 0.301),
+    );
+  }
+  return { ...link, progress: r.progress };
+}
+// Validate primitive fields against a fresh model before touching live objects.
+function fields(value: object, model: object) {
+  check(value && typeof value === "object");
+  const entries = Object.entries(model);
+  check(Object.keys(value).length === entries.length);
+  for (const [key, sample] of entries) {
+    const v = Reflect.get(value, key);
+    check(
+      Object.hasOwn(value, key) &&
+        typeof v === typeof sample &&
+        (typeof v !== "number" || Number.isFinite(v)),
+    );
+  }
+}
+export function decode(raw: string): Save {
+  const s: Save = JSON.parse(raw);
+  check(s?.version === 1 && within(s.savedAt, 0, 8.64e15));
+  const { journey: j, settings: v, player: p } = s;
+  fields(j, new Journey());
+  fields(s.weather, new Weather());
+  fields(v, {
+    overview: false,
+    fast: false,
+    run: false,
+    seated: false,
+    channel: 1,
+    headlights: "Auto",
+    cabLight: false,
+    yaw: 0,
+    pitch: 0,
+  });
+  fields(p, { deck: 0, x: 0, z: 0 });
+  position(p);
+  check(
+    within(j.charge, 0, 100) &&
+      within(j.hour, 0, 24) &&
+      Number.isInteger(j.day) &&
+      j.day >= 1 &&
+      within(j.speed, -5, 5) &&
+      j.throttle === 0 &&
+      within(j.cruise, 0.5, 5) &&
+      within(j.extension, 0, 1) &&
+      within(j.stairLift, 0, 1) &&
+      j.odometer >= 0,
+  );
+  check(
+    within(s.stamina, 0, 1) &&
+      typeof s.exhausted === "boolean" &&
+      within(s.recoveryDelay, -1, 1),
+  );
+  check(
+    ["Auto", "On", "Off"].includes(v.headlights) &&
+      within(v.channel, 1, 12) &&
+      within(v.pitch, -1.23, 0.95) &&
+      within(v.yaw, -2.55, 2.55),
+  );
+  check(
+    !v.seated ||
+      (!s.route &&
+        !v.overview &&
+        p.deck === 0 &&
+        p.z <= -7.5 &&
+        p.x >= -3.5 &&
+        p.x <= 0.5),
+  );
+  if (s.route) s.route = readRoute(p, s.route);
+  validateLayout(s.layout, s.route ? undefined : p);
+  return s;
+}

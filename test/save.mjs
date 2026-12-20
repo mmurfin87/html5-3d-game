@@ -1,0 +1,109 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { LocalStore, capture, decode } from "../src/saves.ts";
+import {
+  Walker,
+  setLayout,
+  tile,
+  open,
+  ladderTop,
+  switchback,
+} from "../src/ship.ts";
+import { validateLayout } from "../src/layout.ts";
+import { Journey } from "../src/power.ts";
+import { Weather } from "../src/weather.ts";
+
+const settings = {
+  overview: false,
+  fast: true,
+  run: false,
+  seated: false,
+  channel: 4,
+  headlights: "Auto",
+  cabLight: true,
+  yaw: 0,
+  pitch: -0.19,
+};
+const spawn = { deck: 1, x: 0, z: 0 };
+function snapshot(w = new Walker({ ...spawn })) {
+  const j = new Journey();
+  j.command("nav");
+  j.step(0.25);
+  const weather = new Weather();
+  weather.clearFor = 0;
+  weather.step(1, 1);
+  return capture(j, w, weather, { ...settings });
+}
+test("save slots round-trip independently with travel, storm and custom deck", async () => {
+  const data = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => data.get(k) ?? null,
+    setItem: (k, v) => data.set(k, v),
+  };
+  try {
+    const store = new LocalStore();
+    const custom = { "1,1,0": "bed" };
+    validateLayout(custom, spawn);
+    setLayout(custom);
+    assert.equal(tile(1, 1, 0), "bed");
+    assert.equal(open(1, 1, 0), false);
+    const s = snapshot();
+    await store.write("1", JSON.stringify(s));
+    setLayout({});
+    await store.write("2", JSON.stringify(snapshot()));
+    assert.equal(await store.read("3"), null);
+    const loaded = decode(await store.read("1"));
+    assert.deepEqual(loaded, s);
+    assert.deepEqual(decode(await store.read("2")).layout, {});
+    assert.ok(loaded.journey.speed > 0 && loaded.weather.duration > 0);
+  } finally {
+    setLayout({});
+    delete globalThis.localStorage;
+  }
+});
+test("invalid saves and layouts leave the live deck untouched", () => {
+  for (const plan of [
+    { "1,0,0": "bed" },
+    { "1,-2,0": "floor" },
+    { "0,-2,-8": "wall" },
+    { "1,1,0": "bad" },
+    { "1,0,-2": "wall" },
+    { "1,0,2": "wall" },
+  ]) {
+    assert.throws(() => validateLayout(plan), JSON.stringify(plan));
+  }
+  assert.throws(() =>
+    validateLayout({ "1,1,0": "bed" }, { ...spawn, x: 0.35 }),
+  );
+  for (const bad of [
+    { version: 2 },
+    { player: { deck: 0, x: 1, z: 50 } },
+    { journey: { charge: -20 } },
+    { settings: {} },
+    { layout: { "1,0,0": "bed" } },
+  ]) {
+    assert.throws(() => decode(JSON.stringify({ ...snapshot(), ...bad })));
+  }
+  assert.equal(tile(1, 0, 0), "floor");
+});
+test("stairs resume with their progress and direction", () => {
+  for (const [start, dx, dz] of [
+    [ladderTop, -1, 0],
+    [switchback[1], 1, 0],
+    [{ x: -2, z: 2, deck: 0 }, 0, -1],
+    [{ x: 5, z: 3, deck: 0 }, 0, 1],
+  ]) {
+    const w = new Walker({ ...start });
+    for (let i = 0; i < 20; i++) w.step(dx, dz, 1 / 60);
+    assert.ok(w.route);
+    const s = decode(JSON.stringify(snapshot(w)));
+    const resumed = new Walker(s.player);
+    resumed.route = s.route;
+    assert.equal(resumed.height, w.height);
+    for (let i = 0; i < 15; i++) {
+      resumed.step(dx, dz, 1 / 60);
+      w.step(dx, dz, 1 / 60);
+    }
+    assert.deepEqual(resumed.p, w.p);
+  }
+});

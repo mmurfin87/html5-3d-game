@@ -32,7 +32,14 @@ export const ladderFoot = { deck: roadDeck, x: -2, z: -11 };
 export const midpoint = { deck: -1, x: 0, z: -11 };
 export const frontSteps = [ladderFoot, midpoint, ladderTop];
 export const roadHeight = -4.39;
-export function tile(d: number, x: number, z: number) {
+export type Layout=Record<string,string>;
+let layout:Layout={};
+export function setLayout(next:Layout){layout={...next}}
+export function getLayout(){return {...layout}}
+export function tile(d:number,x:number,z:number,plan=layout){
+  return plan[d+","+x+","+z] ?? original(d,x,z);
+}
+export function original(d: number, x: number, z: number) {
   if (d === roadDeck)
     return (z === ladderFoot.z && x === ladderFoot.x) ||
       (z < ladderFoot.z && z >= -18 && Math.abs(x) <= 7)
@@ -97,9 +104,9 @@ export function tile(d: number, x: number, z: number) {
   if (a === 3 && b === 1) return "plant";
   return "floor";
 }
-export function open(d: number, x: number, z: number) {
+export function open(d: number, x: number, z: number, plan=layout) {
   return ["walk", "door", "landing", "floor", "cab", "patio", "road"].includes(
-    tile(d, x, z),
+    tile(d, x, z,plan),
   );
 }
 // A one-cell walkway leaves this much travel on each side of the player.
@@ -222,7 +229,14 @@ export class Walker {
   stamina = 1;
   running = false;
   exhausted = false;
-  private recoveryDelay = 0;
+  recoveryDelay = 0;
+  resetInput(){
+    this.previous="";
+    this.frame=this.side;
+    this.running=false;
+    for(const door of this.doors.leaves)door.hold=door.open=0;
+    this.doors.step(this.p,0,0,1);
+  }
 
   step(horizontal: number, vertical: number, dt: number, parked = true, run = false) {
     const canRun = run && !this.exhausted && !!(horizontal || vertical);

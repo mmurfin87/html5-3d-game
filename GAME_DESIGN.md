@@ -164,3 +164,9 @@ At full extension, multiply the existing sunlight generation by the sum of conne
 3. Add hail warnings, cracked cells and replacement parts. Test a storm at accelerated time, a partially retracted wing, and recovery with zero charge and no spares.
 
 Keep food production independent of traction power in the first pass. Once both systems are playable, test an optional powered greenhouse boost. A dead battery should still leave a path to food and repairs.
+
+### Persistence and layout editing
+
+The menu pauses simulation. Manual slots store independent versioned journey snapshots, each with its own layout. Loading validates the version, fields, player placement and routes before replacing active state. Keep transient input, rendering objects and DOM references out of saves. The asynchronous SaveStore interface in src/saves.ts reads and writes serialized data by slot. LocalStore is the current browser adapter. A server adapter can replace it at the menu construction in src/main.ts without changing the editor or simulation. Future schema changes should migrate older versions before validation.
+
+The first editor uses sparse overrides of the original deck tiles. The 3D renderer and walker read the same tile lookup. The editor holds edits in a draft across decks and validates connectivity from Habitat through stair links and walkways. Imported layout files describe only deck changes and can be applied to a different journey. The cab retains its separate furniture geometry and precise collision system.

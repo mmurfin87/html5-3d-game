@@ -19,7 +19,7 @@ Start parked at 14:00 on a cleared stretch of interstate with the solar wings de
 | Walk / Truck view | V | Switch between the full truck and the character. Moving also enters walking mode. |
 | Time ×1 / Time ×8 | T | Speed up the journey and charging cycle. Walking speed stays the same. |
 
-A day lasts four minutes at normal speed. Engage autopilot to drive at the selected cruise speed at any hour. Both cruise and solar settings persist when you leave the cab. Fully extended panels generate power in daylight even while moving. At zero charge the truck stops and disengages drive. Recharge in sunlight and engage drive again. Reloading resets the journey.
+A day lasts four minutes at normal speed. Engage autopilot to drive at the selected cruise speed at any hour. Both cruise and solar settings persist when you leave the cab. Fully extended panels generate power in daylight even while moving. At zero charge the truck stops and disengages drive. Recharge in sunlight and engage drive again. Reloading starts a fresh journey until you load a save.
 
 On a phone, use portrait or landscape. The lower-left pad controls movement. The right side has view and time buttons. A station button appears only when standing at its console in walking view.
 
@@ -68,3 +68,17 @@ Storms bring crosswinds, rain, lightning and sometimes hail. The weather readout
 ## Cab doors
 
 Walk toward the port, patio or Engineering door from either side. It slides open automatically, stays open while you stand in the doorway and closes behind you. The overhead view lowers the walls so you can see the aisle.
+## Save and load
+
+Open **Menu** or press **M** to pause. Choose **Save** in one of three slots, then **Resume**. On a later visit, open Menu and **Load** a slot to replace the current game. Saving is manual. Slots belong to this browser profile and site. Clearing site data removes them.
+
+Each slot includes your deck edits, position and stair progress, stamina, day and time, journey, battery, arrays, autopilot, cruise speed, weather, cockpit view and lights. Held inputs are released on pause. A manually driven truck brakes when resumed unless you apply throttle again.
+
+## Deck editor
+
+1. Open **Menu → Edit layout**. Choose Engineering, Habitat or Greenhouse. The bow is at the top. The cyan outline marks your position.
+2. Select a brush and tap cells to place partitions, beds, tables, counters, lockers, machines, plants or crops. Use **Clear** to restore floor. Dim cells are fixed.
+3. Use **Undo**, **Redo** or **Reset all** (factory layout across all three decks). **Cancel** discards the draft. **Apply** updates the game and returns to the save slots. **Save** to keep the new layout after reload.
+4. **Export** downloads the draft as layout-only JSON. **Import** opens an exported layout for review before applying it. This replaces the whole layout, preserving your current journey.
+
+This editor changes existing one-cell deck tiles. It leaves the cab, main entrances, outer structure, roof, stairs, gangways and lower service deck intact. It checks floor connectivity and player clearance before applying an edit.
