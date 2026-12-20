@@ -52,7 +52,7 @@ Interior, front and rear stairs use the same staircase, flight and landing model
 
 Walk right out of the cab and follow the STEPS marker toward the bow. The radio mast and junction box are on the front patio rail. Hold **Left** to descend, **Right** to climb. Up and Down let you sidestep between the rails.
 
-At the middle landing, walk **Down** through the automatic grille door into the five-cell-wide Electronics room. Follow the center corridor to the rear motors. Walk Up to return to the landing. This route stays open while driving.
+At the middle landing, walk **Down** through the automatic grille door into the five-cell-wide Electronics room. Follow the open-sided gangway to the rear motors. Walk Up to return to the landing. This route stays open while driving.
 
 While parked, continue left from the landing to the road. Walk Up onto the pavement and Down to return to the foot of the stairs.
 

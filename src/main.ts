@@ -555,7 +555,7 @@ function render() {
     status,
     frontFlight ? "Front stairs"
     : insideFlight || (!Number.isInteger(d) && d < 2) ? "Switchback"
-    : below ? (z < -9.5 ? "Service landing" : z < -7.5 ? "Electronics" : z < 2.5 ? "Service corridor" : "Motor bay")
+    : below ? (z < -9.5 ? "Service landing" : z < -7.5 ? "Electronics" : z < 2.5 ? "Service gangway" : "Motor bay")
     : flight || (d > 2 && d < roofDeck) ? "Rear stairs"
     : d === 2 && z >= 7.5 ? "Rear gangway"
     : d === -2

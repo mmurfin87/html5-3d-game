@@ -434,7 +434,13 @@ function serviceDeck(shell: Parts) {
           if (z < -9) {
             b(edge, 0.4, z, 0.08, 0.85, 1, dark);
             b(edge, 0.84, z, 0.09, 0.05, 1, trim);
-          } else if (z >= -7) {
+          } else if (z >= -7 && z <= 2) {
+            // Open service gangway between Electronics and the motor bay.
+            b(edge, 0.38, z, 0.055, 0.76, 0.055, steel);
+            b(edge, 0.76, z, 0.065, 0.055, 1, gold);
+            b(edge, 0.46, z, 0.045, 0.04, 1, trim);
+            if (z % 2 === 0) b(edge - s * 0.035, 0.64, z, 0.02, 0.08, 0.06, cyan);
+          } else if (z >= 3) {
             shell.box(edge, -1.06, z, 0.08, 1.68, 1, steel);
             b(edge - s * 0.045, 0.61, z, 0.02, 0.06, 0.8, cyan);
           }
@@ -488,7 +494,8 @@ export function chassis() {
     black = 0x22212a;
   const tire = new T.CylinderGeometry(1, 1, 1, 40);
   // Keep structure below the service floor and above head height.
-  b(0, -2.12, 0, 5.2, 0.1, 15, dark);
+  b(0, -2.12, -2.5, 1.1, 0.1, 10, dark);
+  b(0, -2.12, 5, 5.2, 0.1, 5, dark);
   b(0, -0.19, 0, 5.2, 0.06, 15, dark);
   for (const side of [-1, 1]) {
     b(side * 1.87, -1.43, -9.45, 2.72, 2.78, 0.18, black);

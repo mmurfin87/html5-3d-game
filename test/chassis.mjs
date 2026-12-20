@@ -43,3 +43,16 @@ test("the hollow frame clears the grille entrance, service aisle and wheel wells
     }
   }
 });
+
+test("service gangway has low rails and open sightlines on both sides", () => {
+  const { body } = chassis();
+  body.updateMatrixWorld();
+  for (let z = -7; z <= 2; z++) {
+    for (const side of [-1, 1]) {
+      const ray = new Raycaster(new Vector3(0, -0.55, z), new Vector3(side, 0, 0), 0, 2);
+      assert.equal(ray.intersectObject(body).length, 0);
+      ray.ray.origin.y = -1.9 + 0.76;
+      assert.ok(ray.intersectObject(body).length);
+    }
+  }
+});
