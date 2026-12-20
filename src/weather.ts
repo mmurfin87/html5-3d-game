@@ -46,6 +46,10 @@ export class Weather {
   drift = 0;
   strike = {...strikeModel};
   flash = 0;
+  // Background discharges never hit equipment or consume the storm simulation RNG.
+  visibleStrike = this.strike;
+  boltPower = 0;
+  arcDelay = 0;
   trigger(kind: Scenario, x: number, y: number) {
     if (this.cells.length>=96) return false;
     this.cells.push(disturbance(kind,x,y));
@@ -95,8 +99,20 @@ export class Weather {
     this.strike = {...strikeModel};
     for (let t=Math.floor(time)-179;t<=time;t++)
       evolve(this.cells,this.seed,t,(hour+24+(t-time)/10)%24,road,this.#random);
-    this.flash = this.nextStrike = 0;
+    this.flash = this.nextStrike = this.arcDelay = this.boltPower = 0;
+    this.visibleStrike = this.strike;
     this.refresh(hour,road);
+  }
+  #chargedCell(road:number){
+    let source:Cell|undefined, range=1200;
+    for(const c of this.cells){
+      const distance=Math.hypot(c.x,c.y-road);
+      if(distance<range && c.age>=14 && c.life-c.age>8 && c.charge>.55 && c.peak>0){
+        source=c;
+        range=distance;
+      }
+    }
+    return source;
   }
   step(dt: number, rate: number, climateRate = 1, hour = 14, road = 0, extension = 0,
        stats?: SnowStats) {
@@ -110,6 +126,8 @@ export class Weather {
     const nearest=Math.round(this.climateTime);
     if(climateRate && Math.abs(nearest-this.climateTime)<1e-9) this.climateTime=nearest;
     this.flash = Math.max(0,this.flash-dt*1.6);
+    this.boltPower = Math.max(0,this.boltPower-dt*1.6);
+    this.arcDelay -= dt;
     this.nextStrike -= dt;
     for (let t=start+1;t<=this.climateTime;t++) {
       evolve(this.cells,this.seed,t,hour,road,this.#random);
@@ -120,22 +138,36 @@ export class Weather {
       if(this.#pending.length===group) this.flushSnow(stats);
       // Physical strikes use climate time. Flash limits use real seconds.
       if (this.strike.time>=0 && t-this.strike.time<9) continue;
-      let source: Cell | undefined, range=1200;
-      for (const c of this.cells) {
-        const distance=Math.hypot(c.x,c.y-road);
-        if (distance<range && c.age>=14 && c.life-c.age>8 && c.charge>.55 && c.peak>0) {
-          range=distance;
-          source=c;
-        }
-      }
+      const source=this.#chargedCell(road);
       if (source) {
         this.strike=discharge(source,t,road,extension,this.#random);
         source.charge *= .91;
-        if (this.nextStrike<=0) {
+        if (this.nextStrike<=0 || this.arcDelay<=0) {
+          this.visibleStrike=this.strike;
+          this.arcDelay=1.65;
+          this.boltPower=1;
+        }
+        if(this.nextStrike<=0){
           this.flash=1;
           this.nextStrike=6+(this.seed%801)/100;
         }
       }
+    }
+    // Leave a gap before the next possible full flash, including in fast travel.
+    const remaining=this.strike.time+9-this.climateTime;
+    const imminent=this.strike.time>=0 && remaining<=1.6*rate*climateRate && this.nextStrike<=1.6;
+    if(climateRate && this.arcDelay<=0 && !imminent){
+      const cell=this.#chargedCell(road);
+      if(cell){
+        const phase=this.climateTime*12.9898+this.seed;
+        const angle=phase*.217;
+        const x=cell.x+165*Math.cos(angle), y=cell.y+165*Math.sin(angle);
+        const cloud=Math.hypot(x,y-road)<100 || Math.sin(phase)>.55;
+        this.visibleStrike={time:this.climateTime,originX:cell.x,originY:cell.y,
+          x,y,altitude:cloud?75:0,intensity:cell.charge*.8,target:cloud?"Cloud":"Ground"};
+        this.boltPower=1;
+        this.arcDelay=2.1+.45*Math.cos(phase);
+      } else this.arcDelay=.25;
     }
     this.refresh(hour,road);
     this.drift += this.wind*dt;

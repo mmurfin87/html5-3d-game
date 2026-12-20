@@ -324,3 +324,13 @@ test("Legacy packs and reserves preserve loaded magazines", () => {
   save.settings.ammo = { ...loaded, portReserve: 0, starboardReserve: 11 };
   assert.deepEqual(decode(JSON.stringify(save)).settings.ammo, loaded);
 });
+
+test("old saves inherit the active lightning bolt",()=>{
+  const save=snapshot();
+  delete save.weather.visibleStrike;
+  delete save.weather.boltPower;
+  delete save.weather.arcDelay;
+  const loaded=decode(JSON.stringify(save)).weather;
+  assert.deepEqual(loaded.visibleStrike,loaded.strike);
+  assert.equal(loaded.boltPower,loaded.flash);
+});

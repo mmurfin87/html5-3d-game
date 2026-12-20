@@ -156,18 +156,14 @@ function stormAudio() {
 export function hazards(scene:T.Scene) {
   const wind=funnel(scene), sound=stormAudio();
   const bolt=lightning(scene);
-  let previousFlash=0;
   let last:Strike|undefined;
   return (w:Weather,road:number,reduced:boolean)=>{
     wind(w,road,reduced);
-    const fresh=last!==w.strike && w.strike.time>=0 && w.climateTime-w.strike.time<2;
-    sound(w.local.nearest,fresh?w.strike:undefined,road);
-    last=w.strike;
-    if(w.flash>previousFlash && w.strike.time>=0){
-      const e=w.strike;
-      bolt.strike(project(e.originX,e.originY,175,road),project(e.x,e.y,e.altitude,road),e.time,e.intensity,road);
-    }
-    previousFlash=w.flash;
-    bolt.update(w.flash,road,reduced);
+    const e=w.visibleStrike;
+    const fresh=e!==last && w.boltPower>0;
+    sound(w.local.nearest,fresh?e:undefined,road);
+    last=e;
+    if(fresh) bolt.strike(project(e.originX,e.originY,175,road),project(e.x,e.y,e.altitude,road),e.time,e.intensity,road);
+    bolt.update(w.boltPower,road,reduced);
   };
 }

@@ -299,3 +299,34 @@ test("the touchdown blends dust, rain and rising debris with core conditions",()
   assert.equal(curtain.material.uniforms.clock.value,0);
   assert.equal(debris.visible,false);
 });
+
+test("charged cells fill the gaps with bolts without extra full flashes or physical hits",()=>{
+  const w=spring();
+  let bolts=0,hits=0,flashes=0;
+  for(let i=0;i<9*60;i++){
+    const old=w.strike, visible=w.visibleStrike;
+    w.step(1/60,1,1,12);
+    if(w.strike!==old) hits++;
+    if(w.flash===1) flashes++;
+    if(w.visibleStrike!==visible){
+      bolts++;
+      assert.equal(w.boltPower,1);
+      if(w.visibleStrike!==w.strike){
+        assert.ok(["Ground","Cloud"].includes(w.visibleStrike.target));
+        assert.ok(w.visibleStrike.altitude || Math.hypot(w.visibleStrike.x,w.visibleStrike.y)>=100);
+      }
+    }
+  }
+  assert.equal(hits,1);
+  assert.equal(flashes,1);
+  assert.ok(bolts>=3);
+});
+
+test("inactive cells and frozen weather do not generate background bolts",()=>{
+  const w=spring();
+  w.step(3,1,0);
+  assert.equal(w.boltPower,0);
+  w.cells[0].charge=0;
+  w.step(.1,1);
+  assert.equal(w.boltPower,0);
+});

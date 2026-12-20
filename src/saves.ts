@@ -150,7 +150,14 @@ export function decode(raw: string): Save {
   }
   if (s.weather && !Object.hasOwn(s.weather,"snow")) s.weather.snow=newSnow();
   if(s.weather && !Object.hasOwn(s.weather,"powderTicks")) s.weather.powderTicks=0;
+  if(s.weather && !Object.hasOwn(s.weather,"visibleStrike")){
+    s.weather.visibleStrike={...s.weather.strike};
+    s.weather.boltPower=s.weather.flash;
+    s.weather.arcDelay=0;
+  }
   fields(s.weather, new Weather());
+  fields(s.weather.visibleStrike,strikeModel);
+  check(within(s.weather.visibleStrike.intensity,0,1) && within(s.weather.boltPower,0,1));
   check(Number.isSafeInteger(s.weather.powderTicks) && s.weather.powderTicks>=0);
   // The original 36 surfaces ended with the regional ground pack.
   if(Array.isArray(s.weather.snow) && s.weather.snow.length===36)
