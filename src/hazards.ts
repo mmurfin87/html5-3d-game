@@ -1,3 +1,4 @@
+import { thunderBus } from "./thunder.ts";
 import { mixer } from "./audio.ts";
 import { tornadoShadow } from "./tornadoShadow.ts";
 import { tornadoDust, rainCurtain } from "./tornadoDust.ts";
@@ -145,6 +146,7 @@ export function funnel(scene:T.Scene) {
 
 function stormAudio() {
   let nextThunder=0;
+  let thunder: ReturnType<typeof thunderBus> | undefined;
   let roar: GainNode | undefined;
   return (distance:number,strike?:Strike,road=0)=>{
     if (!mixer) return;
@@ -163,17 +165,8 @@ function stormAudio() {
     if(!strike || ctx.currentTime<nextThunder) return;
     nextThunder=ctx.currentTime+1.5;
     const d=Math.hypot(strike.x,strike.y-road,strike.altitude);
-    const start=ctx.currentTime+d/343;
-    if (d < 300) mixer.hit(2450, 0.44 * strike.intensity * (1-d/300), 0.19, true, d/343);
-    mixer.hit(130, 0.42 * strike.intensity / (1+d/300), 2.6, true, d/343+0.28, 0, 0.3);
-    const source=ctx.createBufferSource(), filter=ctx.createBiquadFilter(), amp=ctx.createGain();
-    source.buffer=noise;
-    filter.frequency.setValueAtTime(230+2400/(1+d/60),start);
-    filter.frequency.exponentialRampToValueAtTime(95,start+.7);
-    amp.gain.setValueAtTime(.6*strike.intensity/(1+d/300),start);
-    amp.gain.exponentialRampToValueAtTime(.001,start+2.8);
-    source.connect(filter).connect(amp).connect(output);
-    source.start(start);
+    thunder ??= thunderBus(ctx, output, noise);
+    thunder(d, strike.intensity);
   };
 }
 
