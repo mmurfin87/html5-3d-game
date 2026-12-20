@@ -64,3 +64,7 @@ Drag anywhere in the windshield view away from the joystick to look around. Use 
 Use **Headlights** (H) to cycle Auto, On and Off. Auto follows daylight. **Cab** (B) toggles the warm interior light independently. Both settings stay in effect when you stand.
 
 Storms bring crosswinds, rain, lightning and sometimes hail. The weather readout shows wind direction and speed. Reduced motion disables lightning flashes and bolts.
+
+## Cab doors
+
+Walk toward the port, patio or Engineering door from either side. It slides open automatically, stays open while you stand in the doorway and closes behind you. The overhead view lowers the walls so you can see the aisle.

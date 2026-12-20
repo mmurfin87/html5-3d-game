@@ -111,3 +111,26 @@ test("take and place retain an item's identity and respect occupied slots", () =
   );
   assert.equal(items[0].location.parent, "dash");
 });
+
+test("cab doors admit running from both sides, hold for a pause and close when clear", () => {
+  for (const [name, x, z, dx, dz] of [
+    ["Port", -3.5, -8, 1, 0],
+    ["Patio", 0.5, -8, 1, 0],
+    ["Engineering", 0, -7.5, 0, 1],
+  ])
+    for (const sign of [-1, 1]) {
+      const w = new Walker(at(x - dx * sign * 0.82, z - dz * sign * 0.82));
+      const door = w.doors.leaves.find((d) => d.name === name);
+      assert.equal(door.open, 0);
+      assert.ok(w.doors.blocks(x, z, 0.2));
+      walk(w, dx * sign, dz * sign, 10, true);
+      assert.ok(Math.hypot(w.p.x - x, w.p.z - z) < 0.02, name);
+      walk(w, 0, 0, 80);
+      assert.equal(door.open, 1);
+      assert.ok(!w.doors.blocks(x, z, 0.2));
+      walk(w, dx * sign, dz * sign, 7, true);
+      assert.ok(((w.p.x - x) * dx + (w.p.z - z) * dz) * sign > 0.45);
+      walk(w, 0, 0, 50);
+      assert.equal(door.open, 0);
+    }
+});

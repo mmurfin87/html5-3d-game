@@ -424,6 +424,7 @@ function render() {
   frameSeconds=0;
   sky(journey.hour, camera,weather);
   setText(el("forecast"),weather.strength?weather.report:"");
+  cockpit.walls.update(walker.doors,details.visible);
   cockpit.update(journey, cabUI.update(compactControls.matches));
   renderer.render(scene, camera);
   const patio = d === 0 && z <= -7.5 && x >= 0.5;

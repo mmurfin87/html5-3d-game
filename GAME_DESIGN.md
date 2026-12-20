@@ -118,3 +118,49 @@ Sitting moves the camera to the driver's eyes and keeps instruments, navigation 
 The seated camera pivots at eye level. Each drag stays assigned to the joystick or camera from first contact until release, so looking around cannot change the throttle. Center the view on entry. Keep the headlight setting (automatic, on or off) and cab light switch independent of each other and of the automatic running lights. Both selections persist after leaving the seat.
 
 Clear stretches alternate with brief storm fronts. Gusts drive the clouds and precipitation, and severe storms have a hail core. Lightning cooldowns use real time even at accelerated simulation speed. Respect reduced motion by suppressing bolts and flashes. Weather affects visibility and the weather monitor. It currently causes no damage, steering changes or charging penalty.
+
+### Cab enclosure
+
+Three sliding doors connect the cab to the port gangway, patio and Engineering. Each opens on approach from either side, holds while someone occupies the threshold and closes after they clear it. Leave the floor free of door swings. Full-height walls and glass enclose the seated view. Lower the walls for overhead play. Doors work with an empty traction battery so the crew can always reach the solar controls.
+
+## Proposed systems for the next prototype
+
+These are design proposals. The quantities below are starting values for playtesting. The current build has no hunger, panel wear or repair costs.
+
+### Food and crew routines
+
+Start with one shared pantry in Habitat. Count **servings** and show how many full meals remain for the present crew. At breakfast and supper, reserve one serving per person, including whoever is driving or on watch. Let the crew eat automatically. At the current four-minute day, requiring the player to serve every plate would dominate the journey.
+
+- **Harvest** a visibly ripe greenhouse bed. Leave the roots in place and show regrowth in stages. Start with a staggered crop schedule so a single missed harvest is recoverable.
+- **Place** produce in the galley. One batch makes four servings. Let a crew member handle routine cooking after the player demonstrates it once. **Open** the pantry to see fresh meals, shelf-stable reserves and the next harvest time.
+- Use fresh food first. Warn when fewer than two full meals remain. One missed meal slows stamina recovery until the next meal. Keep walking and repair available. Start with two days of emergency rations and defer spoilage and starvation deaths.
+- For six people, budget 12 servings per day. Try four batches daily for 16 servings. Missing one batch leaves enough for everyone. Measure how often the player has to interrupt driving to maintain that margin.
+
+### Solar exposure and failure
+
+Keep the choice to travel with panels deployed. The benefit is charging on the move. The cost is exposure. Track the four physical sections on each wing as Port 1–4 and Starboard 1–4, numbered outward from the greenhouse. Store mount wear and cell condition separately.
+
+| Cause | What the player notices | Decision and consequence |
+| --- | --- | --- |
+| Road vibration | A rattle and an amber mount warning identify a section. | Wear mounts by distance travelled in either direction, weighted by exposed area and speed squared relative to top speed. Slow down or stow to limit wear. A loose mount eventually disconnects that section. |
+| Hail | The weather monitor warns of a hail core. Impacts leave visible cracks. | Stow before impact or keep collecting power. Damage exposed cells by hail intensity and exposed time. Partial retraction protects the covered area. |
+| Ordinary rain | Reduced visibility and a weather report. | Leave panels deployed without damage from rain alone. |
+
+A parked truck takes no vibration wear. Fully stowed sections take neither kind of damage. Run wear on simulation ticks. Before the first hail impact, return accelerated time to normal and give at least ten seconds of actionable warning, including the three seconds needed to retract. Make the alert available away from the cab.
+
+At full extension, multiply the existing sunlight generation by the sum of connected section health fractions divided by eight. With seven healthy sections and one disconnected, output is 87.5% of the undamaged rate. The solar console should distinguish low sunlight from a fault and show actual versus potential output. Do not impose a speed cap or force braking.
+
+### Inspection and repair
+
+1. **Diagnose in the cab.** The solar console identifies the wing, section, symptom and lost output. Acknowledge the warning or retract immediately.
+2. **Prepare in Engineering.** Take a wrench and, for cracked cells, a spare module. Keep the first kit in a marked locker. The electronics room can later host circuit diagnostics.
+3. **Service from the roof gangway.** Park and stow the arrays. Bring the selected section to a service position within reach of the center walkway. Provide a hand crank for a flat battery. Never require walking on the panels.
+4. **Repair and verify.** Tightening a mount needs only the wrench. Replacing cracked cells consumes a spare. With no spare, bypass the damaged cells for partial output. A manual bypass must restore enough generation to recover from zero charge in daylight. Show the changed condition immediately and the restored output on deployment.
+
+### First playable milestones
+
+1. Ship the pantry, one renewable crop and automatic meals. Verify the same consumption and regrowth at normal and accelerated time.
+2. Add section diagnostics and vibration wear, then implement the entire loose-mount repair before enabling permanent faults.
+3. Add hail warnings, cracked cells and replacement parts. Test a storm at accelerated time, a partially retracted wing, and recovery with zero charge and no spares.
+
+Keep food production independent of traction power in the first pass. Once both systems are playable, test an optional powered greenhouse boost. A dead battery should still leave a path to food and repairs.

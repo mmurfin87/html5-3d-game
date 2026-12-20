@@ -1,3 +1,4 @@
+import { CabDoors } from "./doors.ts";
 import { blocked, consoleEdge } from "./furniture.ts";
 export const decks = ["Engineering", "Habitat", "Greenhouse", "Roof gangway"];
 export const roofDeck = 3;
@@ -105,9 +106,10 @@ export function open(d: number, x: number, z: number) {
 const radius = 0.2;
 const clearance = 0.5 - radius - 1e-6;
 const lip = consoleEdge(radius);
-export function move(p: Position, dx: number, dz: number) {
+export function move(p: Position, dx: number, dz: number, doors?: CabDoors) {
   // Test the four corners separately on each axis so the player slides along walls.
   function fits(x: number, z: number) {
+    if (p.deck === 0 && doors?.blocks(x,z,radius)) return false;
     if (blocked({ x, z, deck: p.deck }, radius)) return false;
     return [-radius, radius].every((i) =>
       [-radius, radius].every((j) =>
@@ -181,6 +183,7 @@ export function passage(p: Position): Passage | undefined {
   }
 }
 export class Walker {
+  readonly doors = new CabDoors();
   p: Position;
   route?: Passage;
   // Keep the direction of a held key through a camera cut until the next input.
@@ -251,6 +254,7 @@ export class Walker {
     }
     const x = this.frame ? vertical * this.frame : horizontal;
     const z = this.frame ? -horizontal * this.frame : vertical;
+    this.doors.step(p,x,z,dt);
     const scale = (dt * 2.9) / Math.max(1, Math.hypot(x, z));
     const distance = run ? scale * 1.7 : scale;
     if (!this.route && this.frame === this.side) {
@@ -317,7 +321,7 @@ export class Walker {
       return { x: p.x - before.x, z: p.z - before.z, climbing: advance !== 0, stride: false };
     }
     const before = { ...p };
-    move(p, x * distance, z * distance);
+    move(p, x * distance, z * distance, this.doors);
     // Center a doorway crossing on the narrow gangway.
     if (p.deck === -1 && this.side) p.x = Math.sign(p.x) * 7;
     if (p.deck >= 0) {

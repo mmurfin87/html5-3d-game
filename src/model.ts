@@ -1,3 +1,4 @@
+import { entrances, type CabDoors } from "./doors.ts";
 import {cabItems,type Target} from "./furniture.ts";
 import {instruments} from "./instruments.ts";
 import type {Journey} from "./power.ts";
@@ -753,6 +754,80 @@ function cabLabel(text: string, color: number) {
   label.rotation.x = -1.02;
   return label;
 }
+function cabWalls() {
+  const group = new T.Group();
+  const frame = new Parts();
+  const b = frame.box.bind(frame);
+  const pane = new T.MeshBasicMaterial({
+    transparent: true,
+    opacity: 0.23,
+    color: 0x64cadd,
+    depthWrite: false,
+  });
+  function windowPane(parent: T.Group, width: number) {
+    const glass = new T.Mesh(new T.BoxGeometry(width, 0.68, 0.018), pane);
+    glass.position.y = 1.08;
+    parent.add(glass);
+  }
+  // Rear bulkhead and glazed forward side panels.
+  b(-2, 0.8, -7.49, 3, 1.6, 0.08, steel);
+  for (const x of [-3, -2, -1]) {
+    b(x, 0.96, -7.54, 0.88, 0.92, 0.035, dark);
+    b(x, 0.96, -7.565, 0.81, 0.85, 0.027, 0x657978);
+    b(x, 1.34, -7.59, 0.72, 0.035, 0.03, gold);
+  }
+  for (const x of [-3.5, 0.5]) {
+    b(x, 0.37, -9, 0.07, 0.74, 1, steel);
+    b(x, 1.51, -9, 0.08, 0.18, 1, steel);
+    const side = new T.Group();
+    side.rotation.y = Math.PI / 2;
+    side.position.set(x, 0, -9);
+    windowPane(side, 1);
+    group.add(side);
+  }
+  group.add(frame.finish());
+  const panels = entrances.map(({ x, z, axis, name }) => {
+    const jamb = new T.Group();
+    jamb.position.set(x, 0, z);
+    if (axis === "x") jamb.rotation.y = -Math.PI / 2;
+    const casing = new Parts();
+    casing.box(0, 1.535, 0, 1, 0.13, 0.12, dark);
+    for (const edge of [-0.49, 0.49])
+      casing.box(edge, 0.76, 0, 0.035, 1.52, 0.08, steel);
+    jamb.add(casing.finish());
+    const panel = new T.Group();
+    const leaf = new Parts();
+    const paint = axis === "x" ? 0xd99328 : 0x448e8c;
+    leaf.box(0, 0.375, 0, 0.98, 0.73, 0.05, paint);
+    leaf.box(0, 1.45, 0, 0.98, 0.06, 0.05, paint);
+    for (const edge of [-0.44, 0.44])
+      leaf.box(edge, 1.08, 0, 0.1, 0.68, 0.05, paint);
+    for (const face of [-1, 1]) {
+      leaf.box(0, 0.31, face * 0.029, 0.81, 0.42, 0.012, steel);
+      leaf.box(0.35, 0.64, face * 0.04, 0.16, 0.05, 0.035, dark);
+      leaf.box(0, 0.07, face * 0.03, 0.95, 0.045, 0.015, trim);
+      const label = cabLabel(name.toUpperCase(), 0xffda82);
+      label.scale.set(0.72, 0.72, 0.72);
+      label.position.set(0, 0.31, face * 0.04);
+      label.rotation.x = 0;
+      label.rotation.y = face === 1 ? 0 : Math.PI;
+      panel.add(label);
+    }
+    windowPane(panel, 0.78);
+    panel.add(leaf.finish());
+    jamb.add(panel);
+    group.add(jamb);
+    return panel;
+  });
+  return {
+    group,
+    update(doors: CabDoors, full: boolean) {
+      // Lower the walls in the overhead cutaway so the seat and aisle stay visible.
+      group.scale.y = full ? 1 : 0.26;
+      panels.forEach((panel, i) => (panel.position.x = -doors.leaves[i].open));
+    },
+  };
+}
 export function cab() {
   const p = new Parts(),
     b = p.box.bind(p),
@@ -776,9 +851,9 @@ export function cab() {
   );
   glass.position.set(-1.5, 0.76, -9.54);
   labels.push(glass);
-  b(-1.5, 1.5, -9.54, 4, 0.07, 0.09, steel);
+  b(-1.5, 1.54, -9.54, 4, 0.14, 0.12, steel);
   for (const x of [-3.5, -1.5, 0.5]) b(x, 0.81, -9.51, 0.09, 1.65, 0.12, gold);
-  b(0.5, 0.65, -9, 0.07, 1.3, 1, steel);
+
   b(0.49, 0.03, -8, 0.11, 0.04, 0.95, gold);
   const patio = cabLabel("PATIO →", gold);
   patio.position.set(1.48, 0.048, -8);
@@ -787,7 +862,7 @@ export function cab() {
   ladder.position.set(2, 0.06, -9);
   ladder.rotation.x = -Math.PI / 2;
   labels.push(patio, ladder);
-  b(-2, 0.26, -7.51, 3, 0.49, 0.065, steel);
+
   const sign = cabLabel("CAB   ↑", gold);
   sign.position.set(0, 0.06, -6.7);
   sign.rotation.x = -Math.PI / 2;
@@ -796,7 +871,9 @@ export function cab() {
   port.rotation.x = -Math.PI / 2;
   const g = p.finish();
   g.add(...labels, sign, port);
-  return furnishCab(g);
+  const walls = cabWalls();
+  g.add(walls.group);
+  return { ...furnishCab(g), walls };
 }
 
 function furnishCab(root: T.Group) {
