@@ -296,13 +296,15 @@ export function mounts(
     mixer?.hit(825, 0.21, 0.17, true, 0.07);
     panel.hidden = false;
     document.body.classList.add("mounted");
-    reload.hidden = active.weapon.twin;
+    reload.textContent = active.weapon.twin ? "R · Load grenades" : "R · Reload";
     return true;
   }
   enter.onclick = use;
   element("dismount").onclick = leave;
   reload.onclick = () => active?.weapon.replaceCan();
+  let alternate = false;
   fire.onpointerdown = (e) => {
+    if (alternate) return;
     fire.setPointerCapture(e.pointerId);
     trigger = true;
   };
@@ -412,6 +414,10 @@ export function mounts(
           : "EMPTY · Reload";
   }
   return {
+    setAlternate(value: boolean) {
+      alternate = value;
+      if (value) trigger = false;
+    },
     use,
     leave,
     aim,

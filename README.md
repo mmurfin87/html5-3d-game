@@ -68,6 +68,10 @@ While parked, continue left from the landing to the road. Walk Up onto the pavem
 
 Face the driver's chair and press **E** or tap **Sit**. The first-person windshield view combines the dashboard, navigation and solar controls. Drag the joystick up or down for proportional forward or reverse drive, or hold W/S or ↑/↓. Manual input disengages autopilot and preserves the cruise setting. Release to brake. The speed meter shows motor draw and metres per 1% of battery before solar generation. Emergency stop cuts speed and disengages autopilot. Press **E** or tap **Stand** to leave the chair.
 
+In **first person (F)**, left click or press **Space** to shoot the six-shell pump shotgun. **R** reloads from an unlimited shell supply. Right click or press **Q** to throw a grenade. Touch players can drag to aim and use Shotgun, Throw and Reload. Grenades detonate on contact with a zombie or a floor, or after three seconds.
+
+You start with **12 grenades** in your pack. At a rail MG, right click or **Q** launches one from the pack. Each twin turret starts with its own **five-round magazine**. Use **R** to transfer up to five grenades from the pack into that turret. Stay mounted for the two-second reload. On touch, tap **Switch to grenades**, then **Launch** once per shot. Switch back to resume MG fire. Grenade supplies are finite and saved with the game.
+
 The forward machine gun sits on the front patio rail. Walk right out of the cab and forward to the starboard corner. Press **E** or tap the mount prompt, hold Space or Fire to shoot, and reload with **R** or Reload.
 
 The two twin turrets are at the front corners of Habitat, forward of the solar wings. Walk to either corner and press **E** to enter.

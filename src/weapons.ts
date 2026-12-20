@@ -42,3 +42,56 @@ export class Weapon {
     return true;
   }
 }
+
+export const initialAmmo = { shells: 6, grenades: 12, port: 5, starboard: 5 };
+export type Ammo = typeof initialAmmo;
+export type Launcher = "hand" | "rail" | "port" | "starboard";
+
+export class Loadout {
+  ammo = { ...initialAmmo };
+  pump = 0;
+  cooldown = 0;
+  loading = 0;
+  loadingFor?: Launcher;
+
+  shoot() {
+    if (this.pump || this.loading || !this.ammo.shells) return false;
+    this.ammo.shells--;
+    this.pump = 0.75;
+    return true;
+  }
+
+  launch(source: Launcher) {
+    const slot = source === "rail" || source === "hand" ? "grenades" : source;
+    if (this.cooldown || this.loading || !this.ammo[slot]) return false;
+    this.ammo[slot]--;
+    this.cooldown = source === "rail" ? 1.6 : 0.8;
+    return true;
+  }
+
+  reload(source: Launcher) {
+    if (this.loading || source === "rail") return;
+    if (source === "hand" ? this.ammo.shells === 6 :
+        !this.ammo.grenades || this.ammo[source] === 5) return;
+    this.loadingFor = source;
+    this.loading = 2;
+  }
+
+  step(dt: number, source: Launcher | undefined) {
+    this.pump = Math.max(0, this.pump - dt);
+    this.cooldown = Math.max(0, this.cooldown - dt);
+    if (!this.loading) return;
+    if (source !== this.loadingFor || !source) {
+      this.loading = 0;
+      return;
+    }
+    this.loading = Math.max(0, this.loading - dt);
+    if (this.loading) return;
+    if (source === "hand") this.ammo.shells = 6;
+    else if (source !== "rail") {
+      const count = Math.min(5 - this.ammo[source], this.ammo.grenades);
+      this.ammo[source] += count;
+      this.ammo.grenades -= count;
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import { combat } from "./combat.ts";
 import {WarningLamp} from "./warningLamp.ts";
 import { mixer, installAudio } from "./audio.ts";
 import {radioReceiver} from "./radio.ts";
@@ -312,6 +313,9 @@ const cabUI = cabControls(walker, journey, cockpit.root, cockpit.stick, cockpit.
 const mouseLocked = () => document.pointerLockElement === canvas;
 const canLook = () => !cabUI.seated && (walkingLook() || guns.active) && !document.querySelector("dialog[open]");
 let hoverLook = false;
+const arsenal = combat(scene, camera, canvas, guns, zombies,
+  () => walkingLook() && !cabUI.seated && !document.querySelector("dialog[open]"),
+  () => mouseLocked() || hoverLook);
 function captureMouse() {
   if (!canLook() || mouseLocked()) return;
   // Embedded browsers may deny pointer lock. Keep mouse look within the canvas.
@@ -389,12 +393,17 @@ addEventListener("keydown", (e) => {
     }
     if (hoverLook && e.code === "Escape") releaseMouse();
     if (guns.active && e.code === "Escape") return guns.leave();
-    if (guns.active && e.code === "KeyR") guns.active.weapon.replaceCan();
+    if (e.code === "KeyR") {
+      guns.active?.weapon.replaceCan();
+      arsenal.reload();
+    }
+    if (e.code === "KeyQ") arsenal.launch();
+    if (e.code === "Space") arsenal.shoot();
     if (e.code === "KeyF") togglePerspective(true);
     if (e.code === "KeyV" && !cabUI.seated && !guns.active) toggleOverview(true);
     if (e.code === "KeyT") fast = !fast;
   }
-  if (guns.active && e.code === "Space") e.preventDefault();
+  if (canLook() && e.code === "Space") e.preventDefault();
   keys.add(e.key.toLowerCase());
 });
 addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
@@ -448,6 +457,7 @@ function step(dt: number) {
   stats.snowPhysicsMs+=performance.now()-trackStart;
   zombies.step(dt, journey.distance - previousDistance, journey.stairLift === 0 && journey.speed === 0,tracks,weather.snow,stats, player.deck === -2 ? player : undefined, journey.speed, player.deck === 0 ? player : undefined, walker.doors);
   guns.step(dt, horizontal, vertical);
+  arsenal.step(dt, journey.distance - previousDistance);
   if (guns.active) {
     walker.doors.step(player, 0, 0, dt);
     return;
@@ -637,6 +647,7 @@ function render() {
     camera.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(view.pitch,view.yaw,0,"YXZ")),blendSeat);
   }
   guns.render(camera, overview);
+  arsenal.render();
   // Leave room for both screens on tall portrait viewports.
   const seatedFov=Math.max(64,2*T.MathUtils.radToDeg(Math.atan(.315/camera.aspect)));
   const fov=guns.active ? 68 : T.MathUtils.lerp(eyes ? 74 : 44,seatedFov,blendSeat);
@@ -801,7 +812,7 @@ function applyLayout(plan:Layout){
   }
 }
 const management=menu(new LocalStore(),walker,
-  ()=>capture(journey,walker,weather,{overview,fast,run:runEnabled,...cabUI.settings()}),
+  ()=>capture(journey,walker,weather,{overview,fast,run:runEnabled,ammo:arsenal.save(),...cabUI.settings()}),
   save=>{
     applyLayout(save.layout);
     Object.assign(journey,save.journey);
@@ -822,6 +833,7 @@ const management=menu(new LocalStore(),walker,
     runEnabled=save.settings.run;
     runButton.setAttribute("aria-pressed",String(runEnabled));
     cabUI.restore(save.settings);
+    arsenal.restore(save.settings.ammo);
     seatBlend=Number(cabUI.seated);
     actor.rotation.y=0;
     phase=0;

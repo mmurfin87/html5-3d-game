@@ -1,3 +1,4 @@
+import { combat } from "../src/combat.ts";
 import { solar } from "../src/solar.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -32,9 +33,12 @@ test("Each station has a unique walkable access point on its deck", () => {
 
 function fixture(targets) {
   const canvas = new EventTarget();
+  const elements = {};
   globalThis.document = Object.assign(new EventTarget(), {
-    getElementById: () => ({ style: {} }),
-    body: { classList: { add() {}, remove() {} } },
+    getElementById: id => elements[id] ??= Object.assign(new EventTarget(), {
+      style: {}, setAttribute() {}, setPointerCapture() {},
+    }),
+    body: { classList: { add() {}, remove() {}, toggle() {} } },
   });
   globalThis.window = new EventTarget();
   const vehicle = new T.Group(),
@@ -170,4 +174,50 @@ test("only discharged rounds alert the horde, even when every tracer misses", ()
   guns.step(.2, 0, 0);
   guns.step(.001, 0, 0);
   assert.equal(reports, 1);
+});
+
+test("Right click and touch Launch spend one grenade without firing the MG", () => {
+  const { guns, canvas, walker, camera } = fixture();
+  const blasts = [];
+  const targets = { voices: [], gunshot() {}, blast(p) { blasts.push(p.clone()); } };
+  const arsenal = combat(new T.Scene(), camera, canvas, guns, targets, () => false, () => true);
+  const button = id => document.getElementById(id);
+  const tick = () => {
+    guns.step(1/60, 0, 0);
+    arsenal.step(1/60, 0);
+  };
+  Object.assign(walker.p, access.find(p => p.deck === 0));
+  guns.use();
+  guns.render(camera, false);
+  const before = guns.active.weapon.rounds;
+  canvas.dispatchEvent(Object.assign(new Event("mousedown"), {button:2}));
+  assert.equal(arsenal.save().grenades, 11);
+  for (let i=0; i<120; i++) tick();
+  assert.equal(blasts.length, 1);
+  button("mode").onclick();
+  const press = () => {
+    const event = Object.assign(new Event("pointerdown"), { pointerType:"touch", pointerId:1 });
+    button("fire").onpointerdown(event);
+    button("fire").dispatchEvent(event);
+  };
+  press();
+  for (let i=0; i<120; i++) tick();
+  assert.equal(arsenal.save().grenades, 10);
+  assert.equal(guns.active.weapon.rounds, before);
+  button("mode").onclick();
+  press();
+  tick();
+  assert.equal(guns.active.weapon.rounds, before-1);
+  guns.leave();
+  Object.assign(walker.p, {deck:1, x:-4, z:-7});
+  guns.use();
+  guns.render(camera, false);
+  button("mode").onclick();
+  press();
+  assert.equal(arsenal.save().port, 4);
+  assert.equal(arsenal.save().grenades, 10);
+  button("reload").dispatchEvent(new Event("click"));
+  for (let i=0; i<125; i++) tick();
+  assert.equal(arsenal.save().port, 5);
+  assert.equal(arsenal.save().grenades, 9);
 });

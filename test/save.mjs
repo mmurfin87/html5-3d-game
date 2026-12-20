@@ -293,3 +293,14 @@ test("radio sound settings round trip and reject invalid percentages",()=>{
   save.settings.radioSound.squelch=101;
   assert.throws(()=>decode(JSON.stringify(save)));
 });
+
+test("Ammunition stays with the save and rejects impossible counts", () => {
+  const save = snapshot();
+  save.settings.ammo = { shells: 4, grenades: 2, port: 0, starboard: 3 };
+  assert.deepEqual(decode(JSON.stringify(save)).settings.ammo, save.settings.ammo);
+  for (const invalid of [{ shells: 7 }, { grenades: -1 }, { port: 6 }, { starboard: 1.5 }]) {
+    const altered = structuredClone(save);
+    Object.assign(altered.settings.ammo, invalid);
+    assert.throws(() => decode(JSON.stringify(altered)));
+  }
+});

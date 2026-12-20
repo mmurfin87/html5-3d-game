@@ -448,6 +448,13 @@ export function horde(
       shotAge = 0;
     },
     hit,
+    blast(center: T.Vector3, radius: number) {
+      for (const a of crowd) {
+        if (a.delay > 0 || a.centers[0].distanceToSquared(center) > radius * radius) continue;
+        burst(a.centers[0], ray.direction.subVectors(a.centers[0], center).normalize(), 12);
+        kill(a, "GRENADE");
+      }
+    },
     get status() {
       return "KILLS " + kills + (timer > 0 ? " · " + feedback : "");
     },

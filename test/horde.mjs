@@ -135,3 +135,12 @@ test("a parked tire does not crush and a glancing roll only takes the arm", () =
   assert.ok(shoot(5.49, -2.7));
   assert.equal(targets.status, "KILLS 1 · HEADSHOT");
 });
+
+test("Grenade blasts affect nearby zombies once and spare distant ones", (t) => {
+  const { targets } = fixture(t);
+  targets.blast(new Vector3(8, -4, 42.5), 4);
+  assert.equal(targets.status, "KILLS 0");
+  targets.blast(new Vector3(0, -4, 42.5), 4);
+  targets.blast(new Vector3(0, -4, 42.5), 4);
+  assert.equal(targets.status, "KILLS 1 · GRENADE");
+});

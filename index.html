@@ -616,7 +616,23 @@
       #fire {right:4%;background:#983b20}
       #reload {left:50%;transform:translateX(-50%)}
       #dismount {left:4%}
-      .mounted main::after {content:"";pointer-events:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:24px;height:24px;border:1px solid white;border-radius:50%;background:radial-gradient(white 2px,transparent 2px);box-shadow:0 0 3px black,inset 0 0 3px black}
+      #mode {right:4%;bottom:calc(6% + 58px);color:#ffd482}
+      #grenades {color:#ffdd99}
+      @container (max-width:420px) {
+        #gunnery button {font-size:12px;padding:12px 7px}
+        #gunnery div {font-size:12px;padding:8px}
+      }
+      #hands {position:absolute;right:12px;top:47%;display:grid;gap:4px;text-align:center;font:600 12px system-ui}
+      #hands[hidden] {display:none}
+      #hands button {position:static;padding:10px 8px;min-height:40px}
+      #shoot {background:#983b20}
+      #personalKills {color:#ffda89;text-shadow:0 1px 3px black}
+      @container (max-height:500px) {
+        #hands {top:auto;bottom:112px;grid-template-columns:repeat(2,auto);align-items:center}
+        #gunnery div {padding:4px 8px;gap:2px;margin-top:4px}
+        #gunnery span {display:none}
+      }
+      .armed main::after, .mounted main::after {content:"";pointer-events:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:24px;height:24px;border:1px solid white;border-radius:50%;background:radial-gradient(white 2px,transparent 2px);box-shadow:0 0 3px black,inset 0 0 3px black}
     </style>
   </head>
   <body>
@@ -625,11 +641,17 @@
       <div id="hud">
         <div id="controls">
           <button id="mount" hidden></button>
+          <div id="hands" hidden>
+            <output id="personalKills"></output>
+            <button id="shoot" title="Left click or Space">Shotgun</button>
+            <button id="throw" title="Right click or Q">Throw</button>
+            <button id="shells" title="R">Reload</button>
+          </div>
           <div id="gunnery" hidden>
             <div><output id="readout"></output><progress id="supply" max="100" aria-label="Weapon status"></progress>
-              <output id="kills" style="color:#ffc557"></output><span>Mouse, drag or WASD to aim · Hold fire or Space</span></div>
+              <output id="grenades"></output><output id="kills" style="color:#ffc557"></output><span>Mouse, drag or WASD to aim · Fire · Right click for grenade</span></div>
             <button id="dismount">E · Exit</button><button id="reload">R · Reload</button>
-            <button id="fire">Fire</button>
+            <button id="mode" aria-pressed="false">Switch to grenades</button><button id="fire">Fire</button>
           </div>
           <div id="driver">
             <div><span id="conditions"></span><button id="driverMenu">Menu</button>

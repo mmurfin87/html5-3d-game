@@ -1,3 +1,4 @@
+import { initialAmmo, type Ammo } from "./weapons.ts";
 import {defaultRadioSound,type RadioSound} from "./radio.ts";
 import {eaveCount} from "./eaveSnow.ts";
 import {zones,n,drifts,originalDriftCount} from "./walkSnow.ts";
@@ -40,6 +41,7 @@ export interface Settings {
   run: boolean;
   seated: boolean;
   channel: number;
+  ammo?: Ammo;
   radioSound?: RadioSound;
   headlights: string;
   cabLight: boolean;
@@ -204,7 +206,14 @@ export function decode(raw: string): Save {
     fields(sound,defaultRadioSound);
     check(within(sound.volume,0,100) && within(sound.squelch,0,100));
   }
+  if (v && Object.hasOwn(v, "ammo")) {
+    const ammo = v.ammo!;
+    fields(ammo, initialAmmo);
+    for (const key of Object.keys(initialAmmo) as (keyof Ammo)[])
+      check(Number.isInteger(ammo[key]) && within(ammo[key], 0, initialAmmo[key]));
+  }
   fields(v, {
+    ...(v?.ammo ? { ammo: initialAmmo } : {}),
     ...(v?.radioSound ? {radioSound:defaultRadioSound} : {}),
     overview: false,
     fast: false,
