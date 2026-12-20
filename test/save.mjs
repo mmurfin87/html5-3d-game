@@ -369,3 +369,11 @@ test("cab windows save independently and older games load with both shut", () =>
   assert.deepEqual(decode(JSON.stringify(state)).windows, [false, false]);
   assert.throws(() => decode(JSON.stringify({...state, windows: [false, 1]})));
 });
+
+test("map facing survives saves and earlier saves default to forward",()=>{
+  const save=snapshot();
+  save.journey.reversed=true;
+  assert.equal(decode(JSON.stringify(save)).journey.reversed,true);
+  delete save.journey.reversed;
+  assert.equal(decode(JSON.stringify(save)).journey.reversed,false);
+});

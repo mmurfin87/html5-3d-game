@@ -11,7 +11,7 @@ function paper(p: T.Vector3) {
 export function marker(distance: number, beatty: boolean, airportRoad = false, alignment:Alignment={}) {
   if (!beatty) {
     const metres = T.MathUtils.euclideanModulo(distance * 1.8, 5000);
-    return { x: 40 + 432 * metres / 5000, y: 152+(alignment.lateral??0)*432*1.8/5000, heading: alignment.yaw??0 };
+    return { x: 40 + 432 * metres / 5000, y: 152+(alignment.lateral??0)*432*1.8/5000, heading: (alignment.yaw??0)+(alignment.reversed ? Math.PI : 0) };
   }
   const pose = viewAt(distance,airportRoad,alignment).invert();
   return {
@@ -51,13 +51,29 @@ export function snap(x:number,y:number,current:number,beatty:boolean):Placement 
   return placement;
 }
 
+// Chart-space units keep the gesture consistent across zoom and screen sizes.
+// Use a short history so a single noisy pointer event cannot reverse the cab.
+type Sample = {x:number; y:number; time:number};
+export function dragFacing(first:Sample, reversed:boolean) {
+  const history=[first];
+  return (point:Sample, roadHeading:number) => {
+    history.push(point);
+    while(history.length>2 && history[1].time<=point.time-90) history.shift();
+    const from=history[0];
+    const along=(point.x-from.x)*Math.cos(roadHeading)+(point.y-from.y)*Math.sin(roadHeading);
+    const elapsed=point.time-from.time;
+    if(Math.abs(along)>=8 && Math.abs(along)*1000>220*elapsed) reversed=along<0;
+    return reversed;
+  };
+}
+
 function editor(canvas:HTMLCanvasElement,beatty:boolean) {
   const toggle=document.querySelector<HTMLInputElement>("#mapDev")!;
   const hint=document.getElementById("mapHint")!;
   const dialog=canvas.closest("dialog")!;
   let journey:Journey|undefined;
-  let drag:{id:number; x:number; y:number; start:number; target?:Placement}|undefined;
-  const instructions="Drag the truck to a road. Release to reposition and stop.";
+  let drag:{id:number; x:number; y:number; start:number; facing:ReturnType<typeof dragFacing>; target?:Placement}|undefined;
+  const instructions="Drag quickly along a road to face that way. Drag slowly to fine-tune. Release to stop.";
   function reset() {
     drag=undefined;
     canvas.classList.toggle("editing",toggle.checked);
@@ -76,12 +92,15 @@ function editor(canvas:HTMLCanvasElement,beatty:boolean) {
     const p=point(e), m=marker(journey.distance,beatty,journey.airportRoad,journey);
     if(Math.hypot(p.x-m.x,p.y-m.y+5)>30) return;
     canvas.setPointerCapture(e.pointerId);
-    drag={id:e.pointerId,x:p.x-m.x,y:p.y-m.y,start:journey.distance};
+    drag={id:e.pointerId,x:p.x-m.x,y:p.y-m.y,start:journey.distance,
+      facing:dragFacing({...p,time:e.timeStamp},journey.reversed)};
   };
   canvas.onpointermove=e=>{
     if(!drag || drag.id!==e.pointerId) return;
     const p=point(e);
     drag.target=snap(p.x-drag.x,p.y-drag.y,drag.start,beatty);
+    const road=marker(drag.target.distance,beatty,drag.target.airportRoad);
+    drag.target.reversed=drag.facing({...p,time:e.timeStamp},road.heading);
     hint.textContent=(beatty ? drag.target.airportRoad ? "Airport Road" : "US 95" : "Highway")
       +" · Release to reposition and stop";
   };

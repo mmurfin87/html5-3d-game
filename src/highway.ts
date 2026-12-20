@@ -199,11 +199,14 @@ export function highway(scene: T.Scene,cars:CarSurface[],footprints:CarFootprint
   const roadway=new T.Group();
   roadway.add(...tiles);
   scene.add(roadway);
-  const surfaces=[...cars,...footprints].map(item=>({item,x:item.x}));
+  const surfaces=[...cars,...footprints].map(item=>({item,x:item.x,z:item.z}));
   return (distance:number,j:import("./power.ts").Journey) => {
-    roadway.rotation.y=j.yaw;
-    roadway.position.set(-j.lateral,0,0).applyAxisAngle(T.Object3D.DEFAULT_UP,j.yaw);
-    for(const {item,x} of surfaces) item.x=x-j.lateral;
+    roadway.rotation.y=j.yaw+(j.reversed ? Math.PI : 0);
+    roadway.position.set(-j.lateral,0,0).applyAxisAngle(T.Object3D.DEFAULT_UP,roadway.rotation.y);
+    for(const {item,x,z} of surfaces) {
+      item.x=(x-j.lateral)*(j.reversed ? -1 : 1);
+      item.z=j.reversed ? -z : z;
+    }
     tiles.forEach((g,i)=>g.position.set(0,-4.47,(i-1)*length+tileOffset(distance)));
   };
 }

@@ -476,7 +476,7 @@ function step(dt: number) {
 
   seatBlend=T.MathUtils.clamp(seatBlend+(cabUI.seated?1:-1)*dt*2,0,1);
   const previousRoad = roadFrame(journey,beatty);
-  const previousDistance = previousRoad.distance;
+  let cabTravel=0;
   const steps = fast ? 8 : 1;
   for (let i = 0; i < steps; i++) {
     const weatherStart=performance.now();
@@ -486,7 +486,7 @@ function step(dt: number) {
     const extension=journey.extension;
     const beforeStep = journey.distance;
     journey.step(dt);
-    driveStep(journey,beforeStep,beatty);
+    cabTravel+=driveStep(journey,beforeStep,beatty);
     if(journey.extension<extension){
       const start=performance.now();
       weather.retract(extension,journey.extension);
@@ -504,12 +504,12 @@ function step(dt: number) {
   let horizontal = cabUI.seated ? 0 : held("d", "right") - held("a", "left");
   let vertical = cabUI.seated ? 0 : held("s", "down") - held("w", "up");
   const trackStart=performance.now();
-  tracks.update(weather.snow.at(-1)!,journey.distance);
-  tracks.roll(journey.distance - previousDistance);
+  tracks.update(weather.snow.at(-1)!,(journey.reversed ? -1 : 1)*journey.distance);
+  tracks.roll(cabTravel);
   stats.snowPhysicsMs+=performance.now()-trackStart;
   const {surface,gust} = weather.local;
   const wind = {east:surface.east*gust,forward:surface.forward*gust};
-  zombies.step(dt, journey.distance - previousDistance, journey.stairLift === 0 && journey.speed === 0,tracks,weather.snow,stats, player.deck === -2 ? player : undefined, journey.speed, player.deck === 0 ? player : undefined, walker.doors, {
+  zombies.step(dt, cabTravel, journey.stairLift === 0 && journey.speed === 0,tracks,weather.snow,stats, player.deck === -2 ? player : undefined, journey.speed, player.deck === 0 ? player : undefined, walker.doors, {
     funnel: weather.local.funnel, distance: journey.distance, cars, gust: wind,
     impact(x) {
       const pan = T.MathUtils.clamp(x/6,-1,1);
@@ -526,7 +526,7 @@ function step(dt: number) {
     if (struggle.active) releaseMouse();
   }
   guns.step(dt, horizontal, vertical);
-  arsenal.step(dt, journey.distance - previousDistance);
+  arsenal.step(dt, cabTravel);
   if (guns.active || struggle.active) {
     walker.doors.step(player, 0, 0, dt);
     return;
@@ -630,9 +630,9 @@ function render() {
     (eyes || outside || rearFlight || (d === 2 && Math.abs(x) > 1.25));
   road(journey.distance,journey);
   const snowStart=performance.now();
-  deposits(weather.snow,journey.extension,journey.distance,canopy.visible,levels[0].visible,rear.base.visible,rear.top.visible,stairs.scale.y,frameSeconds);
+  deposits(weather.snow,journey.extension,(journey.reversed ? -1 : 1)*journey.distance,canopy.visible,levels[0].visible,rear.base.visible,rear.top.visible,stairs.scale.y,frameSeconds);
   stats.snowPrepMs=performance.now()-snowStart;
-  wheels.forEach((w) => (w.rotation.x = -journey.distance / tireRadius));
+  wheels.forEach((w) => (w.rotation.x = (journey.reversed ? 1 : -1)*journey.distance / tireRadius));
   const light = daylightFactor(journey.hour, weather.local.hours) * (1-.45*weather.local.cloud);
   lampsGroup.visible = light < 0.72 && outside;
   const view=cabUI.view;

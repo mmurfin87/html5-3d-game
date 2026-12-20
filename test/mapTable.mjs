@@ -50,3 +50,60 @@ test("Airport Road stops at its ends without counting overshoot",()=>{
     assert.equal(j.odometer,9);
   }
 });
+
+import {dragFacing} from "../src/mapTable.ts";
+import {driveStep,junction,roadLabel,viewAt} from "../src/route.ts";
+
+test("a quick pull sets facing, slow corrections and jitter retain it",()=>{
+  const pull=dragFacing({x:300,y:150,time:0},false);
+  assert.equal(pull({x:100,y:150,time:300},0),true);
+  for(let i=1;i<=30;i++)
+    assert.equal(pull({x:100+i,y:150,time:300+i*20},0),true);
+  assert.equal(pull({x:134,y:150,time:901},0),true);
+  assert.equal(pull({x:134,y:80,time:930},0),true);
+  assert.equal(pull({x:244,y:80,time:1020},0),false);
+  const slow=dragFacing({x:300,y:150,time:0},false);
+  assert.equal(slow({x:100,y:150,time:2000},0),false);
+});
+
+test("flicking along Airport Road uses the branch tangent and the next drag retains facing",()=>{
+  const p=marker(200,true,true);
+  const pull=dragFacing({...p,time:0},false);
+  const q=marker(50,true,true);
+  assert.equal(pull({...q,time:60},q.heading),true);
+  const next=dragFacing({...q,time:500},true);
+  assert.equal(next({...p,time:1200},p.heading),true);
+});
+
+test("flipped forward travel follows the marker and right steering stays cab-relative",()=>{
+  for(const beatty of [false,true]) for(const airportRoad of beatty?[true,false]:[false]) {
+    const j=new Journey();
+    Object.assign(j,{distance:150,reversed:true,airportRoad});
+    const p=marker(j.distance,beatty,airportRoad,j);
+    j.distance+=2;
+    driveStep(j,150,beatty);
+    const q=marker(j.distance,beatty,airportRoad,j);
+    assert.equal(j.distance,148);
+    assert.ok((q.x-p.x)*Math.cos(p.heading)+(q.y-p.y)*Math.sin(p.heading)>0);
+    j.steering=1;
+    j.distance++;
+    driveStep(j,148,beatty);
+    assert.ok(j.lateral<0);
+  }
+});
+
+test("southbound US 95 can turn right onto Airport Road without a position jump",()=>{
+  const j=new Journey();
+  Object.assign(j,{distance:junction+20,reversed:true,steering:1});
+  assert.match(roadLabel(j,true),/→/);
+  const pose=()=>viewAt(j.distance,j.airportRoad,j).invert().elements;
+  for(let i=0;i<600 && !j.airportRoad;i++){
+    const before=pose(), d=j.distance;
+    j.distance+=.1;
+    driveStep(j,d,true);
+    const after=pose();
+    assert.ok(Math.hypot(before[12]-after[12],before[14]-after[14])<.12);
+    assert.ok(before[8]*after[8]+before[10]*after[10]>.99);
+  }
+  assert.ok(j.airportRoad && !j.reversed);
+});

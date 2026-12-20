@@ -145,6 +145,7 @@ export function decode(raw: string): Save {
   if (j && typeof j === "object" && !Object.hasOwn(j,"airportRoad")) j.airportRoad = false;
   if (j && typeof j === "object" && !Object.hasOwn(j,"steering"))
     Object.assign(j,{steering:0,lateral:0,yaw:0,turnStart:0,spurOrigin:0});
+  if (j && typeof j === "object" && !Object.hasOwn(j,"reversed")) j.reversed = false;
   fields(j, defaults);
   fields(j.circuits, defaults.circuits);
   check(!Array.isArray(j.circuits));
