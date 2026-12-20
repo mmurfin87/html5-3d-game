@@ -179,3 +179,23 @@ test("snow depth and mass round-trip and older saves start bare",()=>{
   delete save.weather.snow;
   assert.ok(decode(JSON.stringify(save)).weather.snow.every(s=>s.mass===0 && s.depth===0));
 });
+
+import {seedRoof,roofIndex} from "../src/snow.ts";
+import {tread} from "../src/roofSnow.ts";
+
+test("roof tracks persist, invalid columns fail and a uniform older pack remains usable",()=>{
+  const w=new Weather();
+  seedRoof(w.snow);
+  const roof=w.snow[roofIndex];
+  for(let i=0;i<50;i++) tread(roof,0,i*.03,.054);
+  const save=capture(new Journey(),new Walker({...spawn}),w,{...settings});
+  assert.deepEqual(decode(JSON.stringify(save)).weather.snow[roofIndex],roof);
+  const stored=save.weather.snow[roofIndex];
+  stored.grid.mass[0]=-1;
+  assert.throws(()=>decode(JSON.stringify(save)));
+  delete stored.grid;
+  const uniform=decode(JSON.stringify(save)).weather.snow[roofIndex];
+  tread(uniform,0,0,.05);
+  assert.equal(uniform.grid.depth[0],stored.depth);
+  assert.ok(uniform.depth<stored.depth);
+});

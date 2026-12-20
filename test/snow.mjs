@@ -77,22 +77,22 @@ import { Walker, midpoint } from "../src/ship.ts";
 import { footing, snowPace } from "../src/snow.ts";
 
 test("deposits keep growing through the walking limit and thaw reopens the route",()=>{
-  const snow=newSnow(), roof=snow[at("Roof gangway")];
-  const w=new Walker({deck:3,x:0,z:0});
+  const snow=newSnow(), patio=snow[at("Patio")];
+  const w=new Walker({deck:0,x:2,z:-9});
   const step=()=>w.step(0,1,.1,true,true,{east:0,forward:-110},snow);
   const heavy={...calm,mm:30};
   for(let i=0;i<500;i++) snowStep(snow,heavy,0);
-  assert.ok(roof.depth>1);
-  const before=roof.depth;
+  assert.ok(patio.depth>1);
+  const before=patio.depth;
   snowStep(snow,heavy,0);
-  assert.ok(roof.depth>before);
+  assert.ok(patio.depth>before);
   step();
-  assert.equal(w.p.z,0);
+  assert.equal(w.p.z,-9);
   assert.ok(w.snowBlocked && !w.running && w.stamina===1);
   const thaw={...calm,mm:0,ground:20,surface:{...calm.surface,temperature:20}};
   for(let i=0;i<600;i++) snowStep(snow,thaw,0);
   step();
-  assert.ok(!w.snowBlocked && w.p.z>0);
+  assert.ok(!w.snowBlocked && w.p.z>-9);
 });
 
 test("walking and running slow progressively only on the affected surface",()=>{
@@ -133,4 +133,40 @@ test("a buried patio blocks entry from the cab and the stairs",()=>{
   assert.ok(stair.snowBlocked);
   for(let i=0;i<24;i++) stair.step(-1,0,1/60,true,false,undefined,snow);
   assert.equal(stair.p.deck,-1);
+});
+
+import {seedRoof,roofIndex} from "../src/snow.ts";
+import {tread,roofDepth} from "../src/roofSnow.ts";
+
+test("the ridge drains onto the correct panes and traversal conserves mass",()=>{
+  const snow=newSnow(), roof=snow[roofIndex];
+  const area=1.62*27, glass=4.68*1.5*1.8**2;
+  const total=()=>roof.mass*area+snow.reduce((sum,d,i)=>
+    sum+(surfaces[i].kind==="glass" ? d.mass*glass : 0),0);
+  seedRoof(snow);
+  assert.ok(Math.abs(total()-20*area)<1e-7);
+  assert.ok(snow[at("Port glass 1")].mass>0 && snow[at("Starboard glass 10")].mass>0);
+  assert.ok(roofDepth(roof,0,0)>roofDepth(roof,.43,0));
+  const before=roofDepth(roof,0,0);
+  for(let i=-20;i<=20;i++) tread(roof,0,i*.04,.072);
+  const trench=footing(snow,{deck:3,x:0,z:0});
+  assert.ok(trench<before*.6);
+  assert.ok(roofDepth(roof,.26,0)>before);
+  assert.equal(roofDepth(roof,0,3),before);
+  assert.ok(roofDepth(roof,0,.51)<before && roofDepth(roof,0,.49)<before);
+  assert.ok(Math.abs(roof.grid.mass.reduce((a,b)=>a+b)/2160-roof.mass)<1e-7);
+  seedRoof(snow);
+  assert.ok(roofDepth(roof,0,0)>trench);
+  assert.ok(Math.abs(total()-40*area)<1e-7);
+});
+
+test("sustained powder spills before the roof closes, then thaws completely",()=>{
+  const snow=newSnow(),roof=snow[roofIndex];
+  for(let i=0;i<500;i++) snowStep(snow,{...calm,mm:30},1);
+  assert.ok(roofDepth(roof,0,0)>.45 && roofDepth(roof,0,0)<1);
+  assert.ok(roofDepth(roof,.44,0)<.1);
+  const warm={...calm,mm:0,ground:20,surface:{...calm.surface,temperature:20}};
+  for(let i=0;i<1200;i++) snowStep(snow,warm,1);
+  assert.equal(roof.depth,0);
+  assert.equal(roof.grid,undefined);
 });

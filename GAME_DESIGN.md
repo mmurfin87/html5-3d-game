@@ -271,7 +271,17 @@ For pacing, each climate second deposits 1/120 of the hourly water equivalent in
 
 Coverage builds from scattered patches to opaque glass. Stored depth and load continue to grow beyond the visual limits. Walkways and ground show up to 1.2 m of snow. Glass and sliding panels retain their clearance limits. Display peak glass and solar loads and allow individual inspection in the weather console. Damage, vehicle traction, charging penalties and water collection remain separate work.
 
-The player keeps full speed through 5 cm of settled snow. Walking, running and wind drift slow linearly toward 10% speed just below 1 m. At 1 m the surface becomes impassable until settling or melting brings it below the threshold. Test both the current zone and the destination so a player cannot enter a buried walkway from a clear room. On stairs, allow retreat toward an open landing. The covered service aisle stays clear. Each deck zone shares one depth across its footprint.
+The player keeps full speed through 5 cm of settled snow. Walking, running and wind drift slow linearly toward 10% speed just below 1 m. At 1 m the surface becomes impassable until settling or melting brings it below the threshold. Test both the current zone and the destination so a player cannot enter a buried walkway from a clear room. On stairs, allow retreat toward an open landing. The covered service aisle stays clear. Outside the roof prototype, each deck zone shares one depth across its footprint.
+
+### Stage 5A · Physical snow on the roof gangway
+
+**Design.** Give each exposed floor cell a height map storing depth and mass per unit area. Density follows from those two quantities. Bake edge connections when constructing or editing the vehicle. A solid wall retains snow, connected cells exchange it and a free edge sheds it to a receiving surface below. Later, let door state change connections, rail geometry restrict outflow and stairs route snow downhill. Use the same surface for movement and rendering. Keep exposed glass and solar panels coarser than walkways. Group connected cells in shared meshes. Eventually let settled cells sleep until weather, a neighbour or a moving body disturbs them.
+
+**Roof prototype.** Flatten the 15 connected 12 × 12 maps into one strip of 2,160 columns. Each covers 13.5 × 15 cm on the 1.62 × 27 m walkway. The two short ends retain snow. Both long edges drain onto the matching greenhouse panes in proportion to physical area. No airborne particles are required for mass transfer. Temperature controls the stable slope. Powder forms a low ridge between open edges and warmer snow can support steeper banks. A narrow exposed gangway may shed snow before it reaches the one-metre walking limit.
+
+**Traversal.** Interpolate depth at the player’s position. Moving compresses snow and pushes some into banks beside a 68 cm wide path. Scale disturbance by distance travelled. Standing still leaves the pack alone. A path crosses tile boundaries continuously, makes later trips easier and fills during further snowfall or bank collapse. Keep tracks in saves. Expand older uniform deposits on first disturbance.
+
+**Cost.** Run one settling pass per climate second, alternating direction. Skip empty dry roofs. Apply contact only in a small neighbourhood and rebuild the shared mesh only after changes. The prototype still sweeps the full snowy strip each climate tick. Profile accelerated weather before extending this to more decks. Check snow physics and mesh preparation separately with `gamePerf()` and verify GPU cost on physical mobile hardware.
 
 ### Stage 6 · Physical weather station and forecasts
 

@@ -1,5 +1,6 @@
+import {width,rows} from "./roofSnow.ts";
 import * as T from "three";
-import { surfaces, type Deposit } from "./snow.ts";
+import { roofIndex, surfaces, type Deposit } from "./snow.ts";
 import { solarPose, solarRail, sectionPosition } from "./solarGeometry.ts";
 import { ridgeRise, rise } from "./model.ts";
 
@@ -51,7 +52,56 @@ function snowMaterial() {
   return mat;
 }
 
+// A single connected lattice with one vertex per column and a tapered rim.
+function gangway(scene:T.Scene) {
+  const geo=new T.PlaneGeometry(.9,15,width+1,rows+1).rotateX(-Math.PI/2);
+  const position=geo.attributes.position;
+  const colors=new T.BufferAttribute(new Float32Array(position.count*3),3);
+  geo.setAttribute("color",colors);
+  const mesh=new T.Mesh(geo,new T.MeshLambertMaterial({
+    color:0xe3f0ff,vertexColors:true,side:T.DoubleSide
+  }));
+  mesh.position.y=2*rise+ridgeRise+.023;
+  // Broad scene shadow texels alias across the narrow trench. Use its
+  // local normals and depth shading instead.
+  mesh.frustumCulled=false;
+  scene.add(mesh);
+  let previous:Deposit|undefined, revision=-1, lastDepth=-1;
+  return (d:Deposit,roof:boolean)=>{
+    mesh.visible=roof && d.depth>.0001;
+    if(!mesh.visible) return;
+    const version=d.grid?.revision ?? 0;
+    if(previous===d && version===revision && d.depth===lastDepth) return;
+    previous=d;
+    revision=version;
+    lastDepth=d.depth;
+    for(let r=-1;r<=rows;r++) for(let c=-1;c<=width;c++){
+      const i=(r+1)*(width+2)+c+1;
+      const rim=c<0 || c===width || r<0 || r===rows;
+      const h=rim ? 0 : d.grid?.depth[r*width+c] ?? d.depth;
+      position.setXYZ(i,.9*(Math.max(0,Math.min(1,(c+.5)/width))-.5),
+        Math.min(h,1.2)/1.8,Math.max(-7.5,Math.min(7.5,(r+.5)/width-7.5)));
+      const shade=(.59+.41*Math.min(1,h/Math.max(.01,d.depth)))*(.98+.02*Math.sin(173*i));
+      colors.setXYZ(i,shade,shade,shade);
+    }
+    position.needsUpdate=colors.needsUpdate=true;
+    // Central differences avoid rebuilding the triangle adjacency each step.
+    const normal=geo.attributes.normal;
+    const stride=width+2;
+    for(let i=0;i<position.count;i++){
+      const l=i%stride ? i-1 : i, right=(i+1)%stride ? i+1 : i;
+      const front=i<stride ? i : i-stride, back=i+stride>=position.count ? i : i+stride;
+      const nx=(position.getY(l)-position.getY(right))/(position.getX(right)-position.getX(l));
+      const nz=(position.getY(front)-position.getY(back))/(position.getZ(back)-position.getZ(front));
+      const k=1/Math.sqrt(1+nx*nx+nz*nz);
+      normal.setXYZ(i,nx*k,k,nz*k);
+    }
+    normal.needsUpdate=true;
+  };
+}
+
 export function snowCover(scene:T.Scene) {
+  const updateRoof=gangway(scene);
   const geometry=blanket();
   const capacity=surfaces.length+6;
   const coverage=new T.InstancedBufferAttribute(new Float32Array(capacity*2),2);
@@ -62,6 +112,7 @@ export function snowCover(scene:T.Scene) {
   scene.add(mesh);
   const matrix=new T.Matrix4(), scale=new T.Vector3();
   return (snow:Deposit[],extension:number,distance:number,roof:boolean,decks:boolean,rear:boolean)=>{
+    updateRoof(snow[roofIndex],roof);
     const pose=solarPose(extension);
     let n=0;
     for(let i=0;i<snow.length;i++){
@@ -88,8 +139,7 @@ export function snowCover(scene:T.Scene) {
         const sin=Math.sin(pose.tilt),cos=Math.cos(pose.tilt);
         layer(side*solarRail.x+x*cos-(y+.081)*sin,solarRail.y+x*sin+(y+.081)*cos,
           solarRail.z,2.05,11.67,pose.tilt,index>0 && pose.slide<1 ? .05 : .16);
-      } else if(name==="Roof gangway" && roof) layer(0,2*rise+ridgeRise+.023,0,.9,14.96);
-      else if(name==="Rear gangway" && rear) layer(0,2*rise+.024,8,8.95,.91);
+      } else if(name==="Rear gangway" && rear) layer(0,2*rise+.024,8,8.95,.91);
       else if(name==="Patio" && decks) {
         layer(2.5,.016,-8.5,3.98,1.98);
         layer(3,.012,-10,2.98,.98);

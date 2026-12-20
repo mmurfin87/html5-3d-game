@@ -1,4 +1,5 @@
-import { newSnow, bare, surfaces } from "./snow.ts";
+import {samples} from "./roofSnow.ts";
+import { roofIndex, newSnow, bare, surfaces } from "./snow.ts";
 import { strikeModel } from "./severe.ts";
 import { turretEntries, wallKey } from "./walls.ts";
 import { Journey } from "./power.ts";
@@ -135,7 +136,21 @@ export function decode(raw: string): Save {
   fields(s.weather, new Weather());
   check(Array.isArray(s.weather.snow) && s.weather.snow.length===surfaces.length);
   for(const deposit of s.weather.snow) {
-    fields(deposit,bare);
+    if(deposit?.grid && deposit===s.weather.snow[roofIndex]) {
+      fields(deposit,{...bare,grid:{}});
+      const g=deposit.grid;
+      fields(g,{depth:[],mass:[],revision:0});
+      check(Number.isSafeInteger(g.revision) && g.revision>=0);
+      check(Array.isArray(g.mass) && Array.isArray(g.depth) &&
+        g.mass.length===samples && g.depth.length===samples);
+      let mass=0,depth=0;
+      for(let i=0;i<samples;i++){
+        check(within(g.mass[i],0,1e6) && within(g.depth[i],g.mass[i]/400,g.mass[i]/80));
+        mass+=g.mass[i];
+        depth+=g.depth[i];
+      }
+      check(Math.abs(mass/samples-deposit.mass)<1e-7 && Math.abs(depth/samples-deposit.depth)<1e-7);
+    } else fields(deposit,bare);
     check(within(deposit.temperature,-150,150) && within(deposit.mass,0,1e6)
       && within(deposit.depth,deposit.mass/400,deposit.mass/80));
   }

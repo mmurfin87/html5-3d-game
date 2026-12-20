@@ -1,0 +1,112 @@
+import type { Deposit } from "./snow.ts";
+
+// Flatten 15 linked cells so longitudinal neighbours cross seams directly.
+// Transverse edges empty onto the glass. The end stops retain snow.
+export const width=12, rows=15*width, samples=width*rows;
+const dx=1.62/width, dz=1.8/width;
+export type RoofGrid={mass:number[]; depth:number[]; revision:number};
+export function gridFor(d:Deposit):RoofGrid {
+  return d.grid ??= {
+    mass:Array(samples).fill(d.mass), depth:Array(samples).fill(d.depth), revision:0
+  };
+}
+const col=(x:number)=>Math.max(0,Math.min(width-1,(x/.9+.5)*width-.5));
+const row=(z:number)=>Math.max(0,Math.min(rows-1,(z+7.5)*width-.5));
+
+export function roofDepth(d:Deposit,x:number,z:number) {
+  if(!d.grid) return d.depth;
+  const a=col(x), b=row(z), left=Math.floor(a), top=Math.floor(b);
+  const depth=d.grid.depth;
+  function across(r:number) {
+    const i=r*width+left;
+    return depth[i]+(depth[Math.min(i+1,r*width+width-1)]-depth[i])*(a-left);
+  }
+  return across(top)*(1-b+top)+across(Math.min(rows-1,top+1))*(b-top);
+}
+
+function transfer(g:RoofGrid,from:number,to:number,amount:number) {
+  const mass=g.mass[from]*(amount/g.depth[from]);
+  g.depth[from]-=amount;
+  g.mass[from]-=mass;
+  g.depth[to]+=amount;
+  g.mass[to]+=mass;
+}
+
+function balance(g:RoofGrid,i:number,j:number,limit:number) {
+  const excess=Math.abs(g.depth[i]-g.depth[j])-limit;
+  if(excess<=0) return;
+  if(g.depth[i]>g.depth[j]) transfer(g,i,j,excess*.5);
+  else transfer(g,j,i,excess*.5);
+}
+
+const paneFraction=dx*dz/(4.68*1.5*1.8**2);
+function spill(g:RoofGrid,i:number,pane:Deposit,limit:number) {
+  if(g.depth[i]<=limit) return;
+  const excess=g.depth[i]-limit;
+  const mass=g.mass[i]*(excess/g.depth[i]);
+  pane.mass+=mass*paneFraction;
+  pane.depth+=excess*paneFraction;
+  g.depth[i]=limit;
+  g.mass[i]-=mass;
+}
+
+// One bounded relaxation pass per climate tick. Alternate sweep directions
+// so the solver doesn't systematically favour one end of the gangway.
+export function roofStep(d:Deposit,snow:Deposit[],panes:number[],added:number,density:number,melt:number,scour:number) {
+  if(!d.mass && !added) return;
+  const g=gridFor(d);
+  const settle=d.temperature>-1 ? .003 : .0009;
+  const slope=.72+.5*Math.min(1,Math.max(0,(d.temperature+8)/8));
+  for(let i=0;i<samples;i++){
+    const m=g.mass[i]+added;
+    if(m<=melt+.000001) {
+      g.mass[i]=g.depth[i]=0;
+      continue;
+    }
+    const h=g.depth[i]+added/density;
+    const retain=(1-melt/m)*(1-scour*Math.max(0,Math.min(1,(380-m/h)/240)));
+    g.mass[i]=m*retain;
+    g.depth[i]=(h+(m/380-h)*settle)*retain;
+  }
+  for(let j=0;j<samples;j++){
+    const i=g.revision%2 ? samples-1-j : j;
+    if(i%width) balance(g,i,i-1,slope*dx);
+    if(i>=width) balance(g,i,i-width,slope*dz);
+  }
+  for(let r=0;r<rows;r++){
+    const pane=Math.floor(r/18);
+    spill(g,r*width,snow[panes[pane]],slope*dx*.5);
+    spill(g,r*width+width-1,snow[panes[10+pane]],slope*dx*.5);
+  }
+  let mass=0, depth=0;
+  for(let i=0;i<samples;i++){
+    mass+=g.mass[i];
+    depth+=g.depth[i];
+  }
+  d.mass=mass/samples;
+  d.depth=depth/samples;
+  g.revision++;
+  if(!mass) delete d.grid;
+}
+
+// Sweep a rounded body through the snow. Weight by actual distance so
+// standing still cannot dig a hole. Compaction changes volume only.
+export function tread(d:Deposit,x:number,z:number,distance:number) {
+  if(!distance || !d.mass) return;
+  const g=gridFor(d), cx=col(x), cz=row(z);
+  for(let r=Math.max(0,Math.floor(cz)-2);r<=Math.min(rows-1,cz+2);r++){
+    for(let c=Math.max(0,Math.floor(cx)-2);c<=Math.min(width-1,cx+2);c++){
+      const weight=1-(((c-cx)*dx)**2+((r-cz)*dz)**2)/.34**2;
+      const i=r*width+c;
+      if(weight<=0 || !g.mass[i]) continue;
+      const fraction=weight*Math.min(.85, distance*3);
+      const compression=Math.max(0,g.depth[i]-g.mass[i]/380)*fraction;
+      g.depth[i]-=compression;
+      d.depth-=compression/samples;
+      const target=c<cx ? Math.max(0,Math.floor(cx)-3) : Math.min(width-1,Math.ceil(cx)+3);
+      const displaced=Math.max(0,g.depth[i]-.025)*fraction*.65;
+      if(c!==target && displaced) transfer(g,i,r*width+target,displaced);
+    }
+  }
+  g.revision++;
+}

@@ -1,4 +1,4 @@
-import { snowReport, surfaces, snowPace } from "./snow.ts";
+import { seedRoof, roofIndex, snowReport, surfaces, snowPace } from "./snow.ts";
 import { scenarios, type Scenario } from "./severe.ts";
 import { reading, seasons, spacing, year } from "./atmosphere.ts";
 import type { Conditions } from "./fronts.ts";
@@ -44,6 +44,7 @@ export function weatherLab(w: Weather, j: Journey) {
         <div class="loads">
           <label>Snow <select>${surfaces.map(s=>`<option>${s.name}</option>`).join("")}</select></label>
           <div></div>
+          <button class="powder">Add 20 cm to roof gangway</button>
         </div>
         <div class="inspect"><strong></strong><div class="layers"></div></div>
         Hover or use arrows to inspect. Click, tap or press Enter to pin an offset. Repeat to release.
@@ -128,10 +129,11 @@ export function weatherLab(w: Weather, j: Journey) {
     const index=panel.querySelector<HTMLSelectElement>(".loads select")!.selectedIndex;
     const deposit=w.snow[index];
     const pace=snowPace(deposit.depth);
+    const map=deposit.grid?.depth;
     const walkable=["ground","deck"].includes(surfaces[index].kind);
     panel.querySelector(".loads div")!.textContent =
-      `${(deposit.depth*100).toFixed(1)} cm · ${deposit.mass.toFixed(2)} kg/m² · ${deposit.temperature.toFixed(1)}°C` +
-      (walkable ? (pace ? " · Pace "+Math.round(pace*100)+"%" : " · Impassable") : "");
+      (map ? "Mean " : "") + `${(deposit.depth*100).toFixed(1)} cm · ${deposit.mass.toFixed(2)} kg/m² · ${deposit.temperature.toFixed(1)}°C` +
+      (map ? " · Peak "+(Math.max(...map)*100).toFixed(1)+" cm" : walkable ? (pace ? " · Pace "+Math.round(pace*100)+"%" : " · Impassable") : "");
     panel.querySelector(".vehicle .layers")!.textContent += "\n"+loads;
     inspect(cursor);
     panel.querySelector(".legend")!.textContent = layer.selectedIndex===4 ? "Violet shows charge. Gold marks rotation. White marks the latest strike." : layer.selectedIndex===3 ? "Visibility · red below 10 m, gold below 100 m, teal above." : layer.selectedIndex===2
@@ -162,6 +164,11 @@ export function weatherLab(w: Weather, j: Journey) {
       cell.style.background = `rgb(${135+115*f},${145+35*f},${145-100*f})`;
     });
   }
+  panel.querySelector<HTMLButtonElement>(".powder")!.onclick = () => {
+    seedRoof(w.snow);
+    panel.querySelector<HTMLSelectElement>(".loads select")!.selectedIndex=roofIndex;
+    update();
+  };
   const scenario = panel.querySelector<HTMLSelectElement>(".seed select")!;
   panel.querySelector<HTMLButtonElement>(".seed button")!.onclick = () => {
     const [x,y] = offset(pinned ?? center);

@@ -1,5 +1,6 @@
+import {tread} from "./roofSnow.ts";
 import { FrameStats } from "./performance.ts";
-import { footing, snowPace, snowReport } from "./snow.ts";
+import { roofIndex, footing, snowPace, snowReport } from "./snow.ts";
 import { snowCover } from "./snowCover.ts";
 import { shelterFog } from "./shelterFog.ts";
 import { reading } from "./atmosphere.ts";
@@ -413,6 +414,11 @@ function step(dt: number) {
     weather.snow,
   );
   const walking = x !== 0 || z !== 0;
+  if (walking && player.deck===roofDeck && !walker.route && weather.snow[roofIndex].mass) {
+    const start=performance.now();
+    tread(weather.snow[roofIndex],player.x,player.z,Math.hypot(x,z)*1.8);
+    stats.snowPhysicsMs+=performance.now()-start;
+  }
   if (walking || climbing) {
     if (walking) actor.rotation.y = Math.atan2(-x, -z);
     phase += dt * (walker.running ? 20 : 13);

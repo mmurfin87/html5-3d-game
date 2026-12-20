@@ -1,3 +1,4 @@
+import {roofDepth,roofStep,type RoofGrid} from "./roofSnow.ts";
 import type { Conditions } from "./fronts.ts";
 import { sectionCount, solarPose } from "./solarGeometry.ts";
 
@@ -22,9 +23,16 @@ surfaces.push({name:"Ground",kind:"ground",side:0,index:0});
 // Water equivalent kg/m² and physical depth in metres. Together they
 // preserve density when a fresh layer falls on an older, compacted one.
 export const bare = {mass:0,depth:0,temperature:0};
-export type Deposit = typeof bare;
-export function newSnow() {
+export type Deposit = typeof bare & {grid?:RoofGrid};
+export function newSnow():Deposit[] {
   return surfaces.map(()=>({...bare}));
+}
+
+export const roofIndex=surfaces.findIndex(s=>s.name==="Roof gangway");
+const panes=surfaces.flatMap((s,i)=>s.kind==="glass" ? [i] : []);
+// Developer control. Add 20 cm of powder without changing the weather.
+export function seedRoof(snow:Deposit[]) {
+  roofStep(snow[roofIndex],snow,panes,20,100,0,0);
 }
 
 const clamp = (n:number)=>Math.max(0,Math.min(1,n));
@@ -37,6 +45,7 @@ export function snowStep(snow:Deposit[], air:Conditions, extension:number) {
   const slide=solarPose(extension).slide;
   const snowfall=type==="Snow" ? mm/120 : type==="Sleet" ? mm/480 : 0;
   const density=90+80*clamp((surface.temperature+10)/10);
+  const scour=clamp((wind-32)/80)*.012;
   const crosswind=surface.east*gust;
   for (let i=0;i<snow.length;i++) {
     const s=surfaces[i], d=snow[i];
@@ -50,11 +59,15 @@ export function snowStep(snow:Deposit[], air:Conditions, extension:number) {
     const slope=glass ? .82 : 1;
     const catchFraction=clamp(1-d.temperature/3);
     const added=snowfall*slope*exposure*catchFraction;
-    d.mass+=added;
-    d.depth+=added/density;
-    if (!d.mass) continue;
+    if (!d.mass && !added) continue;
     const melt=Math.max(0,d.temperature)*.005 + Math.max(0,heat)*.0015 +
       (type==="Rain" || type==="Drizzle" ? mm*.0006*exposure : 0);
+    if(i===roofIndex) {
+      roofStep(d,snow,panes,added,density,melt,scour);
+      continue;
+    }
+    d.mass+=added;
+    d.depth+=added/density;
     const loss=clamp(melt/d.mass);
     d.mass*=1-loss;
     d.depth*=1-loss;
@@ -64,13 +77,12 @@ export function snowStep(snow:Deposit[], air:Conditions, extension:number) {
   }
   // Transfer a share of loose snow from windward to leeward panes
   // of equal area. The remainder blows off the vehicle.
-  const scour=clamp((wind-32)/80)*.012;
   if(!scour) return;
   // Process the lee side first so transferred snow is only scoured once.
   for(let j=0;j<snow.length;j++) {
     const i=crosswind>0 ? snow.length-1-j : j;
     const s=surfaces[i], d=snow[i];
-    if (!d.mass || s.kind==="ground") continue;
+    if (!d.mass || i===roofIndex || s.kind==="ground") continue;
     const loose=clamp((380-d.mass/d.depth)/240);
     const exposed=s.kind==="panel" && s.index>0 ? slide : 1;
     const fraction=scour*loose*exposed;
@@ -112,7 +124,7 @@ export function footing(snow:Deposit[] | undefined, p:{deck:number;x:number;z:nu
   else if (p.deck===0 && Math.abs(p.x)>=4.5) name=side+" catwalk";
   else if (p.deck===0 && p.z<=-7.5 && p.x>=.5) name="Patio";
   else if (p.deck===2 && p.z>=7.5) name="Rear gangway";
-  else if (p.deck===3) name="Roof gangway";
+  else if (p.deck===3) return roofDepth(snow[roofIndex],p.x,p.z);
   else return 0;
   return snow[byName.get(name)!].depth;
 }
