@@ -109,7 +109,7 @@ export class Weather {
     // 480 additions of 1/60 can otherwise miss the eighth climate tick.
     const nearest=Math.round(this.climateTime);
     if(climateRate && Math.abs(nearest-this.climateTime)<1e-9) this.climateTime=nearest;
-    this.flash = Math.max(0,this.flash-dt*4);
+    this.flash = Math.max(0,this.flash-dt*1.6);
     this.nextStrike -= dt;
     for (let t=start+1;t<=this.climateTime;t++) {
       evolve(this.cells,this.seed,t,hour,road,this.#random);

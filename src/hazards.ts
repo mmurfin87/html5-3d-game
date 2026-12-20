@@ -1,3 +1,4 @@
+import { lightning } from "./lightning.ts";
 import { thunderBus } from "./thunder.ts";
 import { mixer } from "./audio.ts";
 import { tornadoShadow } from "./tornadoShadow.ts";
@@ -10,24 +11,6 @@ import type { Weather } from "./weather.ts";
 function project(x:number,y:number,height:number,road:number) {
   const scale = Math.min(1,240/Math.max(1,Math.hypot(x,y-road)));
   return new T.Vector3(x*scale/1.8,height*scale/1.8-4.4,(road-y)*scale/1.8);
-}
-
-function channel(event:Strike,road:number) {
-  const start=project(event.originX,event.originY,175,road);
-  const end=project(event.x,event.y,event.altitude,road);
-  const points:T.Vector3[]=[];
-  let previous=start;
-  for(let i=1;i<=26;i++) {
-    const p=start.clone().lerp(end,i/26);
-    if(i<26) {
-      p.x+=Math.sin(event.time+i*13.7)*2.4;
-      p.z+=Math.cos(event.time+i*9.2)*2;
-    }
-    points.push(previous,p);
-    if(i%5===0) points.push(p,p.clone().add(new T.Vector3(i%2?5:-6,-5,3)));
-    previous=p;
-  }
-  return new T.BufferGeometry().setFromPoints(points);
 }
 
 export function funnel(scene:T.Scene) {
@@ -172,20 +155,19 @@ function stormAudio() {
 
 export function hazards(scene:T.Scene) {
   const wind=funnel(scene), sound=stormAudio();
-  const bolt=new T.LineSegments(new T.BufferGeometry(),
-    new T.LineBasicMaterial({color:0xe2f5ff,fog:false,transparent:true}));
-  scene.add(bolt);
+  const bolt=lightning(scene);
+  let previousFlash=0;
   let last:Strike|undefined;
   return (w:Weather,road:number,reduced:boolean)=>{
     wind(w,road,reduced);
     const fresh=last!==w.strike && w.strike.time>=0 && w.climateTime-w.strike.time<2;
     sound(w.local.nearest,fresh?w.strike:undefined,road);
     last=w.strike;
-    bolt.visible=w.flash>0 && !reduced && w.strike.time>=0;
-    if(bolt.visible && fresh){
-      bolt.geometry.dispose();
-      bolt.geometry=channel(w.strike,road);
+    if(w.flash>previousFlash && w.strike.time>=0){
+      const e=w.strike;
+      bolt.strike(project(e.originX,e.originY,175,road),project(e.x,e.y,e.altitude,road),e.time,e.intensity,road);
     }
-    bolt.material.opacity=w.flash;
+    previousFlash=w.flash;
+    bolt.update(w.flash,road,reduced);
   };
 }

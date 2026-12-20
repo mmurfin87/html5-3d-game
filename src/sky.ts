@@ -98,7 +98,7 @@ export function atmosphere(scene: T.Scene) {
     dusk = new T.Color(0xf18d55);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   return (hour: number, camera: T.Camera, w: Weather, focusDistance: number) => {
-    const flash = reduced.matches ? 0 : w.flash;
+    const flash = reduced.matches ? 0 : w.flash ** 3;
     const shade = Math.max(w.strength,w.local.cloud*.82);
     material.uniforms.storm.value = shade;
     material.uniforms.drift.value = w.drift;
