@@ -1,3 +1,5 @@
+import { strikeDust } from "./strikeDust.ts";
+import type { Strike } from "./severe.ts";
 import { elevation } from "./model.ts";
 import { interiorStairs } from "./ship.ts";
 import { climb, roofSlope, type DeckTarget, type WallPoint, type Search } from "./skitter.ts";
@@ -97,7 +99,7 @@ export function horde(
   const boxes = new T.InstancedMesh(
     new T.BoxGeometry(),
     new T.MeshLambertMaterial(),
-    capacity * 32 + 1200 + 64,
+    capacity * 32 + 1200 + 96,
   );
   boxes.frustumCulled = false;
   boxes.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -354,7 +356,45 @@ export function horde(
     if (debris.length > 1200) debris.splice(0, debris.length - 1200);
   }
 
-  const missiles: ReturnType<typeof projectile>[] = [];
+  const missiles: (ReturnType<typeof projectile> & { rock?: boolean })[] = [];
+  const dust = strikeDust(scene);
+  function groundStrike(event: Strike, distance: number) {
+    if (event.target !== "Ground") return;
+    // Use the true endpoint, never the bolt renderer's horizon projection.
+    const x = event.x/1.8, z = distance-event.y/1.8;
+    if (Math.hypot(x,z)>240/1.8) return;
+    dust.erupt(x,z);
+    for (let i=0; i<32 && missiles.length<96; i++) {
+      const angle = i*Math.PI/16, speed = 13+rand()*6;
+      missiles.push({
+        p:new vector(x,roadHeight+.24,z),
+        v:new vector(speed*Math.cos(angle),3.8+rand()*2,speed*Math.sin(angle)),
+        angle, color:i%2 ? 0x785638 : 0x51453c, rock:true,
+      });
+    }
+    for (const a of crowd) {
+      if (a.delay || a.aboard || a.grabbed) continue;
+      const dx = a.x-x, dz = a.z-z;
+      const r = Math.hypot(dx,dz,a.y-roadHeight);
+      if (r>=6) continue;
+      const angle = dx || dz ? Math.atan2(dz,dx) : rand()*Math.PI*2;
+      const dir = new vector(Math.cos(angle),.8,Math.sin(angle));
+      nav.release(a);
+      a.stun = 0;
+      a.attacking = false;
+      a.flight = {lightning:r<2.5 ? "fatal" : "survive", age:0, angle, radius:r,
+        velocity:dir.clone().multiplyScalar(12-1.35*r)};
+      a.wounded = true;
+      burst(a.centers[0],dir,10);
+      const limbs = a.centers.map((_,i)=>i).filter(i=>i>=2 && !(a.missing & (1<<i)));
+      for (let n=r<2.5 ? 3 : r<4.5 ? 1 : 0; n && limbs.length; n--) {
+        const [part] = limbs.splice(Math.floor(rand()*limbs.length),1);
+        a.missing |= 1<<part;
+        burst(a.centers[part],dir,1,a.skitter ? new vector(.09,.45,.09) : new vector(.2,.82,.22),
+          a.skitter ? 0x292332 : part>=4 ? 0x292833 : a.face);
+      }
+    }
+  }
   let launch = 0, angle = 0;
   function throwDebris(dt: number, scroll: number, storm: Storm, core: ReturnType<typeof touchdown>) {
     if (core && Math.hypot(core.x,core.z) < 110) {
@@ -383,8 +423,9 @@ export function horde(
           break;
         }
         const victim = crowd.find(a => !a.delay && !a.aboard &&
+          !(m.rock && a.flight?.lightning) &&
           Math.abs(a.x-p.x)<.55 && Math.abs(a.z-p.z)<.55 &&
-          p.y>a.y && p.y<a.y+(a.fall ? .72 : 2.1));
+          p.y>a.y && p.y<a.y+(a.fall ? .72 : a.skitter ? .9 : 2.1));
         if (victim) {
           burst(p,v.normalize(),10);
           kill(victim,"FLYING DEBRIS");
@@ -395,7 +436,7 @@ export function horde(
       if (struck) missiles.splice(i,1);
       else {
         m.angle += dt*9;
-        box(p.x,p.y,p.z,.32,.23,1.08,m.color,m.angle,m.angle*.7);
+        box(p.x,p.y,p.z,.32,.23,m.rock ? .38 : 1.08,m.color,m.angle,m.angle*.7);
       }
     }
   }
@@ -419,6 +460,11 @@ export function horde(
         a.flight.velocity.applyMatrix3(rotation);
         a.flight.angle-=yaw;
       }
+    }
+    for (const m of missiles) {
+      m.p.applyMatrix4(motion);
+      m.p.z-=scroll;
+      m.v.applyMatrix3(rotation);
     }
     for (const f of debris) {
       f.p.applyMatrix4(motion);
@@ -444,6 +490,7 @@ export function horde(
     visibleDeck = Infinity,
   ) {
     if (motion) moveGround(motion,scroll);
+    dust.step(dt,scroll,motion);
     shotAge += dt;
     const range = hearingRange(speedNow, shotAge);
     nextSpawn -= dt + Math.abs(scroll) / 6;
@@ -494,8 +541,12 @@ export function horde(
           a.strike = a.dx = a.dz = 0;
           a.phase += dt*9;
           if (state === "landed") {
-            kill(a,"TORNADO");
-            a.fall = 1;
+            const outcome = a.flight?.lightning;
+            if (outcome === "survive") a.flight = undefined;
+            else {
+              kill(a,outcome ? "LIGHTNING" : "TORNADO");
+              a.fall = 1;
+            }
             burst(new vector(a.x,a.y+.3,a.z),downward,12);
           }
           continue;
@@ -677,6 +728,7 @@ export function horde(
   return {
     step,
     spawnGroup,
+    groundStrike,
     spawnSkitter() {
       return spawnGroup({x: 0, z: -13, heading: 0, count: 1, skitter: true});
     },

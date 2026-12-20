@@ -44,7 +44,7 @@ export function discharge(c: Cell, time: number, road: number, extension: number
   const radius = cloud ? 190 : Math.min(440,c.radius*.23)*Math.sqrt(random());
   let x = c.x+radius*Math.cos(angle), y = c.y+radius*Math.sin(angle);
   let target = cloud ? "Cloud" : "Ground", altitude = cloud ? 90 : 0;
-  if (!cloud && Math.hypot(x,y-road)<72) {
+  if (!cloud && Math.hypot(x,y-road)<24) {
     // Snap nearby leaders to exposed structure. Folded wings are sheltered.
     const side = x<0 ? -1 : 1;
     const panel = extension>.05 && Math.abs(x)>7;

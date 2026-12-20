@@ -19,7 +19,7 @@ export function touchdown(storm?: Storm) {
     return { x: f.x / 1.8, z: storm.distance - f.y / 1.8, power: f.power };
 }
 type Core = ReturnType<typeof touchdown>;
-export type Flight = { age: number; angle: number; radius: number; velocity: Vector3 };
+export type Flight = { lightning?: "fatal" | "survive"; age: number; angle: number; radius: number; velocity: Vector3 };
 type Body = {
   x: number; y: number; z: number; yaw: number; flight?: Flight;
 };
@@ -42,7 +42,7 @@ export function wind(a: Body, core: Core, dt: number) {
   const f = a.flight;
   f.age += dt;
   a.yaw += dt * 5;
-  if (core && f.age < 2.6 && Math.hypot(a.x-core.x,a.z-core.z) < 22) {
+  if (!f.lightning && core && f.age < 2.6 && Math.hypot(a.x-core.x,a.z-core.z) < 22) {
     f.angle += dt * 3.2 * core.power;
     f.radius += (8 - f.radius) * (1 - Math.exp(-3*dt));
     const c = Math.cos(f.angle), s = Math.sin(f.angle);
@@ -52,7 +52,7 @@ export function wind(a: Body, core: Core, dt: number) {
     f.velocity.set(19*c-14*s, 3, 19*s+14*c);
     return "orbit";
   }
-  f.age = Math.max(2.6,f.age);
+  if (!f.lightning) f.age = Math.max(2.6,f.age);
   f.velocity.y -= 15*dt;
   a.x += f.velocity.x*dt;
   a.z += f.velocity.z*dt;

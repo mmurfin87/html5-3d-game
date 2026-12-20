@@ -496,9 +496,14 @@ function step(dt: number) {
   const steps = fast ? 8 : 1;
   for (let i = 0; i < steps; i++) {
     const weatherStart=performance.now();
-    const previousStrike = weather.strike;
+    const previousStrike = weather.strike, previousBolt = weather.visibleStrike;
     weather.step(dt/steps,steps,lab.rate(),journey.hour,journey.distance*1.8,journey.extension,stats);
-    if (weather.strike !== previousStrike) journey.lightning(weather.strike.target);
+    if (weather.strike !== previousStrike) {
+      journey.lightning(weather.strike.target);
+      zombies.groundStrike(weather.strike,journey.distance);
+    }
+    if (weather.visibleStrike !== previousBolt && weather.visibleStrike !== weather.strike)
+      zombies.groundStrike(weather.visibleStrike,journey.distance);
     const { surface, gust } = weather.local;
     journey.setWingLoad(wingLoad(weather.snow), Math.hypot(surface.east, surface.forward) * gust);
     stats.weatherMs+=performance.now()-weatherStart;
