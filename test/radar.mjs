@@ -66,6 +66,7 @@ test("scanner failure drops tracks without losing local history, then reacquires
 
 test("instrument failures affect only their readings and dependent warnings",()=>{
   const w=new Weather(),rx=new Receiver();
+  w.seed=123; w.refresh(14,0);
   Object.assign(w.local.surface,{east:80,forward:0});
   w.local.gust=1;
   rx.online.vane=false;

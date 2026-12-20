@@ -50,6 +50,7 @@ for(const [scenario,risk] of [["Tornado","Tornado watch"],["Blizzard","Blizzard 
 
 test("wind trend warns before 60 km/h and clears when the wind falls",()=>{
   const w=new Weather(),rx=new Receiver();
+  w.seed=123; w.refresh(14,0);
   w.local.gust=1;
   w.local.surface.forward=0;
   w.local.surface.east=24;
