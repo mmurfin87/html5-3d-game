@@ -1,4 +1,4 @@
-import { snowReport, surfaces } from "./snow.ts";
+import { snowReport, surfaces, snowPace } from "./snow.ts";
 import { scenarios, type Scenario } from "./severe.ts";
 import { reading, seasons, spacing, year } from "./atmosphere.ts";
 import type { Conditions } from "./fronts.ts";
@@ -125,9 +125,13 @@ export function weatherLab(w: Weather, j: Journey) {
       (c.blend ? `\n${c.from} → ${c.to} ${Math.round(c.blend*100)}%` : "");
     panel.querySelector(".vehicle .layers")!.textContent = layers(air);
     panel.querySelector(".storm")!.textContent = storm;
-    const deposit=w.snow[panel.querySelector<HTMLSelectElement>(".loads select")!.selectedIndex];
+    const index=panel.querySelector<HTMLSelectElement>(".loads select")!.selectedIndex;
+    const deposit=w.snow[index];
+    const pace=snowPace(deposit.depth);
+    const walkable=["ground","deck"].includes(surfaces[index].kind);
     panel.querySelector(".loads div")!.textContent =
-      `${(deposit.depth*100).toFixed(1)} cm · ${deposit.mass.toFixed(2)} kg/m² · ${deposit.temperature.toFixed(1)}°C`;
+      `${(deposit.depth*100).toFixed(1)} cm · ${deposit.mass.toFixed(2)} kg/m² · ${deposit.temperature.toFixed(1)}°C` +
+      (walkable ? (pace ? " · Pace "+Math.round(pace*100)+"%" : " · Impassable") : "");
     panel.querySelector(".vehicle .layers")!.textContent += "\n"+loads;
     inspect(cursor);
     panel.querySelector(".legend")!.textContent = layer.selectedIndex===4 ? "Violet shows charge. Gold marks rotation. White marks the latest strike." : layer.selectedIndex===3 ? "Visibility · red below 10 m, gold below 100 m, teal above." : layer.selectedIndex===2

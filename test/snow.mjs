@@ -72,3 +72,65 @@ test("blizzard deposits agree across clock rates, survive scrubbing and pause wi
   b.step(10,1,0,12,0,1);
   assert.deepEqual(a.snow,b.snow);
 });
+
+import { Walker, midpoint } from "../src/ship.ts";
+import { footing, snowPace } from "../src/snow.ts";
+
+test("deposits keep growing through the walking limit and thaw reopens the route",()=>{
+  const snow=newSnow(), roof=snow[at("Roof gangway")];
+  const w=new Walker({deck:3,x:0,z:0});
+  const step=()=>w.step(0,1,.1,true,true,{east:0,forward:-110},snow);
+  const heavy={...calm,mm:30};
+  for(let i=0;i<500;i++) snowStep(snow,heavy,0);
+  assert.ok(roof.depth>1);
+  const before=roof.depth;
+  snowStep(snow,heavy,0);
+  assert.ok(roof.depth>before);
+  step();
+  assert.equal(w.p.z,0);
+  assert.ok(w.snowBlocked && !w.running && w.stamina===1);
+  const thaw={...calm,mm:0,ground:20,surface:{...calm.surface,temperature:20}};
+  for(let i=0;i<600;i++) snowStep(snow,thaw,0);
+  step();
+  assert.ok(!w.snowBlocked && w.p.z>0);
+});
+
+test("walking and running slow progressively only on the affected surface",()=>{
+  const snow=newSnow();
+  for(const run of [false,true]){
+    for(const depth of [0,.05,.25,.5,.99,1,2]){
+      snow[at("Roof gangway")].depth=depth;
+      const w=new Walker({deck:3,x:0,z:0});
+      w.step(0,1,.1,true,run,undefined,snow);
+      assert.ok(Math.abs(w.p.z-.29*(run?1.7:1)*snowPace(depth))<1e-8);
+    }
+  }
+  assert.equal(snowPace(.05),1);
+  assert.ok(snowPace(.25)>snowPace(.5) && snowPace(.5)>snowPace(.99));
+  assert.equal(snowPace(1),0);
+  snow[at("Port catwalk")].depth=1;
+  assert.equal(footing(snow,{deck:0,x:-5,z:0}),1);
+  assert.equal(footing(snow,{deck:0,x:5,z:0}),0);
+  assert.equal(footing(snow,{deck:2,x:0,z:0}),0);
+});
+
+test("a buried patio blocks entry from the cab and the stairs",()=>{
+  const snow=newSnow();
+  snow[at("Patio")].depth=1;
+  const cab=new Walker({deck:0,x:0,z:-8});
+  const stair=new Walker({...midpoint});
+  for(let i=0;i<60;i++){
+    cab.step(1,0,1/60,true,true,undefined,snow);
+    stair.step(1,0,1/60,true,true,undefined,snow);
+  }
+  assert.ok(cab.snowBlocked && cab.p.x<.5);
+  assert.ok(stair.snowBlocked && !stair.route);
+  snow[at("Patio")].depth=0;
+  for(let i=0;i<14;i++) stair.step(1,0,1/60,true,false,undefined,snow);
+  assert.ok(stair.route);
+  snow[at("Patio")].depth=1;
+  stair.step(1,0,1/60,true,false,undefined,snow);
+  assert.ok(stair.snowBlocked);
+  for(let i=0;i<24;i++) stair.step(-1,0,1/60,true,false,undefined,snow);
+  assert.equal(stair.p.deck,-1);
+});

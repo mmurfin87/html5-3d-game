@@ -69,7 +69,9 @@ export function snowCover(scene:T.Scene) {
       if(depth<.0001) continue;
       const {kind,side,index,name}=surfaces[i];
       function layer(x:number,y:number,z:number,width:number,length:number,tilt=0,limit=.16){
-        const h=Math.min(limit,depth/1.8);
+        // Walkable snow rises past the blocking threshold. Keep clearance
+        // limits on glass and moving solar hardware.
+        const h=kind==="deck" || kind==="ground" ? Math.min(depth,1.2)/1.8 : Math.min(limit,depth/1.8);
         matrix.makeRotationZ(tilt).scale(scale.set(width,h,length)).setPosition(x,y,z);
         mesh.setMatrixAt(n,matrix);
         coverage.setXY(n++,Math.min(1,.15+Math.sqrt(depth/.085)*.86),i);
@@ -77,8 +79,8 @@ export function snowCover(scene:T.Scene) {
       if(kind==="ground"){
         // Whole texture repeats keep drifts stationary as road tiles recycle.
         const z=distance%32;
-        layer(0,-4.499,z,380,384,0,.13);
-        for(const x of [0,-28]) layer(x,-4.444,z,21,384,0,.13);
+        layer(0,-4.499,z,380,384);
+        for(const x of [0,-28]) layer(x,-4.444,z,21,384);
       } else if(kind==="glass" && roof){
         layer(side*2.25,2*rise+2.382,(index-4.5)*1.5,4.68,1.48,-side*Math.atan(1.36/4.5));
       } else if(kind==="panel" && roof){
@@ -86,13 +88,13 @@ export function snowCover(scene:T.Scene) {
         const sin=Math.sin(pose.tilt),cos=Math.cos(pose.tilt);
         layer(side*solarRail.x+x*cos-(y+.081)*sin,solarRail.y+x*sin+(y+.081)*cos,
           solarRail.z,2.05,11.67,pose.tilt,index>0 && pose.slide<1 ? .05 : .16);
-      } else if(name==="Roof gangway" && roof) layer(0,2*rise+ridgeRise+.023,0,.9,14.96,0,.075);
-      else if(name==="Rear gangway" && rear) layer(0,2*rise+.024,8,8.95,.91,0,.075);
+      } else if(name==="Roof gangway" && roof) layer(0,2*rise+ridgeRise+.023,0,.9,14.96);
+      else if(name==="Rear gangway" && rear) layer(0,2*rise+.024,8,8.95,.91);
       else if(name==="Patio" && decks) {
-        layer(2.5,.016,-8.5,3.98,1.98,0,.075);
-        layer(3,.012,-10,2.98,.98,0,.075);
-      } else if(name.endsWith("catwalk") && decks) layer(side*5,.023,0,.92,15,0,.075);
-      else if(name.endsWith("wheel deck") && decks) layer(side*7,-rise+.022,0,.91,15,0,.075);
+        layer(2.5,.016,-8.5,3.98,1.98);
+        layer(3,.012,-10,2.98,.98);
+      } else if(name.endsWith("catwalk") && decks) layer(side*5,.023,0,.92,15);
+      else if(name.endsWith("wheel deck") && decks) layer(side*7,-rise+.022,0,.91,15);
     }
     mesh.count=n;
     mesh.visible=n>0;

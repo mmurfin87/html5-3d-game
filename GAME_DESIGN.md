@@ -256,7 +256,9 @@ Each climate second, update 20 greenhouse panes, eight sliding solar sections, s
 
 For pacing, each climate second deposits 1/120 of the hourly water equivalent in snow and a quarter of that in sleet before accounting for temperature, slope and shelter. Stacked solar sections shelter the panels beneath them. Extended wings shelter the side catwalks. Compaction reduces depth while preserving load. Strong crosswinds move loose snow onto leeward glass and blow some off the vehicle. Sun, warmth and rain drive melt.
 
-Coverage builds from scattered patches to opaque glass. Visible thickness is capped for moving parts and walkway clearance while stored depth and load continue to grow. Display peak glass and solar loads and allow individual inspection in the weather console. Damage, traction, charging penalties and water collection remain separate work.
+Coverage builds from scattered patches to opaque glass. Stored depth and load continue to grow beyond the visual limits. Walkways and ground show up to 1.2 m of snow. Glass and sliding panels retain their clearance limits. Display peak glass and solar loads and allow individual inspection in the weather console. Damage, vehicle traction, charging penalties and water collection remain separate work.
+
+The player keeps full speed through 5 cm of settled snow. Walking, running and wind drift slow linearly toward 10% speed just below 1 m. At 1 m the surface becomes impassable until settling or melting brings it below the threshold. Test both the current zone and the destination so a player cannot enter a buried walkway from a clear room. On stairs, allow retreat toward an open landing. The covered service aisle stays clear. Each deck zone shares one depth across its footprint.
 
 ### Stage 6 · Physical weather station and forecasts
 

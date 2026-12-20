@@ -76,6 +76,8 @@ In **Menu → Weather console**, choose **Seed a storm** and tap **Develop**. Tr
 
 To test snow, open **Menu → Weather console** or press **F8**, develop a **Blizzard** and select a greenhouse pane, solar section, deck or ground in the snow readout. Watch depth, load and temperature as the storm passes. Compare stacked and extended solar wings. Snow persists across saves. Precipitation in mm/h measures water equivalent. The depth readout in cm accounts for density, compaction and melting. At 1×, two real minutes of steady snowfall deliver one hour’s water equivalent on a fully exposed, freezing surface before losses. Jump to a warmer season to watch it melt.
 
+Snow deeper than 5 cm slows you on the road and exterior walkways. At 1 m, the route closes. If snow builds up around you, wait for settling or thaw. The deck readout shows snow underfoot and the weather console shows the remaining movement speed for each walkable surface.
+
 ## Cab doors
 
 Walk toward the port, patio or Engineering door from either side. It slides open automatically, stays open while you stand in the doorway and closes behind you. The overhead view lowers the walls so you can see the aisle.

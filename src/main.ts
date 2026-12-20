@@ -1,5 +1,5 @@
+import { footing, snowPace, snowReport } from "./snow.ts";
 import { snowCover } from "./snowCover.ts";
-import { snowReport } from "./snow.ts";
 import { shelterFog } from "./shelterFog.ts";
 import { reading } from "./atmosphere.ts";
 import { weatherLab } from "./weatherLab.ts";
@@ -407,6 +407,7 @@ function step(dt: number) {
     journey.stairLift === 0 && journey.speed === 0,
     runEnabled || keys.has("shift"),
     cabUI.seated ? undefined : {east:surface.east*gust,forward:surface.forward*gust},
+    weather.snow,
   );
   const walking = x !== 0 || z !== 0;
   if (walking || climbing) {
@@ -593,9 +594,9 @@ function render() {
               (decks[link.end.deck] ?? "Wheel gangway"),
     );
   if (eyes && link) setText(action, "Follow the stairs to climb");
-  setText(
-    status,
-    frontFlight ? "Front stairs"
+  const depth = footing(weather.snow,player);
+  const pace = snowPace(depth);
+  const location = frontFlight ? "Front stairs"
     : insideFlight || (!Number.isInteger(d) && d < 2) ? "Switchback"
     : below ? (z < -9.5 ? "Service landing" : z < -7.5 ? "Electronics" : z < 2.5 ? "Service gangway" : "Motor bay")
     : flight || (d > 2 && d < roofDeck) ? "Rear stairs"
@@ -608,8 +609,10 @@ function render() {
             ? "01 / Cab"
             : d === -1
               ? "Wheel gangway"
-              : "0" + (d + 1) + " / " + (walker.side ? "Catwalk" : decks[d]),
-  );
+              : "0" + (d + 1) + " / " + (walker.side ? "Catwalk" : decks[d]);
+  setText(status, !pace ? "Blocked · "+Math.floor(depth*100)+" cm snow" :
+    walker.snowBlocked ? "Snow blocks path" :
+    location + (pace<1 ? " · "+Math.floor(depth*100)+" cm snow" : ""));
   const help = overview
     ? ""
     : eyes ? mouseLocked() ? "Esc to release mouse · F for top down"

@@ -93,3 +93,26 @@ export function snowReport(snow:Deposit[]) {
   };
   return "Peak snow · Glass "+load("glass")+" · Solar "+load("panel")+" kg/m²";
 }
+
+const byName = new Map(surfaces.map((surface,i)=>[surface.name,i]));
+export const snowLimit = 1;
+export function snowPace(depth:number) {
+  if (depth>=snowLimit) return 0;
+  return 1-.9*clamp((depth-.05)/(snowLimit-.05));
+}
+
+// Sample the supporting surface, independent of the current camera cutaway.
+// The service aisle is open to wind but under the hull.
+export function footing(snow:Deposit[] | undefined, p:{deck:number;x:number;z:number}) {
+  if (!snow) return 0;
+  const side=p.x<0 ? "Port" : "Starboard";
+  let name:string;
+  if (p.deck===-2) name="Ground";
+  else if (p.deck===-1 && Math.abs(p.x)>=6.5) name=side+" wheel deck";
+  else if (p.deck===0 && Math.abs(p.x)>=4.5) name=side+" catwalk";
+  else if (p.deck===0 && p.z<=-7.5 && p.x>=.5) name="Patio";
+  else if (p.deck===2 && p.z>=7.5) name="Rear gangway";
+  else if (p.deck===3) name="Roof gangway";
+  else return 0;
+  return snow[byName.get(name)!].depth;
+}

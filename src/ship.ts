@@ -1,3 +1,4 @@
+import { footing, snowPace, snowLimit, type Deposit } from "./snow.ts";
 import { exposed, windStep, type Wind } from "./exposure.ts";
 import { staircase, straight, connections, turns, occupies, type Landing } from "./staircase.ts";
 import { wallBlocked } from "./walls.ts";
@@ -285,11 +286,13 @@ export class Walker {
     const t = Math.max(0, Math.min(1, (span*r.progress-0.5)/(span-1)));
     return r.start.deck + (r.end.deck-r.start.deck)*t;
   }
+  snowBlocked = false;
   stamina = 1;
   running = false;
   exhausted = false;
   recoveryDelay = 0;
   resetInput(){
+    this.snowBlocked=false;
     this.previous="";
     this.frame=this.side;
     this.running=false;
@@ -297,9 +300,10 @@ export class Walker {
     this.doors.step(this.p,0,0,1);
   }
 
-  step(horizontal: number, vertical: number, dt: number, parked = true, run = false, wind?: Wind) {
+  step(horizontal: number, vertical: number, dt: number, parked = true, run = false, wind?: Wind, snow?: Deposit[]) {
+    this.snowBlocked = false;
     const canRun = run && !this.exhausted && !!(horizontal || vertical);
-    const result = this.travel(horizontal, vertical, dt, parked, canRun, this.exposed ? wind : undefined);
+    const result = this.travel(horizontal, vertical, dt, parked, canRun, this.exposed ? wind : undefined, snow);
     // Only actual strides on flat ground cost stamina.
     this.running = canRun && result.stride;
     if (this.running) {
@@ -318,7 +322,11 @@ export class Walker {
     return result;
   }
 
-  private travel(horizontal: number, vertical: number, dt: number, parked: boolean, run: boolean, wind?: Wind) {
+  private travel(horizontal: number, vertical: number, dt: number, parked: boolean, run: boolean, wind?: Wind, snow?: Deposit[]) {
+    const stop = () => {
+      this.snowBlocked = true;
+      return {x:0,z:0,climbing:false,stride:false};
+    };
     const p = this.p;
     const input = horizontal + "," + vertical;
     if (input !== this.previous) {
@@ -328,7 +336,12 @@ export class Walker {
     const x = this.frame ? vertical * this.frame : horizontal;
     const z = this.frame ? -horizontal * this.frame : vertical;
     this.doors.step(p,x,z,dt);
-    const scale = (dt * 2.9) / Math.max(1, Math.hypot(x, z));
+    const pace = snowPace(footing(snow,p));
+    if (!this.route && !pace) return stop();
+    // On flights, apply the destination pace after resolving wind so
+    // reversing toward a clear landing remains possible during snowfall.
+    const elapsed = this.route ? dt : dt*pace;
+    const scale = (elapsed * 2.9) / Math.max(1, Math.hypot(x, z));
     const distance = run ? scale * 1.7 : scale;
     if (!this.route && this.frame === this.side) {
       const options = Math.round(p.z) === ladderTop.z ? frontPassages(p)
@@ -339,6 +352,7 @@ export class Walker {
         : passage(p, layout, Math.sign(vertical));
       if (candidate && (candidate.direction || vertical * candidate.sign > 0.5)) {
         const { start, end } = candidate;
+        if (footing(snow,end)>=snowLimit) return stop();
         const road = start.deck === roadDeck || end.deck === roadDeck;
         if (!parked && road) return { x: 0, z: 0, climbing: false, stride: false };
 
@@ -385,6 +399,11 @@ export class Walker {
         const step = windStep(alongX ? delta : 0, alongX ? 0 : delta, dt, wind);
         advance = (alongX ? step.dx : step.dz)*Math.sign(span);
       }
+      if (advance) {
+        const landingPace = snowPace(footing(snow,advance>0 ? end : start));
+        if (!landingPace) return stop();
+        advance *= landingPace;
+      }
       const distance = (p[axis] - start[axis]) * Math.sign(span) + advance;
       const offset = p[cross] - start[cross] + inputAcross * scale;
       p[cross] = start[cross] + Math.max(-clearance, Math.min(clearance, offset));
@@ -396,6 +415,11 @@ export class Walker {
       const edge = direction || turning || backingOut ? clearance : 0;
       if (distance >= length - edge || (distance <= edge && inputAlong <= 0)) {
         const landing = distance >= length - edge ? end : start;
+        if (footing(snow,landing)>=snowLimit) {
+          Object.assign(p,before);
+          r.progress = Math.max(0,(before[axis]-start[axis])/span);
+          return stop();
+        }
         p.deck = landing.deck;
         if (!edge || distance < 0) p[axis] = landing[axis];
         this.route = undefined;
@@ -403,13 +427,17 @@ export class Walker {
       return { x: p.x - before.x, z: p.z - before.z, climbing: advance !== 0, stride: false };
     }
     const before = { ...p };
-    const motion = wind ? windStep(x*distance,z*distance,dt,wind) : {dx:x*distance,dz:z*distance};
+    const motion = wind ? windStep(x*distance,z*distance,elapsed,wind) : {dx:x*distance,dz:z*distance};
     move(p, motion.dx, motion.dz, this.doors);
     // Center a doorway crossing on the narrow gangway.
     if (p.deck === -1 && this.side) p.x = Math.sign(p.x) * 7;
     if (p.deck >= 0) {
       if (Math.abs(before.x) < 4.5 && this.side) p.x = this.side * 4.71;
       if (!this.frame && this.side && Math.abs(p.x) > 5) p.x = 5 * this.side;
+    }
+    if (footing(snow,p)>=snowLimit) {
+      Object.assign(p,before);
+      return stop();
     }
     const dx = p.x - before.x, dz = p.z - before.z;
     return { x: dx, z: dz, climbing: false, stride: dx * x + dz * z > 0 };
