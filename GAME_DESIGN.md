@@ -12,7 +12,7 @@ The player can get up, walk through a familiar room, step onto a steel catwalk a
 
 Use the scale and exterior walkways of a Caterpillar 794 AC mining truck as a reference. The crew removed the entire dump bed. They fitted an engineering and storage deck, a single enclosed Habitat deck and a rooftop greenhouse to the electric chassis. The crew wrapped all four Habitat walls in ribbed aluminum siding salvaged from RVs. A continuous teal stripe ties the walls together. Thin walls sit at the outer edges of the 9 × 15 floor. Both side aisles are usable interior space.
 
-Each exterior wall face has three equal-height slots. A window replaces the siding in any chosen third. Adjacent glazed thirds form one taller opening. Solid sections accept shelves or bookcases, and the bottom third also accepts a desk. As in the cab, a desk below a window leaves the view clear and space for storage overhead. Lower fittings occupy only their depth. Crew can walk under the top third. In the Habitat editor, choose **Wall fittings**, tap a perimeter cell and select the face at corners. Choose **Solid** to clear a slot.
+Each exterior wall face has three equal-height slots. A window replaces the siding in any chosen third. Adjacent glazed thirds form one taller opening. Solid sections accept shelves or bookcases, and the bottom third also accepts a desk. As in the cab, a desk below a window leaves the view clear and space for storage overhead. Lower fittings occupy only their depth. Crew can walk under the top third. On Engineering, Habitat, Greenhouse and the side walls of Electronics, choose **Wall fittings**, tap a perimeter cell and select the face at corners. Choose **Solid** to clear a slot.
 
 Connect rooms, machinery, lookout points and weapons with doors, stairs and railed walkways. Make it possible to recognize the way home from a glance at a doorway.
 
@@ -72,7 +72,7 @@ Give each direction one meaning at a landing. On interior stairs, Up climbs towa
 
 Keep the same camera orientation on the patio, stairs, service deck and road. At Z −11, travel left from X 2 to the service landing at X 0 and left again to the road at X −2. Each flight follows the two-cell rule. Only the lower flight retracts. Road access closes while the truck moves.
 
-From the middle landing, Down leads through the grille into a 7 × 2 electronics room. The battery management and motor control boards flank a one-cell center corridor to the 5 × 5 rear bay. Leave a clear path between the two rear traction motors. The electronics, motors and front railing antenna box have no player controls yet.
+From the middle landing, Down leads through an automatic sliding door flush with the grille into a 5 × 2 electronics room. The battery management and motor control boards flank a one-cell center corridor to the 5 × 5 rear bay. Leave a clear path between the two rear traction motors. The electronics, motors and front railing antenna box have no player controls yet.
 
 ### Rear greenhouse switchback
 

@@ -114,3 +114,10 @@ test("legacy saves clear only the furniture and fittings in the turret entrances
   save.layout = { ...adjacent, "1,4,0": "locker", "wall,1,-4,0,x": "desk,window,shelf" };
   assert.deepEqual(decode(JSON.stringify(save)).layout, adjacent);
 });
+
+test("legacy Electronics positions move inboard of the new wheel clearance", () => {
+  for (const sign of [-1, 1]) {
+    const save = snapshot(new Walker({ deck: -1, x: sign * 3, z: -8 }));
+    assert.equal(decode(JSON.stringify(save)).player.x, sign * 2.25);
+  }
+});

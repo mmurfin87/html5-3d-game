@@ -46,3 +46,25 @@ test("Habitat turret entries cannot be covered by furniture or wall panels", () 
     assert.throws(() => validateLayout({ [`wall,1,${x},0,x`]: "solid,solid,solid" }), /Invalid Habitat wall/);
   }
 });
+
+test("thin hull panels and mounted furniture leave the edge aisles usable", () => {
+  for (const [d, x, z] of [[-1, 2, -8], [0, 4, 1], [2, 4, 1]]) {
+    const p = { deck: d, x: x + 0.19, z };
+    const plan = { [`wall,${d},${x},${z},x`]: "desk,window,shelf" };
+    validateLayout(plan);
+    assert.ok(validPosition(p, {}));
+    assert.ok(!validPosition(p, plan));
+    assert.ok(!validPosition({ ...p, x: x + 0.4 }, {}));
+  }
+  assert.throws(() => validateLayout({ "wall,0,4,0,x": "solid,solid,solid" }));
+  assert.throws(() => validateLayout({ "wall,2,0,7,z": "solid,solid,solid" }));
+});
+
+test("a thin partition blocks crossing but allows walking close to either face", () => {
+  for (const side of [-1, 1]) {
+    const p = { deck: 1, x: 1, z: 2 + side * 0.3 };
+    assert.ok(validPosition(p, {}));
+    move(p, 0, -side * 0.1);
+    assert.equal(p.z, 2 + side * 0.3);
+  }
+});

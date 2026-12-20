@@ -28,7 +28,7 @@ import {
   elevation,
   person,
   chassis,
-
+  finishDeck,
   roof,
   wheelGangs,
 } from "./model.ts";
@@ -46,7 +46,8 @@ const weather=new Weather(), precipitation=storm(scene);
 let seatBlend=0, frameSeconds=0;
 
 const arrays = solar();
-const { body, wheels, stairs, shell, service } = chassis();
+const truck = chassis();
+const { body, wheels, stairs, shell } = truck;
 const levels = decks.map((_, i) => deck(i));
 const { actor, limbs } = person();
 const canopy = roof(),
@@ -57,6 +58,7 @@ const cockpit = cab();
 vehicle.add(
   rear.base, rear.top,
   cockpit.root,
+  cockpit.walls.serviceDoor,
   details,
   wheelGangs(),
   canopy,
@@ -397,7 +399,6 @@ function render() {
   const insideFlight = walker.route?.direction && !frontFlight && !rearFlight;
   const cutaway = !eyes && !overview && (below || frontFlight || d === -2);
   shell.visible = cockpit.root.visible = !cutaway;
-  service.visible = eyes || !!cutaway;
   stairs.scale.y = 1 - 0.42 * journey.stairLift;
   const y = elevation(walker.height);
   actor.position.set(x, y + 0.045, z);
@@ -623,21 +624,23 @@ let last = performance.now(),
   carry = 0;
 function applyLayout(plan:Layout){
   setLayout(plan);
-  for(let i=0;i<3;i++){
-    const old=levels[i];
-    vehicle.remove(old);
+  for (let i = -1; i < 3; i++) {
+    const old = i === -1 ? truck.electronics : levels[i];
+    const parent = i === -1 ? shell : vehicle;
+    parent.remove(old);
     old.traverse(obj=>{
       if(obj instanceof T.InstancedMesh){
         obj.dispose();
         if(obj.material instanceof T.MeshBasicMaterial)obj.material.dispose();
       }
     });
-    const next=deck(i);
+    const next = i === -1 ? finishDeck(-1) : deck(i);
     next.traverse(obj=>{
       if(obj instanceof T.Mesh)obj.castShadow=obj.receiveShadow=true;
     });
-    levels[i]=next;
-    vehicle.add(next);
+    if (i === -1) truck.electronics = next;
+    else levels[i] = next;
+    parent.add(next);
   }
 }
 const management=menu(new LocalStore(),walker,

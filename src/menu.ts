@@ -186,9 +186,9 @@ export function menu(
   let path = "";
   const up = el("levelUp") as HTMLButtonElement;
   const down = el("levelDown") as HTMLButtonElement;
-  for (let d = 0; d < 3; d++) deck.add(new Option(levelName(d), String(d)));
+  for (let d = -1; d < 3; d++) deck.add(new Option(levelName(d), String(d)));
   function switchDeck(d: number) {
-    if (d < 0 || d >= deck.length) return;
+    if (d < -1 || d > 2) return;
     start = undefined;
     deck.value = String(d);
     draw();
@@ -210,13 +210,13 @@ export function menu(
     switchDeck(Number(deck.value) + (e.key === "ArrowUp" ? 1 : -1));
   });
   const panel = el("wallPanel");
-  let selected = faces.find(f => f.x === 4 && f.z === -4)!;
+  let selected = faces.find(f => f.deck === 1 && f.x === 4 && f.z === -4)!;
   function wallPanel() {
     panel.replaceChildren();
     panel.hidden = brush !== "mounts";
     if (panel.hidden) return;
     const { x, z } = selected;
-    const edges = faces.filter(f => f.x === x && f.z === z);
+    const edges = faces.filter(f => f.deck === selected.deck && f.x === x && f.z === z);
     function field(label: string, options: string[], current: number, update: (i: number) => void) {
       const row = document.createElement("label");
       row.textContent = label;
@@ -227,7 +227,7 @@ export function menu(
       row.append(choice);
       panel.append(row);
     }
-    field("Col " + (x + 6) + " · Row " + (z + 8), edges.map(f =>
+    field("Col " + (x + 6) + " · Row " + (z + (selected.deck === -1 ? 10 : 8)), edges.map(f =>
       f.axis === "x" ? (x < 0 ? "Port" : "Starboard") : (z < 0 ? "Bow" : "Stern")),
       edges.indexOf(selected), i => { selected = edges[i]; draw(); });
     const values = wallSlots(selected, draft);
@@ -302,7 +302,6 @@ export function menu(
     draw();
   }
   function draw() {
-    describe();
     grid.replaceChildren();
     const flights = stairsFor(draft);
     const built = turns(draft);
@@ -311,17 +310,21 @@ export function menu(
     const current = preview?.landings.at(-1);
     const available = start ? turnOptions(draft,start,path) : [];
     const d = Number(deck.value);
-    if (d !== 1 && brush === "mounts") brush = "floor";
-    palette.querySelector<HTMLButtonElement>('[data-tool="mounts"]')!.style.display = d === 1 ? "" : "none";
+    if (d === -1) brush = "mounts";
+    describe();
+    if (selected.deck !== d) selected = faces.find(f => f.deck === d)!;
     wallPanel();
-    up.disabled = d === deck.length - 1;
-    down.disabled = d === 0;
-    for (const item of palette.querySelectorAll("button"))
+    up.disabled = d === 2;
+    down.disabled = d === -1;
+    for (const item of palette.querySelectorAll("button")) {
+      item.disabled = d === -1 && item.dataset.tool !== "mounts";
       item.setAttribute("aria-pressed", String(item.dataset.tool === brush));
+    }
     axis("↑");
     for (let col = 1; col <= 11; col++) axis(String(col));
-    for (let z = -7; z <= 7; z++) {
-      axis(String(z + 8));
+    const firstRow = d === -1 ? -9 : -7;
+    for (let z = firstRow; z <= (d === -1 ? -8 : 7); z++) {
+      axis(String(z - firstRow + 1));
       for (let x = -5; x <= 5; x++) {
         const key = [d, x, z].join(),
           kind = tile(d, x, z, draft, paths);
@@ -333,7 +336,7 @@ export function menu(
         const shared =
           kind === "landing" &&
           destinations({ deck: d, x, z }, flights).length === 2;
-        const edge = d === 1 && faces.find(f => f.x === x && f.z === z);
+        const edge = faces.find(f => f.deck === d && f.x === x && f.z === z);
         const cell = button("", () => {
           if (brush === "mounts" && edge) {
             selected = edge;
@@ -501,7 +504,7 @@ export function menu(
           " · column " +
           (x + 6) +
           ", row " +
-          (z + 8) +
+          (z - firstRow + 1) +
           (fixed ? " · fixed" : "") +
           (here ? " · you" : "");
         cell.setAttribute("aria-label", cell.title);
@@ -530,7 +533,7 @@ export function menu(
     draft = getLayout();
     undo = [];
     redo = [];
-    deck.value = String([0, 1, 2].includes(walker.p.deck) ? walker.p.deck : 1);
+    deck.value = String([-1, 0, 1, 2].includes(walker.p.deck) ? walker.p.deck : 1);
     el("saves").hidden = true;
     el("editor").hidden = false;
     draw();

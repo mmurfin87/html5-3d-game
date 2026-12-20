@@ -1,7 +1,8 @@
 import { turns, occupies, turnKey, directions, type Landing } from "./staircase.ts";
-import { turretEntry, faces, wallKey, fittings, slots, wallBlocked } from "./walls.ts";
+import { crossesWall, turretEntry, faces, wallKey, fittings, slots } from "./walls.ts";
 import {
   decks,
+  fitsFloor,
   tile,
   links,
   stairKey,
@@ -16,9 +17,9 @@ import {
   type Layout,
   type Position,
 } from "./ship.ts";
-import { blocked } from "./furniture.ts";
 
 export function levelName(d: number) {
+  if (d === -1) return "Electronics";
   return "Level " + (d + 1) + " · " + decks[d];
 }
 export class CellError extends Error {
@@ -55,7 +56,7 @@ export function editable(d: number, x: number, z: number) {
     d >= 0 &&
     d <= 2 &&
     Number.isInteger(x) &&
-    Math.abs(x) <= (d === 1 ? 4 : 3) &&
+    Math.abs(x) <= 4 &&
     Number.isInteger(z) &&
     Math.abs(z) <= 7 &&
     !turretEntry(d, x, z) &&
@@ -66,15 +67,7 @@ export function editable(d: number, x: number, z: number) {
   );
 }
 export function validPosition(p: Position, plan: Layout) {
-  return (
-    !wallBlocked(p, 0.2, plan) &&
-    !blocked(p, 0.2) &&
-    [-0.2, 0.2].every((a) =>
-      [-0.2, 0.2].every((b) =>
-        open(p.deck, Math.round(p.x + a), Math.round(p.z + b), plan),
-      ),
-    )
-  );
+  return fitsFloor(p, plan);
 }
 
 export type StairMode = "up" | "down" | "through";
@@ -286,7 +279,7 @@ export function validateLayout(plan: Layout, p?: Position) {
       const face = faces.find(f => wallKey(f) === key);
       if (!face || typeof value !== "string" || value.split(",").length !== 3 ||
           value.split(",").some((v, i) => !Object.hasOwn(fittings, v) || (v === "desk" && i !== 0)))
-        throw Error("Invalid Habitat wall at " + key);
+        throw Error("Invalid " + (decks[Number(key.split(",")[1])] ?? "deck") + " wall at " + key);
       continue;
     }
     if (key.startsWith("stair,") || key.startsWith("turn,")) continue;
@@ -302,12 +295,12 @@ export function validateLayout(plan: Layout, p?: Position) {
   }
   for (const face of faces) {
     const { x, z } = face;
-    const kind = tile(1, x, z, plan, paths);
+    const kind = tile(face.deck, x, z, plan, paths);
     // Beds fit below the middle third. Other floor furniture clears the top third.
     const occupied = kind === "floor" || kind === "platform" ? 0
       : kind === "bed" ? 1 : kind === "stairs" || kind === "landing" ? 3 : 2;
     if (slots(face, plan).slice(0, occupied).some(v => fittings[v]))
-      throw new CellError(1, x, z, "Clear the floor or remove the wall furniture.");
+      throw new CellError(face.deck, x, z, "Clear the floor or remove the wall furniture.");
   }
   if (p && !validPosition(p, plan)) throw Error("Leave room for the player.");
   const seen = new Set<string>();
@@ -327,7 +320,8 @@ export function validateLayout(plan: Layout, p?: Position) {
       continue;
     seen.add(key);
     for (const offset of [-1, 1])
-      todo.push({ deck: d, x: x + offset, z }, { deck: d, x, z: z + offset });
+      for (const next of [{ deck: d, x: x + offset, z }, { deck: d, x, z: z + offset }])
+        if (!crossesWall(point, next.x, next.z) && !crossesWall(next, x, z)) todo.push(next);
     for (const s of paths) {
       const low = s.landings[0], high = s.landings.at(-1)!;
       if (low.deck === d && low.x === x && low.z === z) todo.push(high);

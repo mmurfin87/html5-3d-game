@@ -7,6 +7,7 @@ import type {Journey} from "./power.ts";
 import * as T from "three";
 import {
   tile,
+  partition,
   getLayout,
   roofDeck,
   switchback,
@@ -60,11 +61,12 @@ export class Parts {
 }
 export const ridgeRise = 3.33;
 
-function habitatWalls(parts: Parts, glass: Parts) {
+function perimeterWalls(d: number, parts: Parts, glass: Parts) {
   const plan = getLayout();
   const height = rise - 0.22;
   const third = height / 3;
   for (const face of faces) {
+    if (face.deck !== d) continue;
     const { side, along, width } = mount(face);
     const lateral = face.axis === "x";
     const center = lateral ? face.z : face.x;
@@ -111,6 +113,7 @@ function habitatWalls(parts: Parts, glass: Parts) {
       }
     });
   }
+  if (d === -1) return;
   for (const x of [-4.5, 4.5])
     for (const z of [-7.5, 7.5])
       parts.box(x, height / 2, z, 0.2, height, 0.2, trim);
@@ -256,7 +259,6 @@ function markLanding(parts: Parts, stairs: Staircase[], p: Landing) {
 }
 
 export function deck(d: number) {
-  const lights = new Parts();
   const parts = new Parts(),
     b = parts.box.bind(parts);
   const stairs = interiorStairs();
@@ -334,34 +336,15 @@ export function deck(d: number) {
         }
       }
       if (t === "wall") {
-        const edge = d !== 1 && Math.abs(x) === 4;
-        if (edge) {
-          if (d === 2) {
-            b(x, 0.12, z, 0.85, 0.24, 0.99, 0x855834);
-            b(x, 0.44, z, 0.55, 0.55, 0.88, z % 2 ? 0x59821c : 0x80a934);
-          } else {
-            b(x, 0.82, z - 0.45, 0.88, 1.67, 0.09, dark);
-            b(x, 1.58, z, 0.99, 0.14, 1, 0xb37932);
-            for (let k = 0; k < (z % 2 ? 2 : 1); k++) {
-              b(
-                x,
-                0.34 + k * 0.65,
-                z,
-                0.81,
-                0.61,
-                0.82,
-                [0x946039, 0xbe833c, 0x586d69][Math.abs(z) % 3],
-              );
-              for (const e of [-1, 1])
-                b(x, 0.34 + k * 0.65, z + e * 0.27, 0.86, 0.64, 0.06, 0x362c25);
-              b(x, 0.35 + k * 0.65, z, 0.87, 0.19, 0.24, 0xe8cda4);
-            }
-            if (z % 2 === 0) lights.box(x, 1.43, z, 0.82, 0.067, 0.7, 0xffcf77);
-          }
-        } else {
-          const h = 0.69;
-          b(x, h / 2, z, 0.99, h, 0.99, d === 1 ? 0x895635 : steel);
-          b(x, h, z, 1, 0.06, 1, trim);
+        const panel = partition(d, x, z);
+        const paint = d === 1 ? 0x895635 : steel;
+        if (panel.across) {
+          b(x, 0.84, z, 1, 1.68, 0.08, paint);
+          b(x, 0.69, z, 1, 0.06, 0.1, trim);
+        }
+        if (panel.lengthwise) {
+          b(x, 0.84, z, 0.08, 1.68, 1, paint);
+          b(x, 0.69, z, 0.1, 0.06, 1, trim);
         }
       }
       if (t === "door") {
@@ -414,7 +397,7 @@ export function deck(d: number) {
         b(x, 0.64, z, 0.45, 0.025, 0.32, 0xffeac0);
         b(x + 0.28, 0.71, z - 0.22, 0.14, 0.16, 0.14, 0xde7755);
       }
-      if (d !== 1 && Math.abs(z) === 7) {
+      if ((d > 2 || Math.abs(x) === 5) && Math.abs(z) === 7) {
         if (d === 0 && z === -7 && (x === 0 || x === -5 || x === 3)) continue;
         if (z === 7 && x === 0 && d >= 2) continue;
         const end = z + Math.sign(z) * 0.47;
@@ -422,51 +405,59 @@ export function deck(d: number) {
         for (const y of [0.25, 0.62]) b(x, y, end, 1, 0.06, 0.06, gold);
       }
     }
+  return finishDeck(d, parts);
+}
+
+export function finishDeck(d: number, parts = new Parts()) {
   const panes = new Parts();
-  if (d === 1) habitatWalls(parts, panes);
+  if (d <= 2) perimeterWalls(d, parts, panes);
   const g = parts.finish();
   if (panes.groups.size) g.add(panes.finish(new T.MeshBasicMaterial({ transparent: true, opacity: 0.25, depthWrite: false })));
-  g.add(lights.finish(new T.MeshBasicMaterial()));
   g.position.y = d === roofDeck ? 2 * rise + ridgeRise : d * rise;
   return g;
 }
-function serviceDeck() {
+function serviceDeck(shell: Parts) {
   const p = new Parts(),
     b = p.box.bind(p);
   const copper = 0xdc7438,
     cyan = 0x67efed;
   // Build the cutaway directly from the walkable plan, including motor plinths.
   for (let z = -10; z <= 7; z++) {
-    for (let x = -3; x <= 3; x++) {
+    for (let x = -2; x <= 2; x++) {
       if (tile(-1, x, z) === "void") continue;
       b(x, -0.09, z, 1, 0.16, 1, dark);
       b(x, -0.01, z, 0.96, 0.025, 0.96, steel);
       for (const s of [-1, 1]) {
         if (!x) b(s * 0.39, 0.01, z, 0.035, 0.015, 0.86, gold);
         if (tile(-1, x + s, z) === "void") {
-          b(x + s * 0.54, 0.4, z, 0.08, 0.85, 1, dark);
-          b(x + s * 0.52, 0.84, z, 0.09, 0.05, 1, trim);
-          if (z % 2 === 0) b(x + s * 0.49, 0.61, z, 0.04, 0.09, 0.65, cyan);
+          const edge = x + s * 0.54;
+          if (z < -9) {
+            b(edge, 0.4, z, 0.08, 0.85, 1, dark);
+            b(edge, 0.84, z, 0.09, 0.05, 1, trim);
+          } else if (z >= -7) {
+            shell.box(edge, -1.06, z, 0.08, 1.68, 1, steel);
+            b(edge - s * 0.045, 0.61, z, 0.02, 0.06, 0.8, cyan);
+          }
         }
-        if (tile(-1, x, z + s) === "void")
-          b(x, 0.24, z + s * 0.54, 1, 0.5, 0.08, dark);
+        // The radiator panels already enclose the bow on both sides of the door.
+        if (tile(-1, x, z + s) === "void" && !(z === -9 && s < 0))
+          shell.box(x, -1.06, z + s * 0.54, 1, 1.68, 0.08, steel);
       }
     }
   }
   const drum = new T.CylinderGeometry(1, 1, 1, 20);
   for (const s of [-1, 1]) {
     // Low board racks along the aft bulkhead, with paired orange power trunks.
-    for (let i = 1; i <= 3; i++) {
+    for (let i = 1; i <= 2; i++) {
       const x = s * i;
-      b(x, 0.56, -7.19, 0.96, 1.12, 0.28, dark);
-      b(x, 1.13, -7.1, 0.88, 0.05, 0.05, s < 0 ? cyan : gold);
-      b(x, 1.12, -7.31, 0.88, 0.055, 0.38, 0x287763);
+      b(x, 0.6, -7.525, 0.96, 1.2, 0.05, dark);
+      b(x, 0.75, -7.56, 0.84, 0.74, 0.025, 0x287763);
+      b(x, 1.15, -7.56, 0.88, 0.05, 0.05, s < 0 ? cyan : gold);
       for (let j = -2; j <= 2; j++) {
-        b(x + j * 0.16, 1.19, -7.29, 0.115, 0.1, 0.23, s < 0 ? trim : 0x15212b);
-        b(x + j * 0.16, 1.17, -7.45, 0.06, 0.05, 0.04, j === i ? gold : cyan);
-        b(x + j * 0.16, 0.46, -7.35, 0.08, 0.45, 0.055, steel);
+        b(x + j * 0.16, 0.84, -7.59, 0.115, 0.32, 0.04, s < 0 ? trim : 0x15212b);
+        b(x + j * 0.16, 0.55, -7.59, 0.06, 0.05, 0.04, j === i ? gold : cyan);
       }
-      b(x, 0.18, -7.37, 1, 0.055, 0.055, copper);
+      b(x, 0.18, -7.58, 1, 0.055, 0.055, copper);
     }
     for (const h of [0.15, 0.29])
       b(s * 0.5, h, -2.6, 0.055, 0.06, 10.2, copper);
@@ -496,10 +487,10 @@ export function chassis() {
   const yellow = 0xe69b18,
     black = 0x22212a;
   const tire = new T.CylinderGeometry(1, 1, 1, 40);
-  // Narrow frame, exposed cab and a stepped radiator nose.
-  b(0, -1.18, 0, 6.5, 1.85, 15, dark);
+  // Keep structure below the service floor and above head height.
+  b(0, -2.12, 0, 5.2, 0.1, 15, dark);
+  b(0, -0.19, 0, 5.2, 0.06, 15, dark);
   for (const side of [-1, 1]) {
-    b(side * 2.07, -1.55, -8.2, 3.14, 3.07, 2.45, yellow);
     b(side * 1.87, -1.43, -9.45, 2.72, 2.78, 0.18, black);
     for (let i = 3; i <= 16; i++)
       b(side * i * 0.18, -1.4, -9.56, 0.036, 2.5, 0.04, 0x625446);
@@ -507,8 +498,9 @@ export function chassis() {
       b(side * 1.82, i * 0.21 - 1.42, -9.6, 2.6, 0.056, 0.1, 0x4b4038);
     b(side * 0.55, -1.03, -9.63, 0.08, 1.82, 0.09, gold);
   }
-  b(0, -2.48, -8.2, 1, 1.16, 2.45, yellow);
-  b(0, -1.98, -10, 1, 0.16, 1, steel);
+  b(0, -2.57, -8.45, 5.28, 1, 1.95, yellow);
+  b(0, -0.25, -9.54, 1, 0.12, 0.12, steel);
+
   b(0, -3, -9.61, 7.65, 0.41, 0.58, yellow);
   b(0, -0.11, -8.51, 8.8, 0.18, 2.32, yellow);
   const { z } = ladderTop;
@@ -562,8 +554,9 @@ export function chassis() {
       b(s * (4.5 + j * 0.11), -0.57, 0, 0.083, 0.09, 5.85, 0xd8651b);
   }
   const body = new T.Group(),
+    service = serviceDeck(parts),
     shell = parts.finish(),
-    service = serviceDeck(),
+    electronics = finishDeck(-1),
     wheels: T.Group[] = [];
   // Both wheels rotate about the same X axis, so batch them per axle.
   for (const z of [-5.36, 5.1]) {
@@ -614,8 +607,9 @@ export function chassis() {
   }
   const stairs = lower.finish();
   stairs.position.y = -rise;
+  shell.add(electronics);
   body.add(shell, service, fixed.finish(), stairs);
-  return { body, wheels, stairs, shell, service };
+  return { body, wheels, stairs, shell, service, electronics };
 }
 export function person() {
   const actor = new T.Group();
@@ -684,25 +678,13 @@ export function roof() {
     glass = new Parts();
   const frame = 0x594838;
   for (const s of [-1, 1]) {
-    const tilt = -s * 0.34;
-    glass.box(s * 1.95, 2.36, 0, 4.12, 0.029, 15, 0xb4efff, tilt);
-    glass.box(s * 3.91, 0.96, 0, 0.025, 1.68, 15, 0xadf6fa);
-    b(s * 3.91, 1.68, 0, 0.13, 0.14, 15, frame);
-    for (let j = -5; j <= 5; j++) {
-      b(s * 1.95, 2.36, j * 1.5, 4.2, 0.083, 0.08, frame, tilt);
-      b(s * 3.91, 0.83, j * 1.5, 0.08, 1.7, 0.08, frame);
-      if (Math.abs(j) === 5) b(s * 1.9, 1.68, j * 1.5, 3.88, 0.1, 0.09, frame);
-    }
-    b(s * 1.95, 2.39, 0, 0.05, 0.06, 15, frame);
-    for (let k = -3; k <= 3; k++) {
-      if (s === 1 && k === 0) continue;
-      b(k, 1.19, s * 7.5, 0.07, 2.3, 0.07, frame);
-    }
-    if (s < 0) glass.box(0, 0.9, -7.5, 7.8, 1.7, 0.03, 0xabdbef);
-    else for (const side of [-1, 1]) {
-      glass.box(side * 2.22, 0.9, 7.5, 3.36, 1.7, 0.03, 0xabdbef);
-      b(side * 0.53, 0.85, 7.5, 0.08, 1.7, 0.09, gold);
-    }
+    const tilt = -s * Math.atan(1.36 / 4.5);
+    glass.box(s * 2.25, 2.36, 0, 4.7, 0.029, 15, 0xb4efff, tilt);
+    b(s * 4.5, 1.68, 0, 0.13, 0.14, 15, frame);
+    for (let j = -5; j <= 5; j++)
+      b(s * 2.25, 2.36, j * 1.5, 4.72, 0.083, 0.08, frame, tilt);
+    b(s * 2.25, 2.39, 0, 0.05, 0.06, 15, frame);
+    b(s * 0.53, 0.85, 7.5, 0.08, 1.7, 0.09, gold);
     for (const z of [-4, 0, 4]) {
       b(s * 1.8, 2.05, z, 0.03, 0.6, 0.03, dark);
       b(s * 1.8, 1.78, z, 0.52, 0.13, 0.52, 0xc3822c);
@@ -773,8 +755,7 @@ export function fittings() {
     }
     b(s * 3.97, 0.5, -9.57, 0.05, 0.87, 0.05, gold);
     b(s * 3.97, 0.92, -8.48, 0.06, 0.05, 2.2, gold);
-    for (const z of [-7.36, 7.36])
-      b(s * 3.95, 0.81, z, 0.24, 1.85, 0.24, steel);
+
     for (let j = 0; j < 3; j++)
       light.box(s * 3.99, 0.32, -9.62 + j * 0.32, 0.1, 0.09, 0.2, 0xffb244);
   }
@@ -794,7 +775,7 @@ function cabLabel(text: string, color: number) {
   ctx.fillStyle = "#" + color.toString(16).padStart(6, "0");
   ctx.textAlign = "center";
   ctx.font = "bold 38px sans-serif";
-  ctx.fillText(text, 128, 50);
+  ctx.fillText(text, 128, 50, 234);
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
   const label = new T.Mesh(
@@ -836,7 +817,9 @@ function cabWalls() {
     group.add(side);
   }
   group.add(frame.finish());
-  const panels = entrances.map(({ x, z, axis, name }) => {
+  const serviceDoor = new T.Group();
+  serviceDoor.position.y = -rise;
+  const panels = entrances.map(({ x, z, axis, name, deck }) => {
     const jamb = new T.Group();
     jamb.position.set(x, 0, z);
     if (axis === "x") jamb.rotation.y = -Math.PI / 2;
@@ -857,7 +840,7 @@ function cabWalls() {
       leaf.box(0.35, 0.64, face * 0.04, 0.16, 0.05, 0.035, dark);
       leaf.box(0, 0.07, face * 0.03, 0.95, 0.045, 0.015, trim);
       const label = cabLabel(name.toUpperCase(), 0xffda82);
-      label.scale.set(0.72, 0.72, 0.72);
+      label.scale.set(0.62, 0.72, 0.72);
       label.position.set(0, 0.31, face * 0.04);
       label.rotation.x = 0;
       label.rotation.y = face === 1 ? 0 : Math.PI;
@@ -866,14 +849,14 @@ function cabWalls() {
     windowPane(panel, 0.78);
     panel.add(leaf.finish());
     jamb.add(panel);
-    group.add(jamb);
+    (deck === -1 ? serviceDoor : group).add(jamb);
     return panel;
   });
   return {
-    group,
+    group, serviceDoor,
     update(doors: CabDoors, full: boolean) {
       // Lower the walls in the overhead cutaway so the seat and aisle stay visible.
-      group.scale.y = full ? 1 : 0.26;
+      group.scale.y = serviceDoor.scale.y = full ? 1 : 0.26;
       panels.forEach((panel, i) => (panel.position.x = -doors.leaves[i].open));
     },
   };

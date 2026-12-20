@@ -166,6 +166,10 @@ export function decode(raw: string): Save {
       delete s.layout[[1, face.x, face.z].join()];
     }
   }
+  // Bring players saved in the old outboard Electronics cells inside the new walls.
+  if (!s.route && p.deck === -1 && p.z >= -9.3 && p.z <= -7.7 &&
+      Math.abs(p.x) > 2.3 && Math.abs(p.x) <= 3.3)
+    p.x = Math.sign(p.x) * 2.25;
   validateLayout(s.layout, s.route ? undefined : p);
   if (s.route) s.route = readRoute(p, s.route, s.layout);
   return s;

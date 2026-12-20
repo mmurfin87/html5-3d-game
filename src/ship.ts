@@ -120,7 +120,7 @@ export function original(d: number, x: number, z: number) {
   if (d === -1 && Math.abs(x) < 7) {
     if (x === 0 && z === -11) return "landing";
     if (x === 0 && z >= -10 && z <= 7) return "floor";
-    if (Math.abs(x) <= 3 && (z === -9 || z === -8)) return "floor";
+    if (Math.abs(x) <= 2 && (z === -9 || z === -8)) return "floor";
     if (Math.abs(x) <= 2 && z >= 3 && z <= 7)
       return z >= 4 && z <= 6 ? "engine" : "floor";
     return "void";
@@ -141,8 +141,7 @@ export function original(d: number, x: number, z: number) {
       ? "landing" : "void";
   if (a > 5 || b > 7) return "void";
   if (a === 5) return d === 0 ? "walk" : "void";
-  if (a === 4 && d === 1) return "floor";
-  if (a === 4) return d === 0 && (b === 0 || b === 5) ? "door" : "wall";
+  if (a === 4) return d === 0 && (b === 0 || b === 5) ? "door" : "floor";
   // Removing a factory stair leaves bare floor, including its shaft.
   if(flightAt(d,x,z,links))return "floor";
   // Keep the bow planting aisle accessible around the express stairs.
@@ -171,17 +170,31 @@ export function open(d: number, x: number, z: number, plan=layout, paths = inter
 const radius = 0.2;
 const clearance = 0.5 - radius - 1e-6;
 const lip = consoleEdge(radius);
+// A partition follows adjacent panels. At a bend both runs meet in the cell.
+export function partition(d: number, x: number, z: number, plan = layout) {
+  const across = tile(d, x - 1, z, plan) === "wall" || tile(d, x + 1, z, plan) === "wall";
+  const lengthwise = tile(d, x, z - 1, plan) === "wall" || tile(d, x, z + 1, plan) === "wall";
+  return { across: across || !lengthwise, lengthwise };
+}
+
+export function fitsFloor(p: Position, plan = layout) {
+  if (wallBlocked(p, radius, plan) || blocked(p, radius)) return false;
+  for (const i of [-radius, radius]) for (const j of [-radius, radius]) {
+    const x = Math.round(p.x + i), z = Math.round(p.z + j);
+    if (open(p.deck, x, z, plan)) continue;
+    if (tile(p.deck, x, z, plan) !== "wall") return false;
+    const panel = partition(p.deck, x, z, plan);
+    if (panel.across && Math.abs(p.z - z) < radius + 0.05) return false;
+    if (panel.lengthwise && Math.abs(p.x - x) < radius + 0.05) return false;
+  }
+  return true;
+}
+
 export function move(p: Position, dx: number, dz: number, doors?: CabDoors) {
   // Test the four corners separately on each axis so the player slides along walls.
   function fits(x: number, z: number) {
-    if (p.deck === 0 && doors?.blocks(x,z,radius)) return false;
-    if (wallBlocked({ x, z, deck: p.deck }, radius, layout)) return false;
-    if (blocked({ x, z, deck: p.deck }, radius)) return false;
-    return [-radius, radius].every((i) =>
-      [-radius, radius].every((j) =>
-        open(p.deck, Math.round(x + i), Math.round(z + j)),
-      ),
-    );
+    if (doors?.blocks(x, z, radius, p.deck)) return false;
+    return fitsFloor({ x, z, deck: p.deck });
   }
   if (fits(p.x + dx, p.z)) p.x += dx;
   else if (dx && !dz && p.deck === 0 && p.z < lip.near && p.z >= lip.far - 1e-8) {

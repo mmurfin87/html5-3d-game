@@ -171,9 +171,9 @@ test("service landing stays connected to patio and both rooms during travel", ()
   assert.equal(frontPassages(w.p).length, 2);
   hold(0, 1, 42);
   for (const side of [-1, 1]) {
-    hold(side, 0, 68);
-    assert.equal(Math.round(w.p.x), side * 3);
-    hold(-side, 0, 68);
+    hold(side, 0, 47);
+    assert.equal(Math.round(w.p.x), side * 2);
+    hold(-side, 0, 47);
   }
   hold(0, 1, 350);
   assert.equal(Math.round(w.p.z), 7);
@@ -208,7 +208,7 @@ test("only the ridge and the two lower gangway levels remain", () => {
       assert.equal(tile(0, side * 5, z), "walk");
       for (const d of [1, 2]) {
         assert.equal(tile(d, side * 5, z), "void");
-        assert.equal(tile(d, side * 4, z), d === 1 ? "floor" : "wall");
+        assert.equal(tile(d, side * 4, z), "floor");
       }
     }
     for (let x = -5; x <= 5; x++) assert.equal(open(3, x, z), x === 0);
@@ -310,4 +310,21 @@ test("angled walking input climbs stairs without catching on a sideways pass", (
   assert.equal(walker.route, undefined);
   walker.step(0.2, -0.98, 1 / 60);
   assert.ok(walker.route && walker.route.progress > 0);
+});
+
+test("the grille door opens from both sides only on the service deck", () => {
+  const w = new Walker({ deck: -1, x: 0, z: -10.4 });
+  const door = w.doors.leaves.find(d => d.name === "Electronics");
+  assert.ok(w.doors.blocks(0, door.z, 0.2, -1));
+  assert.ok(!w.doors.blocks(0, door.z, 0.2, 0));
+  for (const sign of [1, -1]) {
+    w.p.z = door.z - sign;
+    for (let i = 0; i < 21; i++) w.step(0, sign, 1 / 60);
+    w.step(0, 0, 1);
+    assert.equal(door.open, 1);
+    for (let i = 0; i < 16; i++) w.step(0, sign, 1 / 60);
+    w.step(0, 0, 1);
+    assert.equal(door.open, 0);
+    assert.ok((w.p.z - door.z) * sign > 0.5);
+  }
 });

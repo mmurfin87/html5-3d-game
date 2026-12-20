@@ -3,9 +3,10 @@ import type { Position } from "./ship.ts";
 // Axis is the direction of travel. Each leaf slides one cell toward the
 // negative end of the other axis, into the adjoining wall.
 export const entrances = [
-  { name: "Port", x: -3.5, z: -8, axis: "x" },
-  { name: "Patio", x: 0.5, z: -8, axis: "x" },
-  { name: "Engineering", x: 0, z: -7.5, axis: "z" },
+  { deck: 0, name: "Port", x: -3.5, z: -8, axis: "x" },
+  { deck: 0, name: "Patio", x: 0.5, z: -8, axis: "x" },
+  { deck: 0, name: "Engineering", x: 0, z: -7.5, axis: "z" },
+  { deck: -1, name: "Electronics", x: 0, z: -9.54, axis: "z" },
 ] as const;
 
 export class CabDoors {
@@ -20,7 +21,7 @@ export class CabDoors {
         distance * (side ? dx : dz) < 0 && Math.abs(distance) < 1.25;
       const occupied = Math.abs(distance) < 0.3;
       if (
-        p.deck === 0 &&
+        p.deck === door.deck &&
         Math.abs(across) < 0.72 &&
         (approaching || occupied)
       ) {
@@ -33,8 +34,9 @@ export class CabDoors {
     }
   }
 
-  blocks(x: number, z: number, radius: number) {
+  blocks(x: number, z: number, radius: number, deck = 0) {
     return this.leaves.some((d) => {
+      if (d.deck !== deck) return false;
       const side = d.axis === "x";
       const distance = side ? x - d.x : z - d.z;
       const across = side ? z - d.z : x - d.x;

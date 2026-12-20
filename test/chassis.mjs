@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Matrix4 } from "three";
+import { Box3, Matrix4, Raycaster, Vector3 } from "three";
 import { chassis } from "../src/model.ts";
 
 test("each axle batches both wheels and rotates them around their original centers", () => {
@@ -17,6 +17,29 @@ test("each axle batches both wheels and rotates them around their original cente
       discs.getMatrixAt(index, matrix);
       matrix.premultiply(axle.matrixWorld);
       assert.deepEqual(matrix.elements.slice(12, 15), [x, -2.36, i ? 5.1 : -5.36]);
+    }
+  }
+});
+
+test("the hollow frame clears the grille entrance, service aisle and wheel wells", () => {
+  const { shell, wheels } = chassis();
+  shell.updateMatrixWorld();
+  const ray = new Raycaster(new Vector3(0, -0.55, -11), new Vector3(0, 0, 1), 0, 18);
+  assert.equal(ray.intersectObject(shell).length, 0);
+  for (const side of [-1, 1]) {
+    ray.set(new Vector3(0, -0.55, -8), new Vector3(side, 0, 0));
+    assert.ok(Math.abs(ray.intersectObject(shell)[0].distance - 2.5) < 0.001);
+    const wheel = wheels[0];
+    wheel.rotation.x = 0.7;
+    wheel.updateMatrixWorld();
+    for (const mesh of wheel.children) {
+      for (let i = 0; i < mesh.count; i++) {
+        const transform = new Matrix4();
+        mesh.getMatrixAt(i, transform);
+        const bounds = new Box3().setFromBufferAttribute(mesh.geometry.attributes.position);
+        bounds.applyMatrix4(transform.premultiply(mesh.matrixWorld));
+        assert.ok(bounds.max.x < -2.6 || bounds.min.x > 2.6);
+      }
     }
   }
 });
