@@ -393,6 +393,34 @@ export function horde(
     }
   }
 
+  // Navigation and tire sweeps already apply the longitudinal scroll. Apply
+  // the remaining translation and rotation before building the neighbor grid.
+  function moveGround(motion:T.Matrix4, scroll:number) {
+    const m=motion.elements;
+    const yaw=Math.atan2(m[8],m[0]);
+    const rotation=new T.Matrix3().setFromMatrix4(motion);
+    for (const a of crowd) {
+      if (a.aboard || a.grabbed || a.climbing) continue;
+      const {x,z,driftX,driftZ}=a;
+      a.x=m[0]*x+m[8]*z+m[12];
+      a.z=m[2]*x+m[10]*z+m[14]-scroll;
+      a.yaw+=yaw;
+      a.heading+=yaw;
+      a.driftX=m[0]*driftX+m[8]*driftZ;
+      a.driftZ=m[2]*driftX+m[10]*driftZ;
+      if (a.flight) {
+        a.flight.velocity.applyMatrix3(rotation);
+        a.flight.angle-=yaw;
+      }
+    }
+    for (const f of debris) {
+      f.p.applyMatrix4(motion);
+      f.p.z-=scroll;
+      f.v.applyMatrix3(rotation);
+      f.angle+=yaw;
+    }
+  }
+
   function step(
     dt: number,
     scroll: number,
@@ -405,7 +433,9 @@ export function horde(
     deckPlayer?: Point,
     doors?: CabDoors,
     storm?: Storm,
+    motion?: T.Matrix4,
   ) {
+    if (motion) moveGround(motion,scroll);
     shotAge += dt;
     const range = hearingRange(speedNow, shotAge);
     nextSpawn -= dt + Math.abs(scroll) / 6;
@@ -434,6 +464,7 @@ export function horde(
       }
       if (a.grabbed) continue;
       if (a.stun > 0) {
+        if (!a.aboard && !a.climbing) a.z += scroll;
         a.stun = Math.max(0,a.stun-dt);
         a.y = Math.max(0,a.y-3*dt);
         a.phase += dt*15;

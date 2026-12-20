@@ -1,5 +1,5 @@
 import { modes } from "./doors.ts";
-import {driveStep} from "./route.ts";
+import {driveStep,roadFrame,roadMotion} from "./route.ts";
 import { Struggle } from "./struggle.ts";
 import { grabView } from "./grabView.ts";
 import { beattyDrive } from "./beattyDrive.ts";
@@ -475,7 +475,8 @@ function step(dt: number) {
   frameSeconds+=dt;
 
   seatBlend=T.MathUtils.clamp(seatBlend+(cabUI.seated?1:-1)*dt*2,0,1);
-  const previousDistance = journey.distance;
+  const previousRoad = roadFrame(journey,beatty);
+  const previousDistance = previousRoad.distance;
   const steps = fast ? 8 : 1;
   for (let i = 0; i < steps; i++) {
     const weatherStart=performance.now();
@@ -515,7 +516,7 @@ function step(dt: number) {
       mixer?.hit(98,.31,.36,false,0,pan);
       mixer?.hit(750,.17,.16,true,0,pan);
     },
-  });
+  },roadMotion(previousRoad,journey,beatty));
   const heldBefore = struggle.active;
   struggle.step(dt,zombies.voices,player.deck===0 && !walker.route && !walker.side &&
     !guns.active && !cabUI.seated && !document.querySelector("dialog[open]"));

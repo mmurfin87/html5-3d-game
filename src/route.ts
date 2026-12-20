@@ -122,3 +122,27 @@ export function limitSpur(j: import("./power.ts").Journey, previous: number) {
     j.command("stop");
   }
 }
+
+// Transform a fixed roadside point from the previous cab frame to the current one.
+export function roadFrame(j:Journey, beatty:boolean) {
+  return {
+    distance:j.distance,
+    view:beatty ? viewAt(j.distance,j.airportRoad,j) :
+      new T.Matrix4().makeRotationY(j.yaw).multiply(new T.Matrix4().makeTranslation(-j.lateral,0,0))
+  };
+}
+
+export function roadMotion(previous:ReturnType<typeof roadFrame>, j:Journey, beatty:boolean) {
+  const delta=j.distance-previous.distance;
+  if (!delta) return;
+  const current=roadFrame(j,beatty).view;
+  if (beatty) {
+    // At a seam the next (or previous) cloned tile becomes the central one.
+    const crossing=Math.floor(j.distance/length)-Math.floor(previous.distance/length);
+    if (crossing>0) current.multiply(repeat.clone().invert());
+    if (crossing<0) current.multiply(repeat);
+  } else {
+    current.multiply(new T.Matrix4().makeTranslation(0,0,delta));
+  }
+  return current.multiply(previous.view.clone().invert());
+}
