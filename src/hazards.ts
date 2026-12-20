@@ -1,5 +1,5 @@
 import * as T from "three";
-import { vortex, type Strike } from "./severe.ts";
+import type { Strike } from "./severe.ts";
 import type { Weather } from "./weather.ts";
 
 // Distances beyond the terrain draw radius are projected onto the horizon.
@@ -26,20 +26,14 @@ function channel(event:Strike,road:number) {
   return new T.BufferGeometry().setFromPoints(points);
 }
 
-function funnel(scene:T.Scene) {
+export function funnel(scene:T.Scene) {
   const group=new T.Group();
   scene.add(group);
-  const material=new T.MeshLambertMaterial({transparent:true,depthWrite:false,vertexColors:true});
-  // The funnel is projected inside the far clip plane. Use the real
-  // range for extinction, retaining some silhouette against the sky.
-  material.onBeforeCompile = shader=>{
-    shader.vertexShader=shader.vertexShader.replace("#include <fog_vertex>",`
-      #include <fog_vertex>
-      #ifdef USE_FOG
-        vFogDepth *= .56;
-      #endif
-    `);
-  };
+  // Blend the lit funnel into the already fogged sky once. Its vertical
+  // extent remains visible beyond the ground-level visibility range.
+  const material=new T.MeshLambertMaterial({
+    transparent:true, depthWrite:false, vertexColors:true, fog:false,
+  });
   const geometry=new T.CylinderGeometry(1,1,1,32,28,true);
   const pos=geometry.attributes.position;
   const colors=[];
@@ -50,7 +44,7 @@ function funnel(scene:T.Scene) {
     pos.setXYZ(i,radius*Math.cos(angle)+5*Math.sin(h*5),h*77,radius*Math.sin(angle));
     const shade=.22+.04*band+.08*h;
     // Feather the wide end into the cloud base.
-    colors.push(shade,shade*1.05,shade*1.12,1-T.MathUtils.smoothstep(h,.72,1));
+    colors.push(shade,shade*1.05,shade*1.12,T.MathUtils.smoothstep(h,0,.055)*(1-T.MathUtils.smoothstep(h,.72,1)));
   }
   geometry.setAttribute("color",new T.Float32BufferAttribute(colors,4));
   geometry.computeVertexNormals();
@@ -65,26 +59,22 @@ function funnel(scene:T.Scene) {
   }
   group.add(debris);
   return (w:Weather,road:number,reduced:boolean)=>{
-    const a=w.local;
+    const {funnel:v, sight}=w.local;
     group.visible=false;
-    if(a.nearest>3000) return;
-    for(const c of w.cells) {
-      if(!c.spin) continue;
-      const v=vortex(c,w.climateTime%1);
-      if(Math.abs(Math.hypot(v.x,v.y-road)-a.nearest)>.01 || !v.depth) continue;
-      group.visible=true;
-      group.position.copy(project(v.x,v.y,0,road));
-      group.scale.setScalar(Math.min(1,240/Math.max(1,a.nearest)));
-      cone.position.y=77*(1-v.depth);
-      cone.scale.y=v.depth;
-      cone.rotation.y=reduced?0:-w.climateTime*1.7;
-      // Terrain fog ends at the draw limit. Fade projected distant
-      // funnels against the actual meteorological range as well.
-      material.opacity=.94*v.depth*(1-T.MathUtils.smoothstep(a.nearest/a.sight.metres,.65,1.4));
-      debris.visible=v.depth===1 && a.nearest<220 && !reduced;
-      debris.rotation.y=-w.climateTime*3;
-      break;
-    }
+    if(!v) return;
+    const distance=Math.hypot(v.x,v.y-road);
+    if(distance>3000) return;
+    group.visible=true;
+    group.position.copy(project(v.x,v.y,0,road));
+    group.scale.setScalar(Math.min(1,240/Math.max(1,distance)));
+    cone.position.y=77*(1-v.depth);
+    cone.scale.y=v.depth;
+    cone.rotation.y=reduced?0:-w.climateTime*1.7;
+    const range=80+2.5*sight.metres;
+    material.opacity=.94*v.depth*(1-T.MathUtils.smoothstep(distance,2400,3000)) /
+      (1+(distance/range)**2);
+    debris.visible=v.depth===1 && distance<220 && !reduced;
+    debris.rotation.y=-w.climateTime*3;
   };
 }
 

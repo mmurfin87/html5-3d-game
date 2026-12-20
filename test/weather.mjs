@@ -1,3 +1,5 @@
+import { Scene } from "three";
+import { funnel } from "../src/hazards.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Weather } from "../src/weather.ts";
@@ -208,4 +210,29 @@ test("lightning distinguishes exposed panels, folded wings, clouds and terrain",
   assert.equal(hit(1,.1).target,"Cloud");
   c.x=500;
   assert.equal(hit(1).target,"Ground");
+});
+
+test("a moving observer keeps the lit funnel through touchdown and the rain core", () => {
+  const scene = new Scene();
+  const renderFunnel = funnel(scene);
+  const group = scene.children[0], cone = group.children[0];
+  const w = new Weather();
+  w.seed = w.stormSeed = 123;
+  w.trigger("Tornado",0,0);
+  let hiddenByOldCutoff = false;
+  for (let second=1; second<=120; second++) {
+    const road = second*.25;
+    w.step(1,1,1,0,road);
+    // Journey advances between a weather tick and the render.
+    renderFunnel(w,road+.15,false);
+    if (second>=20 && second<=65) {
+      assert.ok(group.visible);
+      assert.ok(cone.material.opacity>.3);
+      assert.ok(cone.material.isMeshLambertMaterial);
+      assert.equal(cone.material.fog,false);
+      if (w.local.nearest > w.local.sight.metres*1.4) hiddenByOldCutoff=true;
+    }
+  }
+  assert.ok(hiddenByOldCutoff);
+  assert.equal(group.visible,false);
 });

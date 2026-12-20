@@ -9,6 +9,24 @@ export function daylightFactor(hour: number, hours = 12) {
     0.32,
   );
 }
+// A shared lattice gives adjacent cells identical corner values on mobile
+// GPUs. Mip filtering removes subpixel detail near the horizon.
+function cloudLattice() {
+  const data=new Uint8Array(128*128);
+  let seed=12345;
+  for(let i=0;i<data.length;i++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    data[i]=seed>>>24;
+  }
+  const texture=new T.DataTexture(data,128,128,T.RedFormat);
+  texture.wrapS=texture.wrapT=T.RepeatWrapping;
+  texture.magFilter=T.LinearFilter;
+  texture.minFilter=T.LinearMipmapLinearFilter;
+  texture.generateMipmaps=true;
+  texture.needsUpdate=true;
+  return texture;
+}
+
 export function atmosphere(scene: T.Scene) {
   const fog = new T.Fog(0xe7c79f, 20, 135);
   scene.fog = fog;
@@ -31,6 +49,7 @@ export function atmosphere(scene: T.Scene) {
     side: T.BackSide,
     depthWrite: false,
     uniforms: {
+      lattice: { value: cloudLattice() },
       storm: { value: 0 },
       veil: { value: 0 },
       drift: { value: 0 },
@@ -42,15 +61,22 @@ export function atmosphere(scene: T.Scene) {
     vertexShader: `varying vec3 ray;void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader: `varying vec3 ray;uniform float light,orange,storm,drift,flash,veil;uniform vec3 horizon;
    float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-   float noise(vec2 p){vec2 i=floor(p),u=fract(p);u=u*u*(3.-2.*u);return mix(mix(hash(i),hash(i+vec2(1,0)),u.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),u.x),u.y);}
+   uniform sampler2D lattice;
+   float cloudNoise(vec2 p){
+     vec2 f=fract(p);
+     vec2 weight=f*f*f*(f*(6.*f-15.)+10.);
+     vec2 uv=(floor(p)+weight+.5)/128.;
+     return textureGrad(lattice,uv,dFdx(p)/128.,dFdy(p)/128.).r;
+   }
    void main(){
     vec3 d=normalize(ray);
     float h=max(d.y,0.);
     vec3 sky=mix(horizon,mix(vec3(.004,.009,.052),vec3(.055,.32,.86),light),smoothstep(0.,.22,h));
-    vec2 uv=d.xz/(h+.06)*1.5;
+    vec2 uv=d.xz*1.65/sqrt(h*h+.025);
     uv.x-=drift*.015;
-    float n=noise(uv)+.42*noise(uv*2.8)+.19*noise(uv*7.);
-    sky=mix(sky,mix(vec3(.04,.055,.12),vec3(1.,.85,.71),light),smoothstep(.88,1.24,n)*smoothstep(.0,.15,h)*.85);
+    mat2 turn=mat2(.8,.6,-.6,.8);
+    float n=cloudNoise(uv)+.42*cloudNoise(turn*uv*2.8)+.19*cloudNoise(uv*7.);
+    sky=mix(sky,mix(vec3(.04,.055,.12),vec3(1.,.85,.71),light),smoothstep(.78,1.32,n)*smoothstep(.0,.15,h)*.85);
     vec2 p=d.xy*315.;
     float stars=step(.994,hash(floor(p)))*(1.-smoothstep(.02,.32,length(fract(p)-.5)));
     sky+=stars*(1.-light)*smoothstep(.01,.25,h);

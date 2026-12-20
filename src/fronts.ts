@@ -72,6 +72,7 @@ export function conditions(seed: number, time: number, hour: number, x: number, 
   const s = a.surface;
   const fraction = time-Math.floor(time);
   let east=0, forward=0;
+  let funnel: ReturnType<typeof vortex> | undefined;
   let nearest = Infinity, stage = "", rotation = 0;
   let water = unit((a.cloud-.55)*2)*a.lift*3;
   let charge = 0, cover = a.cloud, core = 0;
@@ -81,6 +82,7 @@ export function conditions(seed: number, time: number, hour: number, x: number, 
       const v = vortex(c,fraction);
       const dx=x-v.x, dy=y-v.y, distance=Math.hypot(dx,dy);
       if (v.depth>0 && distance<nearest) {
+        funnel=v;
         nearest=distance;
         stage=v.stage;
       }
@@ -132,7 +134,7 @@ export function conditions(seed: number, time: number, hour: number, x: number, 
   const sight = visibility(mm, type==="Snow", Math.hypot(s.east,s.forward)*(1+.6*gustScale), fog, time);
   sight.metres = Math.min(sight.metres,1200/(1+95*rotation));
   sight.veil = Math.max(sight.veil,rotation);
-  return {...a, sight, nearest, stage, rotation, dew:s.temperature-(100-s.humidity)/5, cloud:cover, fog, type, mm, strength,
+  return {...a, sight, funnel, nearest, stage, rotation, dew:s.temperature-(100-s.humidity)/5, cloud:cover, fog, type, mm, strength,
     charge, gust, irradiance, hours, ground:a.climate.temperature*.55+s.temperature*.45};
 }
 export type Conditions = ReturnType<typeof conditions>;
