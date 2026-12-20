@@ -43,11 +43,9 @@ export class Weapon {
   }
 }
 
-export const initialAmmo = { shells: 6, port: 5, starboard: 5, portReserve: 20, starboardReserve: 20 };
+export const initialAmmo = { shells: 6, port: 5, starboard: 5 };
 export type Ammo = typeof initialAmmo;
 export type Launcher = "hand" | "rail" | "port" | "starboard";
-
-export const reserveSlot = { port: "portReserve", starboard: "starboardReserve" } as const;
 
 export class Loadout {
   ammo = { ...initialAmmo };
@@ -64,20 +62,21 @@ export class Loadout {
   }
 
   launch(source: Launcher) {
-    if (this.cooldown || this.loading) return false;
+    if (this.loading) return false;
     // Hand throws and rail launchers share the unlimited player supply.
     if (source === "port" || source === "starboard") {
       if (!this.ammo[source]) return false;
       this.ammo[source]--;
+      return true; // One shot per press, no single-shot launcher delay.
     }
+    if (this.cooldown) return false;
     this.cooldown = source === "rail" ? 1.6 : 0.8;
     return true;
   }
 
   reload(source: Launcher) {
     if (this.loading || source === "rail") return;
-    if (source === "hand" ? this.ammo.shells === 6 :
-        !this.ammo[reserveSlot[source]] || this.ammo[source] === 5) return;
+    if (source === "hand" ? this.ammo.shells === 6 : this.ammo[source] === 5) return;
     this.loadingFor = source;
     this.loading = 2;
   }
@@ -93,11 +92,6 @@ export class Loadout {
     this.loading = Math.max(0, this.loading - dt);
     if (this.loading) return;
     if (source === "hand") this.ammo.shells = 6;
-    else if (source !== "rail") {
-      const reserve = reserveSlot[source];
-      const count = Math.min(5 - this.ammo[source], this.ammo[reserve]);
-      this.ammo[source] += count;
-      this.ammo[reserve] -= count;
-    }
+    else if (source !== "rail") this.ammo[source] = 5;
   }
 }

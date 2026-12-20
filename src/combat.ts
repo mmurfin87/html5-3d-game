@@ -3,7 +3,7 @@ import { mixer } from "./audio.ts";
 import { roadHeight } from "./exterior.ts";
 import { rise, ridgeRise } from "./model.ts";
 import { open } from "./ship.ts";
-import { Loadout, reserveSlot, type Ammo, type Launcher } from "./weapons.ts";
+import { Loadout, type Ammo, type Launcher } from "./weapons.ts";
 import type { horde } from "./horde.ts";
 import type { mounts } from "./mounts.ts";
 
@@ -47,7 +47,8 @@ export function combat(scene: T.Scene, camera: T.Camera, canvas: HTMLCanvasEleme
   const shell = new T.Mesh(new T.IcosahedronGeometry(.11),new T.MeshBasicMaterial({color:0xffb835}));
   const bloom = new T.Mesh(new T.IcosahedronGeometry(1,1),
     new T.MeshBasicMaterial({color:0xff792d,transparent:true,depthWrite:false}));
-  const rounds = Array.from({length:6}, () => {
+  // Two rapid magazines can still be airborne after a reload.
+  const rounds = Array.from({length:16}, () => {
     const body = shell.clone(), blast = bloom.clone();
     blast.material = bloom.material.clone();
     body.visible = blast.visible = false;
@@ -153,8 +154,8 @@ export function combat(scene: T.Scene, camera: T.Camera, canvas: HTMLCanvasEleme
       el("throw").textContent = "Throw · ∞";
       el("personalKills").textContent = targets.status;
     } else {
-      const supply = from === "rail" ? "Pack ∞" : ammo[from]+"/5 · Reserve "+ammo[reserveSlot[from]];
-      const state = loading || (kit.cooldown ? kit.cooldown.toFixed(1)+"s" : "");
+      const supply = from === "rail" ? "Pack ∞" : ammo[from]+"/5 · Reloads ∞";
+      const state = loading || (from === "rail" ? (kit.cooldown ? kit.cooldown.toFixed(1)+"s" : "") : ammo[from] ? "Semi-auto" : "Reload");
       el("grenades").textContent = "Grenades · "+supply+(state ? " · "+state : "");
     }
   }

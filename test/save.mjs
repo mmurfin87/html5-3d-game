@@ -296,9 +296,9 @@ test("radio sound settings round trip and reject invalid percentages",()=>{
 
 test("Ammunition stays with the save and rejects impossible counts", () => {
   const save = snapshot();
-  save.settings.ammo = { shells: 4, portReserve: 2, starboardReserve: 0, port: 0, starboard: 3 };
+  save.settings.ammo = { shells: 4, port: 0, starboard: 3 };
   assert.deepEqual(decode(JSON.stringify(save)).settings.ammo, save.settings.ammo);
-  for (const invalid of [{ shells: 7 }, { portReserve: -1 }, { starboardReserve: 21 }, { port: 6 }, { starboard: 1.5 }]) {
+  for (const invalid of [{ shells: 7 }, { starboard: -1 }, { port: 6 }, { starboard: 1.5 }]) {
     const altered = structuredClone(save);
     Object.assign(altered.settings.ammo, invalid);
     assert.throws(() => decode(JSON.stringify(altered)));
@@ -316,9 +316,11 @@ test("Engineering feeds survive saves and default on in older saves", () => {
   assert.deepEqual(decode(JSON.stringify(save)).journey.circuits, new Journey().circuits);
 });
 
-test("An empty legacy pack upgrades to independent turret reserves", () => {
+test("Legacy packs and reserves preserve loaded magazines", () => {
   const save = snapshot();
   save.settings.ammo = { shells: 4, grenades: 0, port: 0, starboard: 3 };
-  assert.deepEqual(decode(JSON.stringify(save)).settings.ammo,
-    { shells: 4, port: 0, starboard: 3, portReserve: 20, starboardReserve: 20 });
+  const loaded = { shells: 4, port: 0, starboard: 3 };
+  assert.deepEqual(decode(JSON.stringify(save)).settings.ammo, loaded);
+  save.settings.ammo = { ...loaded, portReserve: 0, starboardReserve: 11 };
+  assert.deepEqual(decode(JSON.stringify(save)).settings.ammo, loaded);
 });

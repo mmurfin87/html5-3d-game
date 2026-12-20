@@ -62,27 +62,21 @@ test("Hand throws and rail launches stay unlimited with cooldowns", () => {
   assert.deepEqual(kit.ammo, before);
 });
 
-test("Turret reloads use only their own remaining reserve", () => {
+test("Turrets fire once per press and reload indefinitely, independently of the player", () => {
   const kit = new Loadout();
-  for (let i = 0; i < 5; i++) {
-    assert.ok(kit.launch("port"));
+  assert.ok(kit.launch("rail"));
+  for (let magazine = 0; magazine < 10; magazine++) {
+    for (let i = 0; i < 5; i++) assert.ok(kit.launch("port"));
+    assert.ok(!kit.launch("port"));
+    kit.reload("port");
     kit.step(1, "port");
+    assert.ok(!kit.launch("port"));
+    kit.step(1, "port");
+    assert.equal(kit.ammo.port, 5);
+    assert.equal(kit.ammo.starboard, 5);
   }
-  assert.ok(!kit.launch("port"));
-  kit.reload("port");
+  assert.ok(kit.launch("starboard"));
+  kit.reload("starboard");
   kit.step(2, "hand");
-  assert.equal(kit.ammo.port, 0);
-  assert.equal(kit.ammo.portReserve, 20);
-  kit.ammo.portReserve = 3;
-  kit.reload("port");
-  kit.step(1, "port");
-  assert.equal(kit.ammo.portReserve, 3);
-  kit.step(1, "port");
-  assert.equal(kit.ammo.port, 3);
-  assert.equal(kit.ammo.portReserve, 0);
-  kit.reload("port");
-  assert.equal(kit.loading, 0);
-  assert.ok(kit.launch("hand"));
-  assert.equal(kit.ammo.starboard, 5);
-  assert.equal(kit.ammo.starboardReserve, 20);
+  assert.equal(kit.ammo.starboard, 4);
 });

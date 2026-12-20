@@ -72,7 +72,7 @@ Face the driver's chair and press **E** or tap **Sit**. The first-person windshi
 
 In **first person (F)**, left click or press **Space** to shoot the six-shell pump shotgun. **R** reloads from an unlimited shell supply. Right click or press **Q** to throw a grenade. Touch players can drag to aim and use Shotgun, Throw and Reload. Grenades detonate on contact with a zombie or a floor, or after three seconds.
 
-Your pack has **unlimited grenades** for hand throws and rail MGs, including those on the gangways. Right click or press **Q** to launch one per shot. Each twin turret has its own **five-round magazine and 20 reserve grenades**. Press **R** and stay mounted for two seconds to reload from that turret’s reserve. Both magazines and reserves are saved separately. On touch, tap **Switch to grenades**, then **Launch** once per shot. Switch back to resume MG fire.
+Your pack has **unlimited grenades** for hand throws and rail MGs, including those on the gangways. Right click or press **Q** to launch one per shot. Each twin turret has its own **five-round semi-automatic grenade magazine**. Each press fires one grenade. Holding the trigger does not repeat. Press **R** and stay mounted for two seconds to reload. Reloads are unlimited and each turret’s loaded count is saved separately. On touch, tap **Switch to grenades**, then **Launch** once per shot. Switch back to resume MG fire.
 
 The forward machine gun sits on the front patio rail. Walk right out of the cab and forward to the starboard corner. Press **E** or tap the mount prompt, hold Space or Fire to shoot, and reload with **R** or Reload.
 

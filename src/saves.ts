@@ -211,12 +211,16 @@ export function decode(raw: string): Save {
     check(within(sound.volume,0,100) && within(sound.squelch,0,100));
   }
   if (v && Object.hasOwn(v, "ammo")) {
-    // Legacy saves stored a shared pack. Preserve loaded magazines on upgrade.
-    if (v.ammo && typeof v.ammo === "object" && "grenades" in v.ammo) {
-      const { shells, port, starboard, grenades } = v.ammo;
-      fields(v.ammo, { shells: 6, port: 5, starboard: 5, grenades: 12 });
-      check(typeof grenades === "number" && Number.isInteger(grenades) && within(grenades, 0, 12));
-      v.ammo = { ...initialAmmo, shells, port, starboard };
+    // Older saves tracked a shared pack or separate finite turret reserves.
+    const saved = v.ammo!;
+    if (saved && typeof saved === "object" && ("grenades" in saved || "portReserve" in saved)) {
+      const limits = "grenades" in saved ? { grenades: 12 } : { portReserve: 20, starboardReserve: 20 };
+      fields(saved, { ...initialAmmo, ...limits });
+      for (const [key, max] of Object.entries(limits)) {
+        const count = Reflect.get(saved, key);
+        check(Number.isInteger(count) && within(count, 0, max));
+      }
+      v.ammo = { shells: saved.shells, port: saved.port, starboard: saved.starboard };
     }
     const ammo = v.ammo!;
     fields(ammo, initialAmmo);
