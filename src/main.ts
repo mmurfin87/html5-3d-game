@@ -414,7 +414,6 @@ let phase = 0,
 function step(dt: number) {
   cabUI.view.step(dt);
   frameSeconds+=dt;
-  broadcastTime+=dt;
 
   seatBlend=T.MathUtils.clamp(seatBlend+(cabUI.seated?1:-1)*dt*2,0,1);
   const previousDistance = journey.distance;
@@ -658,7 +657,7 @@ function render() {
   renderer.render(scene, camera);
   const patio = d === 0 && z <= -7.5 && x >= 0.5;
   const inCab = d === 0 && z <= -7.5 && x >= -3.5 && !patio;
-  mixer?.radio(cabUI.channel,inCab ? radio.reception : undefined);
+  mixer?.radio(inCab ? radio.reception : undefined);
   mixer?.update(journey, weather, walker, !shelter.indoors.value, inCab, {
     x: overview ? 0 : actor.position.x, y: overview ? 2 : actor.position.y, z: overview ? 0 : actor.position.z,
     rightX: camera.matrixWorld.elements[0], rightZ: camera.matrixWorld.elements[2],
@@ -840,6 +839,7 @@ document.addEventListener("visibilitychange",()=>stats.pause());
 renderer.setAnimationLoop((now) => {
   if ((mouseLocked() || hoverLook) && !canLook()) releaseMouse();
   if(management.open){stats.pause();last=now;carry=0;return;}
+  broadcastTime+=Math.max(0,(now-last)/1000);
   carry += Math.min(0.15, (now - last) / 1000);
   last = now;
   // The sun and all animated geometry advance only on simulation ticks.

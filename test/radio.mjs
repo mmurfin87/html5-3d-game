@@ -9,24 +9,42 @@ test("ten channels wrap and remap legacy channel saves",()=>{
   assert.equal(tune(0),10);
 });
 
-test("all channels transmit intermittently even when another channel is selected",()=>{
-  const frames=Array.from({length:90},(_,i)=>spectrum(i,123,0,()=>.7));
-  assert.equal(frames[0].length,10);
-  for(let i=0;i<10;i++){
-    assert.ok(frames.some(f=>f[i].received));
-    assert.ok(frames.some(f=>!f[i].received));
-  }
+test("one random channel per exchange, with 50 to 70 seconds between starts",()=>{
+  const draws=[0,0,0,.999,0,.999,0,.1,.5];
+  const at=schedule(()=>draws.shift());
+  assert.equal(at(6).channel,1);
+  assert.equal(at(55).start,6);
+  assert.equal(at(56).channel,10);
+  assert.equal(at(56).turns,conversations[0]);
+  assert.equal(at(125).start,56);
+  assert.equal(at(126).turns,conversations[1]);
+});
+
+test("a call, reply and sign-off share one channel with silence between turns",()=>{
+  const event={start:6,channel:8,turns:conversations[0]};
+  const listen=t=>spectrum(t,1,0,()=>.75,event).filter(b=>b.received);
+  for(const t of [5,11,16.3,22,55]) assert.equal(listen(t).length,0);
+  assert.deepEqual([7,12,18].map(t=>listen(t).map(b=>b.clip)),[[1],[11],[21]]);
+  assert.equal(spectrum(12,1,0,()=>.75,event)[7].name,"Cedar");
+  assert.notEqual(listen(7)[0].distance,listen(12)[0].distance);
+});
+
+test("the survey team can fall below the noise floor while North Point gets through",()=>{
+  const event={start:0,channel:1,turns:conversations[8]};
+  const hear=t=>spectrum(t,0,0,()=>.5,event)[0].received;
+  assert.deepEqual([1,6,11].map(hear),[true,false,true]);
 });
 
 import {ionosphere} from "../src/atmosphere.ts";
-import {propagation,stations} from "../src/radio.ts";
+import {propagation,conversations,schedule} from "../src/radio.ts";
 import {readFileSync} from "node:fs";
 
 test("distance attenuates a carrier and depleted mid-path charge can erase it",()=>{
+  const event={start:0,channel:1,turns:conversations[0]};
   const clear=()=>.6;
   assert.ok(propagation(0,0,10000,clear).strength>propagation(0,0,600000,clear).strength);
-  assert.ok(spectrum(1,0,0,clear)[0].received);
-  const weak=spectrum(1,0,0,(_,y)=>y>2000 && y<73000 ? 0 : .6)[0];
+  assert.ok(spectrum(1,0,0,clear,event)[0].received);
+  const weak=spectrum(1,0,0,(_,y)=>y>2000 && y<73000 ? 0 : .6,event)[0];
   assert.ok(!weak.received && weak.level===weak.noise);
   assert.equal(propagation(100,0,100,clear).path,.6);
 });
@@ -40,8 +58,8 @@ test("local and long range ionization join continuously and evolve with sunlight
 });
 
 test("each transmission matches a mono PCM recording",()=>{
-  stations.forEach(([,,,duration],i)=>{
-    const data=readFileSync(new URL('../public/radio/'+(i+1)+'.wav',import.meta.url));
+  conversations.flat().forEach(({clip,duration})=>{
+    const data=readFileSync(new URL('../public/radio/'+clip+'.wav',import.meta.url));
     assert.equal(data.toString('ascii',8,12),'WAVE');
     assert.equal(data.readUInt16LE(22),1);
     assert.ok(Math.abs(data.readUInt32LE(40)/data.readUInt32LE(28)-duration)<.01);
