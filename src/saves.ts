@@ -186,10 +186,10 @@ export function decode(raw: string): Save {
       fields(g,{depth:[],mass:[],revision:0});
       check(Number.isSafeInteger(g.revision) && g.revision>=0);
       check(Array.isArray(g.mass) && Array.isArray(g.depth));
-      // Earlier walkway saves stopped one tile short of two exterior doors.
+      // Older saves may lack the last tile of a walkway.
       // Preserve the existing tracks and seed each new tile with its zone mean.
       const name=surfaces[index].name;
-      if((name==="Port catwalk" || name==="Stair landings") &&
+      if((name==="Port catwalk" || name==="Starboard catwalk" || name==="Stair landings") &&
          g.mass.length===samples-n*n && g.depth.length===samples-n*n){
         g.mass.push(...Array(n*n).fill(deposit.mass));
         g.depth.push(...Array(n*n).fill(deposit.depth));

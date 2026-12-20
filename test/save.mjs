@@ -231,7 +231,7 @@ test("pre-doorway saves gain dry interior cells without losing exterior tracks",
   const snow=save.weather.snow;
   const drift=zones.find(s=>s.name==="Doorway drifts");
   snow.splice(drift.index,1);
-  for(const s of zones.filter(s=>["Port catwalk","Stair landings"].includes(s.name))){
+  for(const s of zones.filter(s=>["Port catwalk","Starboard catwalk","Stair landings"].includes(s.name))){
     const d=snow[s.index];
     for(const k of ["mass","depth"]){
       d.grid[k].splice(-64);

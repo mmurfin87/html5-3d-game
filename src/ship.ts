@@ -115,6 +115,7 @@ export function original(d: number, x: number, z: number) {
   const a = Math.abs(x),
     b = Math.abs(z);
   if (d === 0 && z === -9 && x >= -3 && x <= 0) return "cab";
+  if (d === 0 && z === -8 && x === 5) return "walk";
   if (d === 0 && z === -8 && x >= -5 && x <= 0)
     return x === -5 ? "walk" : x === -4 ? "door" : "cab";
   if (d === 0 && z === -7 && x === 0) return "door";

@@ -52,6 +52,8 @@ for(const wheel of [false,true]) for(const side of [-1,1]){
       wheel ? .028 : wheelStops.includes(z) ? .071 : .025);
   // The port walkway turns inward for one more tile before the cab door.
   if(!wheel && side<0) add(s,"deck",0,-4,-8,.025);
+  // Append the patio connection so existing starboard tracks keep their offsets.
+  if(!wheel && side>0) add(s,"deck",0,5,-8,.025);
 }
 const landings=zone("Stair landings");
 add(landings,"lift",-2,-2,-11);
@@ -183,9 +185,10 @@ for(const s of zones) for(const t of s.tiles){
        t.layer==="lift" ? c===0 || c===n-1 || r===0 || r===n-1 :
        t.layer==="wheel" ? c===0 || c===n-1 :
        t.x===-4 && t.z===-8 ? r===0 :
+       t.x===5 && t.z===-8 ? r===0 || c===n-1 :
        Math.abs(t.x)===5 ? c===(t.x<0?0:n-1) :
        s===rear ? r===n-1 :
-       s===patio ? (c===n-1 && t.x===4) || (r===0 && !prev) :
+       s===patio ? (c===n-1 && t.x===4 && t.z!==-8) || (r===0 && !prev) :
        c===0 || c===n-1) s.outlets.push(i);
   }
 }

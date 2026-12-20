@@ -328,3 +328,25 @@ test("the grille door opens from both sides only on the service deck", () => {
     assert.ok((w.p.z - door.z) * sign > 0.5);
   }
 });
+
+test("the starboard gangway connects both ways to the patio with all doors locked", () => {
+  const w = new Walker({deck:0, x:3, z:-8});
+  w.doors.setAll("Locked");
+  function walk(x,z,frames) {
+    for (let i=0; i<frames; i++) {
+      w.step(x,z,1/60);
+      assert.ok(w.exposed);
+    }
+  }
+  walk(1,0,45);
+  assert.equal(w.side,1);
+  assert.equal(Math.round(w.p.z),-8);
+  walk(-1,0,60);
+  assert.equal(Math.round(w.p.z),-5);
+  walk(1,0,70);
+  assert.equal(Math.round(w.p.z),-8);
+  walk(0,-1,42);
+  assert.equal(Math.round(w.p.x),3);
+  assert.equal(w.side,0);
+  assert.ok(w.doors.leaves.every(d=>d.open===0));
+});

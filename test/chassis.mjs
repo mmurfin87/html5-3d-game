@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Box3, Matrix4, Raycaster, Vector3 } from "three";
-import { chassis, fittings } from "../src/model.ts";
+import { chassis, deck, fittings } from "../src/model.ts";
 
 test("each axle batches both wheels and rotates them around their original centers", () => {
   const { wheels } = chassis();
@@ -57,8 +57,8 @@ test("service gangway has low rails and open sightlines on both sides", () => {
   }
 });
 
-test("cab side passages stay clear and the patio rail stops before the wall", () => {
-  const parts = [chassis().shell, fittings()];
+test("patio opens onto a floored starboard corner with rails only on its exposed edges", () => {
+  const parts = [chassis().shell, fittings(), deck(0)];
   for (const part of parts) part.updateMatrixWorld();
   const ray = new Raycaster(new Vector3(), new Vector3(1, 0, 0), 0, 0.8);
   for (const x of [-4.45, 3.55]) {
@@ -68,7 +68,13 @@ test("cab side passages stay clear and the patio rail stops before the wall", ()
     }
   }
   ray.ray.origin.set(4, 0.62, -8);
-  assert.ok(ray.intersectObjects(parts).length);
-  ray.ray.origin.z = -7.55;
   assert.equal(ray.intersectObjects(parts).length, 0);
+  ray.ray.origin.x = 5;
+  assert.ok(ray.intersectObjects(parts).length);
+  ray.ray.direction.set(0, 0, -1);
+  assert.ok(ray.intersectObjects(parts).length);
+  ray.ray.direction.set(0, 0, 1);
+  assert.equal(ray.intersectObjects(parts).length, 0);
+  ray.ray.direction.set(0, -1, 0);
+  assert.ok(ray.intersectObjects(parts).length);
 });

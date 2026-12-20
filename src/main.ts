@@ -742,8 +742,8 @@ function render() {
   cockpit.update(journey, cabUI.update(compactControls.matches));
   renderer.render(scene, camera);
   drawGrab(renderer,camera.aspect,reducedMotion.matches);
-  const patio = d === 0 && z <= -7.5 && x >= 0.5;
-  const inCab = d === 0 && z <= -7.5 && x >= -3.5 && !patio;
+  const patio = d === 0 && z <= -7.5 && x >= 0.5 && x < 4.5;
+  const inCab = d === 0 && z <= -7.5 && x >= -3.5 && x < 0.5;
   mixer?.radio(radio.reception,radio.sound,{
     x:actor.position.x, y:cabUI.seated ? 1.24 : y+1.35, z:actor.position.z,
     rightX:camera.matrixWorld.elements[0], rightZ:camera.matrixWorld.elements[2],
@@ -818,8 +818,10 @@ function render() {
     : below && z > -10.5 ? "↑ Front stairs　·　↓ Rear motors"
     : walker.offboard || below || frontFlight
       ? "← Road　·　↓ Engineering at midpoint　·　→ Patio"
+      : d === 0 && x >= 4.5 && z <= -7.5
+        ? "↑ Patio · ← Along starboard gangway"
       : patio
-        ? "↑ Striped landing · ← Descend · → Patio"
+        ? z >= -8.5 ? "→ Starboard gangway · ← Cab" : "↑ Striped landing · ← Descend · → Patio"
         : inCab
           ? "Face a station or tap it · E to interact"
           : d === -1

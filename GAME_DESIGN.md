@@ -53,7 +53,7 @@ Each target supplies a contextual verb and an action (Use, Open, Take, Place, Ha
 
 ### Energy and forced stops
 
-The cab opens onto the Cockpit center aisle, front patio and port gangway. Its amber console operates the solar wings. The cyan console switches autopilot on or off. Neither station can be operated remotely. Autopilot follows the highway at the selected cruise speed with any positive battery charge. Solar panels deploy or retract independently at any speed. Fully extended panels produce daylight power. Motor draw combines rolling resistance and aerodynamic drag, so higher speeds reduce distance per unit of energy. The driver sees motor draw and solar generation separately.
+The cab opens onto the Cockpit center aisle, front patio and port gangway. The patio connects directly to the starboard gangway at X 5, Z −8. Its amber console operates the solar wings. The cyan console switches autopilot on or off. Neither station can be operated remotely. Autopilot follows the highway at the selected cruise speed with any positive battery charge. Solar panels deploy or retract independently at any speed. Fully extended panels produce daylight power. Motor draw combines rolling resistance and aerodynamic drag, so higher speeds reduce distance per unit of energy. The driver sees motor draw and solar generation separately.
 
 | Condition | Consequence | Recovery |
 | --- | --- | --- |
@@ -288,7 +288,7 @@ The player keeps full speed through 5 cm of settled snow. Walking, running and w
 
 ### Stage 5B · Walkways and stairs
 
-Extend the roof model to the patio, both catwalks, both wheel decks, rear gangway and exterior stairs. Keep the underbody service aisle dry under the hull. Use 8 × 8 columns per added floor tile (22.5 cm pitch) and eight across each stair tread. The roof retains its 12 × 12 resolution. Together the walkable height maps contain 10,656 columns, including the doorway drifts.
+Extend the roof model to the patio, both catwalks, both wheel decks, rear gangway and exterior stairs. Keep the underbody service aisle dry under the hull. Use 8 × 8 columns per added floor tile (22.5 cm pitch) and eight across each stair tread. The roof retains its 12 × 12 resolution. Together the walkable height maps contain 10,720 columns, including the doorway drifts.
 
 Bake neighbouring edges once. Floor tiles within a zone exchange snow and share rendered seams. Hull walls retain snow and open rail edges shed excess out of the vehicle simulation. Each front, wheel and rear flight uses the same endpoints as movement. Snow above the retention depth of a tread slides to the next lower step and then onto the landing, accounting for the different sample areas. The front lower flight and road landing move with the retracting stair assembly. Overlapping rear platforms remain distinct by elevation.
 
