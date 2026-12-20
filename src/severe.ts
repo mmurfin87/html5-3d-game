@@ -1,3 +1,4 @@
+import { solarRail, solarPose, sectionPosition, sectionCount } from "./solarGeometry.ts";
 import type { Cell } from "./fronts.ts";
 
 export const scenarios = ["Downpour", "Blizzard", "Dense fog", "Hail", "Thunderstorm", "Tornado"] as const;
@@ -47,11 +48,12 @@ export function discharge(c: Cell, time: number, road: number, extension: number
     const panel = extension>.05 && Math.abs(x)>7;
     y = road + Math.max(-8,Math.min(8,y-road));
     if (panel) {
-      const section = Math.min(3,Math.floor(Math.abs(x)/11));
-      const slide = extension*extension*(3-2*extension);
-      const reach = 1.08+section*2.18*slide;
-      x = side*(3.34+reach*Math.cos(slide*.085))*1.8;
-      altitude = (4.4+5.18+side*reach*Math.sin(slide*.085)+.15*(3-section)*(1-slide))*1.8;
+      const section = Math.min(sectionCount-1,Math.floor(Math.abs(x)/11));
+      const pose = solarPose(extension);
+      const center = sectionPosition(pose,side,section);
+      const height = center.y + 0.07;
+      x = (side*solarRail.x + center.x*Math.cos(pose.tilt) - height*Math.sin(pose.tilt))*1.8;
+      altitude = (4.4 + solarRail.y + center.x*Math.sin(pose.tilt) + height*Math.cos(pose.tilt))*1.8;
       target = (side<0 ? "Port" : "Starboard")+" solar "+(section+1);
     } else {
       x = side*3.6;

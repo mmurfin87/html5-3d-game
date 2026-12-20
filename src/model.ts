@@ -167,8 +167,10 @@ function drawFlight(
         style === "front" ? trim : gold,
       );
     for (const side of [-1, 1]) {
-      const rx = x + side * dz * 0.46,
-        rz = z + side * dx * 0.46;
+      // Keep the rising handrail inside the fixed shaft guards.
+      const offset = style !== "front" && origin < 2 ? 0.39 : 0.46;
+      const rx = x + side * dz * offset,
+        rz = z + side * dx * offset;
       b(rx, y + 0.3, rz, 0.045, 0.63, 0.045, dark);
       if (style === "front") {
         if (i === 0)
@@ -287,11 +289,6 @@ export function deck(d: number) {
               ? 0x637575
               : 0x88958e,
       );
-      if (d === roofDeck && z === -7) {
-        for (const h of [0.28, 0.64])
-          b(0, h, z - 0.46, 1, 0.052, 0.055, gold);
-        b(0, 0.32, z - 0.46, 0.055, 0.65, 0.055, dark);
-      }
       if (d === roofDeck)
         for (const side of [-1, 1]) {
           b(side * 0.46, 0.32, z, 0.05, 0.65, 0.055, dark);
@@ -669,7 +666,12 @@ export function rearGangway() {
   const lower = new Parts(), upper = new Parts();
   for (let x = -4; x <= 4; x++) {
     drawLanding(lower,rearStairs,{x,z:8,deck:2},2,x === switchback[0].x);
-    if (x % 2 === 0) lower.box(x, -0.22, 7.7, 0.13, 0.15, 1.58, dark);
+    // The Habitat wall ends 0.22 below the deck. Tie into the slab at
+    // its edge, then deepen the supports outside the window frames.
+    if (x % 2 === 0) {
+      lower.box(x, -0.19, 7.58, 0.13, 0.05, 0.16, dark);
+      lower.box(x, -0.255, 8.07, 0.13, 0.15, 0.82, dark);
+    }
   }
   for (const f of rearStairs.flights) {
     const parts = f.end.deck === roofDeck ? upper : lower;
@@ -695,7 +697,9 @@ export function roof() {
     b(s * 2.25, 2.39, 0, 0.05, 0.06, 15, frame);
     b(s * 0.53, 0.85, 7.5, 0.08, 1.7, 0.09, gold);
     for (const z of [-4, 0, 4]) {
-      b(s * 1.8, 2.05, z, 0.03, 0.6, 0.03, dark);
+      // Suspend the lamps from the sloped glazing at their actual height.
+      const hangerTop = 3.04 - 1.8 * Math.tan(Math.abs(tilt)) - 0.015;
+      b(s * 1.8, (hangerTop + 1.845) / 2, z, 0.03, hangerTop - 1.845, 0.03, dark);
       b(s * 1.8, 1.78, z, 0.52, 0.13, 0.52, 0xc3822c);
       b(s * 1.8, 1.67, z, 0.36, 0.12, 0.36, 0xffe794);
     }
