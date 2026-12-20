@@ -241,7 +241,7 @@ export function cabControls(
   canvas.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     if (!seated) {
-      if (!walkingLook() || pan) return;
+      if (!walkingLook() || pan || e.pointerType === "mouse") return;
       lookedAround = false;
       pan = { id: e.pointerId, x: e.clientX, y: e.clientY };
       canvas.setPointerCapture(e.pointerId);
@@ -366,7 +366,8 @@ export function cabControls(
   button.onclick = () => use();
   const ray = new T.Raycaster();
   canvas.addEventListener("click", (e) => {
-    if (seated || overview() || panel.open || (walkingLook() && lookedAround)) return;
+    if (seated || overview() || panel.open || document.pointerLockElement === canvas) return;
+    if (walkingLook() && e.pointerType !== "mouse" && lookedAround) return;
     const rect = canvas.getBoundingClientRect();
     ray.setFromCamera(
       new T.Vector2(

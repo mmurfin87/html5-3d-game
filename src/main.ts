@@ -218,7 +218,11 @@ addEventListener("pageshow", resize);
 let overview = true,
   fast = false;
 const el = (id: string) => document.getElementById(id)!;
-el("view").onclick = () => (overview = !overview);
+function toggleOverview(mouse: boolean) {
+  overview = !overview;
+  if (mouse && walkingLook()) captureMouse();
+}
+el("view").onclick = (e) => toggleOverview(e.pointerType === "mouse");
 el("time").onclick = () => (fast = !fast);
 const player = { x: 0, z: 0, deck: 1 };
 const walker = new Walker(player);
@@ -226,19 +230,51 @@ const keys = new Set<string>();
 const guns = mounts(vehicle, levels, walker, canvas, keys);
 let firstPerson = false;
 const walkingLook = () => firstPerson && !overview && !guns.active;
-function togglePerspective() {
+function togglePerspective(mouse: boolean) {
   if (cabUI.seated || guns.active) return;
   firstPerson = overview || !firstPerson;
   overview = false;
   if (firstPerson) {
     cabUI.walk.yaw = actor.rotation.y;
     cabUI.walk.pitch = -0.19;
+    if (mouse) captureMouse();
   } else {
     actor.rotation.y = cabUI.walk.yaw;
   }
 }
-el("perspective").onclick = togglePerspective;
+el("perspective").onclick = (e) => togglePerspective(e.pointerType === "mouse");
 const cabUI = cabControls(walker, journey, cockpit.root, cockpit.stick, cockpit.chart, camera, canvas, () => overview, keys,()=>weather.report, walkingLook);
+
+const mouseLocked = () => document.pointerLockElement === canvas;
+const canLook = () => walkingLook() && !cabUI.seated && !document.querySelector("dialog[open]");
+let hoverLook = false;
+function captureMouse() {
+  if (!canLook() || mouseLocked()) return;
+  // Embedded browsers may deny pointer lock. Keep mouse look within the canvas.
+  hoverLook = true;
+  canvas.requestPointerLock?.()?.catch(() => {
+    // Continue using hoverLook if the browser rejects the request.
+  });
+}
+function releaseMouse() {
+  hoverLook = false;
+  if (mouseLocked()) document.exitPointerLock();
+}
+document.addEventListener("pointerlockchange", () => {
+  hoverLook = false;
+  if (!canLook()) releaseMouse();
+});
+window.addEventListener("blur", releaseMouse);
+canvas.addEventListener("click", (e) => {
+  if (e.pointerType === "mouse") captureMouse();
+});
+document.addEventListener("mousemove", (e) => {
+  if (mouseLocked() && canLook()) cabUI.view.move(e.movementX * 0.0025, e.movementY * 0.0025);
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (hoverLook && !mouseLocked() && e.pointerType === "mouse" && canLook())
+    cabUI.view.move(e.movementX * 0.0025, e.movementY * 0.0025);
+});
 el("rate").onclick=()=>fast=!fast;
 const runButton = el("run");
 const stamina = el("stamina") as HTMLProgressElement;
@@ -261,11 +297,12 @@ addEventListener("keydown", (e) => {
 
   if (!e.repeat && !e.metaKey && !e.ctrlKey) {
     if (e.code === "KeyE" && (guns.active || !overview) && guns.use()) return;
+    if (hoverLook && e.code === "Escape") releaseMouse();
     if (guns.active && e.code === "Escape") return guns.leave();
     if (guns.active && e.code === "KeyR") guns.active.weapon.replaceCan();
     if (e.code === "KeyE") cabUI.use();
-    if (e.code === "KeyF") togglePerspective();
-    if (e.code === "KeyV" && !cabUI.seated && !guns.active) overview = !overview;
+    if (e.code === "KeyF") togglePerspective(true);
+    if (e.code === "KeyV" && !cabUI.seated && !guns.active) toggleOverview(true);
     if (e.code === "KeyT") fast = !fast;
   }
   if (guns.active && e.code === "Space") e.preventDefault();
@@ -517,7 +554,9 @@ function render() {
   );
   const help = overview
     ? ""
-    : eyes ? "Drag or IJKL to look · F for top down"
+    : eyes ? mouseLocked() ? "Esc to release mouse · F for top down"
+      : hoverLook ? "Move mouse to look · F for top down"
+      : "Click to capture mouse · Drag on touch · F for top down"
     : d === roofDeck ? "↑ Rail MG at bow · Rail MG midway"
     : d === 1 ? "Twin turrets · Midway along both side walls"
     : d >= 2 && z >= 7.5
@@ -627,6 +666,7 @@ const management=menu(new LocalStore(),walker,
   });
 management.onclose=()=>{keys.clear();viewportChanged=true;last=performance.now()};
 renderer.setAnimationLoop((now) => {
+  if ((mouseLocked() || hoverLook) && !canLook()) releaseMouse();
   if(management.open){last=now;carry=0;return;}
   carry += Math.min(0.15, (now - last) / 1000);
   last = now;
