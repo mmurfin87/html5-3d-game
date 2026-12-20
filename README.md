@@ -74,6 +74,8 @@ Open **Menu → Weather console** while walking or driving, or press **F8**. The
 
 In **Menu → Weather console**, choose **Seed a storm** and tap **Develop**. Try Downpour, Blizzard, Dense fog, Hail, Thunderstorm or Tornado. Pin an offset first to aim there. Otherwise the cell approaches the vehicle’s current position. Allow 15–45 climate seconds and watch the map, or close the console to see the approach from the cab. The storm keeps moving independently. A close pass or direct lightning hit is possible but not guaranteed. The severe weather map shows charge, rotation and recent strikes. Lightning and tornadoes currently cause no damage.
 
+To test snow, open **Menu → Weather console** or press **F8**, develop a **Blizzard** and select a greenhouse pane, solar section, deck or ground in the snow readout. Watch depth, load and temperature as the storm passes. Compare stacked and extended solar wings. Snow persists across saves. Jump to a warmer season to watch it melt.
+
 ## Cab doors
 
 Walk toward the port, patio or Engineering door from either side. It slides open automatically, stays open while you stand in the doorway and closes behind you. The overhead view lowers the walls so you can see the aisle.

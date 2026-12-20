@@ -1,3 +1,4 @@
+import { newSnow, snowStep } from "./snow.ts";
 import { discharge, disturbance, strikeModel, type Scenario } from "./severe.ts";
 import { conditions, evolve, type Cell } from "./fronts.ts";
 
@@ -7,6 +8,7 @@ export class Weather {
   seed = Math.floor(Math.random() * 4294967296);
   stormSeed = this.seed;
   cells: Cell[] = [];
+  snow = newSnow();
   drift = 0;
   strike = {...strikeModel};
   flash = 0;
@@ -63,6 +65,7 @@ export class Weather {
     this.nextStrike -= dt;
     for (let t=start+1;t<=this.climateTime;t++) {
       evolve(this.cells,this.seed,t,hour,road,this.#random);
+      snowStep(this.snow,conditions(this.seed,t,hour,0,road,this.cells),extension);
       // Physical strikes use climate time. Flash limits use real seconds.
       if (this.strike.time>=0 && t-this.strike.time<9) continue;
       let source: Cell | undefined, range=1200;

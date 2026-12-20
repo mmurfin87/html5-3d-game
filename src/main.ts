@@ -1,3 +1,5 @@
+import { snowCover } from "./snowCover.ts";
+import { snowReport } from "./snow.ts";
 import { shelterFog } from "./shelterFog.ts";
 import { reading } from "./atmosphere.ts";
 import { weatherLab } from "./weatherLab.ts";
@@ -42,6 +44,7 @@ const scene = new T.Scene();
 const camera = new T.PerspectiveCamera(44, 1, 0.06, 260);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.BasicShadowMap;
+const deposits = snowCover(scene);
 const sky = atmosphere(scene),
   road = highway(scene);
 const journey = new Journey();
@@ -257,7 +260,7 @@ function weatherReport(detail = false) {
   if (!detail) return weather.warning || weather.report;
   const air = weather.local;
   return weather.report + " · " + air.climate.season + " · " + Math.round(air.irradiance) + " W/m²" + "\nSurface · " + reading(air.surface)
-    + "\nUpper · " + reading(air.upper);
+    + "\nUpper · " + reading(air.upper) + "\n" + snowReport(weather.snow);
 }
 const cabUI = cabControls(walker, journey, cockpit.root, cockpit.stick, cockpit.chart, camera, canvas, () => overview, keys,weatherReport, walkingLook);
 
@@ -465,6 +468,7 @@ function render() {
   rear.top.visible = rear.base.visible &&
     (eyes || outside || rearFlight || (d === 2 && Math.abs(x) > 1.25));
   road(journey.distance);
+  deposits(weather.snow,journey.extension,journey.distance,canopy.visible,levels[0].visible,rear.base.visible);
   wheels.forEach((w) => (w.rotation.x = -journey.distance / 2.09));
   const light = daylightFactor(journey.hour, weather.local.hours) * (1-.45*weather.local.cloud);
   lampsGroup.visible = light < 0.72 && outside;

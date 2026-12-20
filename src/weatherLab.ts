@@ -1,3 +1,4 @@
+import { snowReport, surfaces } from "./snow.ts";
 import { scenarios, type Scenario } from "./severe.ts";
 import { reading, seasons, spacing, year } from "./atmosphere.ts";
 import type { Conditions } from "./fronts.ts";
@@ -39,6 +40,10 @@ export function weatherLab(w: Weather, j: Journey) {
           <label>Seed a storm <select>${scenarios.map(s=>`<option>${s}</option>`).join("")}</select></label>
           <button>Develop</button>
           <div role="status">Aims at the pin or vehicle position. Allow 15–45 climate seconds.</div>
+        </div>
+        <div class="loads">
+          <label>Snow <select>${surfaces.map(s=>`<option>${s.name}</option>`).join("")}</select></label>
+          <div></div>
         </div>
         <div class="inspect"><strong></strong><div class="layers"></div></div>
         Hover or use arrows to inspect. Click, tap or press Enter to pin an offset. Repeat to release.
@@ -105,8 +110,9 @@ export function weatherLab(w: Weather, j: Journey) {
     const recent = w.strike.time>=0 && w.climateTime-w.strike.time<30
       ? " · Strike: "+w.strike.target+" ("+Math.round(w.climateTime-w.strike.time)+"s ago)" : "";
     const storm = vehicleWeather(air)+recent;
+    const loads=snowReport(w.snow);
     if (!panel.open) {
-      hud.textContent = `${c.season} · ${storm}\n${layers(air)}`;
+      hud.textContent = `${c.season} · ${storm}\n${layers(air)}\n${loads}`;
       return;
     }
     if (seeded && !w.cells.includes(seeded)) {
@@ -119,6 +125,10 @@ export function weatherLab(w: Weather, j: Journey) {
       (c.blend ? `\n${c.from} → ${c.to} ${Math.round(c.blend*100)}%` : "");
     panel.querySelector(".vehicle .layers")!.textContent = layers(air);
     panel.querySelector(".storm")!.textContent = storm;
+    const deposit=w.snow[panel.querySelector<HTMLSelectElement>(".loads select")!.selectedIndex];
+    panel.querySelector(".loads div")!.textContent =
+      `${(deposit.depth*100).toFixed(1)} cm · ${deposit.mass.toFixed(2)} kg/m² · ${deposit.temperature.toFixed(1)}°C`;
+    panel.querySelector(".vehicle .layers")!.textContent += "\n"+loads;
     inspect(cursor);
     panel.querySelector(".legend")!.textContent = layer.selectedIndex===4 ? "Violet shows charge. Gold marks rotation. White marks the latest strike." : layer.selectedIndex===3 ? "Visibility · red below 10 m, gold below 100 m, teal above." : layer.selectedIndex===2
       ? "Rain teal · snow white · sleet blue · hail gold. Brighter means heavier."

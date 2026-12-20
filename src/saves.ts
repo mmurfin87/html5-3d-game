@@ -1,3 +1,4 @@
+import { newSnow, bare, surfaces } from "./snow.ts";
 import { strikeModel } from "./severe.ts";
 import { turretEntries, wallKey } from "./walls.ts";
 import { Journey } from "./power.ts";
@@ -51,7 +52,7 @@ export function capture(
     savedAt: Date.now(),
     layout: getLayout(),
     journey: { ...j, throttle: 0 },
-    weather: { ...weather, strike: {...weather.strike}, cells: structuredClone(weather.cells) },
+    weather: { ...weather, snow: structuredClone(weather.snow), strike: {...weather.strike}, cells: structuredClone(weather.cells) },
     settings,
     player: { ...w.p },
     route: w.route ? structuredClone(w.route) : null,
@@ -130,7 +131,14 @@ export function decode(raw: string): Save {
     for (const c of s.weather.cells)
       Object.assign(c,{airMass:0,windTarget:0,shearBoost:0,spin:false});
   }
+  if (s.weather && !Object.hasOwn(s.weather,"snow")) s.weather.snow=newSnow();
   fields(s.weather, new Weather());
+  check(Array.isArray(s.weather.snow) && s.weather.snow.length===surfaces.length);
+  for(const deposit of s.weather.snow) {
+    fields(deposit,bare);
+    check(within(deposit.temperature,-150,150) && within(deposit.mass,0,1e6)
+      && within(deposit.depth,deposit.mass/400,deposit.mass/80));
+  }
   fields(s.weather.strike,strikeModel);
   check(within(s.weather.strike.intensity,0,1) && s.weather.strike.target.length<40);
   check(Array.isArray(s.weather.cells) && s.weather.cells.length <= 96);

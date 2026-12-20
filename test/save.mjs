@@ -164,3 +164,18 @@ test("rotation and strikes survive reload, older cells migrate without rotation"
     for(const key of ["spin","airMass","windTarget","shearBoost"]) delete cell[key];
   assert.equal(decode(JSON.stringify(save)).weather.cells[0].spin,false);
 });
+
+test("snow depth and mass round-trip and older saves start bare",()=>{
+  const w=new Weather();
+  w.trigger("Blizzard",0,0);
+  w.step(55,1,1,12,0,1);
+  const save=capture(new Journey(),new Walker({...spawn}),w,{...settings});
+  const loaded=decode(JSON.stringify(save));
+  assert.deepEqual(loaded.weather.snow,w.snow);
+  w.snow[0].mass=0;
+  assert.ok(save.weather.snow[0].mass>0);
+  save.weather.snow[0].depth=-1;
+  assert.throws(()=>decode(JSON.stringify(save)));
+  delete save.weather.snow;
+  assert.ok(decode(JSON.stringify(save)).weather.snow.every(s=>s.mass===0 && s.depth===0));
+});

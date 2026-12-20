@@ -250,7 +250,11 @@ Use the world wind vector including gusts for exposed movement. Above 45 km/h pr
 
 ### Stage 5 · Persistent snow
 
-Register exposed upward surfaces including greenhouse panes, all eight solar sections, roofs, decks and ground. Track depth and kg/m² separately. Slope, temperature, shelter, compaction, wind redistribution and solar melt control coverage. Progress from flecks to opaque glass and rounded drifts. Preserve deposits through saves and spring thaw. Report local gusts, hail impacts, strike targets and snow loads to future component systems. Damage, traction, repairs and water collection are separate work.
+Each climate second, update 20 greenhouse panes, eight sliding solar sections, seven exterior deck zones and one regional ground deposit. Roads and terrain share that deposit as the vehicle travels. Store temperature, depth and load (kg/m²) for each surface. Existing saves start bare. Seeking to a season preserves the current pack so the developer can test thaw without replaying a winter.
+
+For pacing, each climate second deposits 1/120 of the hourly water equivalent in snow and a quarter of that in sleet before accounting for temperature, slope and shelter. Stacked solar sections shelter the panels beneath them. Extended wings shelter the side catwalks. Compaction reduces depth while preserving load. Strong crosswinds move loose snow onto leeward glass and blow some off the vehicle. Sun, warmth and rain drive melt.
+
+Coverage builds from scattered patches to opaque glass. Visible thickness is capped for moving parts and walkway clearance while stored depth and load continue to grow. Display peak glass and solar loads and allow individual inspection in the weather console. Damage, traction, charging penalties and water collection remain separate work.
 
 ### Stage 6 · Physical weather station and forecasts
 
