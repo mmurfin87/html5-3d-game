@@ -533,7 +533,11 @@ export function chassis() {
   b(3.46, 0.61, z, 0.06, 0.055, 1, gold);
   b(4, 0.61, -10.46, 1, 0.055, 0.06, gold);
   for (const x of [3.46, 4.46]) b(x, 0.3, -10.46, 0.055, 0.62, 0.055, steel);
-  b(4.4, 0.62, -9.95, 0.07, 0.07, 1, gold);
+  // Follow the patio edge and stop short of the Engineering wall trim.
+  const front = -10.46, rear = -7.65;
+  b(4.46, 0.62, (front + rear) / 2, 0.07, 0.07, rear - front, gold);
+  for (const post of [-9.5, -8.5, rear])
+    b(4.46, 0.3, post, 0.055, 0.62, 0.055, steel);
   b(1, 0.6, -9.49, 1, 0.065, 0.06, gold);
   for (const x of [0.54, 1.46]) b(x, 0.29, -9.49, 0.05, 0.62, 0.05, steel);
   for (let i = 0; i < 14; i++)
@@ -545,8 +549,6 @@ export function chassis() {
     for (const k of [-1, 1])
       b(x + k * 0.3, -0.22, -9.94, 0.44, 0.25, 0.1, 0xfffedd);
     b(x, -3, -9.94, 0.25, 0.19, 0.18, black);
-    if (s === 1) b(s * 4.36, 0.53, -8.48, 0.059, 0.068, 2.25, gold);
-    b(s * 4.36, 0.27, -9.56, 0.068, 0.56, 0.07, gold);
     b(s * 4, -0.33, 0.1, 1.1, 0.29, 15, yellow);
     for (let i = -1; i <= 1; i++) {
       b(s * 3.98, -1.32, i * 1.68, 1.8, 1.51, 1.57, black);
@@ -760,11 +762,9 @@ export function fittings() {
     for (let i = 0; i < 9; i++) {
       b(s * 3.69, -0.68 - i * 0.17, -8.6, 0.062, 0.07, 1.26, 0xaa651c);
     }
-    b(s * 3.97, 0.5, -9.57, 0.05, 0.87, 0.05, gold);
-    b(s * 3.97, 0.92, -8.48, 0.06, 0.05, 2.2, gold);
-
-    for (let j = 0; j < 3; j++)
-      light.box(s * 3.99, 0.32, -9.62 + j * 0.32, 0.1, 0.09, 0.2, 0xffb244);
+    // Mount the amber markers on the headlight housings below the walkways.
+    for (let j = -1; j <= 1; j++)
+      light.box(s * 3.99 + j * 0.14, 0.21, -9.57, 0.1, 0.09, 0.2, 0xffb244);
   }
   for (let j = 0; j < 4; j++)
     light.box(-2.95 + j * 0.84, 1.71, -9.59, 0.42, 0.09, 0.12, 0xe2ffff);

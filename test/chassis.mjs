@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Box3, Matrix4, Raycaster, Vector3 } from "three";
-import { chassis } from "../src/model.ts";
+import { chassis, fittings } from "../src/model.ts";
 
 test("each axle batches both wheels and rotates them around their original centers", () => {
   const { wheels } = chassis();
@@ -55,4 +55,20 @@ test("service gangway has low rails and open sightlines on both sides", () => {
       assert.ok(ray.intersectObject(body).length);
     }
   }
+});
+
+test("cab side passages stay clear and the patio rail stops before the wall", () => {
+  const parts = [chassis().shell, fittings()];
+  for (const part of parts) part.updateMatrixWorld();
+  const ray = new Raycaster(new Vector3(), new Vector3(1, 0, 0), 0, 0.8);
+  for (const x of [-4.45, 3.55]) {
+    for (const y of [0.53, 0.62, 0.92]) {
+      ray.ray.origin.set(x, y, -8);
+      assert.equal(ray.intersectObjects(parts).length, 0);
+    }
+  }
+  ray.ray.origin.set(4, 0.62, -8);
+  assert.ok(ray.intersectObjects(parts).length);
+  ray.ray.origin.z = -7.55;
+  assert.equal(ray.intersectObjects(parts).length, 0);
 });
