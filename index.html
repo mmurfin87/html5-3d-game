@@ -475,6 +475,18 @@
         #editor .editActions button {font-size:12px;padding:7px}
       }
       #menu {position:static;padding:5px 10px;margin-top:6px;font-size:12px}
+
+      .mounted #controls > :not(#gunnery) {display:none}
+      #mount {left:50%;top:28%;transform:translateX(-50%);white-space:nowrap;color:#ffd482}
+      #gunnery {position:absolute;inset:0;text-align:center}
+      #gunnery div {display:inline-grid;background:#101c27ed;padding:10px 14px;gap:5px;border-radius:10px;margin-top:12px;font:bold 14px monospace}
+      #gunnery progress {width:100%}
+      #gunnery span {font:12px system-ui}
+      #gunnery button {bottom:6%;padding:14px 12px}
+      #fire {right:4%;background:#983b20}
+      #reload {left:50%;transform:translateX(-50%)}
+      #dismount {left:4%}
+      #gunnery::after {content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:24px;height:24px;border:1px solid white;border-radius:50%;background:radial-gradient(white 2px,transparent 2px);box-shadow:0 0 3px black,inset 0 0 3px black}
     </style>
   </head>
   <body>
@@ -482,6 +494,13 @@
       <canvas aria-label="Homeship"></canvas>
       <div id="hud">
         <div id="controls">
+          <button id="mount" hidden></button>
+          <div id="gunnery" hidden>
+            <div><output id="readout"></output><progress id="supply" max="100" aria-label="Weapon status"></progress>
+              <span>Mouse, drag or WASD to aim · Hold fire or Space</span></div>
+            <button id="dismount">E · Exit</button><button id="reload">R · Reload</button>
+            <button id="fire">Fire</button>
+          </div>
           <div id="driver">
             <div><span id="conditions"></span><button id="driverMenu">Menu</button>
               <button id="cabLight" title="B · Toggle cab lights">Cab · Off</button>

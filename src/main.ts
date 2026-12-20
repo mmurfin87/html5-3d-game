@@ -1,3 +1,4 @@
+import { mounts } from "./mounts.ts";
 import {menu} from "./menu.ts";
 import {LocalStore,capture} from "./saves.ts";
 import {setLayout,type Layout} from "./ship.ts";
@@ -222,6 +223,7 @@ el("time").onclick = () => (fast = !fast);
 const player = { x: 0, z: 0, deck: 1 };
 const walker = new Walker(player);
 const keys = new Set<string>();
+const guns = mounts(levels[roofDeck], walker, canvas, keys);
 const cabUI = cabControls(walker, journey, cockpit.root, cockpit.stick, cockpit.chart, camera, canvas, () => overview, keys,()=>weather.report);
 el("rate").onclick=()=>fast=!fast;
 const runButton = el("run");
@@ -244,10 +246,14 @@ addEventListener("keydown", (e) => {
   if (e.key.startsWith("Arrow")) e.preventDefault();
 
   if (!e.repeat && !e.metaKey && !e.ctrlKey) {
+    if (e.code === "KeyE" && (guns.active || !overview) && guns.use()) return;
+    if (guns.active && e.code === "Escape") return guns.leave();
+    if (guns.active && e.code === "KeyR") guns.active.weapon.replaceCan();
     if (e.code === "KeyE") cabUI.use();
-    if (e.code === "KeyV" && !cabUI.seated) overview = !overview;
+    if (e.code === "KeyV" && !cabUI.seated && !guns.active) overview = !overview;
     if (e.code === "KeyT") fast = !fast;
   }
+  if (guns.active && e.code === "Space") e.preventDefault();
   keys.add(e.key.toLowerCase());
 });
 addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
@@ -279,6 +285,8 @@ function step(dt: number) {
     overview = false;
   const horizontal = cabUI.seated ? 0 : held("d", "right") - held("a", "left");
   const vertical = cabUI.seated ? 0 : held("s", "down") - held("w", "up");
+  guns.step(dt, horizontal, vertical);
+  if (guns.active) return;
   if (horizontal || vertical) {
     cabUI.facing.x = horizontal;
     cabUI.facing.z = vertical;
@@ -416,12 +424,13 @@ function render() {
   }
   const blendSeat=overview?0:T.MathUtils.smoothstep(seatBlend,0,1);
   details.visible=outside || blendSeat>0.97;
-  actor.visible=blendSeat<0.35;
+  actor.visible=!guns.active && blendSeat<0.35;
   if(blendSeat){
     camera.position.lerp(new T.Vector3(cabUI.seat.x,1.24,cabUI.seat.z-0.17),blendSeat);
     camera.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(view.pitch,view.yaw,0,"YXZ")),blendSeat);
   }
-  const fov=44+blendSeat*20;
+  guns.render(camera, overview);
+  const fov=guns.active ? 68 : 44+blendSeat*20;
   if(camera.fov!==fov){
     camera.fov=fov;
     camera.updateProjectionMatrix();
@@ -476,6 +485,7 @@ function render() {
   );
   const help = overview
     ? ""
+    : d === roofDeck ? "↑ Twin turret at bow · Rail MG midway"
     : d >= 2 && z >= 7.5
       ? "Roof  ↓ → ↑　·　Greenhouse  ↓ ← ↑"
     : d === -2 && !walker.route ? "↓ Return to stairs　·　→ Climb"
@@ -576,6 +586,7 @@ const management=menu(new LocalStore(),walker,
     viewportChanged=true;
   },applyLayout,()=>{
     keys.clear();
+    guns.leave();
     cabUI.pause();
   });
 management.onclose=()=>{keys.clear();viewportChanged=true;last=performance.now()};
