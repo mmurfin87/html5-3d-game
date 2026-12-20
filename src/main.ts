@@ -432,6 +432,7 @@ function step(dt: number) {
       stats.snowPhysicsMs+=performance.now()-start;
     }
   }
+  station.spin(dt,journey.speed);
   if (
     held("d", "right") ||
     held("a", "left") ||

@@ -1,3 +1,4 @@
+import {Anemometer} from "./anemometer.ts";
 import {powerBoard} from "./model.ts";
 import * as T from "three";
 import {Receiver, arc, gates, closeGates, closeRange, edge, range, sweepSeconds} from "./radar.ts";
@@ -140,19 +141,23 @@ export function weatherStation(roof:T.Group, barometer:T.Group, texture:T.Canvas
   for(let i=0;i<3;i++){
     const a=i*2*Math.PI/3;
     box(cups,.11*Math.sin(a),0,.11*Math.cos(a),.02,.02,.22,steel).rotation.y=a;
-    box(cups,.215*Math.sin(a),0,.215*Math.cos(a),.08,.08,.085,ivory).rotation.y=a;
+    box(cups,.215*Math.sin(a),0,.215*Math.cos(a),.08,.08,.085,i===0 ? gold : ivory).rotation.y=a;
   }
   const probe=mount("probe",-.46,.96,-3);
   for(let i=-2;i<=2;i++) box(probe,0,i*.038,0,.17,.025,.17,ivory);
-  let last=-1, previous=0;
+  const meter=new Anemometer();
+  function spin(dt:number, truckSpeed:number){
+    const {surface,gust}=weather.local;
+    meter.step(dt,surface,gust,truckSpeed);
+    cups.rotation.y=meter.angle;
+    vane.rotation.y=meter.vane;
+  }
+  let last=-1;
   function update(road:number){
     rx.observe(weather,road);
     const d=rx.online, current=rx.history.at(-1);
     if(d.scanner && d.receiver) scanner.rotation.y=-rx.angle;
     const t=weather.elapsed;
-    if(current?.bearing!==undefined) vane.rotation.y=Math.PI-current.bearing;
-    cups.rotation.y+=(current?.speed??0)*.14*Math.max(0,Math.min(1.2,t-previous));
-    previous=t;
     if(t>=last && t-last<.125) return;
     last=t;
     const panel=document.getElementById("radar")!;
@@ -195,5 +200,5 @@ export function weatherStation(roof:T.Group, barometer:T.Group, texture:T.Canvas
       trend.stroke();
     });
   }
-  return {update,rx};
+  return {update,rx,spin};
 }
