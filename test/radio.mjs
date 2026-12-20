@@ -95,3 +95,23 @@ test("manual trigger replaces an active broadcast and reschedules automatic traf
   assert.equal(at(100),event);
   assert.equal(at(300).channel,1);
 });
+
+test("signal overrides follow individual stations and respect silence and noise",()=>{
+  const turns=conversations[0];
+  const event={start:0,channel:1,turns};
+  const levels=new Map([[turns[0].source[0],0],[turns[1].source[0],1]]);
+  const bands=t=>spectrum(t,0,0,()=>.4,event,levels);
+  assert.equal(bands(1)[0].received,false);
+  assert.equal(bands(11)[0].received,false);
+  assert.equal(bands(6)[0].level,1);
+  assert.ok(bands(6).slice(1).every(b=>!b.received));
+  assert.ok(bands(5).every(b=>!b.received));
+  levels.set(turns[1].source[0],.05);
+  assert.equal(bands(6)[0].received,false);
+  levels.delete(turns[0].source[0]);
+  event.channel=10;
+  assert.equal(bands(1)[9].received,true);
+  assert.equal(bands(6)[9].received,false);
+  event.turns=conversations[1];
+  assert.deepEqual(bands(1),spectrum(1,0,0,()=>.4,event));
+});

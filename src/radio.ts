@@ -115,7 +115,8 @@ export function propagation(road:number,x:number,y:number,charge:Charge){
 }
 
 type Broadcast=ReturnType<ReturnType<typeof schedule>>;
-export function spectrum(time:number,seed:number,road:number,charge:Charge,event:Broadcast){
+export function spectrum(time:number,seed:number,road:number,charge:Charge,event:Broadcast,
+                         overrides?:ReadonlyMap<string,number>){
   let phase=time-event.start;
   const turn=event.turns.find(({duration})=>{
     if(phase<duration) return true;
@@ -132,7 +133,8 @@ export function spectrum(time:number,seed:number,road:number,charge:Charge,event
     const link=tx ? propagation(road,east*1000,north*1000,charge) : idle;
     const ripple=Math.sin(i*75.8+time*13+seed)**2;
     const noise=.035+.055*ripple+(1-link.path)**2*(.16+.18*Math.sin(time*1.7+i)**2);
-    const carrier=power*link.strength*(.92+.08*Math.cos(phase*4+i));
+    const fixed=tx && overrides?.get(name);
+    const carrier=fixed ?? power*link.strength*(.92+.08*Math.cos(phase*4+i));
     const received=carrier>noise+.09;
     return {...link,name,phase,clip:tx?.clip,upcoming,noise,level:received?carrier:noise,received};
   });
@@ -142,6 +144,7 @@ export function radioReceiver(weather:Weather){
   const canvas=document.querySelector<HTMLCanvasElement>("#spectrum")!;
   const c=canvas.getContext("2d")!;
   const broadcast=schedule();
+  const overrides=new Map<string,number>();
   let last=-1,selected=0,status="";
   let requested:Parameters<typeof broadcast>[1];
   function trigger(channel:number,index:number){
@@ -168,7 +171,7 @@ export function radioReceiver(weather:Weather){
     if(selected===channel && t>=last && t-last<.1) return;
     last=t;
     selected=channel;
-    const bands=spectrum(t,weather.seed,road,ionosphere(weather.seed,weather.climateTime,hour,road),event);
+    const bands=spectrum(t,weather.seed,road,ionosphere(weather.seed,weather.climateTime,hour,road),event,overrides);
     const active=reception=bands[channel-1];
     const label=active.received?"RX":"SQL";
     status="CH "+channel+" · "+(active.received
@@ -221,5 +224,5 @@ export function radioReceiver(weather:Weather){
     c.stroke(signal);
     return true;
   }
-  return {canvas,update,trigger,get reception(){return reception;},get status(){return status;}};
+  return {canvas,update,trigger,overrides,get reception(){return reception;},get status(){return status;}};
 }

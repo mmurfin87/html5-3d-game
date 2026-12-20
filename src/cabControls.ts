@@ -167,6 +167,35 @@ export function cabControls(
     const duration=Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");
     radioCall.add(new Option(turns[0].source[0]+" ↔ "+turns[1].source[0]+" · "+duration,String(i)));
   });
+  const levels=panel.querySelector<HTMLFieldSetElement>("#radioLevels")!;
+  function showLevels(){
+    const turns=conversations[radioCall.selectedIndex];
+    levels.querySelectorAll<HTMLInputElement>('input[type="range"]').forEach((slider,i)=>{
+      const station=turns[i].source[0];
+      const label=levels.querySelectorAll("label")[i];
+      const manual=label.querySelector("input")!;
+      const value=label.querySelector("output")!;
+      label.querySelector("span")!.textContent=station;
+      slider.setAttribute("aria-label",station+" signal strength");
+      const fixed=radio.overrides.get(station);
+      manual.checked=fixed!==undefined;
+      slider.value=String(Math.round((fixed ?? .5)*100));
+      function display(){
+        value.value=manual.checked ? slider.value+"%" : "Auto";
+        slider.setAttribute("aria-valuetext",value.value);
+      }
+      function apply(){
+        if(manual.checked) radio.overrides.set(station,slider.valueAsNumber/100);
+        else radio.overrides.delete(station);
+        display();
+      }
+      manual.onchange=apply;
+      slider.oninput=()=>{manual.checked=true;apply();};
+      display();
+    });
+  }
+  radioCall.onchange=showLevels;
+  showLevels();
   for(let i=1;i<=channels;i++) radioChannel.add(new Option("CH "+i,String(i)));
   panel.querySelector<HTMLButtonElement>("#radioStart")!.onclick=()=>{
     channel=Number(radioChannel.value);
