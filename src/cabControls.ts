@@ -14,7 +14,7 @@ export function cabControls(
   canvas: HTMLCanvasElement,
   overview: () => boolean,
   keys: Set<string>,
-  weather: () => string,
+  weather: (detail?: boolean) => string,
   walkingLook: () => boolean,
 ) {
   const panel = document.querySelector("dialog")!;
@@ -77,7 +77,7 @@ export function cabControls(
         return (
           (j.daylight ? "Daylight" : "Night") +
           "   ·   Sunrise 06:00   ·   Sunset 18:00\n" +
-          weather()
+          weather(true)
         );
       case "map":
         return (

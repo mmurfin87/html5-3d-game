@@ -121,3 +121,16 @@ test("legacy Electronics positions move inboard of the new wheel clearance", () 
     assert.equal(decode(JSON.stringify(save)).player.x, sign * 2.25);
   }
 });
+
+test("atmosphere resumes and pre-climate saves inherit simulation time", () => {
+  const save = snapshot();
+  save.weather.climateTime = 3700;
+  assert.deepEqual(decode(JSON.stringify(save)).weather, save.weather);
+  save.weather.seed = -1;
+  assert.throws(() => decode(JSON.stringify(save)));
+  delete save.weather.seed;
+  delete save.weather.stormSeed;
+  delete save.weather.climateTime;
+  const loaded = decode(JSON.stringify(save));
+  assert.equal(loaded.weather.climateTime,save.weather.elapsed);
+});

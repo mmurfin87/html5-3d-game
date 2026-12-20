@@ -1,7 +1,14 @@
 // Storm fronts use simulation time. Flashes have a separate real-time cooldown.
 export class Weather {
   elapsed = 0;
-  clearFor = 38 + Math.random() * 42;
+  climateTime = 0;
+  seed = Math.floor(Math.random() * 4294967296);
+  stormSeed = this.seed;
+  private random() {
+    this.stormSeed = (Math.imul(this.stormSeed, 1664525) + 1013904223) >>> 0;
+    return this.stormSeed / 4294967296;
+  }
+  clearFor = 38 + this.random() * 42;
   duration = 0;
   age = 0;
   severe = false;
@@ -35,28 +42,29 @@ export class Weather {
           " km/h"
       : "Clear";
   }
-  step(dt: number, rate: number) {
+  step(dt: number, rate: number, climateRate = 1) {
     const sim = dt * rate;
     this.elapsed += sim;
+    this.climateTime += sim * climateRate;
     this.flash = Math.max(0, this.flash - dt * 4);
     this.nextStrike -= dt;
     if (this.duration === 0) {
       this.clearFor -= sim;
       if (this.clearFor > 0) return;
-      this.duration = 28 + Math.random() * 18;
-      this.severe = Math.random() < 0.45;
-      this.direction = Math.random() < 0.5 ? -1 : 1;
+      this.duration = 28 + this.random() * 18;
+      this.severe = this.random() < 0.45;
+      this.direction = this.random() < 0.5 ? -1 : 1;
       this.age = 0;
     }
     this.age += sim;
     this.drift += this.wind * dt;
     if (this.strength > 0.7 && this.nextStrike <= 0) {
       this.flash = 1;
-      this.nextStrike = 6 + Math.random() * 8;
+      this.nextStrike = 6 + (this.seed % 801) / 100;
     }
     if (this.age >= this.duration) {
       this.duration = 0;
-      this.clearFor = 85 + Math.random() * 130;
+      this.clearFor = 85 + this.random() * 130;
     }
   }
 }

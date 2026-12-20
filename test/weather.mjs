@@ -49,3 +49,40 @@ test("driver commands work with arrays deployed and emergency stop", () => {
   j.step(1);
   assert.ok(j.extension > 0);
 });
+
+import { atmosphere, climate } from "../src/atmosphere.ts";
+
+test("five-minute blends straddle every season boundary including New Year", () => {
+  for (let t = 1200; t <= 4800; t += 1200) {
+    assert.equal(climate(t-150).blend, 0);
+    assert.equal(climate(t).blend, .5);
+    assert.equal(climate(t+150).blend, 0);
+    assert.equal(climate(t).temperature, (climate(t-150).temperature + climate(t+150).temperature)/2);
+    assert.equal(climate(t+150).temperature, climate(t+1050).temperature);
+  }
+  assert.deepEqual(climate(4800), climate(0));
+});
+
+test("air is repeatable, spatially continuous and varies by seed, layer and time", () => {
+  const at = (x, t=70, seed=45) => atmosphere(seed,t,14,x,-500);
+  const a = at(500);
+  assert.deepEqual(a, at(500));
+  assert.notDeepEqual(a.surface, a.upper);
+  assert.notDeepEqual(a.surface, at(500,70,46).surface);
+  assert.notDeepEqual(a.upper, at(500,71).upper);
+  assert.notDeepEqual(a.surface, at(1500).surface);
+  for (const layer of ["surface","upper"]) {
+    for (const key in a[layer]) {
+      assert.ok(Math.abs(at(499.999)[layer][key]-at(500.001)[layer][key]) < .001);
+    }
+  }
+});
+
+test("developer rate changes only the climate clock", () => {
+  const w = new Weather();
+  w.step(1,8,60);
+  assert.equal(w.climateTime,480);
+  w.step(1,8,0);
+  assert.equal(w.climateTime,480);
+  assert.equal(w.elapsed,16);
+});

@@ -1,3 +1,5 @@
+import { atmosphere as sampleAir, reading } from "./atmosphere.ts";
+import { weatherLab } from "./weatherLab.ts";
 import { mounts } from "./mounts.ts";
 import {menu} from "./menu.ts";
 import {LocalStore,capture} from "./saves.ts";
@@ -245,7 +247,14 @@ function togglePerspective(mouse: boolean) {
   }
 }
 el("perspective").onclick = (e) => togglePerspective(e.pointerType === "mouse");
-const cabUI = cabControls(walker, journey, cockpit.root, cockpit.stick, cockpit.chart, camera, canvas, () => overview, keys,()=>weather.report, walkingLook);
+const lab = weatherLab(weather, journey);
+function weatherReport(detail = false) {
+  if (!detail) return weather.report;
+  const air = sampleAir(weather.seed, weather.climateTime, journey.hour, 0, journey.distance * 1.8);
+  return weather.report + " · " + air.climate.season + "\nSurface · " + reading(air.surface)
+    + "\nUpper · " + reading(air.upper);
+}
+const cabUI = cabControls(walker, journey, cockpit.root, cockpit.stick, cockpit.chart, camera, canvas, () => overview, keys,weatherReport, walkingLook);
 
 const mouseLocked = () => document.pointerLockElement === canvas;
 const canLook = () => (walkingLook() || cabUI.seated || guns.active) && !document.querySelector("dialog[open]");
@@ -298,6 +307,17 @@ const status = document.querySelector("#deck")!,
   speed = document.querySelector("#speed")!;
 addEventListener("keydown", (e) => {
   if(management.open)return;
+  if (e.code === "F8" && !e.repeat) {
+    e.preventDefault();
+    if (lab.panel.open) lab.panel.close();
+    else if (!document.querySelector("dialog[open]")) {
+      keys.clear();
+      releaseMouse();
+      lab.open();
+    }
+    return;
+  }
+  if (lab.panel.open) return;
   if (document.querySelector("dialog")!.open) {
     if (e.code === "KeyE" && !e.repeat) cabUI.use();
     return;
@@ -339,7 +359,7 @@ let phase = 0,
 function step(dt: number) {
   cabUI.view.step(dt);
   frameSeconds+=dt;
-  weather.step(dt,fast?8:1);
+  weather.step(dt,fast?8:1,lab.rate());
   seatBlend=T.MathUtils.clamp(seatBlend+(cabUI.seated?1:-1)*dt*2,0,1);
   for (let i = 0; i < (fast ? 8 : 1); i++) journey.step(dt);
   if (

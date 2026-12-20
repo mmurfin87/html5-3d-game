@@ -113,7 +113,14 @@ export function decode(raw: string): Save {
   check(s?.version === 1 && within(s.savedAt, 0, 8.64e15));
   const { journey: j, settings: v, player: p } = s;
   fields(j, new Journey());
+  // Saves predating the atmosphere have only the storm timer.
+  if (s.weather && typeof s.weather === "object" && !("seed" in s.weather) && !("stormSeed" in s.weather)) {
+    Object.assign(s.weather, { seed: 1, stormSeed: 1, climateTime: Reflect.get(s.weather, "elapsed") });
+  }
   fields(s.weather, new Weather());
+  for (const seed of [s.weather.seed, s.weather.stormSeed])
+    check(Number.isInteger(seed) && within(seed, 0, 0xffffffff));
+  check(s.weather.elapsed >= 0 && s.weather.climateTime >= 0);
   fields(v, {
     overview: false,
     fast: false,

@@ -186,3 +186,54 @@ With the Stairs brush, tap once to place a flight and tap the same cell again to
 ### Shared staircase platforms
 
 All levels places two reversible flights as one edit. Each rises one deck over two cells toward the bow. Only the matching end and start platforms may overlap. The shared Habitat platform needs a walkable side exit. Vertical input selects the outgoing flight, and sideways movement leaves the stairs. Both connections count for reachability and a saved climb retains its destination. Express flights retain their separate no-stop behavior.
+
+## Environment and weather
+
+The environment is the first adversary. Give players time to spot an approaching front, read the instruments and decide whether to keep driving, stop or stow exposed equipment. Clear intervals reward charging. Gentle rain will eventually replenish water. A storm should leave evidence behind after the sky clears.
+
+### Stage 1 · Atmospheric foundation
+
+One year takes 80 simulation minutes at 1× or ten real minutes at 8×. Every season owns 20 minutes. Blend climate targets smoothly for five minutes centered on each boundary, including the year wrap. Spring starts halfway through the thaw, reaches full strength at 02:30, holds until 17:30 and yields completely to summer at 22:30. At 20:00 the weights are equal. Weather patterns continue across every boundary.
+
+| Season | Minutes | Base °C | Relative humidity | Wind scale km/h | Planned daylight hours | Character |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| Spring | 0–20 | 14 | 75% | 20 | 12 | Thaw, showers, rotating storms |
+| Summer | 20–40 | 29 | 50% | 12 | 16 | Long charging windows, heat, violent isolated storms |
+| Autumn | 40–60 | 11 | 80% | 30 | 10 | Fog, sustained rain, gales and early snow |
+| Winter | 60–80 | −12 | 70% | 24 | 7 | Accumulation, blizzards and cold clear spells |
+
+**How the simulation works.** Sample a world grid spaced 500 m apart. The road runs along its forward axis. Convert journey distance to metres at 1.8 m per game unit. Each query evaluates the four surrounding grid points at the same simulation time and blends them bilinearly. Crossing a cell edge or reversing direction preserves continuity. The vehicle can sit still while pressure patterns pass overhead.
+
+Each point has a surface layer and an upper layer around 5 km. Seeded travelling waves generate pressure anomalies over minutes. Their gradients steer horizontal winds. The layers share a broad pattern while the upper layer also has a faster disturbance. Seasonal baselines, pressure anomalies and the existing day cycle influence temperature and humidity. Compare pressure changes within each layer because their reference pressures differ. Wind bearings describe travel toward a direction clockwise from road forward.
+
+This is a procedural approximation. Grid points have no stored history and exchange no mass or heat. Evaluating them on demand makes distant queries cheap and avoids creating new weather when terrain streams in. The fixed simulation clock, journey position, hour and seed reproduce the field. Save those inputs and the storm generator state. Older saves inherit elapsed simulation time. Later stages must separately save evolving storm objects, observations and deposits.
+
+**Testing.** Press F8 during play. Scrub the year, jump to a season midpoint, change the climate clock multiplier or switch the pressure map between layers. The 17 × 17 samples span 8 km per side with the vehicle at the center. Blue denotes low pressure and amber high pressure. A zero rate holds the climate clock while the day and vehicle continue. Closing restores 1×. Saving retains the selected time. The cab weather report shows both layers. Existing rain, hail, gust effects and lightning still use their own timers.
+
+### Stage 2 · Fronts, storm cells and sunlight
+
+Use the grid as the background for smaller, persistent storm objects. Look for cooling aloft over warm moist air, falling surface pressure, saturation and lift. Track dew point, pressure tendency, instability, shear, cloud water and ground temperature. Spawn a cell once in a favorable region. Give it a world center, radius, motion, moisture, charge and growth, mature and decay phases. Steer it with upper winds and let precipitation cool the surface and deplete its supply. Generate cells beyond radar range and retain them until they dissipate or are safely out of reach. Radar and the vehicle must query the same cells.
+
+Aim for 5–15 minute pressure systems, 2–8 minute fronts, 30–180 second storms and 5–30 second cores. Allow several showers with clear breaks under one low. Cold fronts bring gusts and rapid cooling. Warm fronts bring widespread rain. Stalled fronts prolong exposure. High pressure favors clearing. Tune frequencies through atmospheric conditions so a season change never switches off an active storm.
+
+Combine cloud, fog, gust and precipitation intensities independently. Resolve drizzle, rain, sleet, snow and hail from temperature through the column, moisture and updrafts. Report liquid equivalent in mm/h for future collection. Derive irradiance in W/m² from solar elevation, seasonal daylight, cloud and obscuration. Connect it to solar generation when the sky, lights and cab sunrise and sunset agree.
+
+### Stage 3 · Visibility
+
+Keep instruments readable as the world disappears. Target 300–600 m in light rain, 40–100 m in heavy rain, 10–40 m in dense fog and 2–10 m in a blizzard. Let intense cores drop to 1–5 m for 5–20 seconds with brief openings. Dark rain sheets and windshield streaks catch headlights. Blowing snow erases contrast and lifts from the ground. Fog diffuses lights in still air.
+
+### Stage 4 · Severe weather
+
+Spring and summer favor charged storms, hail and rare rotating cells. Track lightning origin, endpoint, time, intensity and exposed component hit. Include cloud flashes, ground strikes, vehicle strikes and distance-delayed thunder. Keep real-time flash limits and reduced-motion suppression even at 8×.
+
+Strong shear and instability can produce a lowering, funnel, touchdown, mature vortex and dissipation over 45–150 seconds. The parent storm steers its path. Local pressure, rotating wind, debris, roar and visibility give warning. Start with one close encounter every one to three years and more distant sightings.
+
+### Stage 5 · Persistent snow
+
+Register exposed upward surfaces including greenhouse panes, all eight solar sections, roofs, decks and ground. Track depth and kg/m² separately. Slope, temperature, shelter, compaction, wind redistribution and solar melt control coverage. Progress from flecks to opaque glass and rounded drifts. Preserve deposits through saves and spring thaw. Report local gusts, hail impacts, strike targets and snow loads to future component systems. Damage, traction, repairs and water collection are separate work.
+
+### Stage 6 · Physical weather station and forecasts
+
+Mount a rotating radar on the top gangway clear of walkways and solar travel. Give the scanner, mast anemometer and vane, sheltered temperature and humidity probe, barometer, receiver and cab display separate component identities and mount positions. Route observations through these devices so a future failed scanner can remove radar returns while local readings remain available.
+
+Feed a small range-ring screen at the cab weather station with precipitation echoes from successive sweeps. Show the vehicle at center, road forward up, range and last sweep age. The developer pressure map is a diagnostic. Radar measures precipitation and can miss dry hazards. Use local history for pressure trends and successive scans for uncertain arrival windows. Distinguish stale or missing observations from clear skies. Keep the driver summary short and leave detailed trends and warnings at the station.
