@@ -3,7 +3,10 @@ import { Parts } from "./model.ts";
 const length = 160;
 const rock = new T.IcosahedronGeometry(1, 0);
 const tire = new T.CylinderGeometry(1, 1, 1, 10);
-function landscape() {
+export type CarSurface = {x:number;y:number;z:number;width:number;length:number};
+export const tileOffset=(distance:number)=>T.MathUtils.euclideanModulo(distance+length/2,length)-length/2;
+export const tileLength=length;
+function landscape(cars:CarSurface[]) {
   const p = new Parts(),
     b = p.box.bind(p);
   const rand = () => Math.random();
@@ -87,6 +90,11 @@ function landscape() {
       ][j % 6];
       const h = 0.47 + rand() * 0.24,
         l = 2.9 + rand() * 1.25;
+      cars.push({x,y:.85+h*.46,z:z+.13,width:1.63,length:2.04});
+      for(const side of [-1,1]){
+        const span=l/2-1.02-side*.13;
+        cars.push({x,y:.7,z:z+side*(l/2-span/2),width:1.72,length:span});
+      }
       b(x, 0.42, z, 1.72, 0.56, l, paint);
       b(x, 0.8, z + 0.13, 1.53, h, 1.9, 0x322c2a);
       b(x, 0.8 + h * 0.46, z + 0.13, 1.63, 0.1, 2.04, paint);
@@ -145,8 +153,8 @@ function sign() {
   panel.position.set(14.5, 2.7, -42);
   return panel;
 }
-export function highway(scene: T.Scene) {
-  const land = landscape(),
+export function highway(scene: T.Scene,cars:CarSurface[]) {
+  const land = landscape(cars),
     marker = sign();
   land.traverse(
     (o) =>
@@ -191,7 +199,7 @@ export function highway(scene: T.Scene) {
       g.position.set(
         0,
         -4.47,
-        (i - 1) * length + T.MathUtils.euclideanModulo(distance + length / 2, length) - length / 2,
+        (i - 1) * length + tileOffset(distance),
       ),
     );
 }

@@ -1,3 +1,5 @@
+import {tileOffset,tileLength,type CarSurface} from "./highway.ts";
+import type {GroundTracks} from "./groundTracks.ts";
 import {falls,panelCols,panelRows} from "./eaveSnow.ts";
 import {walkCover} from "./walkCover.ts";
 import {width,rows,glassCols,glassRows} from "./roofSnow.ts";
@@ -7,8 +9,8 @@ import { solarPose, solarRail, sectionPosition } from "./solarGeometry.ts";
 import { ridgeRise, rise } from "./model.ts";
 
 // One instanced layer. Rounded edges taper back into the supporting face.
-function blanket() {
-  const geo=new T.PlaneGeometry(1,1,12,20).rotateX(-Math.PI/2);
+function blanket(cols=12,rows=20) {
+  const geo=new T.PlaneGeometry(1,1,cols,rows).rotateX(-Math.PI/2);
   const p=geo.attributes.position;
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),z=p.getZ(i);
@@ -19,7 +21,7 @@ function blanket() {
   return geo;
 }
 
-function snowMaterial(atlas:T.DataTexture) {
+function snowMaterial(atlas:T.DataTexture,tracks:GroundTracks) {
   const pixels=new Uint8Array(128*128);
   let state=437;
   for(let i=0;i<pixels.length;i++){
@@ -34,9 +36,11 @@ function snowMaterial(atlas:T.DataTexture) {
   texture.needsUpdate=true;
   const mat=new T.MeshLambertMaterial({color:0xe3f0ff,side:T.DoubleSide});
   mat.onBeforeCompile=shader=>{
+    shader.uniforms.trails={value:tracks.texture};
+    shader.uniforms.mapping={value:tracks.mapping};
     shader.uniforms.grain={value:texture};
     shader.uniforms.heights={value:atlas};
-    shader.vertexShader="uniform sampler2D heights; attribute vec4 coverage; varying vec3 snowUV;\n"+
+    shader.vertexShader="uniform sampler2D heights; attribute vec4 coverage; varying vec3 snowUV; varying vec2 terrain;\n"+
       shader.vertexShader.replace("#include <begin_vertex>",`
         #include <begin_vertex>
         vec2 span=vec2(length(instanceMatrix[0].xyz),length(instanceMatrix[2].xyz));
@@ -50,9 +54,11 @@ function snowMaterial(atlas:T.DataTexture) {
           transformed.y*=h;
           cover=min(1.0,sqrt(h/.085)*1.05);
         }
+        terrain=vec2(1000.);
+        if(coverage.w<0.0) terrain=(instanceMatrix*vec4(transformed,1.)).xz;
         snowUV=vec3(uv*span+coverage.y*3.72,cover);
       `);
-    shader.fragmentShader="uniform sampler2D grain; varying vec3 snowUV;\n"+
+    shader.fragmentShader="uniform sampler2D grain, trails; uniform vec4 mapping; varying vec3 snowUV; varying vec2 terrain;\n"+
       shader.fragmentShader.replace("#include <color_fragment>",`
         #include <color_fragment>
         float mottling=texture2D(grain,snowUV.xy*.125).r;
@@ -60,6 +66,11 @@ function snowMaterial(atlas:T.DataTexture) {
                     .35*mottling+.2*texture2D(grain,snowUV.xy*.5).r;
         if(flakeMask>snowUV.z) discard;
         diffuseColor.rgb*=.87+.18*mottling;
+        vec2 at=terrain*mapping.xy+mapping.zw;
+        if(all(greaterThanEqual(at,vec2(0.))) && all(lessThanEqual(at,vec2(1.)))){
+          float printDepth=texture2D(trails,at).r;
+          diffuseColor.rgb*=1.-.72*printDepth;
+        }
       `);
   };
   return mat;
@@ -113,7 +124,7 @@ function gangway(scene:T.Scene) {
   };
 }
 
-export function snowCover(scene:T.Scene) {
+export function snowCover(scene:T.Scene,tracks:GroundTracks,cars:CarSurface[]) {
   const updateRoof=gangway(scene), updateWalks=walkCover(scene);
   const geometry=blanket();
   const capacity=surfaces.length+6;
@@ -125,10 +136,19 @@ export function snowCover(scene:T.Scene) {
   const previous:Deposit["grid"][]=[],versions:number[]=[];
   const coverage=new T.InstancedBufferAttribute(new Float32Array(capacity*4),4);
   geometry.setAttribute("coverage",coverage);
-  const mesh=new T.InstancedMesh(geometry,snowMaterial(atlas),capacity);
+  const mesh=new T.InstancedMesh(geometry,snowMaterial(atlas,tracks),capacity);
   mesh.frustumCulled=false;
   mesh.receiveShadow=true;
   scene.add(mesh);
+  // Distant cars need only a raised centre and a tapered rim.
+  const carGeometry=blanket(4,4);
+  const carCapacity=cars.length*3;
+  const carCoverage=new T.InstancedBufferAttribute(new Float32Array(carCapacity*4),4);
+  carGeometry.setAttribute("coverage",carCoverage);
+  const caps=new T.InstancedMesh(carGeometry,mesh.material,carCapacity);
+  caps.frustumCulled=false;
+  caps.receiveShadow=true;
+  scene.add(caps);
   const matrix=new T.Matrix4(), scale=new T.Vector3();
   const reduced=globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
   const debris=new T.InstancedMesh(new T.IcosahedronGeometry(1),new T.MeshLambertMaterial({color:0xe3f0ff}),96);
@@ -169,11 +189,12 @@ export function snowCover(scene:T.Scene) {
     updateRoof(snow[roofIndex],roof);
     const pose=solarPose(extension);
     let n=0;
+    caps.count=0;
     for(let i=0;i<snow.length;i++){
       const {depth}=snow[i];
       if(depth<.0001) continue;
       const {kind,side,index}=surfaces[i];
-      function layer(x:number,y:number,z:number,width:number,length:number,tilt=0){
+      function layer(x:number,y:number,z:number,width:number,length:number,tilt=0,terrain=false){
         const d=snow[i],g=d.grid;
         const cols=kind==="glass"?glassCols:panelCols, rows=kind==="glass"?glassRows:panelRows;
         if(g && (previous[i]!==g || versions[i]!==g.revision)){
@@ -186,13 +207,22 @@ export function snowCover(scene:T.Scene) {
         const h=(g ? 1 : Math.min(depth,1.2))/1.8;
         matrix.makeRotationZ(tilt).scale(scale.set(width,h,length)).setPosition(x,y,z);
         mesh.setMatrixAt(n,matrix);
-        coverage.setXYZW(n++,Math.min(1,.15+Math.sqrt(depth/.085)*.86),i,g?side*cols:0,rows);
+        coverage.setXYZW(n++,Math.min(1,.15+Math.sqrt(depth/.085)*.86),i,g?side*cols:0,terrain?-1:rows);
       }
       if(kind==="ground"){
         // Whole texture repeats keep drifts stationary as road tiles recycle.
         const z=distance%32;
-        layer(0,-4.499,z,380,384);
-        for(const x of [0,-28]) layer(x,-4.444,z,21,384);
+        layer(0,-4.499,z,380,384,0,true);
+        for(const x of [0,-28]) layer(x,-4.444,z,21,384,0,true);
+        const offset=tileOffset(distance);
+        for(const car of cars) for(let j=-1;j<=1;j++){
+          const center=car.z+offset+j*tileLength;
+          if(Math.abs(center)>=160) continue;
+          matrix.makeScale(car.width,Math.min(depth,1.2)/1.8,car.length)
+            .setPosition(car.x,car.y-4.469,center);
+          caps.setMatrixAt(caps.count,matrix);
+          carCoverage.setXYZW(caps.count++,Math.min(1,.15+Math.sqrt(depth/.085)*.86),i,0,0);
+        }
       } else if(kind==="glass" && roof){
         layer(side*2.25,2*rise+2.382,(index-4.5)*1.5,4.68,1.48,-side*Math.atan(1.36/4.5));
       } else if(kind==="panel" && roof){
@@ -202,6 +232,8 @@ export function snowCover(scene:T.Scene) {
           solarRail.z,2.05,11.67,pose.tilt);
       }
     }
+    caps.visible=caps.count>0;
+    if(caps.visible) caps.instanceMatrix.needsUpdate=carCoverage.needsUpdate=true;
     mesh.count=n;
     mesh.visible=n>0;
     mesh.instanceMatrix.needsUpdate=coverage.needsUpdate=true;

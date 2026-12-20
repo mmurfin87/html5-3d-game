@@ -1,3 +1,5 @@
+import {GroundTracks} from "./groundTracks.ts";
+import type {CarSurface} from "./highway.ts";
 import { horde } from "./horde.ts";
 import {weatherStation} from "./weatherStation.ts";
 import {localSnow,spillDoors} from "./walkSnow.ts";
@@ -49,9 +51,10 @@ const scene = new T.Scene();
 const camera = new T.PerspectiveCamera(44, 1, 0.06, 260);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.BasicShadowMap;
-const deposits = snowCover(scene);
+const tracks=new GroundTracks(), cars:CarSurface[]=[];
 const sky = atmosphere(scene),
-  road = highway(scene);
+  road = highway(scene,cars);
+const deposits=snowCover(scene,tracks,cars);
 const journey = new Journey();
 const weather=new Weather(), precipitation=storm(scene);
 let seatBlend=0, frameSeconds=0;
@@ -405,7 +408,10 @@ function step(dt: number) {
     overview = false;
   let horizontal = cabUI.seated ? 0 : held("d", "right") - held("a", "left");
   let vertical = cabUI.seated ? 0 : held("s", "down") - held("w", "up");
-  zombies.step(dt, journey.distance - previousDistance, journey.stairLift === 0 && journey.speed === 0);
+  const trackStart=performance.now();
+  tracks.update(weather.snow.at(-1)!,journey.distance,dt);
+  stats.snowPhysicsMs+=performance.now()-trackStart;
+  zombies.step(dt, journey.distance - previousDistance, journey.stairLift === 0 && journey.speed === 0,tracks,weather.snow,stats);
   guns.step(dt, horizontal, vertical);
   if (guns.active) return;
   if (walkingLook() && !cabUI.seated) {
@@ -442,6 +448,7 @@ function step(dt: number) {
     const travel=Math.hypot(x,z)*1.8;
     if(player.deck===roofDeck && player.z<7.5)
       tread(weather.snow[roofIndex],player.x,player.z,travel);
+    else if(player.deck===-2 && !walker.route && player.z < -11.5) tracks.step(player,x,z);
     else localSnow(weather.snow,walker.snowPosition,travel,x,z);
     stats.snowPhysicsMs+=performance.now()-start;
   }

@@ -1,3 +1,7 @@
+import type {GroundTracks} from "./groundTracks.ts";
+import type {Deposit} from "./snow.ts";
+import {localSnow} from "./walkSnow.ts";
+import {ladderFoot,midpoint,roadHeight} from "./exterior.ts";
 import { approach, navigation } from "./zombieNavigation.ts";
 import * as T from "three";
 
@@ -18,6 +22,7 @@ function spawn(i: number, ahead = false) {
     ),
     speed: 1.2 * (0.65 + rand() * 1.55),
     strike: 0,
+    dx:0, dz:0,
     phase: rand() * 6,
     wounded: false,
     fall: 0,
@@ -191,7 +196,7 @@ export function horde(scene: T.Scene) {
     if (debris.length > 1200) debris.splice(0, debris.length - 1200);
   }
 
-  function step(dt: number, scroll: number, lowered = true) {
+  function step(dt: number, scroll: number, lowered = true, tracks?:GroundTracks, snow?:Deposit[], stats?:{snowPhysicsMs:number}) {
     nav.begin(crowd);
     boxes.count = 0;
     timer -= dt;
@@ -210,7 +215,10 @@ export function horde(scene: T.Scene) {
       const crawling = !!(a.missing & 48);
       if (crawling) a.fall = Math.min(1, a.fall + dt * 3);
       const speed = a.speed * (crawling ? 0.32 : 1);
+      const x=a.x,z=a.z+scroll;
       nav.advance(a, dt * speed, scroll, lowered, crawling, dt);
+      a.dx=a.x-x;
+      a.dz=a.z-z;
       if (a.z > 76) crowd[i] = spawn(i, true);
       a.strike += (Number(a.attacking) - a.strike) * (1 - Math.exp(-12 * dt));
       const pace = a.climbing ? 1 : Math.hypot(a.driftX, a.driftZ);
@@ -218,6 +226,18 @@ export function horde(scene: T.Scene) {
       a.phase += dt * (a.attacking ? 5 : gait);
     }
 
+    if(tracks && snow && (snow.at(-1)!.mass || crowd.some(a=>a.atFoot))){
+      const start=performance.now();
+      for(const a of crowd){
+        const {dx,dz}=a;
+        if(a.delay || (!dx && !dz)) continue;
+        if(a.atFoot){
+          const deck=a.x<ladderFoot.x+1 ? -2 : a.x<midpoint.x+1 ? -1 : 0;
+          localSnow(snow,{deck,x:a.x,z:a.z},Math.hypot(dx,dz)*1.8,dx,dz);
+        } else if(a.y===roadHeight) tracks.step(a,dx,dz,!!(a.missing & 48));
+      }
+      if(stats) stats.snowPhysicsMs+=performance.now()-start;
+    }
     for (const a of crowd) if (!a.delay) draw(a);
     for (let i = debris.length - 1; i >= 0; i--) {
       const f = debris[i];
