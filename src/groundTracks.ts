@@ -1,79 +1,220 @@
-import * as T from "three";
 import type {Deposit} from "./snow.ts";
+import {highwayTileLength as tileLength} from "./exterior.ts";
+import type {CarFootprint} from "./highway.ts";
 
-// A rolling mask in landscape coordinates. Keep a margin beyond the horde's
-// spawn/despawn limits so scrolling never copies a trail onto new terrain.
-const resolution=8, width=144*resolution, height=224*resolution;
+// Integer cell centres align with the edges of the two carriageways.
+// An empty slot inherits the regional deposit without any local samples.
+export const width=144, height=224;
+const index=(x:number,z:number)=>(z+height/2)*width+x+width/2;
+const level=(x:number,z:number)=>Math.max(Math.abs(x),Math.abs(z));
+const fields=new WeakMap<Deposit,GroundTracks>();
+export function groundDepth(d:Deposit,x:number,z:number){
+  return fields.get(d)?.depthAt(x,z) ?? d.depth;
+}
+
+// Packed by detail level. A slot is also an instance ID in the terrain mesh.
+// Reserve bounded pools once, with no per-footstep arrays or objects.
+export class Patches {
+  n:number;
+  count=0;
+  centers:Float32Array;
+  samples:Uint8Array;
+  dirty=false;
+  constructor(n:number,capacity:number){
+    this.n=n;
+    this.centers=new Float32Array(capacity*2);
+    this.samples=new Uint8Array(capacity*n*n);
+  }
+  add(x:number,z:number){
+    const i=this.count++, size=this.n*this.n;
+    this.centers[2*i]=x;
+    this.centers[2*i+1]=z;
+    this.samples.fill(128,i*size,(i+1)*size);
+    this.dirty=true;
+    return i;
+  }
+  remove(i:number,slots:Uint16Array){
+    const last=--this.count,size=this.n*this.n;
+    if(last!==i){
+      const x=this.centers[2*last],z=this.centers[2*last+1];
+      slots[index(x,z)]=i+1;
+      this.centers[2*i]=x;
+      this.centers[2*i+1]=z;
+      this.samples.copyWithin(i*size,last*size,(last+1)*size);
+    }
+    this.dirty=true;
+  }
+}
+
 export class GroundTracks {
-  private pixels=new Uint8Array(width*height);
-  private words=new Uint32Array(this.pixels.buffer);
-  texture=new T.DataTexture(this.pixels,width,height,T.RedFormat);
-  mapping=new T.Vector4(1/144,1/224,.5,.5);
-  private origin=0;
+  // The slot table doubles as the flat mesh's cutout map.
+  slots=new Uint16Array(width*height);
+  changed=true;
+  near=new Patches(8,20*40);
+  middle=new Patches(4,56*56);
+  far=new Patches(2,width*height);
+  batches=[this.near,this.middle,this.far];
   private ground?:Deposit;
   private mass=0;
-  private dirty=false;
-  private fade=0;
-  private cursor=0;
-
-  // Spread small snowfall updates across eight ticks. Finish before moving
-  // the buffer so no row is processed twice during a highway tile shift.
-  private fadeRows(end:number){
-    for(let w=this.cursor;w<end;w++){
-      if(!this.words[w]) continue;
-      for(let i=w*4;i<w*4+4;i++) this.pixels[i]=Math.max(0,this.pixels[i]-this.fade);
-    }
-    this.cursor=end;
-    if(end===this.words.length){
-      this.fade=this.cursor=0;
-      this.dirty=true;
-    }
-  }
-  private elapsed=0;
+  private origin=0;
+  scroll=0;
   private strides=new WeakMap<object,number>();
+  private cars:CarFootprint[];
+  constructor(cars:CarFootprint[]=[]){ this.cars=cars; }
 
-  constructor(){
-    this.texture.magFilter=this.texture.minFilter=T.LinearFilter;
-    this.texture.needsUpdate=true;
+  private batch(x:number,z:number){
+    const d=level(x,z);
+    // Include the entire playable road ahead of the steps, allowing up
+    // to four cells of travel either side of the last origin shift.
+    if(Math.abs(x)<10 && z>=-23 && z<=15) return this.near;
+    return d<28 ? this.middle : this.far;
+  }
+  private ensure(b:Patches,x:number,z:number){
+    const k=index(x,z);
+    if(!this.slots[k]){
+      this.slots[k]=b.add(x,z)+1;
+      this.changed=true;
+    }
+    return (this.slots[k]-1)*b.n*b.n;
   }
 
-  update(ground:Deposit,distance:number,dt:number){
-    const shift=Math.trunc((distance-this.origin)/16)*16;
-    const reset=ground!==this.ground || (!ground.mass && this.mass>0) || Math.abs(shift)>=224;
-    if(!reset && !ground.mass) return;
-    if(reset){
-      this.fade=this.cursor=0;
-      this.pixels.fill(0);
-      this.strides=new WeakMap();
-    } else if(shift){
-      if(this.fade) this.fadeRows(this.words.length);
-      const offset=shift*resolution*width;
-      if(offset>0){
-        this.pixels.copyWithin(offset,0);
-        this.pixels.fill(0,0,offset);
-      } else {
-        this.pixels.copyWithin(0,-offset);
-        this.pixels.fill(0,this.pixels.length+offset);
+  // Rebase in whole cells. Keep footprints in landscape coordinates and
+  // resample only patches crossing a detail boundary. Preserve the deepest
+  // impression when a footprint shrinks below one distant sample.
+  private move(shift:number){
+    this.slots.fill(0);
+    this.changed=true;
+    for(const b of this.batches){
+      b.dirty=true;
+      for(let i=0;i<b.count;i++){
+        const x=b.centers[2*i];
+        const z=b.centers[2*i+1]+shift;
+        b.centers[2*i+1]=z;
+        if(z>=-height/2 && z<height/2) this.slots[index(x,z)]=i+1;
       }
     }
-    this.origin+=shift;
-    this.mapping.w=.5-(distance-this.origin)/224;
-    // Roughly four centimetres of new powder bury a fresh print.
-    const fade=Math.round((ground.mass-this.mass)*64);
-    if(!reset && fade>0){
-      if(this.fade) this.fadeRows(this.words.length);
-      if(fade>=255) this.pixels.fill(0);
-      else this.fade=fade;
+    // Compact all three pools before inserting transfers. Their capacity
+    // is bounded by area, so a full pool cannot accept incoming cells yet.
+    const transfers:{x:number;z:number;n:number;data:Uint8Array}[]=[];
+    for(const b of this.batches){
+      const size=b.n*b.n;
+      for(let i=b.count-1;i>=0;i--){
+        const x=b.centers[2*i],z=b.centers[2*i+1];
+        if(z>=-height/2 && z<height/2){
+          if(this.batch(x,z)===b) continue;
+          transfers.push({x,z,n:b.n,data:b.samples.slice(i*size,(i+1)*size)});
+          this.slots[index(x,z)]=0;
+        }
+        b.remove(i,this.slots);
+      }
     }
-    if(this.fade) this.fadeRows(this.cursor+this.words.length/8);
-    this.ground=ground;
-    if(reset || fade!==0 || !this.mass) this.mass=ground.mass;
-    this.elapsed+=dt;
-    if(reset || shift || fade>=255 || (this.dirty && this.elapsed>=.08)){
-      this.texture.needsUpdate=true;
-      this.elapsed=0;
-      this.dirty=false;
+    for(const {x,z,n,data} of transfers){
+      const b=this.batch(x,z),offset=this.ensure(b,x,z);
+      const size=Math.max(n,b.n);
+      for(let r=0;r<size;r++) for(let c=0;c<size;c++){
+        const v=data[Math.floor(r*n/size)*n+Math.floor(c*n/size)];
+        const k=offset+Math.floor(r*b.n/size)*b.n+Math.floor(c*b.n/size);
+        if(Math.abs(v-128)>Math.abs(b.samples[k]-128)) b.samples[k]=v;
+      }
     }
+  }
+
+  // Positive relief beside the barriers and parked vehicles. The landscape
+  // repeats every highway tile, while footprints belong to a single tile.
+  private bank(x:number,z:number,edge:number){
+    if(z< -height/2 || z>=height/2) return;
+    const b=this.batch(x,z),n=b.n,offset=this.ensure(b,x,z);
+    for(let c=0;c<n;c++){
+      const d=Math.abs(x+(c+.5)/n-.5-edge);
+      const v=Math.round(128+90*Math.max(0,1-d/.58));
+      for(let r=0;r<n;r++){
+        const k=offset+r*n+c;
+        if(b.samples[k]>=128) b.samples[k]=Math.max(b.samples[k],v);
+      }
+    }
+    b.dirty=true;
+  }
+  private obstacles(){
+    for(let z=-height/2;z<height/2;z++){
+      this.bank(-11,z,-11);
+      this.bank(11,z,10.7);
+    }
+    for(const car of this.cars){
+      const center=car.z+this.origin;
+      const start=center-Math.round(center/tileLength)*tileLength;
+      for(let j=-1;j<=1;j++){
+        const z=start+j*tileLength;
+        for(let r=Math.round(z-car.length/2);r<=Math.round(z+car.length/2);r++)
+          for(const side of [-1,1]){
+            const edge=car.x+side*car.width/2;
+            this.bank(Math.round(edge),r,edge);
+          }
+      }
+    }
+  }
+
+  update(ground:Deposit,distance:number){
+    const origin=Math.round(distance/8)*8,shift=origin-this.origin;
+    this.origin=origin;
+    this.scroll=distance-origin;
+    const reset=ground!==this.ground || Math.abs(shift)>=height || (!ground.mass && this.mass>0);
+    if(reset){
+      if(this.ground) fields.delete(this.ground);
+      this.ground=ground;
+      fields.set(ground,this);
+      this.slots.fill(0);
+      this.changed=true;
+      for(const b of this.batches){ b.count=0; b.dirty=true; }
+      this.strides=new WeakMap();
+    }
+    if(!ground.mass){ this.mass=0; return; }
+    if(shift && !reset) this.move(shift);
+    if(reset || shift || !this.mass) this.obstacles();
+    const fade=Math.round((ground.mass-this.mass)*32);
+    if(!reset && fade>0) this.bury(fade);
+    if(reset || fade || !this.mass) this.mass=ground.mass;
+  }
+
+  private bury(fade:number){
+    for(const b of this.batches){
+      const size=b.n*b.n;
+      for(let i=b.count-1;i>=0;i--){
+        let flat=true;
+        for(let k=i*size;k<(i+1)*size;k++){
+          if(b.samples[k]<128){
+            b.samples[k]=Math.min(128,b.samples[k]+fade);
+            b.dirty=true;
+          }
+          if(b.samples[k]!==128) flat=false;
+        }
+        if(flat){
+          this.slots[index(b.centers[2*i],b.centers[2*i+1])]=0;
+          b.remove(i,this.slots);
+          this.changed=true;
+        }
+      }
+    }
+  }
+
+  depthAt(px:number,pz:number){
+    const depth=this.ground?.depth ?? 0;
+    pz-=this.scroll;
+    const x=Math.round(px),z=Math.round(pz);
+    if(x< -width/2 || x>=width/2 || z< -height/2 || z>=height/2) return depth;
+    const slot=this.slots[index(x,z)];
+    if(!slot) return depth;
+    const b=this.batch(x,z),n=b.n;
+    const u=(px-x+.5)*n-.5,v=(pz-z+.5)*n-.5;
+    const a=Math.floor(u),r=Math.floor(v);
+    // Interpolate across the two triangles between sample centres. At
+    // the outer half-sample the surface returns to the shared flat rim.
+    const sample=(c:number,row:number)=>c<0 || row<0 || c>=n || row>=n
+      ? 0 : b.samples[(slot-1)*n*n+row*n+c]-128;
+    const fx=a<0 ? 2*u+1 : a===n-1 ? 2*(u-a) : u-a;
+    const fz=r<0 ? 2*v+1 : r===n-1 ? 2*(v-r) : v-r;
+    const relief=sample(a,r)*(1-Math.max(fx,fz))+sample(a+1,r+1)*Math.min(fx,fz)
+      + (fx>fz ? sample(a+1,r)*(fx-fz) : sample(a,r+1)*(fz-fx));
+    return depth+relief/128*Math.min(.12,depth*.65);
   }
 
   step(actor:{x:number;z:number},dx:number,dz:number,crawling=false){
@@ -81,24 +222,30 @@ export class GroundTracks {
     const travel=Math.hypot(dx,dz);
     if(!travel || travel>.5) return;
     const stride=this.strides.get(actor) ?? .01;
-    const side=Math.sign(stride);
-    const left=Math.abs(stride)-travel;
+    const side=Math.sign(stride),left=Math.abs(stride)-travel;
     this.strides.set(actor,left>0 ? side*left : -side*Math.max(.001,left+(crawling ? .13 : .36)));
     if(left>0) return;
-    const sin=dx/travel,cos=dz/travel;
-    const offset=crawling ? 0 : side*.085;
-    const x=(actor.x+offset*cos)*resolution+width/2;
-    const z=(actor.z-offset*sin)*resolution+height*this.mapping.w;
-    const radius=crawling ? 1.65 : .8;
-    for(let j=Math.floor(z)-3;j<=z+3;j++) for(let i=Math.floor(x)-3;i<=x+3;i++){
-      if(i<0 || i>=width || j<0 || j>=height) continue;
-      const u=((i+.5-x)*cos-(j+.5-z)*sin)/radius;
-      const v=((i+.5-x)*sin+(j+.5-z)*cos)/1.35;
-      const strength=Math.min(1,1.45-u*u-v*v);
-      if(strength<=0) continue;
-      const k=j*width+i;
-      this.pixels[k]=Math.max(this.pixels[k],255*strength);
-    }
-    this.dirty=true;
+    const sin=dx/travel,cos=dz/travel,offset=crawling ? 0 : side*.085;
+    const px=actor.x+offset*cos,pz=actor.z-offset*sin-this.scroll;
+    for(let z=Math.round(pz-.25);z<=Math.round(pz+.25);z++)
+      for(let x=Math.round(px-.25);x<=Math.round(px+.25);x++){
+        if(x< -width/2 || x>=width/2 || z< -height/2 || z>=height/2) continue;
+        const b=this.batch(x,z),n=b.n;
+        const radius=Math.max(crawling ? .21 : .1,.68/n);
+        const length=Math.max(.17,.68/n);
+        const startX=Math.max(0,Math.floor((px-x+.25)*n));
+        const startZ=Math.max(0,Math.floor((pz-z+.25)*n));
+        const endX=Math.min(n,Math.ceil((px-x+.75)*n));
+        const endZ=Math.min(n,Math.ceil((pz-z+.75)*n));
+        for(let r=startZ;r<endZ;r++) for(let c=startX;c<endX;c++){
+          const a=x+(c+.5)/n-.5-px,d=z+(r+.5)/n-.5-pz;
+          const u=(a*cos-d*sin)/radius,v=(a*sin+d*cos)/length;
+          const strength=Math.min(1,1.45-u*u-v*v);
+          if(strength<=0) continue;
+          const k=this.ensure(b,x,z)+r*n+c;
+          b.samples[k]=Math.min(b.samples[k],Math.round(128*(1-strength)));
+          b.dirty=true;
+        }
+      }
   }
 }

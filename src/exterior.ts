@@ -13,4 +13,5 @@ export const frontStairs = staircase({ deck: roadDeck, x: -2, z: -11 }, [
 export const frontSteps = frontStairs.landings;
 export const [ladderFoot, midpoint, ladderTop] = frontSteps;
 export const roadHeight = -4.39;
+export const highwayTileLength=160;
 export const wheelStops = [-3, 3];

@@ -1,3 +1,4 @@
+import {groundDepth} from "./groundTracks.ts";
 import type {CabDoors} from "./doors.ts";
 import {sectionCount} from "./solarGeometry.ts";
 import {frontStairs,rearStairs,wheelStops} from "./exterior.ts";
@@ -244,7 +245,7 @@ export function walkStep(s:Zone,snow:Deposit[],added:number,density:number,melt:
 const bound=(v:number,max:number)=>Math.max(0,Math.min(max-1,v));
 export function localSnow(snow:Deposit[],p:Landing,distance=0,moveX=0,moveZ=0) {
   const entry=at.get(key(p.deck,Math.round(p.x),Math.round(p.z)));
-  if(!entry) return p.deck===-2 ? snow.at(-1)!.depth : 0;
+  if(!entry) return p.deck===-2 ? groundDepth(snow.at(-1)!,p.x,p.z) : 0;
   const {zone:s,tile:t}=entry,d=snow[s.index];
   if(!d.grid && (!distance || !d.mass)) return d.depth;
   const g=grid(d,s),x=p.x-t.x,z=p.z-t.z;

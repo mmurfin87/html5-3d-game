@@ -1,5 +1,4 @@
 import {GroundTracks} from "./groundTracks.ts";
-import type {CarSurface} from "./highway.ts";
 import { horde } from "./horde.ts";
 import {weatherStation} from "./weatherStation.ts";
 import {localSnow,spillDoors} from "./walkSnow.ts";
@@ -19,7 +18,7 @@ import {storm, windshield} from "./storm.ts";
 import { cabControls } from "./cabControls.ts";
 import { Journey } from "./power.ts";
 import { solar } from "./solar.ts";
-import { highway } from "./highway.ts";
+import { highway,type CarSurface,type CarFootprint } from "./highway.ts";
 import { atmosphere, daylightFactor } from "./sky.ts";
 import * as T from "three";
 import {
@@ -51,9 +50,10 @@ const scene = new T.Scene();
 const camera = new T.PerspectiveCamera(44, 1, 0.06, 260);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.BasicShadowMap;
-const tracks=new GroundTracks(), cars:CarSurface[]=[];
+const cars:CarSurface[]=[], footprints:CarFootprint[]=[];
 const sky = atmosphere(scene),
-  road = highway(scene,cars);
+  road = highway(scene,cars,footprints);
+const tracks=new GroundTracks(footprints);
 const deposits=snowCover(scene,tracks,cars);
 const journey = new Journey();
 const weather=new Weather(), precipitation=storm(scene);
@@ -409,7 +409,7 @@ function step(dt: number) {
   let horizontal = cabUI.seated ? 0 : held("d", "right") - held("a", "left");
   let vertical = cabUI.seated ? 0 : held("s", "down") - held("w", "up");
   const trackStart=performance.now();
-  tracks.update(weather.snow.at(-1)!,journey.distance,dt);
+  tracks.update(weather.snow.at(-1)!,journey.distance);
   stats.snowPhysicsMs+=performance.now()-trackStart;
   zombies.step(dt, journey.distance - previousDistance, journey.stairLift === 0 && journey.speed === 0,tracks,weather.snow,stats);
   guns.step(dt, horizontal, vertical);
