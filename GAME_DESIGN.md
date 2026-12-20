@@ -317,7 +317,7 @@ Feed a small range-ring screen at the cab weather station with precipitation ech
 
 After each five-second sweep, group neighbouring precipitation returns across the forward seam. Track their intensity-weighted centres in world coordinates. Project the measured area and motion against the vehicle's course for up to 90 simulation seconds. The cab station reports a wider arrival window on early scans, approximate crossing duration and the recent pressure change. Weak, newly formed or changing echoes may lack reliable timing. Changing speed, storm growth and dissipating cells can invalidate a prediction.
 
-Use local wind, pressure, thermal and shear readings alongside recent precipitation to watch for tornadoes, lightning, blizzards and dangerous wind. Watches can be wrong. Prioritize confirmed nearby funnels and vehicle strikes on the HUD, then risks, then incoming weather. Discard old tracks when replacing the weather population.
+Use local wind, pressure, thermal and shear readings alongside recent precipitation to watch for tornadoes, lightning, blizzards and dangerous wind. Watches can be wrong. Prioritize radar-detected rotation and vehicle strikes on the HUD, then risks, then incoming weather. Discard old tracks when replacing the weather population.
 
 
 ### Stage 6D · Instrument reliability
@@ -325,3 +325,10 @@ Use local wind, pressure, thermal and shear readings alongside recent precipitat
 The developer console independently switches the radar scanner, anemometer, vane, combined temperature and humidity probe, barometer, receiver, display and radio mast. Faults last for the session and leave the environment simulation and developer readings intact. Speed and direction can fail independently. Trend graphs retain a minute of history with gaps and stale ages. Forecasts drop estimates that lack the necessary observations.
 
 A scanner outage drops tracks and leaves local sensing intact. Recovery requires new sweeps. The taller radio mast shadows a 10° sector aft even when unpowered. Weak echoes are harder to detect at distance and distant arrival windows widen. Receiver failure clears the observation history. A display outage leaves the receiver and driver alerts running. The radio mast has its own failure state.
+
+
+### Doppler radar
+
+Both radar modes use the same five-second sweep. Sample 50 m gates inside 1.5 km and 250 m gates beyond, preserving the 250 m forecast grid. Wrap a curved band of precipitation around rotating updrafts in the weather field. Measure the ground-relative radial component of wind only where precipitation returns exist. Green is inbound, red outbound. Range selection affects the view only.
+
+Local conditions can trigger a watch. A tornado warning requires opposing radial velocities on consecutive wet bearings at the same range, at most 300 m apart. The gold ring follows the last measured location as the vehicle moves. Lose the warning after six simulation seconds without another qualifying scan or immediately on scanner or receiver failure. Detection indicates rotation, with no direct knowledge of the funnel stage or touchdown.

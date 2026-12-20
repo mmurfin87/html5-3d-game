@@ -70,7 +70,7 @@ export class Outlook {
     });
   }
 
-  report(history:Observation[],time:number,road:number,scanner=true){
+  report(history:Observation[],time:number,road:number,scanner=true,rotation=false){
     const now=history.at(-1)!;
     // A recovered instrument needs a continuous run of fresh readings.
     const recent=history.slice(-16);
@@ -121,12 +121,12 @@ export class Outlook {
     const wet=Math.max(now.mm,nearby);
     const convective=!snow && now.temperature!==undefined && now.temperature>7 && (now.lapse??0)>30 && wet>=1;
     const risks=[];
-    if(convective && (now.shear??0)>60 && (delta<-.5 || (now.humidity??0)>80)) risks.push("Tornado watch");
+    if(!rotation && convective && (now.shear??0)>60 && (delta<-.5 || (now.humidity??0)>80)) risks.push("Tornado watch");
     if(snow && wet>=3 && (wind>=45 || rising)) risks.push("Blizzard risk");
     if(wind>=60 || rising || (delta< -2 && wind>30)) risks.push("High wind");
     if(convective && (wet>=6 || (now.humidity??0)>85)) risks.push("Lightning risk");
     this.warning=risks[0] || incoming;
-    if(convective && (now.shear??0)>60 && !this.tracks.length && fresh)
+    if(!rotation && convective && (now.shear??0)>60 && !this.tracks.length && fresh)
       outlook="Strong shear · timing uncertain";
     this.summary=[risks.join(" · "),outlook,trend].filter(Boolean).join("\n");
   }

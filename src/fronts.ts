@@ -78,6 +78,7 @@ export function conditions(seed: number, time: number, hour: number, x: number, 
   let charge = 0, cover = a.cloud, core = 0;
   for (const c of cells) {
     const d = Math.hypot(x-c.x-fraction*c.vx,y-c.y-fraction*c.vy)/c.radius;
+    let wrap=1;
     if (c.spin) {
       const v = vortex(c,fraction);
       const dx=x-v.x, dy=y-v.y, distance=Math.hypot(dx,dy);
@@ -85,6 +86,13 @@ export function conditions(seed: number, time: number, hour: number, x: number, 
         funnel=v;
         nearest=distance;
         stage=v.stage;
+      }
+      // Wrap a rain band around the rotating updraft, with a drier notch
+      // on its inner flank. The same rain reaches the vehicle and the radar.
+      if(d<1 && v.power>0){
+        const angle=Math.atan2(dy,dx)-Math.atan2(c.vy,c.vx);
+        const band=Math.max(0,Math.cos(angle-7*d))**4;
+        wrap+=v.power*unit(d*6)*(1.9*band-.55);
       }
       const force = v.power/(1+(distance/85)**2);
       rotation = Math.max(rotation,force);
@@ -108,7 +116,7 @@ export function conditions(seed: number, time: number, hour: number, x: number, 
       if (!c.peak) water *= 1-mix;
     }
     const pulse = .78+.22*Math.sin(age*.29+c.life);
-    const rain = c.peak*c.moisture*weight*weight*pulse;
+    const rain = c.peak*c.moisture*weight*weight*pulse*wrap;
     water += rain;
     charge = Math.max(charge,c.charge*weight);
     cover = Math.max(cover, envelope*unit(1.4-d));

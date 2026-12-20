@@ -1,11 +1,20 @@
 import {powerBoard} from "./model.ts";
 import * as T from "three";
-import {Receiver, arc, bins, range, sweepSeconds} from "./radar.ts";
+import {Receiver, arc, gates, closeGates, closeRange, edge, range, sweepSeconds} from "./radar.ts";
 import type {Weather} from "./weather.ts";
 
 const palette=["#0b2530","#136b61","#21b883","#a4cb42","#36588b","#549de4","#7ab9ee","#804185","#eb7aa4","#ff583a"];
 const mint="#75f3ce";
-function draw(screen:HTMLCanvasElement, rx:Receiver, road:number, time:number){
+const inbound=["#2c6858","#20b87a","#60ffad","#c2ffe1"];
+const outbound=["#823f47","#d34a4c","#ff7366","#ffd2bf"];
+function velocityColor(v:number){
+  const speed=Math.abs(v);
+  if(speed<4) return "#435365";
+  return (v<0?inbound:outbound)[speed<15?0:speed<35?1:speed<70?2:3];
+}
+function draw(screen:HTMLCanvasElement, rx:Receiver, road:number, time:number,velocity:boolean,radius:number){
+  const count=radius===closeRange?closeGates:gates;
+  const scale=219/radius;
   const c=screen.getContext("2d")!;
   c.setTransform(1,0,0,1,240,240);
   c.fillStyle="#06141d";
@@ -28,16 +37,17 @@ function draw(screen:HTMLCanvasElement, rx:Receiver, road:number, time:number){
   rx.rays.forEach((ray,i)=>{
     if(time-ray.time>sweepSeconds+.25) return;
     c.save();
-    c.translate(0,(road-ray.road)*219/range);
+    c.translate(0,(road-ray.road)*scale);
     c.rotate(i*arc-Math.PI/2);
-    for(let j=0;j<bins;j++){
-      const r=219/bins;
-      const start=j;
-      while(j+1<bins && ray.returns[j+1]===ray.returns[start]) j++;
-      c.fillStyle=ray.blind?"#895d30":palette[ray.returns[start]];
+    const color=(j:number)=>ray.blind?"#895d30":velocity && ray.precip[j]?
+      velocityColor(ray.velocity[j]):palette[ray.precip[j]];
+    for(let j=0;j<count;j++){
+      const start=j, fill=color(j);
+      while(j+1<count && color(j+1)===fill) j++;
+      c.fillStyle=fill;
       c.beginPath();
-      c.arc(0,0,(j+1)*r+.5,0,arc+.005);
-      c.arc(0,0,start*r,arc+.005,0,true);
+      c.arc(0,0,edge(j+1)*scale+.5,0,arc+.005);
+      c.arc(0,0,edge(start)*scale,arc+.005,0,true);
       c.fill();
     }
     c.restore();
@@ -58,11 +68,27 @@ function draw(screen:HTMLCanvasElement, rx:Receiver, road:number, time:number){
   c.beginPath(); c.moveTo(0,-12); c.lineTo(8,9); c.lineTo(0,5); c.lineTo(-8,9); c.fill();
   c.font="bold 32px monospace";
   for(const r of [2,4,6]){
+    const label=String(r*radius/range), width=label.length*19+4;
     c.fillStyle="#07151fc9";
-    c.fillRect(r*36.5-23,-34,24,32);
+    c.fillRect(r*36.5-width,-34,width,32);
     c.fillStyle="#fff3bb";
-    c.fillText(String(r),r*36.5-21,-7);
+    c.fillText(label,r*36.5-width+2,-7);
   }
+  if(rx.rotation){
+    const x=rx.rotation.x*scale,y=(road-rx.rotation.y)*scale;
+    if(Math.hypot(x,y)<220){
+      c.beginPath();
+      c.arc(x,y,22,0,2*Math.PI);
+      c.strokeStyle="#15101c";
+      c.lineWidth=8;
+      c.stroke();
+      c.strokeStyle="#ffcf48";
+      c.lineWidth=4;
+      c.stroke();
+    }
+  }
+  c.fillStyle="#fff3bb";
+  c.fillText(velocity?"VEL":"PREC",-232,-202);
   c.fillText("FWD",-29,-207);
   c.fillText("KM",193,225);
   c.fillText(rx.lastSweep===undefined?"SCAN…":"SCAN "+Math.floor(time-rx.lastSweep)+"s",-232,225);
@@ -72,6 +98,15 @@ export function weatherStation(roof:T.Group, barometer:T.Group, texture:T.Canvas
   const rx=new Receiver();
   const screen=document.querySelector<HTMLCanvasElement>("#scope")!;
   const outlook=document.getElementById("outlook")!;
+  const mode=document.querySelector<HTMLSelectElement>("#radarMode")!;
+  const distance=document.querySelector<HTMLSelectElement>("#radarRange")!;
+  const rotation=document.querySelector<HTMLElement>("#radar .couplet")!;
+  mode.onchange=distance.onchange=()=>{
+    document.getElementById("rainKey")!.hidden=mode.value==="wind";
+    document.getElementById("velocityKey")!.hidden=mode.value!=="wind";
+    screen.setAttribute("aria-label",mode.selectedOptions[0].text+" radar, road ahead up, "+distance.selectedOptions[0].text);
+    last=-1;
+  };
   const cube=new T.BoxGeometry();
   const steel=0x384e58, ivory=0xeee5cd, gold=0xffac37;
   function box(parent:T.Object3D,x:number,y:number,z:number,w:number,h:number,d:number,color:number){
@@ -125,7 +160,13 @@ export function weatherStation(roof:T.Group, barometer:T.Group, texture:T.Canvas
     panel.classList.toggle("noScan",!d.scanner);
     const summary=!d.display?"Display offline":!d.receiver?"Weather receiver offline":rx.forecast.summary;
     if(outlook.textContent!==summary) outlook.textContent=summary;
-    draw(screen,rx,road,t);
+    const warning=rx.warning(road);
+    rotation.hidden=!warning;
+    if(rx.rotation){
+      const text=warning+" · Radar rotation · "+Math.round(rx.rotation.difference)+" km/h difference";
+      if(rotation.textContent!==text) rotation.textContent=text;
+    }
+    draw(screen,rx,road,t,mode.value==="wind",Number(distance.value));
     texture.needsUpdate=true;
     const trend=document.querySelector<HTMLCanvasElement>("#trends")!.getContext("2d")!;
     trend.clearRect(0,0,600,144);

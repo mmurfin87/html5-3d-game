@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {Receiver, bins, sectors, sweepSeconds} from "../src/radar.ts";
+import {Receiver, gates, sectors, sweepSeconds} from "../src/radar.ts";
 import {Weather} from "../src/weather.ts";
 
 test("radar only updates swept bearings and retains observation positions",()=>{
@@ -11,14 +11,14 @@ test("radar only updates swept bearings and retains observation positions",()=>{
     return {mm:y>1000?20:0,type:x>0?"Snow":"Rain"};
   };
   rx.observe(weather,1000);
-  assert.equal(samples,bins);
+  assert.equal(samples,gates);
   assert.equal(rx.rays[0].returns[0],6);
   assert.equal(rx.lastSweep,undefined);
   for(let i=1;i<=sweepSeconds*60/8;i++){
     weather.elapsed=i*8/60;
     rx.observe(weather,1010);
   }
-  assert.equal(samples,bins*(sectors-2));
+  assert.equal(samples,gates*(sectors-2));
   assert.equal(rx.rays[0].road,1000);
   assert.equal(rx.rays[sectors/2].returns[0],0);
   assert.equal(rx.rays.at(-1).returns[0],3);
@@ -102,4 +102,58 @@ test("display outage keeps sensing, receiver outage invalidates all observations
   rx.observe(w,0);
   assert.equal(rx.history.length,1);
   assert.equal(rx.lastSweep,undefined);
+});
+
+test("velocity reversals across the forward seam trigger warnings without any simulated funnel",()=>{
+  const w=new Weather(),rx=new Receiver();
+  w.sample=(_,x,y)=>({type:"Rain",mm:10,surface:{east:0,forward:y>450 && y<550 ? Math.sign(x)*60 : 0}});
+  for(let n=0;n<50;n++){
+    w.elapsed=n/10;
+    rx.observe(w,0);
+  }
+  assert.equal(rx.warning(0),"");
+  w.elapsed=5;
+  rx.observe(w,0);
+  assert.match(rx.warning(0),/Tornado warning · 500 m/);
+  assert.ok(rx.rays[0].velocity[9]>0 && rx.rays.at(-1).velocity[9]<0);
+  w.sample=()=>({type:"Clear",mm:0,surface:{east:0,forward:0}});
+  for(let n=51;n<120;n++){
+    w.elapsed=n/10;
+    rx.observe(w,0);
+  }
+  assert.equal(rx.warning(0),"");
+});
+
+test("straight winds, dry rotation and the blind sector cannot produce a warning",()=>{
+  for(const kind of ["straight","dry","blind"]){
+    const w=new Weather(),rx=new Receiver();
+    w.sample=(_,x,y)=>({type:"Rain",mm:kind==="dry"?0:10,
+      surface:{east:kind==="straight"?180:0,forward:kind==="straight"?0:
+        (kind==="blind" && y>0?0:Math.sign(x)*70)}});
+    for(let n=0;n<=110;n++){
+      w.elapsed=n/10;
+      rx.observe(w,0);
+    }
+    assert.equal(rx.warning(0),"",kind);
+  }
+});
+
+test("seeded tornado warns from live returns, loses detection on outage and requires a rescan",()=>{
+  const w=new Weather(),rx=new Receiver();
+  w.seed=w.stormSeed=123;
+  w.trigger("Tornado",0,0);
+  for(let n=0;n<320;n++){
+    w.step(.1,1,1,14,0);
+    rx.observe(w,0);
+  }
+  assert.ok(rx.rotation);
+  assert.doesNotMatch(rx.forecast.summary,/Tornado watch/);
+  assert.ok(w.local.nearest<1500);
+  rx.online.scanner=false;
+  rx.observe(w,0);
+  assert.equal(rx.warning(0),"");
+  assert.doesNotMatch(w.warning,/Tornado|Funnel|Touchdown/);
+  rx.online.scanner=true;
+  rx.observe(w,0);
+  assert.equal(rx.warning(0),"");
 });

@@ -51,12 +51,10 @@ export class Weather {
     this.cells.push(disturbance(kind,x,y));
     return true;
   }
-  get warning() { return this.alert(true); }
-  alert(scanner:boolean) {
-    const a=this.local;
+  get warning() {
     if (this.strike.time>=0 && this.climateTime-this.strike.time<6 &&
         !["Cloud","Ground"].includes(this.strike.target)) return "Lightning hit · "+this.strike.target;
-    return scanner && a.nearest<1500 ? a.stage+" · "+Math.round(a.nearest)+" m" : "";
+    return "";
   }
   nextStrike = 0;
   #local = this.sample(14,0,0);

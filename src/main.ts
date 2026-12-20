@@ -273,7 +273,7 @@ const lab = weatherLab(weather, journey, () => zombies.spawnGroup(),station.rx.o
 function weatherAlert(){
   const {online,forecast}=station.rx;
   if(!online.receiver) return "Weather receiver offline";
-  return weather.alert(online.scanner) || forecast.warning;
+  return station.rx.warning(journey.distance*1.8) || weather.warning || forecast.warning;
 }
 function weatherReport(detail = false) {
   const {online,history}=station.rx;

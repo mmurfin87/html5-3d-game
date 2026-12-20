@@ -4,6 +4,38 @@ import type { Weather } from "./weather.ts";
 
 export const sectors=72, bins=24, range=6000, sweepSeconds=5;
 export const arc=2*Math.PI/sectors;
+// Near the truck, resolve both sides of a vortex inside a forecast bin.
+export const closeRange=1500;
+const coarse=range/bins, subdivision=5, nearBins=closeRange/coarse;
+export const closeGates=nearBins*subdivision, gates=closeGates+bins-nearBins;
+export const edge=(j:number)=>j<=closeGates ? j*coarse/subdivision : closeRange+(j-closeGates)*coarse;
+type Spoke=Ray & {velocity:Float32Array; precip:Uint8Array};
+type Rotation={x:number;y:number;time:number;difference:number};
+
+// Look across bearings at the same range. Compare only consecutive, wet
+// samples, including the wrap from the last spoke back to the first.
+function couplet(rays:Spoke[],i:number,previous?:Rotation){
+  const ray=rays[i];
+  for(let k=1;k<=5;k++){
+    const other=rays[(i+sectors-k)%sectors];
+    if(!other || other.blind || ray.time-other.time>.85) break;
+    for(let j=0;j<gates;j++){
+      const distance=(edge(j)+edge(j+1))/2;
+      if(distance*k*arc>300) break;
+      const a=ray.velocity[j], b=other.velocity[j];
+      if(a*b>=0 || Math.min(Math.abs(a),Math.abs(b))<15) continue;
+      const difference=Math.abs(a-b);
+      // Require a tighter reversal as the beams diverge, so a broad
+      // crosswind passing through zero does not resemble a vortex.
+      if(difference<55+7*k || (previous && ray.time-previous.time<1 && difference<=previous.difference)) continue;
+      const bearing=(i+.5-k/2)*arc;
+      previous={x:distance*Math.sin(bearing),y:ray.road+distance*Math.cos(bearing),
+        time:ray.time,difference};
+    }
+  }
+  return previous;
+}
+
 // The antenna only measures the sector currently passing through its beam.
 // Keep each spoke's original position so old echoes follow the road as we move.
 export class Receiver {
@@ -11,7 +43,14 @@ export class Receiver {
   private previous=instruments();
   offlineSince?:number;
   forecast=new Outlook();
-  rays:Ray[]=[];
+  rays:Spoke[]=[];
+  rotation?:Rotation;
+  warning(road:number){
+    const r=this.rotation;
+    if(!r) return "";
+    const distance=Math.hypot(r.x,r.y-road);
+    return "Tornado warning · "+(distance<100?"<100 m":Math.round(distance/100)*100+" m");
+  }
   history:Observation[]=[];
   angle=0;
   lastSweep?:number;
@@ -37,6 +76,7 @@ export class Receiver {
       this.lastSweep=undefined;
       this.offlineSince=d.scanner && d.receiver ? undefined : time;
       this.rays=[];
+      this.rotation=undefined;
     }
     let changed=restart || this.second!==Math.floor(time) || d.speed!==prev.speed ||
       d.vane!==prev.vane || d.probe!==prev.probe || d.pressure!==prev.pressure;
@@ -63,6 +103,8 @@ export class Receiver {
       if(changed) this.forecast.report(this.history,time,road,false);
       return;
     }
+    const hadRotation=!!this.rotation;
+    if(this.rotation && time-this.rotation.time>sweepSeconds+1) this.rotation=undefined;
     const position=time*sectors/sweepSeconds;
     this.angle=position*arc;
     const end=Math.floor(position);
@@ -70,21 +112,30 @@ export class Receiver {
     for(;this.tick<end;){
       const i=++this.tick%sectors;
       const bearing=(i+.5)*arc;
-      const ray=this.rays[i]??={road,time,returns:new Uint8Array(bins),rate:new Float32Array(bins)};
+      const ray=this.rays[i]??={road,time,returns:new Uint8Array(bins),rate:new Float32Array(bins),
+        velocity:new Float32Array(gates),precip:new Uint8Array(gates)};
       ray.road=road;
       ray.time=time;
       // The taller aft aerial shadows the two sectors straddling dead astern.
       ray.blind=Math.abs(bearing-Math.PI)<arc;
-      for(let j=0;!ray.blind && j<bins;j++){
-        const r=(j+.5)*range/bins;
-        const sample=weather.sample(weather.local.hour,r*Math.sin(bearing),road+r*Math.cos(bearing));
-        // Weak returns fall below sensitivity at long range.
+      const east=Math.sin(bearing),forward=Math.cos(bearing);
+      for(let j=0;!ray.blind && j<gates;j++){
+        const r=(edge(j)+edge(j+1))/2;
+        const sample=weather.sample(weather.local.hour,r*east,road+r*forward);
         const mm=sample.mm<.1+.8*(r/range)**2 ? 0 : sample.mm;
-        const type=sample.type;
+        const {type,surface}=sample;
         const phase=type==="Snow"?1:type==="Sleet"||type==="Hail"?2:0;
-        ray.rate[j]=mm;
-        ray.returns[j]=!mm?0:1+phase*3+(mm<3?0:mm<15?1:2);
+        ray.precip[j]=!mm?0:1+phase*3+(mm<3?0:mm<15?1:2);
+        // Ground-relative radial velocity, positive away. Dry gates have no scatterers.
+        ray.velocity[j]=mm && surface ? surface.east*east+surface.forward*forward : 0;
+        // Preserve the original uniform forecast grid at its exact sample centres.
+        if(j>=closeGates || j%subdivision===Math.floor(subdivision/2)){
+          const index=Math.floor(r/coarse);
+          ray.rate[index]=mm;
+          ray.returns[index]=ray.precip[j];
+        }
       }
+      if(!ray.blind) this.rotation=couplet(this.rays,i,this.rotation);
       if(++this.scanned===sectors){
         this.lastSweep=time;
         this.scanned=0;
@@ -92,6 +143,7 @@ export class Receiver {
         changed=true;
       }
     }
-    if(changed) this.forecast.report(this.history,time,road);
+    if(changed || hadRotation!==!!this.rotation)
+      this.forecast.report(this.history,time,road,true,!!this.rotation);
   }
 }
