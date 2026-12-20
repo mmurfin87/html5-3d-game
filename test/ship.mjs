@@ -303,3 +303,11 @@ test("enter beside either post and turn before reaching the platform center", ()
     assert.ok(w.p.z > z);
   }
 });
+
+test("angled walking input climbs stairs without catching on a sideways pass", () => {
+  const walker = new Walker({ deck: 0, x: 1, z: -3 });
+  walker.step(0.98, -0.2, 1 / 60);
+  assert.equal(walker.route, undefined);
+  walker.step(0.2, -0.98, 1 / 60);
+  assert.ok(walker.route && walker.route.progress > 0);
+});

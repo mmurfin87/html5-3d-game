@@ -16,6 +16,7 @@ Start parked at 14:00 on a cleared stretch of interstate with the solar wings de
 | --- | --- | --- |
 | Solar controls | E | Amber station or driver HUD. Stow or extend both arrays. |
 | Navigation controls | E | Cyan station or driver HUD. Set cruise speed and toggle autopilot. |
+| First person / Top down | F | Switch walking cameras. Drag or use I/J/K/L to look around. Movement follows your view. |
 | Walk / Truck view | V | Switch between the full truck and the character. Moving also enters walking mode. |
 | Time ×1 / Time ×8 | T | Speed up the journey and charging cycle. Walking speed stays the same. |
 

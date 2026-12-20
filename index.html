@@ -363,7 +363,7 @@
       #stamina::-moz-progress-bar { background: var(--bar); }
       #run[aria-pressed="true"] { border-color: #ffca68; }
       @media (pointer: coarse), (max-width: 760px) {
-        #run { grid-column: span 2; }
+        section button { min-width: 0; padding-inline: 2px; white-space: normal; }
       }
     #hud {pointer-events:none}
       #hud button {pointer-events:auto}
@@ -530,7 +530,7 @@
           </aside>
           <section>
             <button id="station" hidden>Use station</button
-            ><button id="view">Walk</button><button id="time">Time ×1</button>
+            ><button id="view">Walk</button><button id="perspective" title="Switch walking camera (F)">First person</button><button id="time">Time ×1</button>
             <button id="run" aria-pressed="false" title="Toggle running or hold Shift">Run</button>
           </section>
           <footer>WASD or arrows</footer>

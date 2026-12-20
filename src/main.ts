@@ -224,7 +224,21 @@ const player = { x: 0, z: 0, deck: 1 };
 const walker = new Walker(player);
 const keys = new Set<string>();
 const guns = mounts(vehicle, levels, walker, canvas, keys);
-const cabUI = cabControls(walker, journey, cockpit.root, cockpit.stick, cockpit.chart, camera, canvas, () => overview, keys,()=>weather.report);
+let firstPerson = false;
+const walkingLook = () => firstPerson && !overview && !guns.active;
+function togglePerspective() {
+  if (cabUI.seated || guns.active) return;
+  firstPerson = overview || !firstPerson;
+  overview = false;
+  if (firstPerson) {
+    cabUI.walk.yaw = actor.rotation.y;
+    cabUI.walk.pitch = -0.19;
+  } else {
+    actor.rotation.y = cabUI.walk.yaw;
+  }
+}
+el("perspective").onclick = togglePerspective;
+const cabUI = cabControls(walker, journey, cockpit.root, cockpit.stick, cockpit.chart, camera, canvas, () => overview, keys,()=>weather.report, walkingLook);
 el("rate").onclick=()=>fast=!fast;
 const runButton = el("run");
 const stamina = el("stamina") as HTMLProgressElement;
@@ -250,6 +264,7 @@ addEventListener("keydown", (e) => {
     if (guns.active && e.code === "Escape") return guns.leave();
     if (guns.active && e.code === "KeyR") guns.active.weapon.replaceCan();
     if (e.code === "KeyE") cabUI.use();
+    if (e.code === "KeyF") togglePerspective();
     if (e.code === "KeyV" && !cabUI.seated && !guns.active) overview = !overview;
     if (e.code === "KeyT") fast = !fast;
   }
@@ -283,11 +298,21 @@ function step(dt: number) {
     held("s", "down")
   )
     overview = false;
-  const horizontal = cabUI.seated ? 0 : held("d", "right") - held("a", "left");
-  const vertical = cabUI.seated ? 0 : held("s", "down") - held("w", "up");
+  let horizontal = cabUI.seated ? 0 : held("d", "right") - held("a", "left");
+  let vertical = cabUI.seated ? 0 : held("s", "down") - held("w", "up");
   guns.step(dt, horizontal, vertical);
   if (guns.active) return;
-  if (horizontal || vertical) {
+  if (walkingLook() && !cabUI.seated) {
+    const sin = Math.sin(cabUI.walk.yaw), cos = Math.cos(cabUI.walk.yaw);
+    cabUI.facing.x = -sin;
+    cabUI.facing.z = -cos;
+    const dx = horizontal * cos + vertical * sin;
+    const dz = vertical * cos - horizontal * sin;
+    // The walker expects camera-relative inputs on the side catwalks.
+    const sideFrame = walker.side;
+    horizontal = sideFrame ? -dz * sideFrame : dx;
+    vertical = sideFrame ? dx * sideFrame : dz;
+  } else if (horizontal || vertical) {
     cabUI.facing.x = horizontal;
     cabUI.facing.z = vertical;
   }
@@ -329,9 +354,10 @@ function setText(node: Element, value: string) {
 function render() {
   const { x, z, deck: d } = player;
   const below = d === -1 && !walker.side && !walker.route;
-  const cutaway = !overview && (below || (walker.route?.direction && z < 0) || d === -2);
+  const eyes = walkingLook();
+  const cutaway = !eyes && !overview && (below || (walker.route?.direction && z < 0) || d === -2);
   shell.visible = cockpit.root.visible = !cutaway;
-  service.visible = !!cutaway;
+  service.visible = eyes || !!cutaway;
   stairs.scale.y = 1 - 0.42 * journey.stairLift;
   const y =
     walker.height * rise + Math.max(0, -walker.height - 1) * (roadHeight + 2 * rise) +
@@ -346,15 +372,15 @@ function render() {
     d === roofDeck ||
 
     (Math.abs(side) > 0.93 && walker.side !== 0);
-  canopy.visible = outside;
-  arrays.root.visible = outside;
+  canopy.visible = eyes || outside;
+  arrays.root.visible = eyes || outside;
   arrays.update(journey.extension);
   levels.forEach(
-    (g, i) => (g.visible = outside || (!cutaway && i <= Math.floor(walker.height))),
+    (g, i) => (g.visible = eyes || outside || (!cutaway && i <= Math.floor(walker.height))),
   );
   rear.base.visible = levels[2].visible;
   rear.top.visible = rear.base.visible &&
-    (outside || (!!walker.route?.direction && z > 0) || (d === 2 && Math.abs(x) > 1.25));
+    (eyes || outside || (!!walker.route?.direction && z > 0) || (d === 2 && Math.abs(x) > 1.25));
   road(journey.distance);
   wheels.forEach((w) => (w.rotation.x = -journey.distance / 2.09));
   const light = daylightFactor(journey.hour);
@@ -424,14 +450,18 @@ function render() {
     camera.lookAt(focus);
   }
   const blendSeat=overview?0:T.MathUtils.smoothstep(seatBlend,0,1);
-  details.visible=outside || blendSeat>0.97;
-  actor.visible=!guns.active && blendSeat<0.35;
+  details.visible=eyes || outside || blendSeat>0.97;
+  actor.visible=!eyes && !guns.active && blendSeat<0.35;
+  if (eyes) {
+    camera.position.set(x, y + 1.35, z);
+    camera.rotation.set(cabUI.walk.pitch, cabUI.walk.yaw, 0, "YXZ");
+  }
   if(blendSeat){
     camera.position.lerp(new T.Vector3(cabUI.seat.x,1.24,cabUI.seat.z-0.17),blendSeat);
     camera.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(view.pitch,view.yaw,0,"YXZ")),blendSeat);
   }
   guns.render(camera, overview);
-  const fov=guns.active ? 68 : 44+blendSeat*20;
+  const fov=guns.active ? 68 : eyes ? 74 - blendSeat * 10 : 44+blendSeat*20;
   if(camera.fov!==fov){
     camera.fov=fov;
     camera.updateProjectionMatrix();
@@ -468,6 +498,7 @@ function render() {
         : (link.sign < 0 ? "↑  " : "↓  ") +
               (decks[link.end.deck] ?? "Wheel gangway"),
     );
+  if (eyes && link) setText(action, "Follow the stairs to climb");
   setText(
     status,
     flight && z < 0 ? "Front stairs"
@@ -486,6 +517,7 @@ function render() {
   );
   const help = overview
     ? ""
+    : eyes ? "Drag or IJKL to look · F for top down"
     : d === roofDeck ? "↑ Rail MG at bow · Rail MG midway"
     : d === 1 ? "Twin turrets · Midway along both side walls"
     : d >= 2 && z >= 7.5
@@ -526,6 +558,7 @@ function render() {
   setText(el("charge"), journey.batteryLabel + "%");
   el("fill").style.transform = "scaleX(" + journey.charge / 100 + ")";
   setText(el("pilot"), journey.autopilot ? "Autopilot on" : "Autopilot off");
+  setText(el("perspective"), eyes ? "Top down" : "First person");
   setText(el("view"), overview ? "Walk" : "Truck view");
   setText(el("time"), fast ? "Time ×8" : "Time ×1");
   if (el("time").getAttribute("aria-pressed") !== String(fast))
@@ -577,6 +610,7 @@ const management=menu(new LocalStore(),walker,
     walker.recoveryDelay=save.recoveryDelay;
     walker.resetInput();
     side=walker.side;
+    firstPerson = false;
     overview=save.settings.overview;
     fast=save.settings.fast;
     runEnabled=save.settings.run;

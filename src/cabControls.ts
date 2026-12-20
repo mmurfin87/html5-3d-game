@@ -15,6 +15,7 @@ export function cabControls(
   overview: () => boolean,
   keys: Set<string>,
   weather: () => string,
+  walkingLook: () => boolean,
 ) {
   const panel = document.querySelector("dialog")!;
   const button = document.getElementById("station")!;
@@ -166,22 +167,29 @@ export function cabControls(
     };
   syncCruise();
 
+  const walk = { yaw: 0, pitch: -0.19 };
   const view = {
     yaw: 0,
     pitch: -0.19,
     headlights: "Auto" as "Auto" | "On" | "Off",
     cabLight: false,
     move(dx: number, dy: number) {
+      if (!seated) {
+        walk.yaw -= dx;
+        walk.pitch = T.MathUtils.clamp(walk.pitch - dy, -1.4, 1.4);
+        return;
+      }
       this.yaw = T.MathUtils.clamp(this.yaw - dx, -2.55, 2.55);
       this.pitch = T.MathUtils.clamp(this.pitch - dy, -1.23, 0.95);
     },
     step(dt: number) {
-      if (!seated) return;
+      if (!seated && !walkingLook()) return;
       const axis = (positive: string, negative: string) =>
         Number(keys.has(positive)) - Number(keys.has(negative));
       this.move(axis("l", "j") * dt * 2, axis("k", "i") * dt * 1.5);
     },
   };
+  let lookedAround = false;
   let pan: { id: number; x: number; y: number } | undefined;
   function endPan() {
     if (pan && canvas.hasPointerCapture(pan.id))
@@ -231,7 +239,14 @@ export function cabControls(
     j.manual(0);
   }
   canvas.addEventListener("pointerdown", (e) => {
-    if (!seated || e.button !== 0) return;
+    if (e.button !== 0) return;
+    if (!seated) {
+      if (!walkingLook() || pan) return;
+      lookedAround = false;
+      pan = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      canvas.setPointerCapture(e.pointerId);
+      return;
+    }
     const rect = canvas.getBoundingClientRect();
     camera.updateMatrixWorld();
     const point = stick.localToWorld(new T.Vector3(0, 0.22, 0)).project(camera);
@@ -254,6 +269,11 @@ export function cabControls(
   });
   canvas.addEventListener("pointermove", (e) => {
     if (pan?.id === e.pointerId) {
+      if (!seated) {
+        if (!walkingLook()) return endPan();
+        if (!lookedAround && Math.hypot(e.clientX-pan.x, e.clientY-pan.y) < 5) return;
+        lookedAround = true;
+      }
       const sensitivity =
         2.7 / Math.min(canvas.clientWidth, canvas.clientHeight);
       view.move(
@@ -346,7 +366,7 @@ export function cabControls(
   button.onclick = () => use();
   const ray = new T.Raycaster();
   canvas.addEventListener("click", (e) => {
-    if (seated || overview() || panel.open) return;
+    if (seated || overview() || panel.open || (walkingLook() && lookedAround)) return;
     const rect = canvas.getBoundingClientRect();
     ray.setFromCamera(
       new T.Vector2(
@@ -364,6 +384,7 @@ export function cabControls(
   });
   return {
     use,
+    walk,
     view,
     facing,
     pause() {

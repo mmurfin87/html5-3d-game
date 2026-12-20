@@ -320,9 +320,9 @@ export class Walker {
     if (!this.route && this.frame === this.side) {
       const candidate = Math.round(p.z) === ladderTop.z || (p.deck >= 2 && p.z >= 7.5)
         ? (p.z < 0 ? frontPassages(p) : rearPassages(p)).find(({ direction: dir }) =>
-            dir.x * horizontal + dir.z * vertical > 0)
-        : passage(p, layout, vertical);
-      if (candidate && (candidate.direction || vertical === candidate.sign)) {
+            dir.x * horizontal + dir.z * vertical > 0.5)
+        : passage(p, layout, Math.sign(vertical));
+      if (candidate && (candidate.direction || vertical * candidate.sign > 0.5)) {
         const { start, end } = candidate;
         const road = start.deck === roadDeck || end.deck === roadDeck;
         if (!parked && road) return { x: 0, z: 0, climbing: false, stride: false };
@@ -369,7 +369,7 @@ export class Walker {
       r.progress = Math.min(1, Math.max(0, distance / length));
       p[axis] = start[axis] + Math.sign(span) * Math.min(length, distance);
       // Release the flight as soon as the whole footprint fits on a bend.
-      const turning = inputAcross !== 0 && !alongX;
+      const turning = Math.abs(inputAcross) > 0.5 && !alongX;
       const backingOut = inputAlong < 0 && this.onLadder;
       const edge = direction || turning || backingOut ? clearance : 0;
       if (distance >= length - edge || (distance <= edge && inputAlong <= 0)) {
