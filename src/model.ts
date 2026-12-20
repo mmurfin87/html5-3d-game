@@ -889,7 +889,7 @@ function cabWalls() {
     return panel;
   });
   return {
-    group, serviceDoor, greenhouseDoor,
+    group, serviceDoor, greenhouseDoor, jambs: panels.map(panel => panel.parent!),
     update(doors: CabDoors, full: boolean) {
       panes.forEach((pane, i) => { pane.visible = !doors.windows[i]; });
       // Lower the walls in the overhead cutaway so the seat and aisle stay visible.

@@ -15,8 +15,7 @@ function clock(hour: number) {
 export function cabControls(
   walker: Walker,
   j: Journey,
-  root: T.Group,
-  stick: T.Group,
+  cockpit: ReturnType<typeof import("./model.ts").cab>,
   camera: T.Camera,
   canvas: HTMLCanvasElement,
   overview: () => boolean,
@@ -28,6 +27,7 @@ export function cabControls(
   mouseAim: () => boolean,
   handsFree: () => boolean,
 ) {
+  const {root, stick, walls} = cockpit;
   const panel = document.querySelector("dialog")!;
   const button = document.getElementById("station")!;
   const title = panel.querySelector("h2")!;
@@ -355,6 +355,30 @@ export function cabControls(
     if (e.code === "KeyB") el("cabLight").click();
   });
   const bank = keyBank(root);
+  const rails = walker.doors.leaves.map((door,i) => ({
+    door, rail:bank.doorRail(walls.jambs[i],door),
+  }));
+  function inReach(door: typeof walker.doors.leaves[number]) {
+    const p = walker.p;
+    return !seated && door.deck === p.deck && Math.hypot(door.x-p.x,door.z-p.z)<1.1;
+  }
+  function placeRails() {
+    const p = walker.p;
+    const eyes = seated || walkingLook();
+    for (const {door,rail} of rails) {
+      rail.visible = !overview() && p.deck === door.deck && Math.hypot(door.x-p.x,door.z-p.z)<3;
+      if (!rail.visible) continue;
+      // The header stays accessible when the leaf disappears into its pocket.
+      // Undo the cutaway wall compression so labels keep their proportions.
+      const scale = rail.parent!.parent!.scale.y;
+      const side = door.axis === "x" ? door.x-p.x : p.z-door.z;
+      const face = side < 0 ? -1 : 1;
+      rail.position.set(0,eyes ? 1.49 : 1.62+.03/scale,eyes ? face*.104 : 0);
+      rail.scale.y = 1/scale;
+      rail.rotation.set(eyes ? Math.PI/2 : 0,eyes && face<0 ? Math.PI : 0,0,"YXZ");
+      rail.updateWorldMatrix(true,true);
+    }
+  }
   const door = securityKeys(walker.doors);
   bank.add(-.38, .01, .14, .14, door.previous);
   bank.add(0, .01, .59, .14, door.status);
@@ -399,20 +423,32 @@ export function cabControls(
     j.manual(0);
   }
   const ray = new T.Raycaster();
-  function pick(e: MouseEvent) {
+  let cursor: MouseEvent | undefined;
+  canvas.addEventListener("pointermove", e => {
+    cursor = e.pointerType === "touch" ? undefined : e;
+  });
+  canvas.addEventListener("pointerleave", () => { cursor = undefined; });
+  function pick(e?: MouseEvent) {
     const rect = canvas.getBoundingClientRect();
     const aim = walkingLook() && mouseAim();
     camera.updateMatrixWorld();
-    ray.setFromCamera(aim ? new T.Vector2() : new T.Vector2(
+    ray.setFromCamera(aim || !e ? new T.Vector2() : new T.Vector2(
       ((e.clientX - rect.left) * 2) / rect.width - 1,
       1 - ((e.clientY - rect.top) * 2) / rect.height,
     ), camera);
-    return ray.intersectObject(root).find(({object}) => {
+    const deck = walker.p.deck;
+    const controls = deck === -1 ? walls.serviceDoor : deck === 2 ? walls.greenhouseDoor : root;
+    return ray.intersectObject(controls).find(({object}) => {
       if (!(object instanceof T.Mesh)) return false;
       for (let node: T.Object3D | null = object; node; node = node.parent)
         if (!node.visible) return false;
       return true;
     });
+  }
+  function reachableKey(object?: T.Object3D) {
+    const key = object && bank.keys.get(object);
+    if (!key) return;
+    if (typeof key.station === "string" ? seated || current(key.station) : inReach(key.station)) return key;
   }
   canvas.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
@@ -564,6 +600,47 @@ export function cabControls(
   sight.style.cssText = "position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:5px;height:5px;border:1px solid black;border-radius:50%;background:white;pointer-events:none";
   sight.hidden = true;
   document.body.append(sight);
+  // Receiver controls are batched into the housing. Share the same local
+  // hit areas for the focus highlight and the click action.
+  const glow = new T.Mesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({
+    color:0xfff4c0,transparent:true,opacity:.32,depthWrite:false,
+  }));
+  glow.raycast = () => {};
+  function receiverButton(hit:T.Intersection) {
+    if (!hit.object.parent) return;
+    const node = hit.object.parent;
+    if (hit.object.userData.clearLamp && current("weather")) {
+      return {node,x:0,y:-.163,z:.009,w:.23,h:.035,press:hit.object.userData.clearLamp};
+    }
+    if (node.name !== "radio.receiver" || !current("radio")) return;
+    const {x,y} = node.worldToLocal(hit.point.clone());
+    const sound = radio.sound;
+    function dial(x:number,y:number,w:number,press:()=>void) {
+      return {node,x,y,z:.037,w,h:w,press};
+    }
+    function key(x:number,y:number,press:()=>void) {
+      return {node,x,y,z:.017,w:.028,h:.018,press};
+    }
+    if (Math.hypot(x-.152,y+.034)<.05)
+      return dial(.152,-.034,.086,()=>{channel=tune(channel+1);});
+    if (Math.abs(x+.171)<.03 && y>.055)
+      return key(-.172,.074,()=>{sound.muted=!sound.muted;});
+    if (Math.abs(x+.171)<.03 && y>-.065)
+      return dial(-.171,y>0 ? .027 : -.036,.043,()=>{
+        sound.volume=T.MathUtils.clamp(sound.volume+(y>0 ? 5 : -5),0,100);
+      });
+    if (Math.abs(x-.076)<.025 && Math.abs(y)<.065) {
+      if (Math.abs(y)<.018) return key(.076,0,()=>{sound.auto=!sound.auto;});
+      return dial(.076,y>0 ? .042 : -.04,.035,()=>{
+        sound.auto=false;
+        sound.squelch=T.MathUtils.clamp(sound.squelch+(y>0 ? 5 : -5),0,100);
+      });
+    }
+    if (y<-.06 && x>=-.138 && x<.048) {
+      const i = Math.floor((x+.138)/.031);
+      return key(-.123+i*.031,-.077,()=>{channel=i+1;});
+    }
+  }
   canvas.addEventListener("click", (e) => {
     if (stickClick || lookedAround) {
       e.preventDefault();
@@ -571,40 +648,23 @@ export function cabControls(
     }
     if (overview() || walker.route || !handsFree() || document.querySelector("dialog[open]")) return;
     const hit = pick(e);
-    const key = hit && bank.keys.get(hit.object);
-    if (key && (seated || current(key.station))) {
+    const key = reachableKey(hit?.object);
+    if (key) {
       e.preventDefault();
       key.press();
       return;
     }
-    if(hit?.object.userData.clearLamp && current("weather")){
+    const receiver = hit && receiverButton(hit);
+    if (receiver) {
       e.preventDefault();
-      hit.object.userData.clearLamp();
+      receiver.press();
+      showSound();
       return;
     }
     let node: T.Object3D | null = hit?.object ?? null;
     while (node && !node.userData.target) node = node.parent;
     if(!node) return;
     const overhead=node.name==="weather.receiver" || node.name==="radio.receiver";
-    if (node.name === "radio.receiver" && hit && current("radio")) {
-      e.preventDefault();
-      const {x,y} = node.worldToLocal(hit.point.clone());
-      const sound = radio.sound;
-      if (Math.hypot(x-.152,y+.034)<.05) channel = tune(channel+1);
-      else if (Math.abs(x+.171)<.03 && y>.055) sound.muted = !sound.muted;
-      else if (Math.abs(x+.171)<.03 && y>-.065)
-        sound.volume = T.MathUtils.clamp(sound.volume+(y>0 ? 5 : -5),0,100);
-      else if (Math.abs(x-.076)<.025 && Math.abs(y)<.065) {
-        if (Math.abs(y)<.018) sound.auto = !sound.auto;
-        else {
-          sound.auto = false;
-          sound.squelch = T.MathUtils.clamp(sound.squelch+(y>0 ? 5 : -5),0,100);
-        }
-      } else if (y<-.06 && x>=-.138 && x<.048) channel = 1+Math.floor((x+.138)/.031);
-      else return use("radio");
-      showSound();
-      return;
-    }
     if (seated && node.userData.target === "seat") return;
     if(overhead) e.preventDefault();
     use(node.userData.target);
@@ -642,8 +702,21 @@ export function cabControls(
     },
     seat: cabItems.seat,
     update(compact: boolean) {
-      if (root.visible && !overview()) bank.update();
-      sight.hidden = !(walkingLook() && mouseAim() && handsFree() && current());
+      placeRails();
+      const near = seated || rails.some(({door})=>inReach(door)) || current();
+      const ready = near && !overview() && !walker.route && handsFree() && !document.querySelector("dialog[open]");
+      const aiming = walkingLook() && mouseAim();
+      sight.hidden = !(ready && aiming);
+      const hit = ready && !pan && drag === undefined && (aiming || cursor) ? pick(cursor) : undefined;
+      bank.update(hit && reachableKey(hit.object) ? hit.object : undefined);
+      const receiver = hit && receiverButton(hit);
+      glow.visible = !!receiver;
+      if (receiver) {
+        const {node,x,y,z,w,h} = receiver;
+        if (glow.parent !== node) node.add(glow);
+        glow.position.set(x,y,z);
+        glow.scale.set(w,h,1);
+      }
       if (panel.open) {
         const value = refresh();
         if (readout.textContent !== value) readout.textContent = value;

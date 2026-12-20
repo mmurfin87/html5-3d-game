@@ -327,7 +327,7 @@ function weatherReport(detail = false) {
 }
 const radio=radioReceiver(weather);
 let broadcastTime=0;
-const cabUI = cabControls(walker, journey, cockpit.root, cockpit.stick, camera, canvas, () => overview, keys,weatherReport, walkingLook,radio,beatty,
+const cabUI = cabControls(walker, journey, cockpit, camera, canvas, () => overview, keys,weatherReport, walkingLook,radio,beatty,
   () => mouseLocked() || hoverLook, () => !guns.active && !struggle.active && !arsenal.armed);
 
 const controlPanel = document.querySelector<HTMLDialogElement>('dialog[aria-labelledby="panel-title"]')!;

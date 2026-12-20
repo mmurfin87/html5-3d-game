@@ -3,9 +3,10 @@ import { cabItems } from "./furniture.ts";
 import type { CabDoors } from "./doors.ts";
 import { positionText } from "./doorPlan.ts";
 
+type Door = CabDoors["leaves"][number];
 type Console = "dash" | "nav" | "solar";
 export type Key = {
-  station: Console;
+  station: Console | Door;
   label: () => string;
   press: () => void;
   active?: () => boolean;
@@ -49,8 +50,12 @@ export function securityKeys(system: CabDoors) {
 export function keyBank(root: T.Group) {
   const keys = new Map<T.Object3D, Key>();
   const draws: (() => void)[] = [];
-  function add(x: number, z: number, width: number, depth: number, key: Key) {
+  function add(x: number, z: number, width: number, depth: number, key: Omit<Key,"station"> & {station:Console}) {
     const base = cabItems[key.station];
+    mount(root, base.x+x, .779, base.z+z, width, depth, key);
+  }
+  let focus: T.Object3D | undefined;
+  function mount(parent:T.Object3D, x:number, y:number, z:number, width:number, depth:number, key:Key) {
     const canvas = document.createElement("canvas");
     canvas.width = 256;
     canvas.height = Math.round(256 * depth / width);
@@ -64,8 +69,8 @@ export function keyBank(root: T.Group) {
     for (let i=0; i<uv.count; i++)
       if (geometry.attributes.normal.getY(i) !== 1) uv.setXY(i,0,0);
     const cap = new T.Mesh(geometry,top);
-    cap.position.set(base.x+x,.779,base.z+z);
-    root.add(cap);
+    cap.position.set(x,y,z);
+    parent.add(cap);
     let until = 0, last = "";
     keys.set(cap, {...key, press() {
       if (key.disabled?.()) return;
@@ -73,18 +78,25 @@ export function keyBank(root: T.Group) {
       key.press();
     }});
     draws.push(() => {
+      if (!parent.visible) return;
       const label = key.label(), disabled = key.disabled?.(), active = key.active?.();
       const down = performance.now() < until;
-      const state = [label,disabled,active,down].join();
+      const lit = cap === focus && !disabled;
+      const state = [label,disabled,active,down,lit].join();
       if (last === state) return;
       last = state;
-      cap.position.y = down ? .763 : .779;
+      cap.position.y = down ? y-.016 : y;
       const h = canvas.height;
-      ctx.fillStyle = "#10232c";
+      ctx.fillStyle = lit ? "#fff4c0" : "#10232c";
       ctx.fillRect(0,0,256,h);
-      ctx.fillStyle = disabled ? "#49545a" : down ? "#ffffff" : key.danger ?
+      ctx.fillStyle = disabled ? "#829098" : down ? "#ffffff" : key.danger ?
         (active ? "#ff6242" : "#ed8765") : active ? "#73ffab" : "#80dbdf";
-      ctx.fillRect(5,5,246,h-10);
+      const inset = lit ? 10 : 5;
+      ctx.fillRect(inset,inset,256-2*inset,h-2*inset);
+      if (lit) {
+        ctx.fillStyle = "rgba(255,255,255,.22)";
+        ctx.fillRect(inset,inset,256-2*inset,h-2*inset);
+      }
       ctx.fillStyle = "#0c2028";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -95,5 +107,30 @@ export function keyBank(root: T.Group) {
       map.needsUpdate = true;
     });
   }
-  return {add, keys, update() { for (const draw of draws) draw(); }};
+  function doorRail(jamb:T.Object3D, station:Door) {
+    const rail = new T.Group();
+    rail.name = station.name + " controls";
+    jamb.add(rail);
+    const locked = () => station.mode === "Locked";
+    function manual(open:boolean) {
+      if (locked()) return;
+      station.setMode("Manual");
+      if (station.manualOpen !== open) station.toggleManual();
+    }
+    const buttons: Key[] = [
+      {station, label:()=> "LOCK", active:locked, danger:true, press:()=>station.setMode("Locked")},
+      {station, label:()=> "AUTO", active:()=>station.mode==="Auto", press:()=>station.setMode("Auto")},
+      ...[true,false].map(open => ({
+        station, label:()=> open ? "OPEN" : "CLOSE", disabled:locked,
+        active:()=>station.mode==="Manual" && station.manualOpen===open,
+        press:()=>manual(open),
+      })),
+    ];
+    buttons.forEach((key,i)=>mount(rail,(i-1.5)*.242,0,0,.236,.17,key));
+    return rail;
+  }
+  return {add, keys, doorRail, update(target?:T.Object3D) {
+    focus = target;
+    for (const draw of draws) draw();
+  }};
 }

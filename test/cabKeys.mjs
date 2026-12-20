@@ -6,7 +6,7 @@ import {CabDoors} from "../src/doors.ts";
 import {Walker} from "../src/ship.ts";
 import {Journey} from "../src/power.ts";
 import {cabControls} from "../src/cabControls.ts";
-import {cab} from "../src/model.ts";
+import {cab,elevation} from "../src/model.ts";
 
 test("security keys share every leaf with the popup and respect locks", () => {
   const doors = new CabDoors();
@@ -58,16 +58,16 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   const camera = new T.PerspectiveCamera(44,10/7,.06,260);
   const canvas = element();
   let aim = false;
-  const ui = cabControls(walker,j,cockpit.root,cockpit.stick,camera,canvas,()=>false,
+  const ui = cabControls(walker,j,cockpit,camera,canvas,()=>false,
     new Set(),()=>"",()=>aim,{canvas:element(),sound:{}},false,()=>aim,()=>true);
   const door = walker.doors.leaves[2];
-  function click(x,z=-9.046) {
+  function click(x,z=-9.046,y=.802,events=["pointerdown","pointerup","click"]) {
     cockpit.root.updateMatrixWorld(true);
-    const point = new T.Vector3(x,.802,z);
+    const point = new T.Vector3(x,y,z);
     if (aim) camera.lookAt(point);
     camera.updateMatrixWorld();
     point.project(camera);
-    for (const type of ["pointerdown","pointerup","click"]) {
+    for (const type of events) {
       const event = Object.assign(new Event(type,{cancelable:true}),{button:0,pointerType:"mouse",
         pointerId:1,clientX:aim ? 0 : (point.x+1)*500,clientY:aim ? 0 : (1-point.y)*350});
       canvas.dispatchEvent(event);
@@ -77,7 +77,72 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   camera.lookAt(-1.5,.44,-8.42);
   for (const unit of cockpit.overhead.children) unit.rotation.x=-1.05;
   ui.update(false);
-  walker.p.x=-3;
+  // The cockpit and patio doors are both in reach. Only the targeted
+  // rail should change, even when the other door is closer.
+  Object.assign(walker.p,{x:.12,z:-8.1});
+  cockpit.walls.update(walker.doors,false);
+  ui.update(false);
+  const rail = cockpit.root.getObjectByName("Cockpit controls");
+  const lock = rail.children[0];
+  const texture = lock.material.map;
+  const initial = texture.version;
+  click(-.363,-7.5,.475,["pointermove"]);
+  ui.update(false);
+  assert.ok(texture.version > initial);
+  const highlighted = texture.version;
+  canvas.dispatchEvent(new Event("pointerleave"));
+  ui.update(false);
+  assert.ok(texture.version > highlighted);
+  click(-.363,-7.5,.475);
+  assert.equal(door.mode,"Locked");
+  click(.121,-7.5,.475);
+  assert.equal(door.mode,"Locked");
+  assert.equal(walker.doors.leaves[1].mode,"Auto");
+  click(-.121,-7.5,.475);
+  assert.equal(door.mode,"Auto");
+  aim = true;
+  camera.position.set(.12,1.35,-8.1);
+  cockpit.walls.update(walker.doors,true);
+  ui.update(false);
+  const open = rail.children[2].material.map;
+  const before = open.version;
+  camera.lookAt(-.121,1.49,-7.604);
+  ui.update(false);
+  assert.ok(open.version > before);
+  click(-.121,-7.604,1.49);
+  assert.ok(door.manualOpen);
+  walker.doors.step(walker.p,0,0,1);
+  assert.equal(door.open,1);
+  walker.p.z=-6.8;
+  camera.position.z=-6.8;
+  cockpit.walls.update(walker.doors,true);
+  ui.update(false);
+  click(.363,-7.396,1.49);
+  assert.equal(door.manualOpen,false);
+  assert.equal(door.mode,"Manual");
+  click(-.121,-7.396,1.49);
+  assert.equal(door.mode,"Auto");
+  for (const d of walker.doors.leaves) {
+    const dx = d.axis==="x" ? -.7 : 0;
+    const dz = d.axis==="z" ? .7 : 0;
+    Object.assign(walker.p,{deck:d.deck,x:d.x+dx,z:d.z+dz});
+    camera.position.set(walker.p.x,elevation(d.deck)+1.35,walker.p.z);
+    ui.update(false);
+    const x = d.x+(dx ? -.104 : -.363);
+    const z = d.z+(dz ? .104 : -.363);
+    click(x,z,elevation(d.deck)+1.49);
+    assert.equal(d.mode,"Locked",d.name);
+    d.setMode("Auto");
+  }
+  walker.p.deck=0;
+  aim=false;
+  camera.position.set(-1.5,5.081,-6.3035);
+  camera.lookAt(-1.5,.44,-8.42);
+  Object.assign(walker.p,{x:-3,z:-8.2});
+  cockpit.walls.update(walker.doors,false);
+  ui.update(false);
+  click(-.363,-7.5,.475);
+  assert.equal(door.mode,"Auto");
   click(-1.115);
   assert.equal(door.mode,"Auto");
   click(-3.34,-9.017);
