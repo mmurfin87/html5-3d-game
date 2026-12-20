@@ -165,3 +165,15 @@ Use **Platform** for a standalone walkable pad or an extension beside a landing.
 Run `gamePerf()` in the browser console to get the mobile and desktop targets, recent rendered FPS, frame time, CPU timings, draw calls and triangles. The window holds up to 180 rendered intervals. For a clean comparison switch views or weather, run `gamePerf(true)` to clear history, play for a few seconds, then run `gamePerf()` again. The menu and tab visibility changes break the timing interval. View, weather and speed describe the moment of inspection.
 
 Each per-frame value includes mean, 95th percentile and peak. Simulation includes weather, which includes snow physics. Rendering CPU time includes snow mesh preparation. Avoid adding nested timings. Check snowTicks and peak cost because most frames have no snow update. At 8×, snowTicks counts two snow updates for every eight climate seconds. Each update combines four successive weather readings. Browser timing precision can round short work to zero. Snow GPU time and total snow memory are unavailable (null). Measure those budgets separately with a profiler.
+
+### Beatty road experiment
+
+[Drive US 95](https://mmurfin87.github.io/html5-3d-game/?route=beatty) or append `?route=beatty` locally. The normal highway remains the default.
+
+To regenerate the data from the [GraphHopper sample](https://raw.githubusercontent.com/graphhopper/graphhopper/7d5d6c3d073fa69d764dcb4390b41d6a72bec8b9/reader-gtfs/files/beatty.osm), download it as beatty.osm and run
+`python3 scripts/import-beatty.py beatty.osm > src/beatty.ts`.
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The extracted database in src/beatty.ts is available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+
+The importer selects two ways and replaces their ordered node references with [ID, longitude, latitude] triples. US 95 point 16 and Airport Road point 1 both reference node 140880409. The importer keeps highway, name, ref, lanes, maxspeed and oneway when present. It skips other ways, relations, node tags, edit history and all other way tags, including truck designations.
+
+src/route.ts projects the coordinates onto a local plane at 1.8 metres per unit and fits smooth curves. src/beattyDrive.ts builds pavement strips from samples roughly four units apart. Autopilot follows the US 95 centerline and the next copy joins at the same heading. Airport Road is scenery. The two-lane highway has stylized markings and extra width for the homeship. Lane positions, speed enforcement, restrictions, elevation and turns are unmodeled. Landscape is procedural and weather still uses distance along a straight route.

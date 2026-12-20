@@ -1,3 +1,4 @@
+import { beattyDrive } from "./beattyDrive.ts";
 import { combat } from "./combat.ts";
 import { cabinet } from "./cabinet.ts";
 import { supply } from "./electrical.ts";
@@ -60,7 +61,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.BasicShadowMap;
 const cars:CarSurface[]=[], footprints:CarFootprint[]=[];
 const sky = atmosphere(scene),
-  road = highway(scene,cars,footprints);
+  road = new URLSearchParams(location.search).get("route") === "beatty" ? beattyDrive(scene) : highway(scene,cars,footprints);
 const tracks=new GroundTracks(footprints);
 const deposits=snowCover(scene,tracks,cars);
 const journey = new Journey();
