@@ -35,6 +35,9 @@ function spawn(i: number, group: Encounter) {
       group.heading,
     ),
     skitter,
+    grabbed: false,
+    grounded: false,
+    stun: 0,
     surface: 0,
     tuck: 0,
     cycle: 0,
@@ -426,6 +429,14 @@ export function horde(
         }
         continue;
       }
+      if (a.grabbed) continue;
+      if (a.stun > 0) {
+        a.stun = Math.max(0,a.stun-dt);
+        a.y = Math.max(0,a.y-3*dt);
+        a.phase += dt*15;
+        a.dx = a.dz = 0;
+        continue;
+      }
       if (!a.aboard && (core || a.flight)) {
         a.z += scroll;
         const state = wind(a, core, dt);
@@ -453,7 +464,7 @@ export function horde(
       const x = a.x,
         z = a.z + (a.aboard ? 0 : scroll);
       const oldY = a.y;
-      const attached = a.skitter && climb(a,dt*speed*(1-0.45*a.tuck),scroll,player,range,deckPlayer,nav.ceilingRoute,doors);
+      const attached = a.skitter && !a.grounded && climb(a,dt*speed*(1-0.45*a.tuck),scroll,player,range,deckPlayer,nav.ceilingRoute,doors);
       if (!attached) nav.advance(
         a,
         dt * speed,
@@ -518,7 +529,7 @@ export function horde(
       if (stats) stats.snowPhysicsMs += performance.now() - start;
     }
     if (storm) throwDebris(dt, scroll, storm, core);
-    for (const a of crowd) if (!a.delay) draw(a, scroll);
+    for (const a of crowd) if (!a.delay && !a.grabbed) draw(a, scroll);
     for (let i = debris.length - 1; i >= 0; i--) {
       const f = debris[i];
       f.life -= dt;

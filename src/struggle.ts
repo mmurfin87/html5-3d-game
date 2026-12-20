@@ -1,0 +1,71 @@
+export const requiredPresses = 8;
+export const escapeWindow = 4;
+const dropTime = 0.36;
+const recoilTime = 0.32;
+
+type Predator = {
+  skitter: boolean; aboard: boolean; attacking: boolean; surface: number;
+  delay: number; grabbed: boolean; grounded: boolean; stun: number;
+  y: number; tuck: number; strike: number;
+};
+
+export class Struggle {
+  attacker?: Predator;
+  elapsed = 0;
+  remaining = escapeWindow;
+  presses = 0;
+  retries = 0;
+  recoil = 0;
+  cooldown = 0;
+  impact = 0;
+
+  get active() { return !!this.attacker; }
+  get drop() { return Math.min(1, this.elapsed / dropTime); }
+  get thrown() { return this.recoil / recoilTime; }
+
+  press() {
+    if (!this.active || this.recoil) return;
+    this.impact = 1;
+    if (++this.presses === requiredPresses) this.recoil = recoilTime;
+  }
+
+  step(dt: number, crowd: readonly Predator[], available: boolean) {
+    this.cooldown = Math.max(0, this.cooldown-dt);
+    this.impact = Math.max(0, this.impact-dt*7);
+    if (!this.attacker) {
+      if (!available || this.cooldown) return;
+      const a = crowd.find(a => a.skitter && a.aboard && a.attacking &&
+        !a.delay && !a.grounded && a.surface === Math.PI);
+      if (!a) return;
+      this.attacker = a;
+      a.grabbed = true;
+      this.elapsed = this.presses = this.retries = this.recoil = this.impact = 0;
+      this.remaining = escapeWindow;
+    }
+    const a = this.attacker;
+    this.elapsed += dt;
+    if (this.recoil) this.recoil = Math.max(0,this.recoil-dt);
+    if (a.delay || !available || (this.presses === requiredPresses && !this.recoil)) {
+      a.grabbed = false;
+      if (!a.delay) {
+        a.grounded = true;
+        a.stun = 3;
+        a.surface = a.strike = 0;
+        a.tuck = 0.54;
+        a.y = 0.65;
+        a.attacking = false;
+      }
+      this.attacker = undefined;
+      this.cooldown = 4;
+      return;
+    }
+    if (this.drop === 1 && !this.recoil) {
+      this.remaining -= dt;
+      if (this.remaining <= 1e-8) {
+        this.presses = 0;
+        this.remaining = escapeWindow;
+        this.retries++;
+      }
+    }
+  }
+}

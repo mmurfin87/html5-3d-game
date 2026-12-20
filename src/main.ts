@@ -1,3 +1,5 @@
+import { Struggle } from "./struggle.ts";
+import { grabView } from "./grabView.ts";
 import { beattyDrive } from "./beattyDrive.ts";
 import { combat } from "./combat.ts";
 import { cabinet } from "./cabinet.ts";
@@ -273,9 +275,11 @@ const player = { x: -5, z: -8, deck: 0 };
 const walker = new Walker(player);
 const keys = new Set<string>();
 const zombies = horde(scene);
+const struggle = new Struggle();
+const drawGrab = grabView(struggle);
 const guns = mounts(vehicle, levels, walker, canvas, keys, zombies);
 let firstPerson = false;
-const walkingLook = () => firstPerson && !overview && !guns.active;
+const walkingLook = () => !struggle.active && firstPerson && !overview && !guns.active;
 function togglePerspective(mouse: boolean) {
   if (cabUI.seated || guns.active) return;
   firstPerson = overview || !firstPerson;
@@ -503,9 +507,17 @@ function step(dt: number) {
       mixer?.hit(750,.17,.16,true,0,pan);
     },
   });
+  const heldBefore = struggle.active;
+  struggle.step(dt,zombies.voices,player.deck===0 && !walker.route && !walker.side &&
+    !guns.active && !cabUI.seated && !document.querySelector("dialog[open]"));
+  if (heldBefore !== struggle.active) {
+    keys.clear();
+    walker.running = false;
+    if (struggle.active) releaseMouse();
+  }
   guns.step(dt, horizontal, vertical);
   arsenal.step(dt, journey.distance - previousDistance);
-  if (guns.active) {
+  if (guns.active || struggle.active) {
     walker.doors.step(player, 0, 0, dt);
     return;
   }
@@ -578,7 +590,7 @@ function setText(node: Element, value: string) {
 function render() {
   const { x, z, deck: d } = player;
   const below = d === -1 && !walker.side && !walker.route;
-  const eyes = walkingLook();
+  const eyes = struggle.active || walkingLook();
   const frontFlight = walker.route?.direction && Math.min(walker.route.start.deck,walker.route.end.deck) < 0;
   const rearFlight = walker.route?.direction && Math.max(walker.route.start.deck,walker.route.end.deck) > 2;
   const insideFlight = walker.route?.direction && !frontFlight && !rearFlight;
@@ -720,6 +732,7 @@ function render() {
   cockpit.walls.update(walker.doors,details.visible);
   cockpit.update(journey, cabUI.update(compactControls.matches));
   renderer.render(scene, camera);
+  drawGrab(renderer,camera.aspect,reducedMotion.matches);
   const patio = d === 0 && z <= -7.5 && x >= 0.5;
   const inCab = d === 0 && z <= -7.5 && x >= -3.5 && !patio;
   mixer?.radio(radio.reception,radio.sound,{

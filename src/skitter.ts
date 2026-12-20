@@ -51,6 +51,8 @@ export function climb(a: Crawler, step: number, scroll: number, player: Point | 
       a.surface = Math.min(1,(a.y-roadHeight)/0.6)*Math.PI/2;
       a.tuck = Math.max(0,Math.min(1,a.y+0.28));
     } else {
+      doors?.sense({deck:0,x:a.x,z:a.z},-side,0);
+      if (doors?.blocks(a.x-side*step,a.z,0.18)) return true;
       const arrived = toward(side*4,ceiling,-5);
       a.surface = Math.PI/2 * (1+(a.y-0.72)/(ceiling-0.72));
       if (arrived) {
