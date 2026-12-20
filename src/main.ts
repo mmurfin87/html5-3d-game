@@ -1,3 +1,4 @@
+import { mixer, installAudio } from "./audio.ts";
 import {radioReceiver} from "./radio.ts";
 import { tireRadius } from "./tires.ts";
 import {GroundTracks} from "./groundTracks.ts";
@@ -380,6 +381,7 @@ document.querySelectorAll<HTMLButtonElement>("nav button").forEach((button) => {
 function held(key: string, arrow: string) {
   return Number(keys.has(key) || keys.has("arrow" + arrow));
 }
+installAudio();
 let phase = 0,
   side = 0;
 function step(dt: number) {
@@ -458,6 +460,7 @@ function step(dt: number) {
   }
   if (walking || climbing) {
     if (walking) actor.rotation.y = Math.atan2(-x, -z);
+    if (horizontal || vertical) mixer?.step(walker, footing(weather.snow, walker.snowPosition));
     phase += dt * (walker.running ? 20 : 13);
   }
   for (const { leg, arm, s } of limbs) {
@@ -620,6 +623,7 @@ function render() {
   renderer.render(scene, camera);
   const patio = d === 0 && z <= -7.5 && x >= 0.5;
   const inCab = d === 0 && z <= -7.5 && x >= -3.5 && !patio;
+  mixer?.update(journey, weather, walker, !shelter.indoors.value, inCab);
   const link = walker.route ?? passage(player);
   if (action.hidden !== (overview || !link)) action.hidden = overview || !link;
   const custom = customPassages(player);

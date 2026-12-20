@@ -8,6 +8,10 @@ An HTML5 homeship traversal prototype. See [the design brief](GAME_DESIGN.md) fo
 
 Use Node.js 24. Run `npm ci`, then `npm run dev`. Run `npm test` for traversal checks and `npm run build` for type checking and the static site in `dist/`. Serve that directory with `npm run preview`.
 
+## Sound
+
+Press a key or tap to start audio. Adjust **Menu → Sound volume** or set it to zero to mute. The setting persists in this browser. The engine, road, ventilation, footsteps, weather and mechanisms use synthesized Web Audio. Try walking from Habitat through Engineering onto the gangway in a downpour.
+
 ## Cruising and charging
 
 Start parked at 14:00 on a cleared stretch of interstate with the solar wings deployed and the battery at 52%. Check the upper corners for speed, distance, charge, time and operating state.

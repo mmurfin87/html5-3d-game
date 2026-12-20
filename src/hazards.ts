@@ -1,3 +1,4 @@
+import { mixer } from "./audio.ts";
 import { tornadoShadow } from "./tornadoShadow.ts";
 import { tornadoDust, rainCurtain } from "./tornadoDust.ts";
 import * as T from "three";
@@ -144,33 +145,20 @@ export function funnel(scene:T.Scene) {
 
 function stormAudio() {
   let nextThunder=0;
-  let context:AudioContext|undefined, noise:AudioBuffer, roar:GainNode;
-  function enable() {
-    if(!window.AudioContext || context) return;
-    const ctx=context=new AudioContext();
-    noise=ctx.createBuffer(1,ctx.sampleRate*3,ctx.sampleRate);
-    const data=noise.getChannelData(0);
-    for(let i=0;i<data.length;i++) data[i]=Math.random()*2-1;
-    const loop=ctx.createBufferSource(), filter=ctx.createBiquadFilter();
-    loop.buffer=noise;
-    loop.loop=true;
-    filter.frequency.value=230;
-    roar=ctx.createGain();
-    roar.gain.value=0;
-    loop.connect(filter).connect(roar).connect(ctx.destination);
-    loop.start();
-  }
-  // A paused game stops rendering, so explicitly silence the looping wind.
-  const menu=document.getElementById("manage");
-  if (menu) new MutationObserver(()=>{
-    if (context && menu.hasAttribute("open"))
-      roar.gain.setTargetAtTime(0,context.currentTime,.1);
-  }).observe(menu,{attributeFilter:["open"]});
-  window.addEventListener("pointerdown",enable,{once:true});
-  window.addEventListener("keydown",enable,{once:true});
+  let roar: GainNode | undefined;
   return (distance:number,strike?:Strike,road=0)=>{
-    const ctx=context;
-    if(!ctx) return;
+    if (!mixer) return;
+    const {ctx, output, noise} = mixer;
+    if (!roar) {
+      const loop=ctx.createBufferSource(), filter=ctx.createBiquadFilter();
+      loop.buffer=noise;
+      loop.loop=true;
+      filter.frequency.value=230;
+      roar=ctx.createGain();
+      roar.gain.value=0;
+      loop.connect(filter).connect(roar).connect(output);
+      loop.start();
+    }
     roar.gain.setTargetAtTime(.36*Math.max(0,1-distance/500),ctx.currentTime,.15);
     if(!strike || ctx.currentTime<nextThunder) return;
     nextThunder=ctx.currentTime+1.5;
@@ -182,7 +170,7 @@ function stormAudio() {
     filter.frequency.exponentialRampToValueAtTime(95,start+.7);
     amp.gain.setValueAtTime(.6*strike.intensity/(1+d/300),start);
     amp.gain.exponentialRampToValueAtTime(.001,start+2.8);
-    source.connect(filter).connect(amp).connect(ctx.destination);
+    source.connect(filter).connect(amp).connect(output);
     source.start(start);
   };
 }
