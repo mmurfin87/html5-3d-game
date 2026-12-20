@@ -3,9 +3,13 @@ import type { Layout, Position } from "./ship.ts";
 export const fittings = { solid: 0, window: 0, desk: 0.29, shelf: 0.2, bookcase: 0.26 };
 export type Fitting = keyof typeof fittings;
 export type Face = { x: number; z: number; axis: "x" | "z" };
+export const turretEntries: Face[] = [-4, 4].map(x => ({ x, z: 0, axis: "x" }));
+export function turretEntry(d: number, x: number, z: number) {
+  return d === 1 && turretEntries.some(f => f.x === x && f.z === z);
+}
 export const faces: Face[] = [];
 for (const side of [-1, 1]) {
-  for (let z = -7; z <= 7; z++) faces.push({ x: side * 4, z, axis: "x" });
+  for (let z = -7; z <= 7; z++) if (!turretEntry(1, side * 4, z)) faces.push({ x: side * 4, z, axis: "x" });
   for (let x = -4; x <= 4; x++) faces.push({ x, z: side * 7, axis: "z" });
 }
 export function wallKey(f: Face) {

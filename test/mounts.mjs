@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { deck, rise } from "../src/model.ts";
 import * as T from "three";
 import { mounts, placements, withinReach } from "../src/mounts.ts";
 import { Walker, open, switchback } from "../src/ship.ts";
@@ -27,7 +28,7 @@ test("Each station has a unique walkable access point on its deck", () => {
   }
 });
 
-test("Shots from every mount converge on the camera center and stay there", () => {
+function fixture() {
   globalThis.document = {
     getElementById: () => ({ style: {} }),
     body: { classList: { add() {}, remove() {} } },
@@ -44,6 +45,33 @@ test("Shots from every mount converge on the camera center and stay there", () =
     new EventTarget(),
     keys,
   );
+  return { vehicle, camera, walker, keys, guns };
+}
+
+test("Both turret hatches are clear through the wall and rear glass, with solid frames", () => {
+  const { vehicle } = fixture();
+  vehicle.add(deck(1));
+  vehicle.updateMatrixWorld(true);
+  for (const side of [-1, 1]) {
+    function blocked(z, height) {
+      const ray = new T.Raycaster(
+        new T.Vector3(side * 4, rise + height, z),
+        new T.Vector3(side, 0, 0),
+        0,
+        0.96,
+      );
+      return ray.intersectObject(vehicle).length > 0;
+    }
+    for (const z of [-0.2, 0, 0.2])
+      for (const h of [0.65, 0.91, 1.17]) assert.equal(blocked(z, h), false);
+    assert.ok(blocked(0.43, 0.91));
+    assert.ok(blocked(0, 1.55));
+    assert.ok(blocked(1, 0.91));
+  }
+});
+
+test("Shots from every mount converge on the camera center and stay there", () => {
+  const { vehicle, camera, walker, keys, guns } = fixture();
   for (const p of access) {
     Object.assign(walker.p, p);
     assert.ok(guns.use());

@@ -1,3 +1,4 @@
+import { turretEntries, wallKey } from "./walls.ts";
 import { Journey } from "./power.ts";
 import { Weather } from "./weather.ts";
 import {
@@ -158,6 +159,13 @@ export function decode(raw: string): Save {
         p.x >= -3.5 &&
         p.x <= 0.5),
   );
+  // Earlier layouts allowed furniture and wall slots across the hatch.
+  if (s.layout && typeof s.layout === "object") {
+    for (const face of turretEntries) {
+      delete s.layout[wallKey(face)];
+      delete s.layout[[1, face.x, face.z].join()];
+    }
+  }
   validateLayout(s.layout, s.route ? undefined : p);
   if (s.route) s.route = readRoute(p, s.route, s.layout);
   return s;

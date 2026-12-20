@@ -1,3 +1,4 @@
+import { turretEntries } from "./walls.ts";
 import * as T from "three";
 import { Parts, rise, ridgeRise } from "./model.ts";
 import { roofDeck, switchback, type Position, type Walker } from "./ship.ts";
@@ -17,8 +18,14 @@ export const placements = [
       z,
       yaw: (-side * Math.PI) / 2,
     })),
-    { deck: 1, x: side * 5, y: rise, z: 0, yaw: (-side * Math.PI) / 2 },
   ]),
+  ...turretEntries.map(({ x, z }) => ({
+    deck: 1,
+    x: x + Math.sign(x),
+    y: rise,
+    z,
+    yaw: (-Math.sign(x) * Math.PI) / 2,
+  })),
   {
     deck: aft.deck,
     x: aft.x,
@@ -32,8 +39,9 @@ export const placements = [
 
 export function withinReach(p: Position, site: (typeof placements)[number]) {
   if (p.deck !== site.deck) return false;
-  const reach = site.deck === 1 ? 1.35 : 1.05;
-  return Math.hypot(p.x - site.x, p.z - site.z) <= reach;
+  if (site.deck === 1)
+    return Math.abs(p.x - site.x) <= 1.35 && Math.abs(p.z - site.z) <= 0.45;
+  return Math.hypot(p.x - site.x, p.z - site.z) <= 1.05;
 }
 
 // Sample the tracer in the sight frame frozen at the instant of firing.
@@ -57,8 +65,58 @@ function mount(site: (typeof placements)[number]) {
     const drum = new T.CylinderGeometry(0.5, 0.5, 1, 32);
     base.box(0, 0.22, 0, 1, 0.4, 1, dark, 0, drum);
     base.box(0, 0.42, 0, 1, 0.05, 1, brass, 0, drum);
+    // Local +Z points into Habitat on both sides. Cut the rear polar cap
+    // and join its elliptical edge to the wall with a short metal sleeve.
+    const radius = 0.355,
+      stretch = 1.37,
+      center = 0.91;
+    const cut = Math.asin(radius / 0.5);
+    const seam = 0.5 * Math.cos(cut);
+    const frame = new T.Shape();
+    frame.moveTo(-0.5, 0);
+    frame.lineTo(0.5, 0);
+    frame.lineTo(0.5, rise - 0.22);
+    frame.lineTo(-0.5, rise - 0.22);
+    frame.closePath();
+    const hole = new T.Path();
+    hole.absellipse(
+      0,
+      center,
+      radius,
+      radius * stretch,
+      0,
+      Math.PI * 2,
+      true,
+      0,
+    );
+    frame.holes.push(hole);
+    const hatch = new T.Mesh(
+      new T.ExtrudeGeometry(frame, {
+        depth: 0.5 - seam,
+        bevelEnabled: false,
+        curveSegments: 20,
+      }),
+      new T.MeshLambertMaterial({ color: steel }),
+    );
+    hatch.position.z = seam;
+    root.add(hatch);
+    const lip = new T.Mesh(
+      new T.TorusGeometry(radius, 0.027, 8, 40),
+      new T.MeshLambertMaterial({ color: brass }),
+    );
+    lip.scale.y = stretch;
+    lip.position.set(0, center, 0.5);
+    root.add(lip);
     const glass = new T.Mesh(
-      new T.SphereGeometry(0.5, 40, 32),
+      new T.SphereGeometry(
+        0.5,
+        40,
+        32,
+        0,
+        Math.PI * 2,
+        cut,
+        Math.PI - cut,
+      ).rotateX(Math.PI / 2),
       new T.MeshPhongMaterial({
         color: 0x79dfff,
         transparent: true,
@@ -68,17 +126,17 @@ function mount(site: (typeof placements)[number]) {
         depthWrite: false,
       }),
     );
-    glass.scale.y = 1.37;
-    glass.position.y = 0.91;
+    glass.scale.y = stretch;
+    glass.position.y = center;
     root.add(glass);
-    for (const angle of [-0.96, 0.96]) {
+    for (const angle of [-0.68, 0.68]) {
       const rib = new T.Mesh(
         new T.TorusGeometry(0.501, 0.016, 8, 64),
         new T.MeshLambertMaterial({ color: steel }),
       );
       rib.rotation.y = angle;
-      rib.position.y = 0.91;
-      rib.scale.y = 1.37;
+      rib.position.y = center;
+      rib.scale.y = stretch;
       root.add(rib);
     }
     base.box(0, 1.58, 0, 0.24, 0.05, 0.24, brass, 0, drum);

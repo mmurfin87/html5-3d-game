@@ -1,4 +1,4 @@
-import { faces, wallKey, fittings, slots, wallBlocked } from "./walls.ts";
+import { turretEntry, faces, wallKey, fittings, slots, wallBlocked } from "./walls.ts";
 import {
   decks,
   tile,
@@ -57,6 +57,7 @@ export function editable(d: number, x: number, z: number) {
     Math.abs(x) <= (d === 1 ? 4 : 3) &&
     Number.isInteger(z) &&
     Math.abs(z) <= 7 &&
+    !turretEntry(d, x, z) &&
     !(d === 0 && z === -7) &&
     !(d === 2 && z === 7) &&
     !(d === 1 && x === 0 && z === 0) &&

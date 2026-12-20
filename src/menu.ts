@@ -1,4 +1,4 @@
-import { faces, fittings, slots as wallSlots, wallKey } from "./walls.ts";
+import { turretEntry, faces, fittings, slots as wallSlots, wallKey } from "./walls.ts";
 import {
   flightAt,
   stairsFor,
@@ -400,8 +400,10 @@ export function menu(
           const values = wallSlots(active ? selected : edge, draft);
           cell.textContent = values.some(v => fittings[v]) ? "▤" : values.includes("window") ? "□" : "·";
         }
+        const hatch = turretEntry(d, x, z);
+        if (hatch) cell.textContent = x < 0 ? "◀" : "▶";
         cell.title =
-          kind +
+          (hatch ? "Turret hatch" : kind) +
           (shared
             ? " · All levels · exit sideways"
             : flight

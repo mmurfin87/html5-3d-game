@@ -42,7 +42,7 @@ test("save slots round-trip independently with travel, storm and custom deck", a
   };
   try {
     const store = new LocalStore();
-    const custom = { "1,1,0": "bed", "wall,1,4,0,x": "desk,window,shelf" };
+    const custom = { "1,1,0": "bed", "wall,1,4,1,x": "desk,window,shelf" };
     validateLayout(custom, spawn);
     setLayout(custom);
     assert.equal(tile(1, 1, 0), "bed");
@@ -106,4 +106,11 @@ test("stairs resume with their progress and direction", () => {
     }
     assert.deepEqual(resumed.p, w.p);
   }
+});
+
+test("legacy saves clear only the furniture and fittings in the turret entrances", () => {
+  const save = snapshot();
+  const adjacent = { "1,4,1": "bed", "wall,1,-4,1,x": "desk,window,shelf" };
+  save.layout = { ...adjacent, "1,4,0": "locker", "wall,1,-4,0,x": "desk,window,shelf" };
+  assert.deepEqual(decode(JSON.stringify(save)).layout, adjacent);
 });
