@@ -1,8 +1,8 @@
 // Share a soft peak ceiling across strikes whose delayed arrivals overlap.
 export function thunderBus(ctx: BaseAudioContext, output: AudioNode, noise: AudioBuffer) {
   const bus = ctx.createWaveShaper();
-  // Lift quieter rolls by ~6 dB while keeping headroom for rain at peak impact.
-  bus.curve = Float32Array.from({length: 4097}, (_, i) => 0.84 * Math.tanh((i / 2048 - 1) * 3.0));
+  // Raise the body of each roll while keeping headroom for rain at peak impact.
+  bus.curve = Float32Array.from({length: 4097}, (_, i) => 0.84 * Math.tanh((i / 2048 - 1) * 4.8));
   // Soften the hiss above the impact while retaining a short, audible edge.
   const tone = ctx.createBiquadFilter();
   tone.type = "lowpass";
