@@ -49,7 +49,7 @@ The Engineering cab spans X −3 through 0 and Z −9 through −8. The windshie
 
 Use E or the touch prompt to act on the highlighted target. Choose by distance to the reachable surface and facing direction. A direct click or tap chooses a specific component within the same reach and visibility limits. The map, radio and weather monitor share one physical table and expose separate working edges. Decorative parts belong to their fixture. Portable objects retain an identity while carried or placed in a surface slot.
 
-Each target supplies a contextual verb and an action (Use, Open, Take, Place, Harvest or Configure). The cab currently uses Use and Configure. Storage and harvesting belong to future fixtures. Radio channels have no broadcasts yet. The chart is illustrative, heading is fixed and the weather screen shows daylight and a short-range forecast. RPM and temperature are estimates derived from speed.
+Each target supplies a contextual verb and an action (Use, Open, Take, Place, Harvest or Configure). The cab currently uses Use and Configure. Storage and harvesting belong to future fixtures. The overhead radio and radar face the seated driver. The radio samples all ten channels for intermittent relay identifiers. A tuned channel can decode a beacon only while the carrier exceeds the noise floor by a detection margin. Storm charge and nearby lightning raise interference across the band. The map table retains remote controls for both overhead instruments. The chart is illustrative, heading is fixed and the weather screen shows daylight and a short-range forecast. RPM and temperature are estimates derived from speed.
 
 ### Energy and forced stops
 

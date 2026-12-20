@@ -378,6 +378,7 @@
       dialog:has(#radar:not([hidden])) p {font-size:13px;line-height:1.45}
       #radar {font:12px monospace;color:#abccc9;text-align:center;background:#06141d;margin-top:8px;padding:6px;border-radius:8px}
       #outlook {white-space:pre-line;color:#ffdb91;line-height:1.55;padding:4px;background:#132d36}
+      #spectrum {height:auto;cursor:pointer;margin:12px auto;width:min(100%,55dvh)}
       #scope {width:min(100%,30dvh);height:auto;margin:auto}
       #trends {height:auto;margin-top:6px}
       #radar small {display:block;font-size:11px;margin-top:6px}
@@ -650,6 +651,10 @@
         <small>Brighter echoes indicate heavier precipitation</small>
         <canvas id="trends" width="600" height="144" aria-label="Temperature, humidity and pressure trends"></canvas>
         <small>Last 60 s · Each trace scaled separately</small>
+      </div>
+      <div id="radioPanel" hidden>
+        <canvas id="spectrum" width="500" height="400" aria-label="Radio spectrum, channels one through ten"></canvas>
+        Tap to tune · Green signal · Orange noise floor
       </div>
       <p></p>
 <label id="navCruise"><span>Cruise</span><input type="range" class="cruise" min="0.5" max="5" step="0.1"></label>

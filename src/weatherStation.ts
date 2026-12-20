@@ -45,24 +45,22 @@ function draw(screen:HTMLCanvasElement, rx:Receiver, road:number, time:number){
   c.restore();
   c.fillStyle="#fff3bb";
   c.beginPath(); c.moveTo(0,-12); c.lineTo(8,9); c.lineTo(0,5); c.lineTo(-8,9); c.fill();
-  c.font="bold 17px monospace";
-  for(const r of [2,4,6]) { c.fillStyle="#07151fc9"; c.fillRect(r*36.5-45,-22,44,19); c.fillStyle="#fff3bb"; c.fillText(r+" km",r*36.5-43,-6); }
-  c.fillText("FWD",-15,-222);
-  c.fillText(rx.lastSweep===undefined?"SCANNING":"SCAN "+Math.floor(time-rx.lastSweep)+"s",-232,230);
+  c.font="bold 32px monospace";
+  for(const r of [2,4,6]){
+    c.fillStyle="#07151fc9";
+    c.fillRect(r*36.5-23,-34,24,32);
+    c.fillStyle="#fff3bb";
+    c.fillText(String(r),r*36.5-21,-7);
+  }
+  c.fillText("FWD",-29,-207);
+  c.fillText("KM",193,225);
+  c.fillText(rx.lastSweep===undefined?"SCAN…":"SCAN "+Math.floor(time-rx.lastSweep)+"s",-232,225);
 }
 
-export function weatherStation(roof:T.Group, receiver:T.Group, weather:Weather){
+export function weatherStation(roof:T.Group, barometer:T.Group, texture:T.CanvasTexture, weather:Weather){
   const rx=new Receiver();
   const screen=document.querySelector<HTMLCanvasElement>("#scope")!;
   const outlook=document.getElementById("outlook")!;
-  const texture=new T.CanvasTexture(screen);
-  texture.colorSpace=T.SRGBColorSpace;
-  const display=new T.Mesh(new T.PlaneGeometry(.218,.218),new T.MeshBasicMaterial({map:texture}));
-  display.position.set(0,.95,.022);
-  display.rotation.x=-.55;
-  display.name="weather.display";
-  receiver.name="weather.receiver";
-  receiver.add(display);
   const cube=new T.BoxGeometry();
   const steel=0x384e58, ivory=0xeee5cd, gold=0xffac37;
   function box(parent:T.Object3D,x:number,y:number,z:number,w:number,h:number,d:number,color:number){
@@ -72,8 +70,7 @@ export function weatherStation(roof:T.Group, receiver:T.Group, weather:Weather){
     parent.add(mesh);
     return mesh;
   }
-  box(receiver,0,.94,-.001,.243,.248,.035,steel).rotation.x=-.55;
-  box(receiver,0,.793,.15,.18,.1,.13,steel).name="weather.barometer";
+  box(barometer,0,.793,.15,.18,.1,.13,steel).name="weather.barometer";
   function mount(name:string,x:number,y:number,z:number){
     const group=new T.Group();
     group.name="weather."+name;

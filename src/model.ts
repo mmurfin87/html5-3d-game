@@ -1002,17 +1002,9 @@ function furnishCab(root: T.Group) {
         if (side < 0) {
           for (const s of [-1, 1])
             a(s * 0.071, 0.96, -0.045, 0.046, 0.04, 0.046, dark, 0, disc);
-          for (let i = 0; i < 14; i++)
-            a(
-              0.044 * Math.sin(i * 1.7),
-              0.78,
-              0.026 + i * 0.017,
-              0.05,
-              0.035,
-              0.035,
-              dark,
-            );
-          a(0.075, 0.795, 0.21, 0.08, 0.09, 0.17, steel);
+          // Remote tuning pad beside the map.
+          for(let k=0;k<10;k++)
+            a((k%2-.5)*.079,.754,.039+Math.floor(k/2)*.054,.064,.021,.04,k===0?gold:steel);
         } else {
           a(0, 0.817, 0.15, 0.14, 0.025, 0.14, trim, 0, disc);
           a(0, 0.838, 0.135, 0.023, 0.018, 0.094, red);
@@ -1081,6 +1073,28 @@ function furnishCab(root: T.Group) {
     }
     mount(id, p, x, z).add(display.face);
   }
+  const overhead=new T.Group();
+  root.add(overhead);
+  function monitor(id:"radio"|"weather",canvas:HTMLCanvasElement,width:number,x:number){
+    const housing=new Parts();
+    housing.box(0,0,-.034,width+.024,.282,.062,dark);
+    housing.box(0,.15,-.04,.12,.055,.05,steel);
+    housing.box(0,-.14,-.026,width+.016,.009,.045,gold);
+    const unit=housing.finish();
+    unit.position.set(cabItems.seat.x+x,1.435,-9.29);
+    unit.rotation.x=.15;
+    unit.userData.target=id;
+    unit.name=id+".receiver";
+    const texture=new T.CanvasTexture(canvas);
+    texture.colorSpace=T.SRGBColorSpace;
+    const face=new T.Mesh(new T.PlaneGeometry(width,.26),new T.MeshBasicMaterial({map:texture}));
+    face.name=id+".display";
+    unit.add(face);
+    overhead.add(unit);
+    return texture;
+  }
+  const radarMap=monitor("weather",document.querySelector<HTMLCanvasElement>("#scope")!,.26,-.175);
+  const radioMap=monitor("radio",document.querySelector<HTMLCanvasElement>("#spectrum")!,.325,.145);
   const outline = new T.Box3Helper(new T.Box3(), 0xfff191);
   root.add(outline);
   function update(j: Journey, selected?: Target) {
@@ -1093,5 +1107,5 @@ function furnishCab(root: T.Group) {
       if (id === selected) outline.box.setFromObject(g).expandByScalar(0.012);
     }
   }
-  return { root, update, chart, stick, receiver:groups.get("weather")! };
+  return { root, update, chart, stick, overhead, radarMap, radioMap, barometer:groups.get("weather")! };
 }

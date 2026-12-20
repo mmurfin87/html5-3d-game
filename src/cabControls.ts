@@ -1,3 +1,4 @@
+import {tune,channels,type radioReceiver} from "./radio.ts";
 import type { Settings } from "./saves.ts";
 import * as T from "three";
 import { cabItems, select, targets, type Target } from "./furniture.ts";
@@ -20,6 +21,7 @@ export function cabControls(
   keys: Set<string>,
   weather: (detail?: boolean) => string,
   walkingLook: () => boolean,
+  radio:ReturnType<typeof radioReceiver>,
 ) {
   const panel = document.querySelector("dialog")!;
   const button = document.getElementById("station")!;
@@ -34,7 +36,7 @@ export function cabControls(
   const facing = { x: 0, z: -1 };
   function current(direct?: Target) {
     if (overview() || walker.route) return;
-    if (seated) return "seat";
+    if (seated) return direct==="weather" || direct==="radio" ? direct : "seat";
     return select(walker.p, facing, direct);
   }
   function refresh() {
@@ -76,7 +78,7 @@ export function cabControls(
         );
       case "radio":
         command.textContent = "Next channel";
-        return "Channel " + channel + "   ·   No signal";
+        return radio.status;
       case "weather":
         return (
           (j.daylight ? "Daylight" : "Night") +
@@ -108,6 +110,12 @@ export function cabControls(
       return;
     }
     el("navCruise").hidden = id !== "nav";
+    if(seated){
+      release();
+      endPan();
+      if(document.pointerLockElement===canvas) document.exitPointerLock();
+    }
+    el("radioPanel").hidden=id!=="radio";
     active = id;
     title.textContent = targets[id].prompt;
     command.hidden = id !== "dash" && targets[id].action !== "configure";
@@ -121,13 +129,17 @@ export function cabControls(
     active = undefined;
     keys.clear();
   };
+  radio.canvas.onclick=e=>{
+    const rect=radio.canvas.getBoundingClientRect();
+    channel=Math.min(channels,1+Math.floor((e.clientX-rect.left)*channels/rect.width));
+  };
   command.onclick = () => {
     if (active === "dash") {
       cycleHeadlights();
       return;
     }
     if (active === "radio") {
-      channel = (channel % 12) + 1;
+      channel = tune(channel+1);
       return;
     }
     if (active && current(active)) j.operate(walker, overview(), active);
@@ -175,7 +187,7 @@ export function cabControls(
   const walk = { yaw: 0, pitch: -0.19 };
   const view = {
     yaw: 0,
-    pitch: -0.19,
+    pitch: -0.13,
     headlights: "Auto" as "Auto" | "On" | "Off",
     cabLight: false,
     move(dx: number, dy: number) {
@@ -204,7 +216,7 @@ export function cabControls(
   function center() {
     endPan();
     view.yaw = 0;
-    view.pitch = -0.19;
+    view.pitch = -0.13;
   }
   el("center").onclick = center;
   function cycleHeadlights() {
@@ -229,6 +241,9 @@ export function cabControls(
       e.altKey
     )
       return;
+    if(e.code==="KeyR") use("radio");
+    if(e.code==="KeyP") use("weather");
+    if(/^Digit[0-9]$/.test(e.code)) channel=Number(e.code.slice(-1)) || channels;
     if (e.code === "KeyC") center();
     if (e.code === "KeyH") el("headlights").click();
     if (e.code === "KeyB") el("cabLight").click();
@@ -247,6 +262,7 @@ export function cabControls(
   canvas.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || document.pointerLockElement === canvas) return;
     stickClick = false;
+    lookedAround=false;
     if (!seated) {
       if (!walkingLook() || pan || e.pointerType === "mouse") return;
       lookedAround = false;
@@ -282,6 +298,7 @@ export function cabControls(
         if (!lookedAround && Math.hypot(e.clientX-pan.x, e.clientY-pan.y) < 5) return;
         lookedAround = true;
       }
+      if(seated && Math.hypot(e.clientX-pan.x,e.clientY-pan.y)>2) lookedAround=true;
       const sensitivity =
         2.7 / Math.min(canvas.clientWidth, canvas.clientHeight);
       view.move(
@@ -377,7 +394,7 @@ export function cabControls(
   canvas.addEventListener("click", (e) => {
     // Using the physical throttle with a free cursor must not recapture it.
     if (seated && stickClick) e.preventDefault();
-    if (seated || overview() || panel.open || document.pointerLockElement === canvas) return;
+    if ((seated && (stickClick || lookedAround)) || overview() || panel.open || document.pointerLockElement === canvas) return;
     if (walkingLook() && e.pointerType !== "mouse" && lookedAround) return;
     const rect = canvas.getBoundingClientRect();
     ray.setFromCamera(
@@ -389,10 +406,14 @@ export function cabControls(
     );
     const hit = ray
       .intersectObject(root)
-      .find((h) => h.object instanceof T.Mesh);
+      .find((h) => h.object instanceof T.Mesh && h.object.parent?.parent?.visible!==false);
     let node: T.Object3D | null = hit?.object ?? null;
     while (node && !node.userData.target) node = node.parent;
-    if (node) use(node.userData.target);
+    if(!node) return;
+    const overhead=node.name==="weather.receiver" || node.name==="radio.receiver";
+    if(seated!==overhead) return;
+    if(seated) e.preventDefault();
+    use(node.userData.target);
   });
   return {
     use,
@@ -408,7 +429,7 @@ export function cabControls(
       return { channel, seated, headlights, cabLight, yaw, pitch };
     },
     restore(s: Settings) {
-      channel = s.channel;
+      channel = tune(s.channel);
       seated = s.seated;
       view.headlights = s.headlights as typeof view.headlights;
       view.cabLight = s.cabLight;
@@ -418,11 +439,16 @@ export function cabControls(
       facing.z = -1;
       syncCruise();
     },
+    get channel(){return channel;},
     get seated() {
       return seated;
     },
     seat: cabItems.seat,
     update(compact: boolean) {
+      if (panel.open) {
+        const value = refresh();
+        if (readout.textContent !== value) readout.textContent = value;
+      }
       el("controls").classList.toggle("driving", seated);
       if (seated) {
         updateDriver();
@@ -434,10 +460,6 @@ export function cabControls(
         const label =
           (compact ? "" : "E · ") + (seated ? "Stand" : targets[id].prompt);
         if (button.textContent !== label) button.textContent = label;
-      }
-      if (panel.open) {
-        const value = refresh();
-        if (readout.textContent !== value) readout.textContent = value;
       }
       return id;
     },

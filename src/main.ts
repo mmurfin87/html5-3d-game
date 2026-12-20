@@ -1,3 +1,4 @@
+import {radioReceiver} from "./radio.ts";
 import { tireRadius } from "./tires.ts";
 import {GroundTracks} from "./groundTracks.ts";
 import { horde } from "./horde.ts";
@@ -70,7 +71,7 @@ const canopy = roof(),
 const vehicle = new T.Group();
 const rear = rearGangway();
 const cockpit = cab();
-const station=weatherStation(levels[roofDeck],cockpit.receiver,weather);
+const station=weatherStation(levels[roofDeck],cockpit.barometer,cockpit.radarMap,weather);
 const wetGlass = windshield(cockpit.root);
 vehicle.add(
   rear.base, rear.top,
@@ -278,7 +279,8 @@ function weatherReport(detail = false) {
     + "\n" + snowReport(weather.snow)
     + "\nRoof " + Math.round(weather.snow[roofIndex].depth*100) + " cm · Solar cover " + Math.round(solarCover(weather.snow)*100) + "%";
 }
-const cabUI = cabControls(walker, journey, cockpit.root, cockpit.stick, cockpit.chart, camera, canvas, () => overview, keys,weatherReport, walkingLook);
+const radio=radioReceiver(weather);
+const cabUI = cabControls(walker, journey, cockpit.root, cockpit.stick, cockpit.chart, camera, canvas, () => overview, keys,weatherReport, walkingLook,radio);
 
 const mouseLocked = () => document.pointerLockElement === canvas;
 const canLook = () => (walkingLook() || cabUI.seated || guns.active) && !document.querySelector("dialog[open]");
@@ -584,6 +586,7 @@ function render() {
     camera.lookAt(focus);
   }
   const blendSeat=overview?0:T.MathUtils.smoothstep(seatBlend,0,1);
+  cockpit.overhead.visible=eyes || outside || blendSeat>0;
   details.visible=eyes || outside || blendSeat>0.97;
   actor.visible=!eyes && !guns.active && blendSeat<0.35;
   if (eyes) {
@@ -595,7 +598,9 @@ function render() {
     camera.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(view.pitch,view.yaw,0,"YXZ")),blendSeat);
   }
   guns.render(camera, overview);
-  const fov=guns.active ? 68 : eyes ? 74 - blendSeat * 10 : 44+blendSeat*20;
+  // Leave room for both screens on tall portrait viewports.
+  const seatedFov=Math.max(64,2*T.MathUtils.radToDeg(Math.atan(.28/camera.aspect)));
+  const fov=guns.active ? 68 : T.MathUtils.lerp(eyes ? 74 : 44,seatedFov,blendSeat);
   if(camera.fov!==fov){
     camera.fov=fov;
     camera.updateProjectionMatrix();
@@ -804,6 +809,7 @@ renderer.setAnimationLoop((now) => {
     carry -= 1 / 60;
   }
   station.update(journey.distance*1.8);
+  if(radio.update(cabUI.channel,journey.distance*1.8)) cockpit.radioMap.needsUpdate=true;
   const drawing=performance.now();
   render();
   const {calls,triangles}=renderer.info.render;

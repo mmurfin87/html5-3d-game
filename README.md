@@ -74,7 +74,11 @@ Use **Headlights** (H) to cycle Auto, On and Off. Auto follows daylight. **Cab**
 
 Moving storm cells bring drizzle, rain, sleet, snow, lightning and hail. Cloud cover, precipitation, fog and the length of the seasonal day affect solar charging. The cab weather station reports sunrise, sunset, wind, precipitation and available sunlight.
 
-Tap the screen on the right of the cab map table or face it and press **E**. The radar, wind instruments and aft radio mast each have a yellow power and electronics box facing the roof gangway. The roof scanner sweeps 6 km every five simulation seconds. Road ahead is up. Rain, snow and mixed precipitation have separate colors with stronger echoes at 3 and 15 mm/h. The dark area during startup has yet to be scanned. Dry hazards can go undetected. Temperature, humidity and pressure traces show the last minute of onboard readings. Loading a save or jumping seasons starts a new scan and history.
+From the driver’s seat tap the overhead radar (**P**) or radio (**R**) to open it. The map table still has remote controls on either side of the chart. Press **E** facing the right control for weather or the left for radio.
+
+The radio monitors ten channels. Green peaks show detectable relay beacons above the orange noise floor. The gold line marks the tuned channel. Tap the spectrum in the expanded view or press **1–9** or **0** (channel 10) while driving. Electrical storms and nearby lightning can drown out a relay until the noise subsides. These are simulated identification signals without voice audio.
+
+The radar, wind instruments and aft radio mast each have a yellow power and electronics box facing the roof gangway. The roof scanner sweeps 6 km every five simulation seconds. Road ahead is up. Rain, snow and mixed precipitation have separate colors with stronger echoes at 3 and 15 mm/h. The dark area during startup has yet to be scanned. Dry hazards can go undetected. Temperature, humidity and pressure traces show the last minute of onboard readings. Loading a save or jumping seasons starts a new scan and history.
 
 After two sweeps, the cab forecast estimates arrival windows and crossing times in simulation seconds for precipitation on your course. The HUD prioritizes nearby funnels and vehicle strikes over tornado, blizzard, wind and lightning risks. Watches are estimates. Storms can change course or dissipate, and dry hazards can escape detection.
 
