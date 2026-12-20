@@ -78,7 +78,7 @@ To test snow, open **Menu → Weather console** or press **F8**, develop a **Bli
 
 For a quick test, open **Menu → Weather console** and tap **Add 20 cm of snowfall everywhere**. Each press queues 20 climate seconds of falling snow across the region at 1 cm per second. The console shows the amount left. Shelter, wind, settling, sliding and thaw affect what stays on each surface. Saves preserve the remaining snowfall.
 
-Watch snow travel down the glass onto the inboard solar sections. Retract the wings to push snow off the six sliding sections. The two upper sections stay exposed. On exterior walkways and stairs, walking compacts a path and pushes banks to either side. Select a surface in the console to check mean and peak depths.
+Watch snow travel down the glass onto the inboard solar sections. Retract the wings to push snow off the six sliding sections. The two upper sections stay exposed. Snow reduces charging in proportion to panel coverage. Check the HUD for overall coverage or the weather console for individual sections. Fully retract and redeploy buried wings to recover up to 75% of clear-panel power while the top sections remain covered. On exterior walkways and stairs, walking compacts a path and pushes banks to either side. Select a surface in the console to check mean and peak depths.
 
 Deep snow spills through open exterior entrances and fans across three interior floor tiles per doorway. Sliding doors admit snow as they open. Tracks and drifts persist after the door closes and gradually melt indoors. Select **Doorway drifts** in the weather console for mean and peak depth.
 

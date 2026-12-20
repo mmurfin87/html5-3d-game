@@ -166,6 +166,31 @@ export function applySnow(snow:Deposit[], samples:SnowSample[]) {
   }
 }
 
+const panels=surfaces.flatMap((s,i)=>s.kind==="panel" ? [i] : []);
+const coverCache=new WeakMap<RoofGrid,{revision:number;fraction:number}>();
+// Approximate the speckled shader mask. A dusting transmits light, then
+// the snow closes over each equal-area column at four centimetres.
+function opacity(depth:number){
+  const t=clamp(depth/.04);
+  return t*t*(3-2*t);
+}
+export function panelCover(d:Deposit){
+  const g=d.grid;
+  if(!g) return opacity(d.depth);
+  const cached=coverCache.get(g);
+  if(cached?.revision===g.revision) return cached.fraction;
+  let sum=0;
+  for(const depth of g.depth) sum+=opacity(depth);
+  const fraction=sum/g.depth.length;
+  coverCache.set(g,{revision:g.revision,fraction});
+  return fraction;
+}
+export function solarCover(snow:Deposit[]){
+  let sum=0;
+  for(const i of panels) sum+=panelCover(snow[i]);
+  return sum/panels.length;
+}
+
 export function snowReport(snow:Deposit[]) {
   const load = (kind:Surface["kind"]) => {
     let max=0;

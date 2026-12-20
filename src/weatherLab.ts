@@ -1,4 +1,4 @@
-import { snowReport, surfaces, snowPace } from "./snow.ts";
+import { panelCover, snowReport, surfaces, snowPace } from "./snow.ts";
 import { scenarios, type Scenario } from "./severe.ts";
 import { reading, seasons, spacing, year } from "./atmosphere.ts";
 import type { Conditions } from "./fronts.ts";
@@ -136,6 +136,7 @@ export function weatherLab(w: Weather, j: Journey) {
     const walkable=["ground","deck"].includes(surfaces[index].kind);
     panel.querySelector(".loads div")!.textContent =
       (map ? "Mean " : "") + `${(deposit.depth*100).toFixed(1)} cm · ${deposit.mass.toFixed(2)} kg/m² · ${deposit.temperature.toFixed(1)}°C` +
+      (surfaces[index].kind==="panel" ? " · "+Math.round(panelCover(deposit)*100)+"% covered" : "") +
       (map ? " · Peak "+(Math.max(...map)*100).toFixed(1)+" cm" : walkable ? (pace ? " · Pace "+Math.round(pace*100)+"%" : " · Impassable") : "");
     panel.querySelector(".vehicle .layers")!.textContent += "\n"+loads;
     inspect(cursor);

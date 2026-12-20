@@ -6,6 +6,9 @@ import type { Deposit } from "./snow.ts";
 // Batch by cutaway visibility and transform. A tread has a flat snowy top
 // and a front skirt. No geometry connects vertically overlapping flights.
 export function walkCover(scene:T.Scene) {
+  // Only continuous flat supports share a bank. A flight occupies a tile
+  // at both elevations but cannot support the edge of either platform.
+  const flats=zones.flatMap(s=>s.lower ? [] : s.tiles).filter(t=>!t.inward?.side);
   const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,alphaTest:.01});
   const layers=(["deck","wheel","rear","top","front","lift"] as const).map(layer=>{
     const xyz:number[]=[],indices:number[]=[],source:number[]=[],skirt:boolean[]=[];
@@ -19,6 +22,9 @@ export function walkCover(scene:T.Scene) {
       const wheel=flight && layer==="wheel";
       const y=y0+t.trim+(flight?(elevation(t.high)-y0)*(step+(wheel?1:.5))/(t.rows+(wheel?1:0)):0);
       const start=source.length;
+      const open=(dx:number,dz:number)=>!flight && !inside && !flats.some(other=>
+        other.deck===t.deck && other.x===t.x+dx && other.z===t.z+dz);
+      const left=open(-1,0),right=open(1,0),front=open(0,-1),back=open(0,1);
       for(let r=flight?-1:0;r<=count;r++) for(let c=0;c<=n;c++){
         const across=(c/n-.5)*t.size;
         const along=flight ? (step+Math.max(0,r))/t.rows-.5 : r/n-.5;
@@ -37,8 +43,7 @@ export function walkCover(scene:T.Scene) {
         const inward=inside?.z ? (inside.z>0 ? r : n-r) : (inside?.x===1 ? c : n-c);
         const lateral=inside?.z ? c : r;
         const shoulder=inside?.side===-1 ? lateral : inside?.side===1 ? n-lateral : n;
-        const landing=layer==="lift" && !flight;
-        const rim=landing ? Math.min(c,n-c,r,n-r) : n;
+        const rim=Math.min(left?c:n,right?n-c:n,front?r:n,back?n-r:n);
         fade.push(inside ? Math.min(1,shoulder*.65,(n-inward)*.65) : Math.min(1,rim*.7));
         xyz.push(x,inside || !rim ? y0-.005 : y,z);
         source.push(t.offset+(flight?step:Math.min(n-1,r))*n+Math.min(n-1,c));

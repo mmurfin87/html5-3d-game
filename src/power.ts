@@ -3,7 +3,12 @@ import type { Walker } from "./ship.ts";
 // A game hour lasts ten seconds at normal simulation speed.
 export class Journey {
   #sun?: {hours:number; irradiance:number};
-  setSun(sun: {hours:number; irradiance:number}) { this.#sun = sun; }
+  #snowCover=0;
+  get snowCover(){ return this.#snowCover; }
+  setSun(sun: {hours:number; irradiance:number},snowCover=0) {
+    this.#sun=sun;
+    this.#snowCover=snowCover;
+  }
   get sunrise() { return 12-(this.#sun?.hours ?? 12)/2; }
   get sunset() { return 24-this.sunrise; }
   hour = 14;
@@ -54,7 +59,7 @@ export class Journey {
   }
   get solar() {
     return this.extension === 1 && this.daylight
-      ? (this.#sun ? this.#sun.irradiance / 1000 : Math.sin(((this.hour - 6) * Math.PI) / 12)) * 1.6
+      ? (this.#sun ? this.#sun.irradiance / 1000 : Math.sin(((this.hour - 6) * Math.PI) / 12)) * 1.6 * (1-this.#snowCover)
       : 0;
   }
   get state() {

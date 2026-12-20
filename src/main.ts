@@ -1,7 +1,7 @@
 import {localSnow,spillDoors} from "./walkSnow.ts";
 import {tread} from "./roofSnow.ts";
 import { FrameStats } from "./performance.ts";
-import { roofIndex, footing, snowPace, snowReport } from "./snow.ts";
+import { solarCover, roofIndex, footing, snowPace, snowReport } from "./snow.ts";
 import { snowCover } from "./snowCover.ts";
 import { shelterFog } from "./shelterFog.ts";
 import { reading } from "./atmosphere.ts";
@@ -377,7 +377,7 @@ function step(dt: number) {
     const weatherStart=performance.now();
     weather.step(dt/steps,steps,lab.rate(),journey.hour,journey.distance*1.8,journey.extension,stats);
     stats.weatherMs+=performance.now()-weatherStart;
-    journey.setSun(weather.local);
+    journey.setSun(weather.local,solarCover(weather.snow));
     const extension=journey.extension;
     journey.step(dt);
     if(journey.extension<extension){
@@ -692,7 +692,7 @@ function render() {
     el("time").setAttribute("aria-pressed", String(fast));
   setText(
     el("hint"),
-    "Solar +"+journey.solar.toFixed(2)+" %/s",
+    "Solar +"+journey.solar.toFixed(2)+" %/s"+(journey.snowCover>=.005 ? " · Snow "+Math.round(journey.snowCover*100)+"%" : ""),
   );
   setText(
     speed,
@@ -735,7 +735,7 @@ const management=menu(new LocalStore(),walker,
     weather.flushSnow();
     Object.assign(weather,save.weather);
     weather.refresh(journey.hour,journey.distance*1.8);
-    journey.setSun(weather.local);
+    journey.setSun(weather.local,solarCover(weather.snow));
     Object.assign(player,save.player);
     walker.route=save.route??undefined;
     walker.stamina=save.stamina;

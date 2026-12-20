@@ -402,3 +402,28 @@ test("retraction clears pending powder during an accelerated weather group",()=>
   assert.ok(w.snow[at("Port solar 1")].mass>0);
   assert.equal(w.snow[at("Port solar 2")].mass,0);
 });
+
+test("gangway ends and middle stair platform taper without cutting shared edges",()=>{
+  const snow=newSnow(),meshes=[];
+  seedExterior(snow);
+  walkCover({add:m=>meshes.push(m)})(snow,true,true,true,1);
+  function edge(layer,deck,x,z,open){
+    const p=meshes[layer].geometry.attributes.position;
+    let found=false;
+    for(let i=0;i<p.count;i++){
+      if(p.getX(i)!==x || p.getZ(i)!==z) continue;
+      found=true;
+      assert.equal(p.getY(i)<=elevation(deck),open);
+    }
+    assert.ok(found);
+  }
+  for(const side of [-1,1]){
+    edge(1,-1,7*side,-7.5,true);
+    edge(1,-1,7*side,7.5,true);
+    edge(1,-1,7*side,6.5,false);
+    edge(0,0,5*side,7.5,true);
+  }
+  edge(4,-1,0,-11.5,true);
+  edge(4,-1,0,-10.5,false);
+  edge(4,-1,0,-9.5,false);
+});

@@ -130,3 +130,40 @@ test("vehicle commands require the corresponding cab station in walk view", () =
   run(j, 3);
   assert.equal(j.speed, 0);
 });
+
+import {newSnow, surfaces, solarCover, panelCover} from "../src/snow.ts";
+import {eaveStep, sweepPanels} from "../src/eaveSnow.ts";
+
+test("charging tracks the covered area of each section and recovers after cycling",()=>{
+  const j=new Journey(),snow=newSnow(),sun={hours:12,irradiance:1000};
+  const panels=snow.filter((_,i)=>surfaces[i].kind==="panel");
+  const refresh=()=>j.setSun(sun,solarCover(snow));
+  const panel=panels[1];
+  panel.depth=.02;
+  panel.mass=2;
+  assert.equal(panelCover(panel),.5);
+  eaveStep(panel,false,1,18,100,0,0);
+  panel.grid.depth.fill(0,0,panel.grid.depth.length/2);
+  panel.grid.mass.fill(0,0,panel.grid.mass.length/2);
+  panel.depth=.1;
+  panel.mass=10;
+  refresh();
+  assert.equal(j.solar,1.5);
+  const before=j.charge;
+  j.step(1);
+  assert.equal(j.charge,before+1.5);
+  for(const d of panels) eaveStep(d,false,1,20,100,0,0);
+  refresh();
+  assert.equal(j.solar,0);
+  j.command("solar");
+  j.step(3);
+  sweepPanels(snow,1,j.extension);
+  refresh();
+  assert.equal(j.solar,0);
+  j.command("solar");
+  j.step(3);
+  assert.ok(Math.abs(j.solar-1.2)<1e-9);
+  for(const d of panels) eaveStep(d,false,1,0,100,100,0);
+  refresh();
+  assert.equal(j.solar,1.6);
+});
