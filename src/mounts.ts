@@ -197,6 +197,7 @@ export function mounts(
   canvas: HTMLCanvasElement,
   keys: Set<string>,
   targets?: {
+    gunshot(): void;
     hit(start: T.Vector3, end: T.Vector3): boolean;
     readonly status: string;
   },
@@ -343,6 +344,7 @@ export function mounts(
     for (const s of stations) {
       const w = s.weapon;
       if (w.step(dt, s === active && (trigger || keys.has(" ")))) {
+        targets?.gunshot();
         shots[next++ % shots.length].launch(s);
       }
       s.flashes.forEach(

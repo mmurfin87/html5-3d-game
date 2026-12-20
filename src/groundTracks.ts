@@ -1,3 +1,4 @@
+import { tires } from "./tires.ts";
 import type {Deposit} from "./snow.ts";
 import {highwayTileLength as tileLength} from "./exterior.ts";
 import type {CarFootprint} from "./highway.ts";
@@ -215,6 +216,34 @@ export class GroundTracks {
     const relief=sample(a,r)*(1-Math.max(fx,fz))+sample(a+1,r+1)*Math.min(fx,fz)
       + (fx>fz ? sample(a+1,r)*(fx-fz) : sample(a,r+1)*(fz-fx));
     return depth+relief/128*Math.min(.12,depth*.65);
+  }
+
+  // Sweep the contact strip between frames. The tread phase is fixed to
+  // the terrain so the same chevrons survive rebasing and repeated passes.
+  roll(travel:number) {
+    if(!this.ground?.mass || !travel) return;
+    for(const tire of tires){
+      const center=tire.z-this.scroll;
+      const first=center+Math.min(0,travel)-.32;
+      const last=center+Math.max(0,travel)+.32;
+      for(let z=Math.max(-height/2,Math.round(first));z<=Math.min(height/2-1,Math.round(last));z++){
+        for(let x=tire.minX;x<=tire.maxX;x++){
+          const b=this.batch(x,z), n=b.n;
+          for(let r=0;r<n;r++){
+            const pz=z+(r+.5)/n-.5;
+            if(pz<first || pz>last) continue;
+            const row=this.ensure(b,x,z)+r*n;
+            for(let c=0;c<n;c++){
+              const lateral=Math.abs(x+(c+.5)/n-.5-tire.x);
+              if(lateral>1) continue;
+              const groove=Math.cos((pz-this.origin-lateral*.28)*Math.PI*2/.365);
+              b.samples[row+c]=Math.min(b.samples[row+c],groove>0 ? 8 : 50);
+            }
+            b.dirty=true;
+          }
+        }
+      }
+    }
   }
 
   step(actor:{x:number;z:number},dx:number,dz:number,crawling=false){

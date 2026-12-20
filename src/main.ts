@@ -1,3 +1,4 @@
+import { tireRadius } from "./tires.ts";
 import {GroundTracks} from "./groundTracks.ts";
 import { horde } from "./horde.ts";
 import {weatherStation} from "./weatherStation.ts";
@@ -410,8 +411,9 @@ function step(dt: number) {
   let vertical = cabUI.seated ? 0 : held("s", "down") - held("w", "up");
   const trackStart=performance.now();
   tracks.update(weather.snow.at(-1)!,journey.distance);
+  tracks.roll(journey.distance - previousDistance);
   stats.snowPhysicsMs+=performance.now()-trackStart;
-  zombies.step(dt, journey.distance - previousDistance, journey.stairLift === 0 && journey.speed === 0,tracks,weather.snow,stats, player.deck === -2 ? player : undefined);
+  zombies.step(dt, journey.distance - previousDistance, journey.stairLift === 0 && journey.speed === 0,tracks,weather.snow,stats, player.deck === -2 ? player : undefined, journey.speed);
   guns.step(dt, horizontal, vertical);
   if (guns.active) return;
   if (walkingLook() && !cabUI.seated) {
@@ -514,7 +516,7 @@ function render() {
   const snowStart=performance.now();
   deposits(weather.snow,journey.extension,journey.distance,canopy.visible,levels[0].visible,rear.base.visible,rear.top.visible,stairs.scale.y,frameSeconds);
   stats.snowPrepMs=performance.now()-snowStart;
-  wheels.forEach((w) => (w.rotation.x = -journey.distance / 2.09));
+  wheels.forEach((w) => (w.rotation.x = -journey.distance / tireRadius));
   const light = daylightFactor(journey.hour, weather.local.hours) * (1-.45*weather.local.cloud);
   lampsGroup.visible = light < 0.72 && outside;
   const view=cabUI.view;

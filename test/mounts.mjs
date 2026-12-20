@@ -29,7 +29,7 @@ test("Each station has a unique walkable access point on its deck", () => {
   }
 });
 
-function fixture() {
+function fixture(targets) {
   const canvas = new EventTarget();
   globalThis.document = Object.assign(new EventTarget(), {
     getElementById: () => ({ style: {} }),
@@ -46,6 +46,7 @@ function fixture() {
     walker,
     canvas,
     keys,
+    targets,
   );
   return { vehicle, camera, walker, keys, guns, canvas };
 }
@@ -149,4 +150,20 @@ test("both Habitat turrets stay forward of the solar wings throughout their aimi
     }
     guns.leave();
   }
+});
+
+test("only discharged rounds alert the horde, even when every tracer misses", () => {
+  let reports = 0;
+  const { guns, keys } = fixture({
+    gunshot() { reports++; },
+    hit() { return false; },
+    status: "",
+  });
+  guns.use();
+  guns.step(.2, 0, 0);
+  assert.equal(reports, 0);
+  keys.add(" ");
+  guns.step(.2, 0, 0);
+  guns.step(.001, 0, 0);
+  assert.equal(reports, 1);
 });

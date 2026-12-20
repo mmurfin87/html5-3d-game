@@ -1,3 +1,4 @@
+import { axles, axleHeight, tireOffset } from "./tires.ts";
 import { connections, shaftGuards, guards, type Landing, type Staircase, type StairFlight } from "./staircase.ts";
 import { faces, fittings as depths, mount, slots } from "./walls.ts";
 import { entrances, type CabDoors } from "./doors.ts";
@@ -557,11 +558,11 @@ export function chassis() {
     electronics = finishDeck(-1),
     wheels: T.Group[] = [];
   // Both wheels rotate about the same X axis, so batch them per axle.
-  for (const z of [-5.36, 5.1]) {
+  for (const z of axles) {
     const p = new Parts();
     for (const s of [-1, 1]) {
       function disc(offset: number, r: number, w: number, color: number) {
-        p.box((4 + offset) * s, 0, 0, r, w, r, color, Math.PI / 2, tire);
+        p.box((tireOffset + offset) * s, 0, 0, r, w, r, color, Math.PI / 2, tire);
       }
       disc(0, 2.02, 1.98, 0x231f20);
       disc(0.96, 1.84, 0.17, 0x302b29);
@@ -579,7 +580,7 @@ export function chassis() {
             .multiply(new T.Matrix4().makeRotationY(e * 0.27))
             .scale(new T.Vector3(1, 0.16, 0.27))
             .setPosition(
-              s * 4 + e * 0.5,
+              s * tireOffset + e * 0.5,
               Math.cos(angle) * 2.01,
               Math.sin(angle) * 2.01,
             );
@@ -599,7 +600,7 @@ export function chassis() {
       }
     }
     const axle = p.finish();
-    axle.position.set(0, -2.36, z);
+    axle.position.set(0, axleHeight, z);
     body.add(axle);
     wheels.push(axle);
   }

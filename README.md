@@ -64,9 +64,9 @@ Face the driver's chair and press **E** or tap **Sit**. The first-person windshi
 
 The two twin turrets are at the front corners of Habitat, forward of the solar wings. Walk to either corner and press **E** to enter.
 
-Zombie groups of 30–90 appear at random intervals along the highway, up to 420 zombies at once. Each zombie flocks with nearby neighbors and chases the nearest truck or player on the road within 36 world units. Once both are outside that range, it resumes roaming. Press **F8 → Spawn zombie group** to bring a group into range.
+Zombie groups of 30–90 appear at random intervals along the highway, up to 420 zombies at once. Each zombie chases the nearest detectable target and resumes roaming when both leave range. A player on the road draws attention within 36 world units. A parked truck draws attention within 14 units, rising to 40–70 while driving depending on speed. Each shot reaches 115 units for 12 seconds, then fades over 8 seconds. Press **F8 → Spawn zombie group** to spawn a group nearby.
 
-Aim down from a gun and lead moving targets. Only headshots kill, and they kill instantly. Arm loss leaves speed unchanged. Losing either leg forces a crawl. Zombies strike the truck and sometimes climb the lowered front steps while parked. The gun display tracks kills for the session. Attacks do not deal damage.
+Aim down from a gun and lead moving targets. Headshots and crushed heads kill instantly. Moving tires stamp snow and crush individual body parts in either direction. A crushed torso forces a crawl. Arm loss leaves speed unchanged. Losing either leg forces a crawl. Zombies strike the truck and sometimes climb the lowered front steps while parked. The gun display tracks kills for the session. Attacks do not deal damage.
 
 Mouse look stays active when you sit down or mount a gun. Press Esc to free the cursor for the joystick or dashboard controls. Click the scenery to resume mouse look. On touchscreens, drag away from the joystick to look around. Use I/K to look up/down and J/L to look left/right. Tap **Center** or press C to face forward.
 

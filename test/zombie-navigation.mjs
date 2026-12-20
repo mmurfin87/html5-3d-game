@@ -6,12 +6,12 @@ import { ladderFoot, ladderTop } from "../src/exterior.ts";
 test("flocking separates close pairs, attracts distant neighbors and follows headings", () => {
   const nav = navigation();
   function steer(dx, yaw) {
-    const a = approach(0, 30),
-      b = approach(dx, 30);
+    const a = approach(0, 12),
+      b = approach(dx, 12);
     b.yaw = yaw;
     nav.begin([a, b]);
     nav.advance(a, 0.1, 0, true, false);
-    assert.ok(a.z < 30);
+    assert.ok(a.z < 12);
     return a.x;
   }
   assert.ok(steer(0.5, Math.PI) < 0);
@@ -70,22 +70,34 @@ test("crowded walkers settle at the truck without reversing every tick", () => {
 
 test("neighbors on opposite sides of the detection radius react independently", () => {
   const nav = navigation();
-  const near = approach(35, 0, Math.PI / 2);
-  const far = approach(37, 0, Math.PI / 2);
+  const near = approach(13, 0, Math.PI / 2);
+  const far = approach(15, 0, Math.PI / 2);
   nav.begin([near, far]);
   for (const a of [near, far]) nav.advance(a, 0.03, 0, false, false);
-  assert.ok(near.x < 35 && far.x > 37);
+  assert.ok(near.x < 13 && far.x > 15);
 });
 
 test("roaming resumes when a passing truck or a player leaves range", () => {
   const nav = navigation();
-  const a = approach(0, 35, 0);
+  const a = approach(0, 13, 0);
   nav.advance(a, 0.1, 0, false, false);
   assert.ok(a.driftZ < 0);
   nav.advance(a, 0.1, 5, false, false);
   assert.ok(a.driftZ > 0);
-  nav.advance(a, 0.1, 0, false, false, 1 / 60, { x: 0, z: 30 });
+  nav.advance(a, 0.1, 0, false, false, 1 / 60, { x: 0, z: 10 });
   assert.ok(a.driftZ < 0);
   nav.advance(a, 0.1, 0, false, false, 1 / 60, { x: 60, z: 30 });
   assert.ok(a.driftZ > 0 && !a.attacking);
+});
+
+test("hearing scales with speed in both gears and gunfire carries farther", async () => {
+  const { hearingRange, nearbyTarget } = await import("../src/roaming.ts");
+  const hears = (speed, age = Infinity) =>
+    nearbyTarget(50, 0, undefined, hearingRange(speed, age));
+  assert.equal(hears(0), undefined);
+  assert.ok(hears(5) && hears(-5));
+  assert.ok(hearingRange(5, Infinity) > hearingRange(1, Infinity));
+  assert.ok(hearingRange(0, 0) > hearingRange(5, Infinity));
+  assert.ok(hears(0, 12));
+  assert.equal(hears(0, 20), undefined);
 });

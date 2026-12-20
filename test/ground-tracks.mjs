@@ -110,3 +110,25 @@ test("flat runs and detailed cells cover each location exactly once",()=>{
   }
   assert.ok(covered.every(n=>n===1));
 });
+
+test("tire treads deform two strips, persist after rebasing and fill with snowfall",()=>{
+  const tracks=new GroundTracks(), ground={mass:10,depth:.1};
+  tracks.update(ground,0);
+  tracks.roll(0);
+  assert.equal(tracks.depthAt(4,5.1),ground.depth);
+  for(const distance of [1,2,3,4,5,6]){
+    tracks.update(ground,distance);
+    tracks.roll(1);
+  }
+  for(const x of [-4,4]){
+    for(const z of [-5,-3,0,6,9,11]) assert.ok(tracks.depthAt(x,z)<ground.depth);
+    assert.equal(tracks.depthAt(x*1.5,9),ground.depth);
+  }
+  assert.equal(tracks.depthAt(0,9),ground.depth);
+  ground.mass+=5;
+  tracks.update(ground,6);
+  assert.equal(tracks.depthAt(4,9),ground.depth);
+  tracks.update(ground,4);
+  tracks.roll(-2);
+  assert.ok(tracks.depthAt(-4,-7)<ground.depth);
+});

@@ -1,8 +1,14 @@
-import { encounter, type Encounter, type Point } from "./roaming.ts";
-import type {GroundTracks} from "./groundTracks.ts";
-import type {Deposit} from "./snow.ts";
-import {localSnow} from "./walkSnow.ts";
-import {ladderFoot,midpoint,roadHeight} from "./exterior.ts";
+import { underTire } from "./tires.ts";
+import {
+  hearingRange,
+  encounter,
+  type Encounter,
+  type Point,
+} from "./roaming.ts";
+import type { GroundTracks } from "./groundTracks.ts";
+import type { Deposit } from "./snow.ts";
+import { localSnow } from "./walkSnow.ts";
+import { ladderFoot, midpoint, roadHeight } from "./exterior.ts";
 import { approach, navigation } from "./zombieNavigation.ts";
 import * as T from "three";
 
@@ -18,14 +24,20 @@ function spawn(i: number, group: Encounter) {
   const angle = i * 2.399963;
   const radius = 0.85 * Math.sqrt(i);
   return {
-    ...approach(group.x + Math.sin(angle)*radius, group.z + Math.cos(angle)*radius, group.heading),
+    ...approach(
+      group.x + Math.sin(angle) * radius,
+      group.z + Math.cos(angle) * radius,
+      group.heading,
+    ),
     speed: 1.2 * (0.65 + rand() * 1.55),
     strike: 0,
-    dx:0, dz:0,
+    dx: 0,
+    dz: 0,
     phase: rand() * 6,
     wounded: false,
     fall: 0,
     missing: 0,
+    crushed: 0,
 
     shirt: shirts[i % shirts.length],
     face: skin[i % skin.length],
@@ -39,11 +51,18 @@ type Fragment = {
   size: T.Vector3;
   color: number;
   life: number;
+  limb: boolean;
   spin: number;
   angle: number;
 };
 
-export function horde(scene: T.Scene, initial: Encounter[] = Array.from({ length: 1 + Math.floor(rand()*3) }, () => encounter())) {
+export function horde(
+  scene: T.Scene,
+  initial: Encounter[] = Array.from(
+    { length: 1 + Math.floor(rand() * 3) },
+    () => encounter(),
+  ),
+) {
   const nav = navigation();
   const crowd: Zombie[] = [];
   function spawnGroup(group = encounter(true)) {
@@ -52,7 +71,7 @@ export function horde(scene: T.Scene, initial: Encounter[] = Array.from({ length
     return count;
   }
   for (const group of initial) spawnGroup(group);
-  let nextSpawn = 10 + rand()*15;
+  let nextSpawn = 10 + rand() * 15;
 
   const debris: Fragment[] = [];
   const boxes = new T.InstancedMesh(
@@ -88,7 +107,23 @@ export function horde(scene: T.Scene, initial: Encounter[] = Array.from({ length
     boxes.setColorAt(boxes.count++, tint.setHex(color));
   }
 
-  function draw(a: Zombie) {
+  let shotAge = Infinity;
+  const downward = new vector(0, -1, 0);
+  function kill(a: Zombie, message: string) {
+    kills++;
+    a.delay = 2 + rand() * 3;
+    a.attacking = false;
+    a.strike = 0;
+    nav.release(a);
+    feedback = message;
+    timer = 0.6;
+  }
+
+  function draw(a: Zombie, scroll: number) {
+    const checkTires =
+      scroll !== 0 &&
+      Math.abs(a.x) < 7 &&
+      Math.abs(a.z) < 10 + Math.abs(scroll);
     const yaw = a.yaw,
       sin = Math.sin(yaw),
       cos = Math.cos(yaw);
@@ -124,14 +159,23 @@ export function horde(scene: T.Scene, initial: Encounter[] = Array.from({ length
       const x = a.x + side * cos + front * sin,
         z = a.z - side * sin + front * cos;
       if (index >= 0) a.centers[index].set(x, y + height, z);
+      if (index >= 0 && a.crushed & (1 << index)) return;
       box(x, y + height, z, w, h, d, color, yaw, pitch, roll);
+      if (index >= 0 && checkTires && underTire(pose.matrix.elements, scroll)) {
+        boxes.count--;
+        a.crushed |= 1 << index;
+        a.missing |= 1 << index;
+        burst(a.centers[index], downward, 8);
+        if (index === 1 && !a.delay) kill(a, "RUN OVER");
+      }
     }
     part(0, 1.12, 0, 0.59, 0.73, 0.36, a.wounded ? blood : a.shirt, 0, 0.16);
     part(0.04, 1.68, 0.14, 0.44, 0.45, 0.42, a.face, 1, 0.12, 0.16);
-    part(0.04, 1.56, 0.354, 0.26, 0.09, 0.04, 0x42151a);
-    part(-0.13, 1.27, 0.19, 0.16, 0.23, 0.04, blood);
+    if (!(a.crushed & 2)) part(0.04, 1.56, 0.354, 0.26, 0.09, 0.04, 0x42151a);
+    if (!(a.crushed & 1)) part(-0.13, 1.27, 0.19, 0.16, 0.23, 0.04, blood);
     for (const s of [-1, 1]) {
-      part(0.04 + s * 0.105, 1.73, 0.355, 0.075, 0.055, 0.04, 0xffd143);
+      if (!(a.crushed & 2))
+        part(0.04 + s * 0.105, 1.73, 0.355, 0.075, 0.055, 0.04, 0xffd143);
       const arm = s === 1 ? 2 : 3,
         leg = arm + 2;
       if (!(a.missing & (1 << arm))) {
@@ -149,18 +193,20 @@ export function horde(scene: T.Scene, initial: Encounter[] = Array.from({ length
           arm,
           -lift,
         );
-        part(
-          s * 0.405,
-          1.34 - 0.1 * Math.cos(lift),
-          0.06 + 0.1 * Math.sin(lift),
-          0.22,
-          0.3,
-          0.23,
-          a.shirt,
-          -1,
-          -lift,
-        );
-      } else part(s * 0.3, 1.32, 0.04, 0.09, 0.19, 0.22, blood);
+        if (!(a.crushed & (1 << arm)))
+          part(
+            s * 0.405,
+            1.34 - 0.1 * Math.cos(lift),
+            0.06 + 0.1 * Math.sin(lift),
+            0.22,
+            0.3,
+            0.23,
+            a.shirt,
+            -1,
+            -lift,
+          );
+      } else if (!(a.crushed & (1 << arm)))
+        part(s * 0.3, 1.32, 0.04, 0.09, 0.19, 0.22, blood);
       if (!(a.missing & (1 << leg)))
         part(
           s * 0.16,
@@ -174,7 +220,9 @@ export function horde(scene: T.Scene, initial: Encounter[] = Array.from({ length
           -s * stride * 0.4,
         );
     }
-    box(a.x, a.y + 0.003, a.z, 0.88, 0.01, 0.53, 0x392e30, yaw);
+    if (a.crushed & 1) box(a.x, a.y + 0.08, a.z, 0.59, 0.14, 0.73, blood, yaw);
+    if (a.crushed !== 63)
+      box(a.x, a.y + 0.003, a.z, 0.88, 0.01, 0.53, 0x392e30, yaw);
   }
 
   function burst(
@@ -196,6 +244,7 @@ export function horde(scene: T.Scene, initial: Encounter[] = Array.from({ length
         size: size ?? new vector(r, r, r * 2),
         color: size ? color : i % 3 ? blood : 0xe1242b,
         life: 3 + rand() * 4,
+        limb: !!size,
         spin: 2 + rand() * 10,
         angle: 0,
       });
@@ -203,37 +252,52 @@ export function horde(scene: T.Scene, initial: Encounter[] = Array.from({ length
     if (debris.length > 1200) debris.splice(0, debris.length - 1200);
   }
 
-  function step(dt: number, scroll: number, lowered = true, tracks?:GroundTracks, snow?:Deposit[], stats?:{snowPhysicsMs:number}, player?:Point) {
+  function step(
+    dt: number,
+    scroll: number,
+    lowered = true,
+    tracks?: GroundTracks,
+    snow?: Deposit[],
+    stats?: { snowPhysicsMs: number },
+    player?: Point,
+    speedNow = dt ? scroll / dt : 0,
+  ) {
+    shotAge += dt;
+    const range = hearingRange(speedNow, shotAge);
     nextSpawn -= dt + Math.abs(scroll) / 6;
     if (nextSpawn <= 0) {
-      spawnGroup(encounter(false,scroll > 0));
-      nextSpawn = 10 + rand()*15;
+      spawnGroup(encounter(false, scroll > 0));
+      nextSpawn = 10 + rand() * 15;
     }
     nav.begin(crowd);
     boxes.count = 0;
     timer -= dt;
-    for (let i=crowd.length-1;i>=0;i--) {
-      const a=crowd[i];
+    for (let i = crowd.length - 1; i >= 0; i--) {
+      const a = crowd[i];
       if (a.delay > 0) {
         a.delay -= dt;
-        if (a.delay <= 0) crowd.splice(i,1);
+        if (a.delay <= 0) crowd.splice(i, 1);
         else {
           a.z += scroll;
           a.y = Math.max(ground, a.y - 7 * dt);
           a.fall = Math.min(1, a.fall + dt * 3);
-          draw(a);
+          draw(a, scroll);
         }
         continue;
       }
-      const crawling = !!(a.missing & 48);
+      const crawling = !!(a.missing & 49);
       if (crawling) a.fall = Math.min(1, a.fall + dt * 3);
       const speed = a.speed * (crawling ? 0.32 : 1);
-      const x=a.x,z=a.z+scroll;
-      nav.advance(a, dt * speed, scroll, lowered, crawling, dt, player);
-      a.dx=a.x-x;
-      a.dz=a.z-z;
-      if (Math.hypot(a.x,a.z)>125 && (!player || Math.hypot(a.x-player.x,a.z-player.z)>125)) {
-        crowd.splice(i,1);
+      const x = a.x,
+        z = a.z + scroll;
+      nav.advance(a, dt * speed, scroll, lowered, crawling, dt, player, range);
+      a.dx = a.x - x;
+      a.dz = a.z - z;
+      if (
+        Math.hypot(a.x, a.z) > 125 &&
+        (!player || Math.hypot(a.x - player.x, a.z - player.z) > 125)
+      ) {
+        crowd.splice(i, 1);
         continue;
       }
       a.strike += (Number(a.attacking) - a.strike) * (1 - Math.exp(-12 * dt));
@@ -242,19 +306,27 @@ export function horde(scene: T.Scene, initial: Encounter[] = Array.from({ length
       a.phase += dt * (a.attacking ? 5 : gait);
     }
 
-    if(tracks && snow && (snow.at(-1)!.mass || crowd.some(a=>a.atFoot))){
-      const start=performance.now();
-      for(const a of crowd){
-        const {dx,dz}=a;
-        if(a.delay || (!dx && !dz)) continue;
-        if(a.atFoot){
-          const deck=a.x<ladderFoot.x+1 ? -2 : a.x<midpoint.x+1 ? -1 : 0;
-          localSnow(snow,{deck,x:a.x,z:a.z},Math.hypot(dx,dz)*1.8,dx,dz);
-        } else if(a.y===roadHeight) tracks.step(a,dx,dz,!!(a.missing & 48));
+    if (tracks && snow && (snow.at(-1)!.mass || crowd.some((a) => a.atFoot))) {
+      const start = performance.now();
+      for (const a of crowd) {
+        const { dx, dz } = a;
+        if (a.delay || (!dx && !dz)) continue;
+        if (a.atFoot) {
+          const deck =
+            a.x < ladderFoot.x + 1 ? -2 : a.x < midpoint.x + 1 ? -1 : 0;
+          localSnow(
+            snow,
+            { deck, x: a.x, z: a.z },
+            Math.hypot(dx, dz) * 1.8,
+            dx,
+            dz,
+          );
+        } else if (a.y === roadHeight)
+          tracks.step(a, dx, dz, !!(a.missing & 49));
       }
-      if(stats) stats.snowPhysicsMs+=performance.now()-start;
+      if (stats) stats.snowPhysicsMs += performance.now() - start;
     }
-    for (const a of crowd) if (!a.delay) draw(a);
+    for (const a of crowd) if (!a.delay) draw(a, scroll);
     for (let i = debris.length - 1; i >= 0; i--) {
       const f = debris[i];
       f.life -= dt;
@@ -285,6 +357,14 @@ export function horde(scene: T.Scene, initial: Encounter[] = Array.from({ length
         f.angle,
         f.spin ? f.angle : 0,
       );
+      if (scroll && f.limb && underTire(pose.matrix.elements, scroll)) {
+        boxes.count--;
+        f.limb = false;
+        f.spin = 0;
+        f.size.set(0.45, 0.015, 0.9);
+        f.p.y = ground + 0.01;
+        f.color = blood;
+      }
     }
     boxes.instanceMatrix.needsUpdate = true;
     if (boxes.instanceColor) boxes.instanceColor.needsUpdate = true;
@@ -318,12 +398,7 @@ export function horde(scene: T.Scene, initial: Encounter[] = Array.from({ length
     const a = victim;
     burst(a.centers[part], ray.direction, part === 1 ? 14 : 10);
     if (part === 1) {
-      kills++;
-      a.delay = 2 + rand() * 3;
-      a.attacking = false;
-      a.strike = 0;
-      nav.release(a);
-      feedback = "HEADSHOT";
+      kill(a, "HEADSHOT");
     } else if (part >= 2) {
       a.missing |= 1 << part;
       burst(
@@ -345,6 +420,9 @@ export function horde(scene: T.Scene, initial: Encounter[] = Array.from({ length
   return {
     step,
     spawnGroup,
+    gunshot() {
+      shotAge = 0;
+    },
     hit,
     get status() {
       return "KILLS " + kills + (timer > 0 ? " · " + feedback : "");

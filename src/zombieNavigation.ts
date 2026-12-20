@@ -114,8 +114,9 @@ export function navigation() {
     crawling: boolean,
     dt = 1 / 60,
     player?: Point,
+    range?: number,
   ) {
-    const target = nearbyTarget(a.x, a.z + scroll, player);
+    const target = nearbyTarget(a.x, a.z + scroll, player, range);
     const roaming = !target;
     if (roaming) {
       a.turnIn -= dt;
@@ -160,12 +161,10 @@ export function navigation() {
       }
       return;
     }
-    // Project onto the truck perimeter. Deflect oncoming walkers around the nose.
+    // Only the parked truck blocks approach. Moving tires resolve individual impacts.
     const side = 6,
       rear = 8,
       front = lowered && Math.abs(a.x) < 2.7 ? -11.9 : -10.6;
-    if (scroll > step && a.z >= front && a.z < rear && Math.abs(a.x) < side)
-      a.x = (Math.sign(a.x) || 1) * side;
     let goalX = (target?.x ?? 0) - a.x;
     let goalZ = (target?.z ?? 0) - a.z;
     const distance = Math.hypot(goalX, goalZ);
@@ -203,7 +202,7 @@ export function navigation() {
     if (target && distance < (striking ? 1.3 : 1)) a.attacking = true;
     const dx = Math.abs(a.x) - side,
       dz = Math.max(front - a.z, a.z - rear);
-    if (!roaming && Math.max(dx, dz) < (striking ? 0.4 : 0.25)) {
+    if (!scroll && !roaming && Math.max(dx, dz) < (striking ? 0.4 : 0.25)) {
       a.attacking = true;
       // Blend the two wall normals across corners.
       const weight = clamp(0.5 + dx - dz, 0, 1);

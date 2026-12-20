@@ -90,3 +90,48 @@ test("random encounters, road scroll and manual spawns share a fixed limit", (t)
   targets.step(0, 0);
   assert.equal(mesh.count, 420 * 13);
 });
+
+test("a gun report draws a distant roamer even on a miss, then fades", (t) => {
+  t.mock.method(Math, "random", () => 0.5);
+  const scene = new Scene();
+  const targets = horde(scene, [{ x: 0, z: 90, count: 1, heading: 0 }]);
+  const z = () => scene.children[0].instanceMatrix.array[14];
+  targets.step(0.1, 0);
+  const quiet = z();
+  assert.ok(quiet > 90);
+  targets.gunshot();
+  targets.step(0.1, 0);
+  assert.ok(z() < quiet);
+  for (let i = 0; i < 210; i++) targets.step(0.1, 0);
+  const after = z();
+  targets.step(0.1, 0);
+  assert.ok(z() > after);
+});
+
+test("both axles crush heads once, in either direction, without hitting the center lane", () => {
+  for (const direction of [1, -1]) {
+    const targets = horde(
+      new Scene(),
+      [-4, 0, 4].map((x) => ({ x, z: -11 * direction, count: 1, heading: 0 })),
+    );
+    targets.step(0.01, 22 * direction, false);
+    assert.equal(targets.status, "KILLS 2 · RUN OVER");
+    targets.step(0.01, -22 * direction, false);
+    assert.equal(targets.status, "KILLS 2 · RUN OVER");
+  }
+});
+
+test("a parked tire does not crush and a glancing roll only takes the arm", () => {
+  const targets = horde(new Scene(), [
+    { x: 5.45, z: -12, count: 1, heading: 0 },
+  ]);
+  assert.equal(targets.status, "KILLS 0");
+  targets.step(0.001, 6.64, false);
+  const shoot = (x, y) =>
+    targets.hit(new Vector3(x, y, -7), new Vector3(x, y, -4));
+  assert.equal(shoot(5.045, -3.3), false);
+  assert.ok(shoot(5.85, -3.3));
+  assert.equal(targets.status, "KILLS 0 · ARM OFF");
+  assert.ok(shoot(5.49, -2.7));
+  assert.equal(targets.status, "KILLS 1 · HEADSHOT");
+});
