@@ -156,3 +156,24 @@ test("cab speaker pans with the listener and spills through the matching doorway
   ear.x=8;
   assert.ok(cabSpeaker(ear,speaker,true,doors).gain<near.gain);
 });
+
+import {broadcastReport} from "../src/radio.ts";
+import {radioLines} from "../src/radioLines.ts";
+
+test("live report follows the broadcast through pauses, triggers and random resumption",()=>{
+  const at=schedule(()=>0);
+  const report=t=>broadcastReport(t,at(t));
+  assert.match(report(0),/Idle/);
+  assert.match(report(7),/Random · CH 1 · 0:01.*\nPine Ridge ↔ Cedar\nPine Ridge · Turn 1.*\n“Pine Ridge calling/);
+  assert.match(report(11),/Pause.*Cedar/);
+  assert.match(report(12),/Cedar · Turn 2/);
+  at(13,{channel:9,turns:conversations[1]});
+  assert.match(report(13),/Triggered · CH 9.*\nQuarry ↔ Convoy Two\nStarting/);
+  assert.match(report(14),/Quarry dispatch/);
+  assert.match(report(63),/Idle/);
+  assert.match(report(70),/Random · CH 1/);
+});
+
+test("all scheduled voice clips have developer transcripts",()=>{
+  for(const {clip} of conversations.flat()) assert.ok(radioLines[clip]?.trim());
+});

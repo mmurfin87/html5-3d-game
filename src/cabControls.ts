@@ -143,7 +143,6 @@ export function cabControls(
     el("radioPanel").hidden=id!=="radio";
     if(id==="radio"){
       radioChannel.value=String(channel);
-      el("radioResult").textContent="";
     }
     active = id;
     title.textContent = targets[id].prompt;
@@ -220,7 +219,6 @@ export function cabControls(
   panel.querySelector<HTMLButtonElement>("#radioStart")!.onclick=()=>{
     channel=Number(radioChannel.value);
     radio.trigger(channel,Number(radioCall.value));
-    el("radioResult").textContent="Started on CH "+channel+" · "+radioCall.selectedOptions[0].text;
   };
   radio.canvas.onclick=e=>{
     const rect=radio.canvas.getBoundingClientRect();

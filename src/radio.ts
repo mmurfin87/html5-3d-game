@@ -1,3 +1,4 @@
+import {radioLines} from "./radioLines.ts";
 import type {Weather} from "./weather.ts";
 import {ionosphere} from "./atmosphere.ts";
 
@@ -71,7 +72,7 @@ export const conversations=[
 // One schedule for the whole band. Retuning and mast outages never restart a call.
 export function schedule(random=Math.random){
   function pick(start:number){
-    return {start,channel:1+Math.floor(random()*channels),
+    return {triggered:false,start,channel:1+Math.floor(random()*channels),
       turns:conversations[Math.floor(random()*conversations.length)]};
   }
   let event=pick(6);
@@ -81,7 +82,7 @@ export function schedule(random=Math.random){
   return (time:number,trigger?:{channel:number,turns:Turn[]})=>{
     if(trigger){
       // Leave a short pre-roll for the receiver to load newly selected audio.
-      event={...trigger,start:time+.6};
+      event={...trigger,triggered:true,start:time+.6};
       next=event.start+interval();
     }
     while(time>=next){
@@ -115,16 +116,39 @@ export function propagation(road:number,x:number,y:number,charge:Charge){
 }
 
 type Broadcast=ReturnType<ReturnType<typeof schedule>>;
+function currentTurn(time:number,event:Broadcast){
+  let phase=time-event.start;
+  let index=0;
+  for(const turn of event.turns){
+    if(phase<turn.duration) return {turn,index,phase};
+    phase-=turn.duration+turnaround;
+    index++;
+  }
+  return {turn:undefined,index,phase};
+}
+
+function clock(seconds:number){
+  return Math.floor(seconds/60)+":"+String(Math.floor(seconds%60)).padStart(2,"0");
+}
+
+export function broadcastReport(time:number,event:Broadcast){
+  const {turn,index,phase}=currentTurn(time,event);
+  const {start,channel,turns,triggered}=event;
+  if(!turn || (time<start && !triggered)) return "Idle · No conversation on air";
+  const heading=(triggered?"Triggered":"Random")+" · CH "+channel+" · "+
+    clock(Math.max(0,time-start))+" / "+clock(Math.round(airtime(turns)));
+  const pair=turns[0].source[0]+" ↔ "+turns[1].source[0];
+  const speaker=turn.source[0];
+  const line=phase<0
+    ? (index===0?"Starting":"Pause")+" · Up next: "+speaker
+    : speaker+" · Turn "+(index+1)+" of "+turns.length+"\n“"+radioLines[turn.clip]+"”";
+  return heading+"\n"+pair+"\n"+line;
+}
+
 export function spectrum(time:number,seed:number,road:number,charge:Charge,event:Broadcast,
                          overrides?:ReadonlyMap<string,number>){
-  let phase=time-event.start;
-  const turn=event.turns.find(({duration})=>{
-    if(phase<duration) return true;
-    phase-=duration+turnaround;
-    return false;
-  });
+  const {turn,index,phase}=currentTurn(time,event);
   // Only preload the current and following turn, even for multi-minute calls.
-  const index=turn ? event.turns.indexOf(turn) : event.turns.length;
   const upcoming=event.turns.slice(index,index+2);
   const idle={distance:0,path:charge(0,road),strength:0};
   return Array.from({length:channels},(_,i)=>{
@@ -148,6 +172,8 @@ export function radioReceiver(weather:Weather){
   const c=canvas.getContext("2d")!;
   const sound={...defaultRadioSound};
   const broadcast=schedule();
+  const developer=document.querySelector<HTMLDetailsElement>("#radioDev")!;
+  const report=document.getElementById("radioLive")!;
   const overrides=new Map<string,number>();
   let last=-1,selected=0,status="";
   let requested:Parameters<typeof broadcast>[1];
@@ -157,6 +183,11 @@ export function radioReceiver(weather:Weather){
   let reception:ReturnType<typeof spectrum>[number] | undefined;
   function update(channel:number,road:number,online:boolean,hour:number,t:number){
     const event=broadcast(t,requested);
+    // Monitor the transmitted dialogue even with the mast offline or tuned away.
+    if(developer.open && !developer.parentElement!.hidden){
+      const text=broadcastReport(t,event);
+      if(report.textContent!==text) report.textContent=text;
+    }
     if(requested) last=-1;
     requested=undefined;
     if(!online) reception=undefined;
