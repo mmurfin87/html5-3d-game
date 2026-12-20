@@ -1,5 +1,6 @@
 import { turretEntries, wallKey } from "./walls.ts";
 import { Journey } from "./power.ts";
+import { cellModel } from "./fronts.ts";
 import { Weather } from "./weather.ts";
 import {
   getLayout,
@@ -49,7 +50,7 @@ export function capture(
     savedAt: Date.now(),
     layout: getLayout(),
     journey: { ...j, throttle: 0 },
-    weather: { ...weather },
+    weather: { ...weather, cells: structuredClone(weather.cells) },
     settings,
     player: { ...w.p },
     route: w.route ? structuredClone(w.route) : null,
@@ -117,10 +118,21 @@ export function decode(raw: string): Save {
   if (s.weather && typeof s.weather === "object" && !("seed" in s.weather) && !("stormSeed" in s.weather)) {
     Object.assign(s.weather, { seed: 1, stormSeed: 1, climateTime: Reflect.get(s.weather, "elapsed") });
   }
+  // Timer-based saves resume with the same clock and seed.
+  if (s.weather && Object.hasOwn(s.weather,"clearFor") && !Object.hasOwn(s.weather,"cells")) {
+    for (const key of ["clearFor","duration","age","severe","direction"]) Reflect.deleteProperty(s.weather,key);
+    s.weather.cells = [];
+  }
   fields(s.weather, new Weather());
+  check(Array.isArray(s.weather.cells) && s.weather.cells.length <= 96);
+  for (const c of s.weather.cells) {
+    fields(c,cellModel);
+    check(within(c.life,1,180) && within(c.age,0,c.life) && within(c.radius,1,3000)
+      && within(c.moisture,0,1) && within(c.charge,0,1) && within(c.peak,0,200));
+  }
   for (const seed of [s.weather.seed, s.weather.stormSeed])
     check(Number.isInteger(seed) && within(seed, 0, 0xffffffff));
-  check(s.weather.elapsed >= 0 && s.weather.climateTime >= 0);
+  check(s.weather.elapsed >= 0 && within(s.weather.climateTime,0,1e12));
   fields(v, {
     overview: false,
     fast: false,

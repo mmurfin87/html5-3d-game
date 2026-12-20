@@ -3,33 +3,69 @@ import assert from "node:assert/strict";
 import { Weather } from "../src/weather.ts";
 import { Journey } from "../src/power.ts";
 
-test("a severe front builds, produces wind and hail, then clears", () => {
+import { cellModel } from "../src/fronts.ts";
+
+function spring() {
   const w = new Weather();
-  assert.equal(w.report, "Clear");
-  w.clearFor = 0;
-  w.step(1 / 60, 1);
-  w.severe = true;
-  for (let i = 0; i < 600; i++) w.step(1 / 60, 1);
-  assert.equal(w.strength, 1);
-  assert.ok(Math.abs(w.wind) > 4);
-  assert.match(w.report, /Hail/);
-  for (let i = 0; i < 3000; i++) w.step(1 / 60, 1);
-  assert.equal(w.report, "Clear");
-  assert.equal(w.wind, 0 * w.direction);
-  assert.equal(w.flash, 0);
+  w.seed = w.stormSeed = 1;
+  w.climateTime = 600;
+  w.cells.push({...cellModel,age:30,peak:100,charge:1});
+  w.refresh(12,0);
+  return w;
+}
+
+test("charged cells produce local hail, move with the upper air and dissipate", () => {
+  const w = spring();
+  assert.match(w.report,/Hail/);
+  assert.ok(w.sample(12,4000,0).mm < w.local.mm);
+  const cell = w.cells[0];
+  w.step(2,1,1,12);
+  assert.notEqual(cell.x,0);
+  assert.ok(cell.moisture<1);
+  w.step(90,1,1,12);
+  assert.ok(!w.cells.includes(cell));
 });
 
-test("rain without hail and lightning cooldown in accelerated time", () => {
-  const w = new Weather();
-  w.duration = 42;
+test("lightning respects real time cooldown even at accelerated speed", () => {
+  const w = spring();
   let strikes = 0;
-  for (let i = 0; i < 330; i++) {
-    w.step(1 / 60, 8);
-    if (w.flash === 1) strikes++;
-    if (w.strength) assert.match(w.report, /Rain/);
+  for(let i=0;i<330;i++){
+    w.step(1/60,8,1,12);
+    if(w.flash===1) strikes++;
   }
-  assert.equal(strikes, 1);
-  assert.equal(w.strength, 0);
+  assert.equal(strikes,1);
+});
+
+test("seasonal daylight and local cloud attenuation drive solar charging", () => {
+  const j = new Journey(), w = spring();
+  j.hour = 12;
+  j.setSun(w.local);
+  const shaded = j.solar;
+  w.cells = [];
+  j.setSun(w.sample(12,0,0));
+  assert.ok(j.solar > shaded);
+  w.climateTime = 1800;
+  j.setSun(w.sample(12,0,0));
+  assert.equal(j.sunrise,4);
+  assert.equal(j.solar,1.6);
+  w.climateTime = 4200;
+  const winter = w.sample(12,0,0);
+  assert.equal(winter.type,"Snow");
+  assert.ok(winter.mm>0);
+  j.hour = 17;
+  j.setSun(w.sample(17,0,0));
+  assert.equal(j.sunset,15.5);
+  assert.equal(j.solar,0);
+});
+
+test("seeding and fixed weather ticks reproduce a moving field", () => {
+  const a = spring(), b = spring();
+  a.cells = []; b.cells = [];
+  a.step(120,1);
+  for(let i=0;i<120;i++) b.step(.125,8);
+  assert.ok(a.cells.length>0);
+  assert.deepEqual(a.cells,b.cells);
+  assert.deepEqual(a.local,b.local);
 });
 
 test("driver commands work with arrays deployed and emergency stop", () => {
@@ -89,14 +125,6 @@ test("developer rate changes only the climate clock", () => {
 
 import { vehicleWeather } from "../src/weatherLab.ts";
 
-test("vehicle console distinguishes storm wind and relative rain and hail intensity", () => {
-  const w = new Weather();
-  assert.match(vehicleWeather(w), /Clear · Intensity 0% · Storm wind 0 km\/h/);
-  w.duration = 40;
-  w.age = 2.5;
-  w.direction = -1;
-  assert.match(vehicleWeather(w), /Rain · Intensity 50% · Storm wind ←/);
-  w.age = 10;
-  w.severe = true;
-  assert.match(vehicleWeather(w), /Hail · Intensity 100%/);
+test("console reports local precipitation and irradiance", () => {
+  assert.match(vehicleWeather(spring().local),/Hail · .* mm\/h · Gust .* km\/h · .* W\/m²/);
 });

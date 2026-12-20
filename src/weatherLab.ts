@@ -1,14 +1,17 @@
-import { atmosphere, reading, seasons, spacing, year } from "./atmosphere.ts";
+import { reading, seasons, spacing, year } from "./atmosphere.ts";
+import type { Conditions } from "./fronts.ts";
 import type { Weather } from "./weather.ts";
 import type { Journey } from "./power.ts";
 
-export function vehicleWeather(w: Weather) {
-  const intensity = Math.round(w.strength * 100);
-  return `${w.strength ? w.hail ? "Hail" : "Rain" : "Clear"} · Intensity ${intensity}% · Storm wind ${w.wind < 0 ? "←" : w.wind > 0 ? "→" : ""}${Math.round(Math.abs(w.wind)*3.6)} km/h`;
+export function vehicleWeather(a: Conditions) {
+  const wind = Math.hypot(a.surface.forward,a.surface.east)*a.gust;
+  return `${a.type} · ${a.mm.toFixed(1)} mm/h · Gust ${Math.round(wind)} km/h · ${Math.round(a.irradiance)} W/m²`;
 }
 
-function layers(air: ReturnType<typeof atmosphere>) {
-  return `Surface  ${reading(air.surface)}\nUpper    ${reading(air.upper)}`;
+function layers(air: Conditions) {
+  return `Surface  ${reading(air.surface)}\nUpper    ${reading(air.upper)}\n`+
+    `${air.front} · Cloud ${Math.round(air.cloud*100)}% · Fog ${Math.round(air.fog*100)}%\n`+
+    `Dew ${air.dew.toFixed(1)}°C · Ground ${air.ground.toFixed(1)}°C · Δ ${air.tendency.toFixed(1)} hPa/15s`;
 }
 
 export function weatherLab(w: Weather, j: Journey) {
@@ -24,10 +27,10 @@ export function weatherLab(w: Weather, j: Journey) {
     </div>
     <div class="tools">
       <div class="map">
-        <label>Pressure <select class="layer"><option>Surface</option><option>Upper</option></select></label>
+        <label>Map <select class="layer"><option>Surface pressure</option><option>Upper pressure</option><option selected>Precipitation</option></select></label>
         · 500 m · forward ↑
-        <div class="grid" tabindex="0" role="group" aria-label="Pressure map. Move with arrows, Enter to pin."></div>
-        Blue low → amber high · white center
+        <div class="grid" tabindex="0" role="group" aria-label="Weather map. Move with arrows, Enter to pin."></div>
+        <div class="legend"></div>
       </div>
       <div>
         <div class="inspect"><strong></strong><div class="layers"></div></div>
@@ -36,7 +39,7 @@ export function weatherLab(w: Weather, j: Journey) {
         <input aria-label="Year position in seconds" type="range" min="0" max="4799" style="width:100%">
         <div class="seasons">${seasons.map(s => `<button>${s}</button>`).join("")}</div>
         <label>Climate rate <select class="rate"><option>0</option><option selected>1</option><option>10</option><option>60</option></select> × game</label>
-        <p>Clock edits persist in saves. Rate resets on close. Daylight and storms run separately. Intensity is relative. Snow and local precipitation rates are pending.</p>
+        <p>Clock edits persist in saves. Rate resets on close. Scrubbing regenerates cells. Rates are liquid equivalent. Climate speed moves storms while the day clock runs normally.</p>
       </div>
     </div>`;
   const hud = document.createElement("div");
@@ -52,7 +55,7 @@ export function weatherLab(w: Weather, j: Journey) {
   let pinned: number | undefined;
   let cursor = center;
   const offset = (i: number) => [(i%17-8)*spacing,(8-Math.floor(i/17))*spacing];
-  const sample = (x=0,y=0) => atmosphere(w.seed,w.climateTime,j.hour,x,j.distance*1.8+y);
+  const sample = (x=0,y=0) => w.sample(j.hour,x,j.distance*1.8+y);
   const cells = Array.from({length:289}, (_,i) => {
     const cell = document.createElement("span");
     if (i === center) cell.className = "center";
@@ -68,7 +71,8 @@ export function weatherLab(w: Weather, j: Journey) {
     const [x,y] = offset(i);
     panel.querySelector(".inspect strong")!.textContent =
       `${i === pinned ? "Pinned" : "Sample"} · ${Math.abs(x)} m ${x<0?"left":"right"} · ${Math.abs(y)} m ${y<0?"back":"ahead"}`;
-    panel.querySelector(".inspect .layers")!.textContent = layers(sample(x,y));
+    const air = sample(x,y);
+    panel.querySelector(".inspect .layers")!.textContent = vehicleWeather(air)+"\n"+layers(air);
   }
   function toggle(i: number) {
     if (pinned !== undefined) cells[pinned].classList.remove("pinned");
@@ -90,7 +94,7 @@ export function weatherLab(w: Weather, j: Journey) {
   function update() {
     const air = sample();
     const c = air.climate;
-    const storm = vehicleWeather(w);
+    const storm = vehicleWeather(air);
     if (!panel.open) {
       hud.textContent = `${c.season} · ${storm}\n${layers(air)}`;
       return;
@@ -102,8 +106,17 @@ export function weatherLab(w: Weather, j: Journey) {
     panel.querySelector(".vehicle .layers")!.textContent = layers(air);
     panel.querySelector(".storm")!.textContent = storm;
     inspect(cursor);
+    panel.querySelector(".legend")!.textContent = layer.selectedIndex===2
+      ? "Rain teal · snow white · sleet blue · hail gold. Brighter means heavier."
+      : "Blue low → amber high · white center";
     cells.forEach((cell,i) => {
       const air = sample(...offset(i));
+      if (layer.selectedIndex===2) {
+        const color = air.type==="Snow" ? "240,250,255" : air.type==="Hail" ? "255,178,50"
+          : air.type==="Sleet" ? "90,150,255" : "55,240,193";
+        cell.style.background = air.mm ? `rgba(${color},${.22+.78*air.strength})` : "#081e28";
+        return;
+      }
       const p = layer.selectedIndex ? air.upper.pressure : air.surface.pressure;
       const f = layer.selectedIndex ? (p-540)/16 : (p-1013)/20;
       cell.style.background = `rgb(${135+115*f},${145+35*f},${145-100*f})`;
@@ -111,7 +124,7 @@ export function weatherLab(w: Weather, j: Journey) {
   }
   layer.onchange = update;
   function seek(t: number) {
-    w.climateTime = Math.floor(w.climateTime/year)*year+t;
+    w.seek(Math.floor(w.climateTime/year)*year+t,j.hour,j.distance*1.8);
     update();
   }
   slider.oninput = () => seek(slider.valueAsNumber);

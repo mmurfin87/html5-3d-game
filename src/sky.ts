@@ -1,8 +1,9 @@
+import { elevation as solarElevation } from "./atmosphere.ts";
 import type { Weather } from "./weather.ts";
 import * as T from "three";
-export function daylightFactor(hour: number) {
+export function daylightFactor(hour: number, hours = 12) {
   return T.MathUtils.smoothstep(
-    Math.sin(((hour - 6) * Math.PI) / 12),
+    solarElevation(hour,hours),
     -0.19,
     0.32,
   );
@@ -69,18 +70,19 @@ export function atmosphere(scene: T.Scene) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   return (hour: number, camera: T.Camera, w: Weather) => {
     const flash = reduced.matches ? 0 : w.flash;
-    material.uniforms.storm.value = w.strength;
+    const shade = Math.max(w.strength,w.local.cloud*.82);
+    material.uniforms.storm.value = shade;
     material.uniforms.drift.value = w.drift;
     material.uniforms.flash.value = flash;
-    const elevation = Math.sin(((hour - 6) * Math.PI) / 12);
-    const light = daylightFactor(hour),
+    const elevation = solarElevation(hour,w.local.hours);
+    const light = daylightFactor(hour,w.local.hours),
       orange = Math.max(0, 1 - Math.abs(elevation) * 4);
     fog.color
       .copy(night)
       .lerp(day, light)
       .lerp(dusk, 0.68 * orange);
     fog.near = Math.max(10, camera.position.length() - 5);
-    fog.far = fog.near + 112 - 74 * w.strength;
+    fog.far = fog.near + 112 - 74 * Math.max(w.strength,w.local.fog);
     fog.color.lerp(new T.Color(0x657c92), w.strength * (0.35 + 0.65 * light));
     sky.position.copy(camera.position);
     material.uniforms.light.value = light;
@@ -94,8 +96,8 @@ export function atmosphere(scene: T.Scene) {
     ambient.color.set(0xa4bfff).lerp(new T.Color(0xfff6ed), light);
     ambient.groundColor.set(0x856389).lerp(new T.Color(0xc69775), light);
     ambient.intensity = 1.02 + light * 0.7;
-    key.intensity *= 1 - 0.8 * w.strength;
-    ambient.intensity += flash * 1.6 - 0.28 * w.strength;
+    key.intensity *= 1 - 0.8 * shade;
+    ambient.intensity += flash * 1.6 - 0.28 * shade;
     return light;
   };
 }

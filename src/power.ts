@@ -2,6 +2,10 @@ import { select, type Target } from "./furniture.ts";
 import type { Walker } from "./ship.ts";
 // A game hour lasts ten seconds at normal simulation speed.
 export class Journey {
+  #sun?: {hours:number; irradiance:number};
+  setSun(sun: {hours:number; irradiance:number}) { this.#sun = sun; }
+  get sunrise() { return 12-(this.#sun?.hours ?? 12)/2; }
+  get sunset() { return 24-this.sunrise; }
   hour = 14;
   day = 1;
   charge = 52;
@@ -46,11 +50,11 @@ export class Journey {
     if (control === "nav") this.autopilot = !this.autopilot;
   }
   get daylight() {
-    return this.hour >= 6 && this.hour < 18;
+    return this.hour >= this.sunrise && this.hour < this.sunset;
   }
   get solar() {
     return this.extension === 1 && this.daylight
-      ? Math.sin(((this.hour - 6) * Math.PI) / 12) * 1.6
+      ? (this.#sun ? this.#sun.irradiance / 1000 : Math.sin(((this.hour - 6) * Math.PI) / 12)) * 1.6
       : 0;
   }
   get state() {

@@ -7,6 +7,7 @@ const smooth = (f: number) => f * f * (3 - 2 * f);
 const humidity = (v: number) => Math.max(5, Math.min(100, v));
 
 export function climate(seconds: number) {
+  seconds = ((seconds % year) + year) % year;
   const index = Math.floor(seconds / 1200) % 4;
   const age = seconds % 1200;
   const from = age < 150 ? (index + 3) % 4 : index;
@@ -15,7 +16,7 @@ export function climate(seconds: number) {
   const profile = (...values: number[]) => mix(values[from], values[to], blend);
   return { season: seasons[index], age, from: seasons[from], to: seasons[to], blend,
     temperature: profile(14, 29, 11, -12), humidity: profile(75, 50, 80, 70),
-    speed: profile(20, 12, 30, 24) };
+    hours: profile(12, 16, 10, 7), speed: profile(20, 12, 30, 24) };
 }
 
 export type Layer = {
@@ -67,4 +68,12 @@ export function atmosphere(seed: number, seconds: number, hour: number, x: numbe
 export function reading(l: Layer) {
   const bearing = (Math.atan2(l.east, l.forward) * 180 / Math.PI + 360) % 360;
   return `${l.temperature.toFixed(1)}°C · ${Math.round(l.humidity)}% RH · ${l.pressure.toFixed(1)} hPa · ${Math.round(Math.hypot(l.east,l.forward))} km/h ↦ ${Math.round(bearing)%360}°`;
+}
+
+// Keep night below the horizon even on the shortest winter days.
+export function elevation(hour: number, hours = 12) {
+  const distance = Math.abs(hour - 12);
+  return distance < hours / 2
+    ? Math.cos(Math.PI * distance / hours)
+    : -Math.sin(Math.PI * (distance - hours / 2) / (24 - hours));
 }

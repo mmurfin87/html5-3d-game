@@ -1,4 +1,4 @@
-import { atmosphere as sampleAir, reading } from "./atmosphere.ts";
+import { reading } from "./atmosphere.ts";
 import { weatherLab } from "./weatherLab.ts";
 import { mounts } from "./mounts.ts";
 import {menu} from "./menu.ts";
@@ -250,8 +250,8 @@ el("perspective").onclick = (e) => togglePerspective(e.pointerType === "mouse");
 const lab = weatherLab(weather, journey);
 function weatherReport(detail = false) {
   if (!detail) return weather.report;
-  const air = sampleAir(weather.seed, weather.climateTime, journey.hour, 0, journey.distance * 1.8);
-  return weather.report + " · " + air.climate.season + "\nSurface · " + reading(air.surface)
+  const air = weather.local;
+  return weather.report + " · " + air.climate.season + " · " + Math.round(air.irradiance) + " W/m²" + "\nSurface · " + reading(air.surface)
     + "\nUpper · " + reading(air.upper);
 }
 const cabUI = cabControls(walker, journey, cockpit.root, cockpit.stick, cockpit.chart, camera, canvas, () => overview, keys,weatherReport, walkingLook);
@@ -359,9 +359,14 @@ let phase = 0,
 function step(dt: number) {
   cabUI.view.step(dt);
   frameSeconds+=dt;
-  weather.step(dt,fast?8:1,lab.rate());
+
   seatBlend=T.MathUtils.clamp(seatBlend+(cabUI.seated?1:-1)*dt*2,0,1);
-  for (let i = 0; i < (fast ? 8 : 1); i++) journey.step(dt);
+  const steps = fast ? 8 : 1;
+  for (let i = 0; i < steps; i++) {
+    weather.step(dt/steps,steps,lab.rate(),journey.hour,journey.distance*1.8);
+    journey.setSun(weather.local);
+    journey.step(dt);
+  }
   if (
     held("d", "right") ||
     held("a", "left") ||
@@ -454,7 +459,7 @@ function render() {
     (eyes || outside || rearFlight || (d === 2 && Math.abs(x) > 1.25));
   road(journey.distance);
   wheels.forEach((w) => (w.rotation.x = -journey.distance / 2.09));
-  const light = daylightFactor(journey.hour);
+  const light = daylightFactor(journey.hour, weather.local.hours) * (1-.45*weather.local.cloud);
   lampsGroup.visible = light < 0.72 && outside;
   const view=cabUI.view;
   headlights.visible=view.headlights==="Auto"?light<0.72:view.headlights==="On";
@@ -681,6 +686,8 @@ const management=menu(new LocalStore(),walker,
     applyLayout(save.layout);
     Object.assign(journey,save.journey);
     Object.assign(weather,save.weather);
+    weather.refresh(journey.hour,journey.distance*1.8);
+    journey.setSun(weather.local);
     Object.assign(player,save.player);
     walker.route=save.route??undefined;
     walker.stamina=save.stamina;

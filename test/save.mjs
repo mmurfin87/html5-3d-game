@@ -30,7 +30,8 @@ function snapshot(w = new Walker({ ...spawn })) {
   j.command("nav");
   j.step(0.25);
   const weather = new Weather();
-  weather.clearFor = 0;
+  weather.seed = 1;
+  weather.seek(600,j.hour,j.distance*1.8);
   weather.step(1, 1);
   return capture(j, w, weather, { ...settings });
 }
@@ -55,7 +56,7 @@ test("save slots round-trip independently with travel, storm and custom deck", a
     const loaded = decode(await store.read("1"));
     assert.deepEqual(loaded, s);
     assert.deepEqual(decode(await store.read("2")).layout, {});
-    assert.ok(loaded.journey.speed > 0 && loaded.weather.duration > 0);
+    assert.ok(loaded.journey.speed > 0 && loaded.weather.cells.length > 0);
   } finally {
     setLayout({});
     delete globalThis.localStorage;
@@ -133,4 +134,18 @@ test("atmosphere resumes and pre-climate saves inherit simulation time", () => {
   delete save.weather.climateTime;
   const loaded = decode(JSON.stringify(save));
   assert.equal(loaded.weather.climateTime,save.weather.elapsed);
+});
+
+test("cell snapshots are independent, validated and resume without rerolling", () => {
+  const save = snapshot();
+  const a = Object.assign(new Weather(),structuredClone(save.weather));
+  const b = Object.assign(new Weather(),decode(JSON.stringify(save)).weather);
+  a.step(60,1);
+  b.step(60,1);
+  assert.deepEqual(b.cells,a.cells);
+  save.weather.cells[0].radius = -1;
+  assert.throws(()=>decode(JSON.stringify(save)));
+  delete save.weather.cells;
+  Object.assign(save.weather,{clearFor:2,duration:0,age:0,severe:false,direction:1});
+  assert.deepEqual(decode(JSON.stringify(save)).weather.cells,[]);
 });

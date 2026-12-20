@@ -4,6 +4,10 @@ import { cabItems, select, targets, type Target } from "./furniture.ts";
 import type { Journey } from "./power.ts";
 import type { Walker } from "./ship.ts";
 
+function clock(hour: number) {
+  const m = Math.round(hour*60);
+  return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
+}
 export function cabControls(
   walker: Walker,
   j: Journey,
@@ -76,7 +80,7 @@ export function cabControls(
       case "weather":
         return (
           (j.daylight ? "Daylight" : "Night") +
-          "   ·   Sunrise 06:00   ·   Sunset 18:00\n" +
+          "   ·   Sunrise "+clock(j.sunrise)+"   ·   Sunset "+clock(j.sunset)+"\n" +
           weather(true)
         );
       case "map":

@@ -48,9 +48,11 @@ export function storm(scene: T.Scene) {
     previous = w.flash;
     bolt.material.opacity = w.flash;
     if (!drops.visible) return;
-    fall += dt * (w.hail ? 20 : 14);
-    drops.material.opacity = w.strength * (w.hail ? 0.86 : 0.48);
-    const width = w.hail ? 0.078 : 0.018;
+    const snow = w.local.type === "Snow", sleet = w.local.type === "Sleet";
+    fall += dt * (snow ? 2 : w.hail ? 20 : sleet ? 9 : 14);
+    drops.material.color.setHex(snow ? 0xffffff : 0xd5ebff);
+    drops.material.opacity = w.strength * (snow || w.hail ? 0.86 : 0.48);
+    const width = snow ? .095 : w.hail ? 0.078 : 0.018;
     let n = 0;
     for (const [a, b, c] of seeds) {
       const x = T.MathUtils.euclideanModulo(a + w.drift, 50) - 25;
@@ -63,8 +65,8 @@ export function storm(scene: T.Scene) {
         (interior || y < (z < -7.5 ? 1.8 : 6.9))
       )
         continue;
-      m.makeRotationZ(w.hail ? fall : -Math.atan(w.wind / 14));
-      m.scale(size.set(width, w.hail ? width : 0.44, width));
+      m.makeRotationZ(snow || w.hail ? fall : Math.atan(w.wind / 14));
+      m.scale(size.set(width, snow || w.hail ? width : sleet ? .16 : .44, width));
       drops.setMatrixAt(n++, m.setPosition(x, y, z));
     }
     drops.count = n;

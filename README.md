@@ -64,7 +64,9 @@ Mouse look stays active when you sit down or mount a gun. Press Esc to free the 
 
 Use **Headlights** (H) to cycle Auto, On and Off. Auto follows daylight. **Cab** (B) toggles the warm interior light independently. Both settings stay in effect when you stand.
 
-Storms bring crosswinds, rain, lightning and sometimes hail. The weather readout shows wind direction and speed. Reduced motion disables lightning flashes and bolts.
+Moving storm cells bring drizzle, rain, sleet, snow, lightning and hail. Cloud cover, precipitation, fog and the length of the seasonal day affect solar charging. The cab weather station reports sunrise, sunset, wind, precipitation and available sunlight.
+
+Press **F8** for the live precipitation and pressure maps. Hover to inspect, click to pin a location relative to the vehicle, or keep vehicle readings on the HUD. Rates use liquid-equivalent mm/h. Jumping seasons rebuilds nearby cells and changes the saved weather clock. Reduced motion disables lightning flashes and bolts.
 
 ## Cab doors
 
