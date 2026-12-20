@@ -96,6 +96,7 @@ export function cabControls(
     keys.clear();
     if (id === "seat") {
       release();
+      center();
       seated = !seated;
       return;
     }
@@ -159,6 +160,52 @@ export function cabControls(
     };
   syncCruise();
 
+  const view = {
+    yaw: 0,
+    pitch: -0.19,
+    headlights: "Auto" as "Auto" | "On" | "Off",
+    cabLight: false,
+    move(dx: number, dy: number) {
+      this.yaw = T.MathUtils.clamp(this.yaw - dx, -2.55, 2.55);
+      this.pitch = T.MathUtils.clamp(this.pitch - dy, -1.23, 0.95);
+    },
+    step(dt: number) {
+      if (!seated) return;
+      const axis = (positive: string, negative: string) =>
+        Number(keys.has(positive)) - Number(keys.has(negative));
+      this.move(axis("l", "j") * dt * 2, axis("k", "i") * dt * 1.5);
+    },
+  };
+  let pan: { id: number; x: number; y: number } | undefined;
+  function endPan() {
+    if (pan && canvas.hasPointerCapture(pan.id))
+      canvas.releasePointerCapture(pan.id);
+    pan = undefined;
+  }
+  function center() {
+    endPan();
+    view.yaw = 0;
+    view.pitch = -0.19;
+  }
+  el("center").onclick = center;
+  el("headlights").onclick = () => {
+    view.headlights =
+      view.headlights === "Auto"
+        ? "On"
+        : view.headlights === "On"
+          ? "Off"
+          : "Auto";
+  };
+  el("cabLight").onclick = () => {
+    view.cabLight = !view.cabLight;
+  };
+  window.addEventListener("keydown", (e) => {
+    if (!seated || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === "KeyC") center();
+    if (e.code === "KeyH") el("headlights").click();
+    if (e.code === "KeyB") el("cabLight").click();
+  });
+  window.addEventListener("blur", endPan);
   // Project the physical handle so the hit area follows the camera and viewport.
   let drag: number | undefined,
     origin = 0;
@@ -169,18 +216,38 @@ export function cabControls(
     j.manual(0);
   }
   canvas.addEventListener("pointerdown", (e) => {
-    if (!seated || drag !== undefined || e.button !== 0) return;
+    if (!seated || e.button !== 0) return;
     const rect = canvas.getBoundingClientRect();
     camera.updateMatrixWorld();
     const point = stick.localToWorld(new T.Vector3(0, 0.22, 0)).project(camera);
     const dx = e.clientX - rect.left - ((1 + point.x) * rect.width) / 2;
     const dy = e.clientY - rect.top - ((1 - point.y) * rect.height) / 2;
-    if (Math.hypot(dx, dy) > Math.max(34, rect.height * 0.09)) return;
+    if (
+      point.z < -1 ||
+      point.z > 1 ||
+      Math.hypot(dx, dy) > Math.max(34, rect.height * 0.09)
+    ) {
+      if (pan) return;
+      pan = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      canvas.setPointerCapture(e.pointerId);
+      return;
+    }
+    if (drag !== undefined) return;
     origin = e.clientY;
     drag = e.pointerId;
     canvas.setPointerCapture(drag);
   });
   canvas.addEventListener("pointermove", (e) => {
+    if (pan?.id === e.pointerId) {
+      const sensitivity =
+        2.7 / Math.min(canvas.clientWidth, canvas.clientHeight);
+      view.move(
+        (e.clientX - pan.x) * sensitivity,
+        (e.clientY - pan.y) * sensitivity,
+      );
+      pan.x = e.clientX;
+      pan.y = e.clientY;
+    }
     if (e.pointerId !== drag) return;
     const delta = origin - e.clientY;
     j.manual(
@@ -196,6 +263,7 @@ export function cabControls(
   ] as const)
     canvas.addEventListener(event, (e) => {
       if (e.pointerId === drag) release();
+      if (e.pointerId === pan?.id) endPan();
     });
   window.addEventListener("blur", release);
   const driveKeys = new Set(["w", "s", "arrowup", "arrowdown"]);
@@ -218,6 +286,9 @@ export function cabControls(
       const node = el(id);
       if (node.textContent !== text) node.textContent = text;
     }
+    show("headlights", "Headlights · " + view.headlights);
+    show("cabLight", "Cab · " + (view.cabLight ? "On" : "Off"));
+    el("cabLight").setAttribute("aria-pressed", String(view.cabLight));
     show("conditions", el("clock").textContent + " · " + weather());
     show("rate", el("time").textContent!);
     show("driveSpeed", (j.speed * 6.48).toFixed(1) + " km/h");
@@ -272,6 +343,7 @@ export function cabControls(
   });
   return {
     use,
+    view,
     facing,
     get seated() {
       return seated;

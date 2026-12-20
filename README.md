@@ -59,4 +59,8 @@ While parked, continue left from the landing to the road. Walk Up onto the pavem
 
 Face the driver's chair and press **E** or tap **Sit**. The first-person windshield view combines the dashboard, navigation and solar controls. Drag the joystick up or down for proportional forward or reverse drive, or hold W/S or ↑/↓. Manual input disengages autopilot and preserves the cruise setting. Release to brake. The speed meter shows motor draw and metres per 1% of battery before solar generation. Emergency stop cuts speed and disengages autopilot. Press **E** or tap **Stand** to leave the chair.
 
+Drag anywhere in the windshield view away from the joystick to look around. Use I/K to look up/down and J/L to look left/right. Tap **Center** or press C to face forward.
+
+Use **Headlights** (H) to cycle Auto, On and Off. Auto follows daylight. **Cab** (B) toggles the warm interior light independently. Both settings stay in effect when you stand.
+
 Storms bring crosswinds, rain, lightning and sometimes hail. The weather readout shows wind direction and speed. Reduced motion disables lightning flashes and bolts.

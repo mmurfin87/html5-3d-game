@@ -69,10 +69,17 @@ vehicle.traverse((obj) => {
 });
 scene.add(vehicle);
 const lamps = new Parts();
+const lenses = new Parts();
+const headlights = new T.Group();
+const dome = new T.PointLight(0xffd798, 2.8, 3.2, 1.65);
+dome.position.set(-1.65,1.46,-8.36);
+const diffuser = new T.Mesh(new T.BoxGeometry(.64,.035,.18),new T.MeshBasicMaterial({color:0xffedc8}));
+diffuser.position.set(-1.65,1.57,-8.36);
+scene.add(dome,diffuser);
 const lampsGroup = new T.Group();
 for (const s of [-1, 1]) {
   for (const i of [-1, 1])
-    lamps.box(s * 3.61 + i * 0.3, -0.22, -10.01, 0.44, 0.25, 0.07, 0xfff4da);
+    lenses.box(s * 3.61 + i * 0.3, -0.22, -10.01, 0.44, 0.25, 0.07, 0xfff4da);
   for (const z of [-5.36, 5.1]) {
     const ring = new T.Mesh(
       new T.TorusGeometry(1.07, 0.032, 6, 40),
@@ -96,10 +103,11 @@ for (const s of [-1, 1]) {
   const beam = new T.SpotLight(0xffe9ba, 250, 33, 0.4, 0.68, 1.5);
   beam.position.set(s * 3.6, -0.18, -10.1);
   beam.target.position.set(s * 3.85, -4.5, -23);
-  lampsGroup.add(beam, beam.target);
+  headlights.add(beam, beam.target);
 }
 lampsGroup.add(lamps.finish(new T.MeshBasicMaterial()));
-scene.add(lampsGroup);
+headlights.add(lenses.finish(new T.MeshBasicMaterial()));
+scene.add(lampsGroup, headlights);
 // Soft halos and tapered headlight beams over the road.
 const glowCanvas = document.createElement("canvas");
 glowCanvas.width = glowCanvas.height = 64;
@@ -111,7 +119,7 @@ gradient.addColorStop(1, "#ffffff00");
 ctx.fillStyle = gradient;
 ctx.fillRect(0, 0, 64, 64);
 const glowMap = new T.CanvasTexture(glowCanvas);
-function halo(x: number, y: number, z: number, size: number, color: number) {
+function halo(x: number, y: number, z: number, size: number, color: number, group=lampsGroup) {
   const sprite = new T.Sprite(
     new T.SpriteMaterial({
       color,
@@ -122,10 +130,10 @@ function halo(x: number, y: number, z: number, size: number, color: number) {
   );
   sprite.position.set(x, y, z);
   sprite.scale.set(size, size, 1);
-  lampsGroup.add(sprite);
+  group.add(sprite);
 }
 for (const s of [-1, 1]) {
-  halo(s * 3.61, -0.2, -10.16, 3.6, 0xffe0a5);
+  halo(s * 3.61, -0.2, -10.16, 3.6, 0xffe0a5, headlights);
   for (const z of [-4, 0, 4]) {
     halo(s * 1.8, 5.47, z, 3, 0xff9241);
     halo(s * 4.75, 3.24, z, 1.6, 0xff9432);
@@ -145,7 +153,7 @@ for (const s of [-1, 1]) {
   );
   beam.position.set(s * 3.61, -2.5, -17.68);
   beam.rotation.x = 1.28;
-  lampsGroup.add(beam);
+  headlights.add(beam);
 }
 const warm = [-4, 0, 4].map((z) => {
   const lamp = new T.PointLight(0xffad52, 14, 8, 1.45);
@@ -253,6 +261,7 @@ function held(key: string, arrow: string) {
 let phase = 0,
   side = 0;
 function step(dt: number) {
+  cabUI.view.step(dt);
   frameSeconds+=dt;
   weather.step(dt,fast?8:1);
   seatBlend=T.MathUtils.clamp(seatBlend+(cabUI.seated?1:-1)*dt*2,0,1);
@@ -335,6 +344,10 @@ function render() {
   wheels.forEach((w) => (w.rotation.x = -journey.distance / 2.09));
   const light = daylightFactor(journey.hour);
   lampsGroup.visible = light < 0.72 && outside;
+  const view=cabUI.view;
+  headlights.visible=view.headlights==="Auto"?light<0.72:view.headlights==="On";
+  dome.visible=view.cabLight && !cutaway;
+  diffuser.visible=dome.visible && (outside || seatBlend>0.95);
   warm.forEach((l) => {
     l.position.y = outside ? 5.26 : y + 1.39;
     l.intensity = outside ? 30 - light * 24 : 8 - light * 5;
@@ -400,7 +413,7 @@ function render() {
   actor.visible=blendSeat<0.35;
   if(blendSeat){
     camera.position.lerp(new T.Vector3(cabUI.seat.x,1.24,cabUI.seat.z-0.17),blendSeat);
-    camera.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(-0.19,0,0)),blendSeat);
+    camera.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(view.pitch,view.yaw,0,"YXZ")),blendSeat);
   }
   const fov=44+blendSeat*20;
   if(camera.fov!==fov){

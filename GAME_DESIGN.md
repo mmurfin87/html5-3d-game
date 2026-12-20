@@ -115,4 +115,6 @@ How much steering should combat allow? Can the player order a voluntary stop? Wh
 
 Sitting moves the camera to the driver's eyes and keeps instruments, navigation and solar controls visible together. Standing returns the player to the original approach position. Seated commands share the station logic. Dragging the joystick takes over from autopilot. Deflection sets signed manual speed independently of the cruise setting. Release to brake.
 
+The seated camera pivots at eye level. Each drag stays assigned to the joystick or camera from first contact until release, so looking around cannot change the throttle. Center the view on entry. Keep the headlight setting (automatic, on or off) and cab light switch independent of each other and of the automatic running lights. Both selections persist after leaving the seat.
+
 Clear stretches alternate with brief storm fronts. Gusts drive the clouds and precipitation, and severe storms have a hail core. Lightning cooldowns use real time even at accelerated simulation speed. Respect reduced motion by suppressing bolts and flashes. Weather affects visibility and the weather monitor. It currently causes no damage, steering changes or charging penalty.
