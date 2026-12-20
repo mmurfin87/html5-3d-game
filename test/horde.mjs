@@ -29,17 +29,23 @@ test("headshots stop at tracer range, kill once and recycle", (t) => {
   assert.equal(targets.status, "KILLS 1");
 });
 
-test("severed limbs no longer absorb shots and torso hits finish survivors", (t) => {
+test("leg loss forces a crawl and only headshots kill", (t) => {
   const { targets, fire } = fixture(t);
   assert.ok(fire(0.16, -3.99));
   assert.match(targets.status, /CRIPPLED/);
   assert.equal(fire(0.16, -3.99), false);
   targets.step(1 / 60, 0);
-  assert.ok(fire(0, -3.82));
-  assert.equal(targets.status, "KILLS 1 · KILL");
+  for (let i = 0; i < 24; i++) targets.step(1 / 60, 0);
+  for (let i = 0; i < 6; i++)
+    assert.ok(
+      targets.hit(new Vector3(0, -2, 42.17), new Vector3(0, -5, 42.17)),
+    );
+  assert.equal(targets.status, "KILLS 0 · HIT");
+  assert.ok(fire(0, -4.06));
+  assert.equal(targets.status, "KILLS 1 · HEADSHOT");
 });
 
-test("a burst of kills stays inside the debris budget", (t) => {
+test("headshots leave intact bodies and only small blood sprays", (t) => {
   const { targets, mesh } = fixture(t);
   const initial = mesh.count;
   for (let i = 1; i <= 40; i++) {
@@ -49,5 +55,16 @@ test("a burst of kills stays inside the debris budget", (t) => {
     assert.ok(targets.hit(at(60), at(64)));
   }
   targets.step(1 / 60, 0);
-  assert.equal(mesh.count, initial - 40 * 13 + 1200);
+  assert.equal(mesh.count, initial + 40 * 14);
+});
+
+test("arm loss does not change walking speed", (t) => {
+  const { targets, mesh, fire } = fixture(t);
+  assert.ok(fire(0.405, -3.32));
+  assert.match(targets.status, /ARM OFF/);
+  targets.step(0.1, 0);
+  const torsoZ = mesh.instanceMatrix.array[14];
+  assert.ok(
+    Math.abs(torsoZ - (42.5 - 0.1 * 1.2 * (0.65 + 0.9 * 1.55))) < 0.001,
+  );
 });

@@ -398,7 +398,7 @@ function step(dt: number) {
     overview = false;
   let horizontal = cabUI.seated ? 0 : held("d", "right") - held("a", "left");
   let vertical = cabUI.seated ? 0 : held("s", "down") - held("w", "up");
-  zombies.step(dt, journey.distance - previousDistance);
+  zombies.step(dt, journey.distance - previousDistance, journey.stairLift === 0 && journey.speed === 0);
   guns.step(dt, horizontal, vertical);
   if (guns.active) return;
   if (walkingLook() && !cabUI.seated) {

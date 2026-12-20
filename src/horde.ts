@@ -1,3 +1,4 @@
+import { approach, navigation } from "./zombieNavigation.ts";
 import * as T from "three";
 
 const ground = -4.42;
@@ -11,14 +12,16 @@ function spawn(i: number, ahead = false) {
   const angle = i * 2.399963;
   const radius = 18 + rand() * 49;
   return {
-    x: Math.sin(angle) * radius,
-    z: ahead ? -78 - rand() * 18 : Math.cos(angle) * radius,
-    stop: 14 + rand() * 25,
-    speed: 0.65 + rand() * 1.55,
+    ...approach(
+      Math.sin(angle) * radius,
+      ahead ? -78 - rand() * 18 : Math.cos(angle) * radius,
+    ),
+    speed: 1.2 * (0.65 + rand() * 1.55),
     phase: rand() * 6,
-    hp: 2,
+    wounded: false,
+    fall: 0,
     missing: 0,
-    delay: 0,
+
     shirt: shirts[i % shirts.length],
     face: skin[i % skin.length],
     centers: Array.from({ length: 6 }, () => new vector()),
@@ -36,6 +39,7 @@ type Fragment = {
 };
 
 export function horde(scene: T.Scene) {
+  const nav = navigation();
   const crowd = Array.from({ length: 420 }, (_, i) => spawn(i));
   const debris: Fragment[] = [];
   const boxes = new T.InstancedMesh(
@@ -72,12 +76,14 @@ export function horde(scene: T.Scene) {
   }
 
   function draw(a: Zombie) {
-    const yaw = Math.atan2(-a.x, -a.z),
+    const yaw = a.yaw,
       sin = Math.sin(yaw),
       cos = Math.cos(yaw);
-    const stride = Math.sin(a.phase),
-      injured = !!(a.missing & 48);
-    const y = ground + (injured ? -0.52 : 0.045 * Math.abs(stride));
+    const stride = Math.sin(a.phase);
+    const lunge = a.attacking ? Math.max(0, stride) ** 3 : 0;
+    const tilt = (a.fall * Math.PI) / 2;
+    const y =
+      a.y + (1 - a.fall) * (0.045 * Math.abs(stride) + 1.12) + a.fall * 0.33;
     function part(
       side: number,
       height: number,
@@ -90,12 +96,24 @@ export function horde(scene: T.Scene) {
       pitch = 0,
       roll = 0,
     ) {
+      // Keep the face looking forward while the torso pitches down.
+      if (height > 1.5 && !a.delay) {
+        const dy = height - 1.68,
+          dz = front - 0.14;
+        height = 1.68 + dy * Math.cos(tilt) + dz * Math.sin(tilt);
+        front = 0.14 * (1 - a.fall) + dz * Math.cos(tilt) - dy * Math.sin(tilt);
+        pitch -= tilt;
+      }
+      const up = height - 1.12;
+      height = up * Math.cos(tilt) - front * Math.sin(tilt);
+      front = up * Math.sin(tilt) + front * Math.cos(tilt) + lunge * 0.24;
+      pitch += tilt;
       const x = a.x + side * cos + front * sin,
         z = a.z - side * sin + front * cos;
       if (index >= 0) a.centers[index].set(x, y + height, z);
       box(x, y + height, z, w, h, d, color, yaw, pitch, roll);
     }
-    part(0, 1.12, 0, 0.59, 0.73, 0.36, a.hp === 1 ? blood : a.shirt, 0, 0.16);
+    part(0, 1.12, 0, 0.59, 0.73, 0.36, a.wounded ? blood : a.shirt, 0, 0.16);
     part(0.04, 1.68, 0.14, 0.44, 0.45, 0.42, a.face, 1, 0.12, 0.16);
     part(0.04, 1.56, 0.354, 0.26, 0.09, 0.04, 0x42151a);
     part(-0.13, 1.27, 0.19, 0.16, 0.23, 0.04, blood);
@@ -104,7 +122,9 @@ export function horde(scene: T.Scene) {
       const arm = s === 1 ? 2 : 3,
         leg = arm + 2;
       if (!(a.missing & (1 << arm))) {
-        const lift = 1.04 + s * stride * 0.35;
+        const lift = a.fall
+          ? 2.72 + s * stride * 0.35
+          : 1.04 + s * stride * 0.35 + lunge * 0.72;
         part(
           s * 0.405,
           1.34 - 0.39 * Math.cos(lift),
@@ -131,17 +151,17 @@ export function horde(scene: T.Scene) {
       if (!(a.missing & (1 << leg)))
         part(
           s * 0.16,
-          injured ? 0.65 : 0.43,
+          0.43,
           s * stride * 0.16,
           0.24,
           0.83,
           0.29,
           0x292833,
           leg,
-          injured ? 1.28 : -s * stride * 0.4,
+          -s * stride * 0.4,
         );
     }
-    box(a.x, ground + 0.003, a.z, 0.88, 0.01, 0.53, 0x392e30, yaw);
+    box(a.x, a.y + 0.003, a.z, 0.88, 0.01, 0.53, 0x392e30, yaw);
   }
 
   function burst(
@@ -170,34 +190,31 @@ export function horde(scene: T.Scene) {
     if (debris.length > 1200) debris.splice(0, debris.length - 1200);
   }
 
-  function step(dt: number, scroll: number) {
+  function step(dt: number, scroll: number, lowered = true) {
+    nav.begin(crowd);
     boxes.count = 0;
     timer -= dt;
     for (const [i, a] of crowd.entries()) {
       if (a.delay > 0) {
         a.delay -= dt;
-        if (a.delay <= 0) draw((crowd[i] = spawn(i, scroll > 0)));
+        if (a.delay <= 0) crowd[i] = spawn(i, scroll > 0);
+        else {
+          a.z += scroll;
+          a.y = Math.max(ground, a.y - 7 * dt);
+          a.fall = Math.min(1, a.fall + dt * 3);
+          draw(a);
+        }
         continue;
       }
-      a.z += scroll;
-      if (a.z > 76) {
-        draw((crowd[i] = spawn(i, true)));
-        continue;
-      }
-      const distance = Math.hypot(a.x, a.z);
-      if (distance < 12) {
-        burst(a.centers[0], new vector(0, 0, 1), 12);
-        a.delay = 1;
-        continue;
-      }
-      const speed = a.speed * (a.missing & 48 ? 0.25 : 1);
-      const move =
-        Math.min(Math.max(distance - a.stop, 0), dt * speed) / distance;
-      a.x -= a.x * move;
-      a.z -= a.z * move;
-      a.phase += dt * (move ? 4 * speed : 1.6);
-      draw(a);
+      const crawling = !!(a.missing & 48);
+      if (crawling) a.fall = Math.min(1, a.fall + dt * 3);
+      const speed = a.speed * (crawling ? 0.32 : 1);
+      nav.advance(a, dt * speed, scroll, lowered, crawling);
+      if (a.z > 76) crowd[i] = spawn(i, true);
+      a.phase += dt * (a.attacking ? 5 : crawling ? 3 : 4 * speed);
     }
+
+    for (const a of crowd) if (!a.delay) draw(a);
     for (let i = debris.length - 1; i >= 0; i--) {
       const f = debris[i];
       f.life -= dt;
@@ -259,41 +276,27 @@ export function horde(scene: T.Scene) {
     }
     if (!victim) return false;
     const a = victim;
-    a.hp--;
-    if (part === 1) a.hp = 0;
-    if (part) a.missing |= 1 << part;
-    burst(a.centers[part], ray.direction, a.hp ? 22 : 48);
-    for (let j = 0; j < 6; j++) {
-      if (a.hp && (!part || j !== part)) continue;
-      if (j !== part && a.missing & (1 << j)) continue;
-      const size =
-        j === 0
-          ? new vector(0.59, 0.73, 0.36)
-          : j === 1
-            ? new vector(0.44, 0.45, 0.42)
-            : new vector(0.2, 0.82, 0.22);
-      burst(
-        a.centers[j],
-        ray.direction,
-        1,
-        size,
-        j === 0 ? a.shirt : j >= 4 ? 0x292833 : a.face,
-      );
-    }
-    if (!a.hp) {
+    burst(a.centers[part], ray.direction, part === 1 ? 14 : 10);
+    if (part === 1) {
       kills++;
       a.delay = 2 + rand() * 3;
+      a.attacking = false;
+      nav.release(a);
+      feedback = "HEADSHOT";
+    } else if (part >= 2) {
+      a.missing |= 1 << part;
+      burst(
+        a.centers[part],
+        ray.direction,
+        1,
+        new vector(0.2, 0.82, 0.22),
+        part >= 4 ? 0x292833 : a.face,
+      );
+      feedback = part >= 4 ? "CRIPPLED" : "ARM OFF";
+    } else {
+      a.wounded = true;
+      feedback = "HIT";
     }
-    feedback =
-      part === 1
-        ? "HEADSHOT"
-        : !a.hp
-          ? "KILL"
-          : part >= 4
-            ? "CRIPPLED"
-            : part
-              ? "ARM OFF"
-              : "HIT";
     timer = 0.6;
     return true;
   }
