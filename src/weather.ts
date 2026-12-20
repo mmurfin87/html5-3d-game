@@ -1,3 +1,5 @@
+import {sweepPanels} from "./eaveSnow.ts";
+import {solarPose} from "./solarGeometry.ts";
 import { newSnow, snowSample, applySnow, type SnowSample } from "./snow.ts";
 import { discharge, disturbance, strikeModel, type Scenario } from "./severe.ts";
 import { conditions, evolve, type Cell } from "./fronts.ts";
@@ -6,6 +8,12 @@ type SnowStats={snowPhysicsMs:number; snowTicks:number};
 
 export class Weather {
   #pending:SnowSample[]=[];
+  retract(before:number,after:number){
+    // Pending climate samples must not repopulate an already swept strip.
+    const slide=solarPose(after).slide;
+    for(const sample of this.#pending) sample.panelSlide=Math.min(sample.panelSlide,slide);
+    sweepPanels(this.snow,before,after);
+  }
   flushSnow(stats?:SnowStats) {
     if(!this.#pending.length) return;
     const start=stats ? performance.now() : 0;
@@ -21,6 +29,12 @@ export class Weather {
     const copy=structuredClone(this.snow);
     applySnow(copy,this.#pending);
     return copy;
+  }
+
+  powderTicks=0;
+  queueSnow(hour:number,road:number){
+    this.powderTicks+=20;
+    this.refresh(hour,road);
   }
 
   elapsed = 0;
@@ -46,8 +60,16 @@ export class Weather {
   nextStrike = 0;
   #local = this.sample(14,0,0);
   get local() { return this.#local; }
-  sample(hour: number, x: number, y: number) {
-    return conditions(this.seed,this.climateTime,hour,x,y,this.cells);
+  // Keep underlying visibility and temperature so the developer can
+  // inspect accumulation without triggering a whiteout in clear weather.
+  sample(hour: number, x: number, y: number, time=this.climateTime) {
+    const air=conditions(this.seed,time,hour,x,y,this.cells);
+    if(this.powderTicks){
+      air.type="Snow";
+      air.mm=120;
+      air.strength=1;
+    }
+    return air;
   }
   refresh(hour: number, road: number) {
     this.#local = this.sample(hour,0,road);
@@ -92,8 +114,10 @@ export class Weather {
     this.nextStrike -= dt;
     for (let t=start+1;t<=this.climateTime;t++) {
       evolve(this.cells,this.seed,t,hour,road,this.#random);
-      const air=conditions(this.seed,t,hour,0,road,this.cells);
-      this.#pending.push(snowSample(air,extension));
+      const powder=this.powderTicks>0;
+      const air=this.sample(hour,0,road,t);
+      this.#pending.push(snowSample(air,extension,powder));
+      if(powder) this.powderTicks--;
       if(this.#pending.length===group) this.flushSnow(stats);
       // Physical strikes use climate time. Flash limits use real seconds.
       if (this.strike.time>=0 && t-this.strike.time<9) continue;

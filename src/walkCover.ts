@@ -25,16 +25,22 @@ export function walkCover(scene:T.Scene) {
         const x=t.x+(t.dx ? t.dx*along : across);
         const z=t.z+(t.dx ? across : flight ? t.dz*along : along);
         if(!flight && (r===0 || c===0 || r===n || c===n)){
-          const key=t.deck+":"+x+":"+z;
+          // Keep the sheltered shoulders separate from the snow outside
+          // a solid wall. Only the doorway itself shares boundary heights.
+          const lateral=inside?.z ? c : r;
+          const wall=inside?.side && (inside.side<0 ? lateral<n : lateral>0);
+          const key=t.deck+":"+x+":"+z+(wall?":room":"");
           if(!edges.has(key)) edges.set(key,[]);
           edges.get(key)!.push(source.length);
         }
         // Round the advancing front and shoulders down to the room floor.
         const inward=inside?.z ? (inside.z>0 ? r : n-r) : (inside?.x===1 ? c : n-c);
         const lateral=inside?.z ? c : r;
-        const shoulder=Math.min(lateral,n-lateral);
-        fade.push(inside && inward ? Math.min(1,shoulder*.75,(n-inward)*.75) : 1);
-        xyz.push(x,inside ? y0-.005 : y,z);
+        const shoulder=inside?.side===-1 ? lateral : inside?.side===1 ? n-lateral : n;
+        const landing=layer==="lift" && !flight;
+        const rim=landing ? Math.min(c,n-c,r,n-r) : n;
+        fade.push(inside ? Math.min(1,shoulder*.65,(n-inward)*.65) : Math.min(1,rim*.7));
+        xyz.push(x,inside || !rim ? y0-.005 : y,z);
         source.push(t.offset+(flight?step:Math.min(n-1,r))*n+Math.min(n-1,c));
         skirt.push(r<0);
         if(c && (flight || r>0) && r>=0){
@@ -98,9 +104,16 @@ export function walkCover(scene:T.Scene) {
       }
       if(!dirty) return;
       for(const edge of seams){
-        let sum=0;
-        for(const i of edge) sum+=heights[i];
-        for(const i of edge) position.setY(i,sum/edge.length);
+        let sum=0,covered=false;
+        for(const i of edge){
+          sum+=heights[i];
+          if(heights[i]>xyz[3*i+1]+.00005) covered=true;
+        }
+        const height=sum/edge.length;
+        for(const i of edge){
+          position.setY(i,height);
+          colors.setW(i,covered ? 1 : 0);
+        }
       }
       // Derive smooth normals only along the horizontal surface. The
       // vertical aprons below each stair keep a softer baked shade.

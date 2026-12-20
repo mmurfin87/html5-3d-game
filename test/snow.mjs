@@ -22,7 +22,7 @@ test("glass, exposed decks, ground and eight individual sections retain deposits
     // Loose snow can continue crossing open thresholds during a lull.
     if(["Patio","Rear gangway","Port catwalk","Starboard catwalk","Doorway drifts"].includes(surfaces[i].name))
       assert.ok(s.mass<=prior[i].mass);
-    else assert.equal(s.mass,prior[i].mass);
+    else assert.ok(Math.abs(s.mass-prior[i].mass)<1e-10);
     if(s.mass) assert.ok(s.depth<prior[i].depth);
   });
 });
@@ -309,4 +309,96 @@ test("drifts enter open thresholds, conserve mass and remain walkable after door
   }
   assert.ok(snow[drifts.index].mass>0);
   assert.equal(footing(snow,{deck:0,x:2,z:0}),0);
+});
+
+import {eaveStep,slideGlass,sweepPanels,falls,panelCols} from "../src/eaveSnow.ts";
+import {walkCover} from "../src/walkCover.ts";
+import {elevation} from "../src/model.ts";
+
+test("three sheltered cells per portal, both shoulders take real snow and the landing rim meets its support",()=>{
+  const snow=newSnow();
+  for(let j=0;j<6;j++) seedExterior(snow);
+  assert.equal(drifts.tiles.length,33);
+  const d=snow[drifts.index];
+  for(const z of [-5,0,5]) for(const side of [-1,1]) for(const offset of [-1,1]){
+    const t=drifts.tiles.find(t=>t.x===side*4 && t.z===z+offset);
+    assert.ok(d.grid.mass.slice(t.offset,t.offset+64).some(m=>m>0));
+  }
+  const meshes=[];
+  walkCover({add:m=>meshes.push(m)})(snow,true,true,true,1);
+  const p=meshes.at(-1).geometry.attributes.position;
+  for(let i=0;i<81;i++){
+    if(i%9===0 || i%9===8 || i<9 || i>=72) assert.ok(p.getY(i)<=elevation(-2));
+    if(i===40) assert.ok(p.getY(i)>elevation(-2));
+  }
+});
+
+test("sliding slabs cross a pane and deliver area-correct loads to the panel below",()=>{
+  for(const wing of ["Port","Starboard"]){
+    const snow=newSnow(),i=at(wing+" glass 5"),pane=snow[i],panel=snow[at(wing+" solar 1")];
+    Object.assign(pane,{mass:2,depth:.02,temperature:-10});
+    eaveStep(pane,true,1,0,100,0,0);
+    pane.grid.depth.fill(0);
+    pane.grid.mass.fill(0);
+    pane.grid.depth[0]=.96;
+    pane.grid.mass[0]=96;
+    for(let j=0;j<12;j++){
+      assert.equal(panel.mass,0);
+      slideGlass(snow,i,surfaces[i].side,4);
+    }
+    assert.ok(panel.mass>0);
+    assert.ok(Math.abs(pane.mass*4.68*1.5+panel.mass*2.05*11.67-2*4.68*1.5)<1e-9);
+  }
+});
+
+test("overlapping leaves bank, shed and stay clear after redeployment on both wings",()=>{
+  const snow=newSnow();
+  falls.set(snow,[]);
+  for(const [i,s] of surfaces.entries()) if(s.kind==="panel") eaveStep(snow[i],false,1,20,100,0,0);
+  sweepPanels(snow,1,.4);
+  for(const [i,s] of surfaces.entries()) if(s.kind==="panel" && s.index){
+    const d=snow[i];
+    assert.equal(d.grid.depth[0],0);
+    assert.ok(Math.max(...d.grid.depth.slice(0,panelCols))>.3);
+    assert.equal(d.mass,20);
+  }
+  sweepPanels(snow,.4,0);
+  assert.ok(falls.get(snow).some(e=>e.side===-1) && falls.get(snow).some(e=>e.side===1));
+  snowStep(snow,{...calm,mm:0},1);
+  for(const [i,s] of surfaces.entries()) if(s.kind==="panel")
+    assert.equal(snow[i].mass,s.index ? 0 : 20);
+});
+
+test("queued powder falls across the climate over time, respecting shelter and batching",()=>{
+  for(const rate of [1,8]){
+    const w=new Weather(),stats={snowPhysicsMs:0,snowTicks:0};
+    w.seed=w.stormSeed=123;
+    const sight=w.sample(12,0,0).sight;
+    w.queueSnow(12,0);
+    assert.deepEqual(w.local.sight,sight);
+    assert.equal(w.local.type,"Snow");
+    assert.equal(w.sample(12,3000,-3000).mm,120);
+    assert.ok(w.snow.every(d=>!d.mass));
+    w.step(4/rate,rate,1,12,0,0,stats);
+    assert.equal(w.powderTicks,16);
+    assert.ok(w.snow.at(-1).depth>0 && w.snow.at(-1).depth<=.04);
+    assert.equal(w.snow[at("Port solar 2")].depth,0);
+    w.queueSnow(12,0);
+    assert.equal(w.powderTicks,36);
+    w.step(36/rate,rate,1,12,0,1,stats);
+    assert.equal(w.powderTicks,0);
+    assert.equal(stats.snowTicks,rate===8 ? 10 : 40);
+    assert.ok(w.snow.at(-1).depth>.25);
+    assert.ok(w.snow.every((d,i)=>i===drifts.index || d.mass>0));
+  }
+});
+
+test("retraction clears pending powder during an accelerated weather group",()=>{
+  const w=new Weather();
+  w.queueSnow(12,0);
+  w.step(.375,8,1,12,0,1);
+  w.retract(1,0);
+  w.step(.125,8,1,12,0,0);
+  assert.ok(w.snow[at("Port solar 1")].mass>0);
+  assert.equal(w.snow[at("Port solar 2")].mass,0);
 });

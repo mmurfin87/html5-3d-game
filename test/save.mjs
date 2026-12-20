@@ -244,3 +244,32 @@ test("pre-doorway saves gain dry interior cells without losing exterior tracks",
   assert.equal(restored[port.index].grid.depth.length,port.count);
   assert.deepEqual(restored[port.index].grid.depth.slice(0,-64),snow[port.index].grid.depth);
 });
+
+test("single-tile doorway saves preserve centre drifts and start both sides dry",()=>{
+  const w=new Weather();
+  seedExterior(w.snow);
+  const save=capture(new Journey(),new Walker({...spawn}),w,{...settings});
+  const zone=zones.find(s=>s.name==="Doorway drifts"),d=save.weather.snow[zone.index];
+  for(const k of ["mass","depth"]){
+    d.grid[k].length=11*64;
+    d[k]=d.grid[k].reduce((a,b)=>a+b)/d.grid[k].length;
+  }
+  const recovered=decode(JSON.stringify(save)).weather.snow[zone.index];
+  assert.deepEqual(recovered.grid.mass.slice(0,11*64),d.grid.mass);
+  assert.ok(recovered.grid.mass.slice(11*64).every(m=>m===0));
+  assert.ok(Math.abs(recovered.mass*3-d.mass)<1e-9);
+});
+
+test("mid-snowfall saves include falling powder, pane and panel grids",()=>{
+  const w=new Weather();
+  w.queueSnow(12,0);
+  w.step(1.875,8,1,12,0,1);
+  const save=capture(new Journey(),new Walker({...spawn}),w,{...settings});
+  const loaded=decode(JSON.stringify(save));
+  assert.equal(loaded.weather.powderTicks,5);
+  assert.deepEqual(loaded.weather.snow,w.snapshotSnow());
+  delete save.weather.powderTicks;
+  assert.equal(decode(JSON.stringify(save)).weather.powderTicks,0);
+  save.weather.snow[10].grid.depth.pop();
+  assert.throws(()=>decode(JSON.stringify(save)));
+});

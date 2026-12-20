@@ -76,9 +76,11 @@ In **Menu → Weather console**, choose **Seed a storm** and tap **Develop**. Tr
 
 To test snow, open **Menu → Weather console** or press **F8**, develop a **Blizzard** and select a greenhouse pane, solar section, deck or ground in the snow readout. Watch depth, load and temperature as the storm passes. Compare stacked and extended solar wings. Snow persists across saves. Precipitation in mm/h measures water equivalent. The depth readout in cm accounts for density, compaction and melting. At 1×, two real minutes of steady snowfall deliver one hour’s water equivalent on a fully exposed, freezing surface before losses. Jump to a warmer season to watch it melt.
 
-On any exterior walkway or stair, walk through snow to compact a path and push banks to either side. For a quick test, open **Menu → Weather console** and tap **Add 20 cm to all walkways and stairs**. This adds powder directly and leaves the weather unchanged. Select a deck or flight to check mean and peak depth, then walk out and back. Snow can slide down stairs onto the landing. Roof edges shed snow onto greenhouse glass. Tracks persist in saves.
+For a quick test, open **Menu → Weather console** and tap **Add 20 cm of snowfall everywhere**. Each press queues 20 climate seconds of falling snow across the region at 1 cm per second. The console shows the amount left. Shelter, wind, settling, sliding and thaw affect what stays on each surface. Saves preserve the remaining snowfall.
 
-Deep snow spills through open exterior entrances onto the first interior floor tile. Sliding doors admit snow as they open. Tracks and drifts persist after the door closes and gradually melt indoors. Select **Doorway drifts** in the weather console for mean and peak depth.
+Watch snow travel down the glass onto the inboard solar sections. Retract the wings to push snow off the six sliding sections. The two upper sections stay exposed. On exterior walkways and stairs, walking compacts a path and pushes banks to either side. Select a surface in the console to check mean and peak depths.
+
+Deep snow spills through open exterior entrances and fans across three interior floor tiles per doorway. Sliding doors admit snow as they open. Tracks and drifts persist after the door closes and gradually melt indoors. Select **Doorway drifts** in the weather console for mean and peak depth.
 
 Snow deeper than 5 cm slows you on the road and exterior walkways. At 1 m, the route closes. If snow builds up around you, wait for settling or thaw. The deck readout shows snow underfoot and the weather console shows mean and peak depths for mapped surfaces.
 

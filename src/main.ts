@@ -378,7 +378,13 @@ function step(dt: number) {
     weather.step(dt/steps,steps,lab.rate(),journey.hour,journey.distance*1.8,journey.extension,stats);
     stats.weatherMs+=performance.now()-weatherStart;
     journey.setSun(weather.local);
+    const extension=journey.extension;
     journey.step(dt);
+    if(journey.extension<extension){
+      const start=performance.now();
+      weather.retract(extension,journey.extension);
+      stats.snowPhysicsMs+=performance.now()-start;
+    }
   }
   if (
     held("d", "right") ||
@@ -488,7 +494,7 @@ function render() {
     (eyes || outside || rearFlight || (d === 2 && Math.abs(x) > 1.25));
   road(journey.distance);
   const snowStart=performance.now();
-  deposits(weather.snow,journey.extension,journey.distance,canopy.visible,levels[0].visible,rear.base.visible,rear.top.visible,stairs.scale.y);
+  deposits(weather.snow,journey.extension,journey.distance,canopy.visible,levels[0].visible,rear.base.visible,rear.top.visible,stairs.scale.y,frameSeconds);
   stats.snowPrepMs=performance.now()-snowStart;
   wheels.forEach((w) => (w.rotation.x = -journey.distance / 2.09));
   const light = daylightFactor(journey.hour, weather.local.hours) * (1-.45*weather.local.cloud);

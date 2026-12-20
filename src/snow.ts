@@ -1,5 +1,6 @@
+import {eaveStep,slideGlass,eaveCount} from "./eaveSnow.ts";
 import {zones,walkStep,localSnow,drifts,spillDoors} from "./walkSnow.ts";
-import {roofDepth,roofStep,type RoofGrid} from "./roofSnow.ts";
+import {gridFor,roofDepth,roofStep,type RoofGrid} from "./roofSnow.ts";
 import type { Conditions } from "./fronts.ts";
 import { sectionCount, solarPose } from "./solarGeometry.ts";
 
@@ -49,14 +50,15 @@ const clamp = (n:number)=>Math.max(0,Math.min(1,n));
 
 // Keep the forcing from every climate second, even when multiple seconds
 // share one expensive height-map traversal.
-export function snowSample(air:Conditions,extension:number) {
+export function snowSample(air:Conditions,extension:number,powder=false) {
   const {surface,irradiance,ground,type,mm,gust}=air;
   const wind=Math.hypot(surface.east,surface.forward)*gust;
+  const slide=solarPose(extension).slide;
   return {
     temperature:surface.temperature, irradiance, ground,
-    slide:solarPose(extension).slide,
+    slide,panelSlide:slide,
     snowfall:type==="Snow" ? mm/120 : type==="Sleet" ? mm/480 : 0,
-    density:90+80*clamp((surface.temperature+10)/10),
+    powder,density:powder ? 100 : 90+80*clamp((surface.temperature+10)/10),
     rain:type==="Rain" || type==="Drizzle" ? mm*.0006 : 0,
     scour:clamp((wind-32)/80)*.012,
     cross:wind ? surface.east*gust/wind : 0,
@@ -90,12 +92,15 @@ export function applySnow(snow:Deposit[], samples:SnowSample[]) {
     let added=0, freshDepth=0, melt=0, settle=0;
     for(const sample of samples){
       const {temperature,ground,irradiance,slide,snowfall,rain}=sample;
-      const exposure=panel && s.index>0 ? clamp(slide*2.21/2.16) :
+      const exposure=panel && s.index>0 ? clamp(sample.panelSlide*2.21/2.16) :
         s.name.endsWith("catwalk") ? 1-.8*slide : 1;
       const heat=irradiance/1000*(panel?10:glass?5:3)*exposure;
       const target=(land ? ground*.45+temperature*.55 : temperature)+heat;
       d.temperature += (target-d.temperature)*(land ? .055 : glass ? .11 : .18);
-      const amount=snowfall*(glass ? .82 : 1)*exposure*clamp(1-d.temperature/3);
+      // Deliver 1 kg/m² of test powder per tick even on warm surfaces.
+      // Shelter, thermal losses and subsequent transport still apply.
+      const retention=sample.powder ? 1 : (glass ? .82 : 1)*clamp(1-d.temperature/3);
+      const amount=snowfall*exposure*retention;
       added+=amount;
       freshDepth+=amount/sample.density;
       if(!d.mass && !added) continue;
@@ -112,6 +117,10 @@ export function applySnow(snow:Deposit[], samples:SnowSample[]) {
       walkStep(zones[i-roofIndex-1],snow,added,density,melt,scour,settle);
       continue;
     }
+    if(glass || panel){
+      eaveStep(d,glass,s.index ? samples[samples.length-1].panelSlide : 1,added,density,melt,settle);
+      continue;
+    }
     d.mass+=added;
     d.depth+=freshDepth;
     const loss=clamp(melt/d.mass);
@@ -122,6 +131,7 @@ export function applySnow(snow:Deposit[], samples:SnowSample[]) {
     if (d.mass<.0001) d.mass=d.depth=0;
   }
   spillDoors(snow);
+  for(const i of panes) slideGlass(snow,i,surfaces[i].side,surfaces[i].index);
   // Transfer a share of loose snow from windward to leeward panes
   // of equal area. The remainder blows off the vehicle.
   if(!scour) return;
@@ -133,12 +143,24 @@ export function applySnow(snow:Deposit[], samples:SnowSample[]) {
     const loose=clamp((380-d.mass/d.depth)/240);
     const exposed=s.kind==="panel" && s.index>0 ? slide : 1;
     const fraction=scour*loose*exposed;
+    const g=gridFor(d,eaveCount(s.kind==="glass"));
     if (s.kind==="glass" && s.side*crosswind<0) {
       const lee=snow[i-s.side*(10+sectionCount)];
       const transfer=.8*fraction*drift;
+      const dest=gridFor(lee,g.depth.length);
+      for(let k=0;k<g.depth.length;k++){
+        dest.mass[k]+=g.mass[k]*transfer;
+        dest.depth[k]+=g.depth[k]*transfer;
+      }
+      dest.revision++;
       lee.mass+=d.mass*transfer;
       lee.depth+=d.depth*transfer;
     }
+    for(let k=0;k<g.depth.length;k++){
+      g.mass[k]*=1-fraction;
+      g.depth[k]*=1-fraction;
+    }
+    g.revision++;
     d.mass*=1-fraction;
     d.depth*=1-fraction;
   }

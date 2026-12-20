@@ -1,4 +1,4 @@
-import { seedExterior, seedRoof, roofIndex, snowReport, surfaces, snowPace } from "./snow.ts";
+import { snowReport, surfaces, snowPace } from "./snow.ts";
 import { scenarios, type Scenario } from "./severe.ts";
 import { reading, seasons, spacing, year } from "./atmosphere.ts";
 import type { Conditions } from "./fronts.ts";
@@ -44,8 +44,8 @@ export function weatherLab(w: Weather, j: Journey) {
         <div class="loads">
           <label>Snow <select>${surfaces.map(s=>`<option>${s.name}</option>`).join("")}</select></label>
           <div></div>
-          <button class="allPowder">Add 20 cm to all walkways and stairs</button>
-          <button class="powder">Add 20 cm to roof gangway</button>
+          <button class="powder">Add 20 cm of snowfall everywhere</button>
+          <span class="remaining" role="status"></span>
         </div>
         <div class="inspect"><strong></strong><div class="layers"></div></div>
         Hover or use arrows to inspect. Click, tap or press Enter to pin an offset. Repeat to release.
@@ -127,6 +127,8 @@ export function weatherLab(w: Weather, j: Journey) {
       (c.blend ? `\n${c.from} → ${c.to} ${Math.round(c.blend*100)}%` : "");
     panel.querySelector(".vehicle .layers")!.textContent = layers(air);
     panel.querySelector(".storm")!.textContent = storm;
+    panel.querySelector(".remaining")!.textContent=w.powderTicks
+      ? w.powderTicks+" cm left · 1 cm per climate second" : "";
     const index=panel.querySelector<HTMLSelectElement>(".loads select")!.selectedIndex;
     const deposit=w.snow[index];
     const pace=snowPace(deposit.depth);
@@ -165,17 +167,9 @@ export function weatherLab(w: Weather, j: Journey) {
       cell.style.background = `rgb(${135+115*f},${145+35*f},${145-100*f})`;
     });
   }
-  panel.querySelector<HTMLButtonElement>(".allPowder")!.onclick = () => {
-    w.flushSnow();
-    seedExterior(w.snow);
-    const select=panel.querySelector<HTMLSelectElement>(".loads select")!;
-    if(surfaces[select.selectedIndex].kind!=="deck") select.selectedIndex=roofIndex+1;
-    update();
-  };
   panel.querySelector<HTMLButtonElement>(".powder")!.onclick = () => {
-    w.flushSnow();
-    seedRoof(w.snow);
-    panel.querySelector<HTMLSelectElement>(".loads select")!.selectedIndex=roofIndex;
+    w.queueSnow(j.hour,j.distance*1.8);
+    if(rate.value==="0") rate.value="1";
     update();
   };
   const scenario = panel.querySelector<HTMLSelectElement>(".seed select")!;

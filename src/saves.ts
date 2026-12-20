@@ -1,4 +1,5 @@
-import {zones,n} from "./walkSnow.ts";
+import {eaveCount} from "./eaveSnow.ts";
+import {zones,n,drifts,originalDriftCount} from "./walkSnow.ts";
 import {samples as roofSamples} from "./roofSnow.ts";
 import { roofIndex, newSnow, bare, surfaces } from "./snow.ts";
 import { strikeModel } from "./severe.ts";
@@ -134,7 +135,9 @@ export function decode(raw: string): Save {
       Object.assign(c,{airMass:0,windTarget:0,shearBoost:0,spin:false});
   }
   if (s.weather && !Object.hasOwn(s.weather,"snow")) s.weather.snow=newSnow();
+  if(s.weather && !Object.hasOwn(s.weather,"powderTicks")) s.weather.powderTicks=0;
   fields(s.weather, new Weather());
+  check(Number.isSafeInteger(s.weather.powderTicks) && s.weather.powderTicks>=0);
   // The original 36 surfaces ended with the regional ground pack.
   if(Array.isArray(s.weather.snow) && s.weather.snow.length===36)
     s.weather.snow.splice(35,0,...newSnow().slice(35,-1));
@@ -143,7 +146,7 @@ export function decode(raw: string): Save {
     s.weather.snow.splice(-1,0,{...bare});
   check(Array.isArray(s.weather.snow) && s.weather.snow.length===surfaces.length);
   for(const [index,deposit] of s.weather.snow.entries()) {
-    const samples=index===roofIndex ? roofSamples : zones[index-roofIndex-1]?.count;
+    const samples=index<roofIndex ? eaveCount(surfaces[index].kind==="glass") : index===roofIndex ? roofSamples : zones[index-roofIndex-1]?.count;
     if(deposit?.grid && samples) {
       fields(deposit,{...bare,grid:{}});
       const g=deposit.grid;
@@ -157,6 +160,13 @@ export function decode(raw: string): Save {
          g.mass.length===samples-n*n && g.depth.length===samples-n*n){
         g.mass.push(...Array(n*n).fill(deposit.mass));
         g.depth.push(...Array(n*n).fill(deposit.depth));
+      }
+      if(index===drifts.index && g.mass.length===originalDriftCount && g.depth.length===originalDriftCount){
+        const extra=Array(samples-originalDriftCount).fill(0);
+        g.mass.push(...extra);
+        g.depth.push(...extra);
+        deposit.mass*=originalDriftCount/samples;
+        deposit.depth*=originalDriftCount/samples;
       }
       check(g.mass.length===samples && g.depth.length===samples);
       let mass=0,depth=0;

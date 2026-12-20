@@ -1,5 +1,6 @@
+import {falls,panelCols,panelRows} from "./eaveSnow.ts";
 import {walkCover} from "./walkCover.ts";
-import {width,rows} from "./roofSnow.ts";
+import {width,rows,glassCols,glassRows} from "./roofSnow.ts";
 import * as T from "three";
 import { roofIndex, surfaces, type Deposit } from "./snow.ts";
 import { solarPose, solarRail, sectionPosition } from "./solarGeometry.ts";
@@ -18,7 +19,7 @@ function blanket() {
   return geo;
 }
 
-function snowMaterial() {
+function snowMaterial(atlas:T.DataTexture) {
   const pixels=new Uint8Array(128*128);
   let state=437;
   for(let i=0;i<pixels.length;i++){
@@ -34,11 +35,22 @@ function snowMaterial() {
   const mat=new T.MeshLambertMaterial({color:0xe3f0ff,side:T.DoubleSide});
   mat.onBeforeCompile=shader=>{
     shader.uniforms.grain={value:texture};
-    shader.vertexShader="attribute vec2 coverage; varying vec3 snowUV;\n"+
+    shader.uniforms.heights={value:atlas};
+    shader.vertexShader="uniform sampler2D heights; attribute vec4 coverage; varying vec3 snowUV;\n"+
       shader.vertexShader.replace("#include <begin_vertex>",`
         #include <begin_vertex>
         vec2 span=vec2(length(instanceMatrix[0].xyz),length(instanceMatrix[2].xyz));
-        snowUV=vec3(uv*span+coverage.y*3.72,coverage.x);
+        float cover=coverage.x;
+        if(coverage.z!=0.0){
+          vec2 size=abs(coverage.zw);
+          vec2 coord=vec2(coverage.z<0.0 ? 1.0-uv.x : uv.x,1.0-uv.y);
+          vec2 texel=clamp(coord*size,vec2(.5),size-.5);
+          texel.y+=coverage.y*${panelRows}.0;
+          float h=texture2D(heights,texel/vec2(${glassCols}.0,${panelRows*roofIndex}.0)).r*.6;
+          transformed.y*=h;
+          cover=min(1.0,sqrt(h/.085)*1.05);
+        }
+        snowUV=vec3(uv*span+coverage.y*3.72,cover);
       `);
     shader.fragmentShader="uniform sampler2D grain; varying vec3 snowUV;\n"+
       shader.fragmentShader.replace("#include <color_fragment>",`
@@ -105,14 +117,54 @@ export function snowCover(scene:T.Scene) {
   const updateRoof=gangway(scene), updateWalks=walkCover(scene);
   const geometry=blanket();
   const capacity=surfaces.length+6;
-  const coverage=new T.InstancedBufferAttribute(new Float32Array(capacity*2),2);
+  // One atlas slot per surface. Only rewrite changed slots, even during retraction.
+  const stride=glassCols*panelRows, pixels=new Uint8Array(stride*roofIndex);
+  const atlas=new T.DataTexture(pixels,glassCols,panelRows*roofIndex,T.RedFormat);
+  atlas.magFilter=atlas.minFilter=T.LinearFilter;
+  atlas.needsUpdate=true;
+  const previous:Deposit["grid"][]=[],versions:number[]=[];
+  const coverage=new T.InstancedBufferAttribute(new Float32Array(capacity*4),4);
   geometry.setAttribute("coverage",coverage);
-  const mesh=new T.InstancedMesh(geometry,snowMaterial(),capacity);
+  const mesh=new T.InstancedMesh(geometry,snowMaterial(atlas),capacity);
   mesh.frustumCulled=false;
   mesh.receiveShadow=true;
   scene.add(mesh);
   const matrix=new T.Matrix4(), scale=new T.Vector3();
-  return (snow:Deposit[],extension:number,distance:number,roof:boolean,decks:boolean,rear:boolean,top=rear,scaleY=1)=>{
+  const reduced=globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
+  const debris=new T.InstancedMesh(new T.IcosahedronGeometry(1),new T.MeshLambertMaterial({color:0xe3f0ff}),96);
+  debris.frustumCulled=false;
+  scene.add(debris);
+  let last:Deposit[]|undefined;
+  const active:{x:number;y:number;z:number;side:number;size:number;age:number}[]=[];
+  function falling(snow:Deposit[],roof:boolean,dt:number){
+    if(last!==snow){
+      last=snow;
+      falls.set(snow,[]);
+      active.length=0;
+    }
+    const events=falls.get(snow)!;
+    for(const e of events) if(active.length<96 && roof)
+      active.push({...e,y:e.y || 2*rise+1.7,age:0});
+    events.length=0;
+    let count=0;
+    for(let i=active.length-1;i>=0;i--){
+      const a=active[i];
+      a.age+=dt;
+      const y=a.y-2.725*a.age*a.age;
+      if(!roof || (y<solarRail.y && a.y>5 && Math.abs(a.z-solarRail.z)<11.67/2) || y<0){
+        active.splice(i,1);
+        continue;
+      }
+      matrix.makeRotationZ(a.side*a.age*5).scale(scale.set(a.size,a.size*.6,a.size*1.5))
+        .setPosition(a.x+a.side*a.age*1.5,y,a.z);
+      debris.setMatrixAt(count++,matrix);
+    }
+    debris.count=active.length;
+    debris.visible=!!debris.count;
+    if(debris.visible) debris.instanceMatrix.needsUpdate=true;
+  }
+  return (snow:Deposit[],extension:number,distance:number,roof:boolean,decks:boolean,rear:boolean,top=rear,scaleY=1,dt=0)=>{
+    falling(snow,roof && !reduced?.matches,dt);
     updateWalks(snow,decks,rear,top,scaleY);
     updateRoof(snow[roofIndex],roof);
     const pose=solarPose(extension);
@@ -121,13 +173,20 @@ export function snowCover(scene:T.Scene) {
       const {depth}=snow[i];
       if(depth<.0001) continue;
       const {kind,side,index}=surfaces[i];
-      function layer(x:number,y:number,z:number,width:number,length:number,tilt=0,limit=.16){
-        // Walkable snow rises past the blocking threshold. Keep clearance
-        // limits on glass and moving solar hardware.
-        const h=kind==="deck" || kind==="ground" ? Math.min(depth,1.2)/1.8 : Math.min(limit,depth/1.8);
+      function layer(x:number,y:number,z:number,width:number,length:number,tilt=0){
+        const d=snow[i],g=d.grid;
+        const cols=kind==="glass"?glassCols:panelCols, rows=kind==="glass"?glassRows:panelRows;
+        if(g && (previous[i]!==g || versions[i]!==g.revision)){
+          for(let r=0;r<rows;r++) for(let c=0;c<cols;c++)
+            pixels[i*stride+r*glassCols+c]=Math.min(255,Math.ceil(g.depth[r*cols+c]*425));
+          previous[i]=g;
+          versions[i]=g.revision;
+          atlas.needsUpdate=true;
+        }
+        const h=(g ? 1 : Math.min(depth,1.2))/1.8;
         matrix.makeRotationZ(tilt).scale(scale.set(width,h,length)).setPosition(x,y,z);
         mesh.setMatrixAt(n,matrix);
-        coverage.setXY(n++,Math.min(1,.15+Math.sqrt(depth/.085)*.86),i);
+        coverage.setXYZW(n++,Math.min(1,.15+Math.sqrt(depth/.085)*.86),i,g?side*cols:0,rows);
       }
       if(kind==="ground"){
         // Whole texture repeats keep drifts stationary as road tiles recycle.
@@ -140,7 +199,7 @@ export function snowCover(scene:T.Scene) {
         const {x,y}=sectionPosition(pose,side,index);
         const sin=Math.sin(pose.tilt),cos=Math.cos(pose.tilt);
         layer(side*solarRail.x+x*cos-(y+.081)*sin,solarRail.y+x*sin+(y+.081)*cos,
-          solarRail.z,2.05,11.67,pose.tilt,index>0 && pose.slide<1 ? .05 : .16);
+          solarRail.z,2.05,11.67,pose.tilt);
       }
     }
     mesh.count=n;

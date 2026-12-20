@@ -5,9 +5,10 @@ import type { Deposit } from "./snow.ts";
 export const width=12, rows=15*width, samples=width*rows;
 const dx=1.62/width, dz=1.8/width;
 export type RoofGrid={mass:number[]; depth:number[]; revision:number};
-export function gridFor(d:Deposit):RoofGrid {
+export const glassCols=12,glassRows=4;
+export function gridFor(d:Deposit,count=samples):RoofGrid {
   return d.grid ??= {
-    mass:Array(samples).fill(d.mass), depth:Array(samples).fill(d.depth), revision:0
+    mass:Array(count).fill(d.mass), depth:Array(count).fill(d.depth), revision:0
   };
 }
 const col=(x:number)=>Math.max(0,Math.min(width-1,(x/.9+.5)*width-.5));
@@ -44,6 +45,11 @@ function spill(g:RoofGrid,i:number,pane:Deposit,limit:number) {
   if(g.depth[i]<=limit) return;
   const excess=g.depth[i]-limit;
   const mass=g.mass[i]*(excess/g.depth[i]);
+  const grid=gridFor(pane,glassCols*glassRows);
+  const row=Math.floor((Math.floor(i/width)%18)*glassRows/18);
+  grid.mass[row*glassCols]+=mass*paneFraction*grid.mass.length;
+  grid.depth[row*glassCols]+=excess*paneFraction*grid.depth.length;
+  grid.revision++;
   pane.mass+=mass*paneFraction;
   pane.depth+=excess*paneFraction;
   g.depth[i]=limit;

@@ -265,11 +265,11 @@ Use the world wind vector including gusts for exposed movement. Above 45 km/h pr
 
 ### Stage 5 · Persistent snow
 
-Each climate second, update 20 greenhouse panes, eight sliding solar sections, seven exterior deck zones and one regional ground deposit. Roads and terrain share that deposit as the vehicle travels. Store temperature, depth and load (kg/m²) for each surface. Existing saves start bare. Seeking to a season preserves the current pack so the developer can test thaw without replaying a winter.
+Each climate second, update 20 greenhouse panes, eight sliding solar sections, the exterior deck and stair zones and one regional ground deposit. Roads and terrain share that deposit as the vehicle travels. Store temperature, depth and load (kg/m²) for each surface. Existing saves start bare. Seeking to a season preserves the current pack so the developer can test thaw without replaying a winter.
 
 For pacing, each climate second deposits 1/120 of the hourly water equivalent in snow and a quarter of that in sleet before accounting for temperature, slope and shelter. Stacked solar sections shelter the panels beneath them. Extended wings shelter the side catwalks. Compaction reduces depth while preserving load. Strong crosswinds move loose snow onto leeward glass and blow some off the vehicle. Sun, warmth and rain drive melt.
 
-Coverage builds from scattered patches to opaque glass. Stored depth and load continue to grow beyond the visual limits. Walkways and ground show up to 1.2 m of snow. Glass and sliding panels retain their clearance limits. Display peak glass and solar loads and allow individual inspection in the weather console. Damage, vehicle traction, charging penalties and water collection remain separate work.
+Coverage builds from scattered patches to opaque glass. Stored depth and load continue to grow beyond the visual limits. Walkways and ground show up to 1.2 m of snow. Glass and solar meshes show up to 60 cm. Display peak glass and solar loads and allow individual inspection in the weather console. Damage, vehicle traction, charging penalties and water collection remain separate work.
 
 The player keeps full speed through 5 cm of settled snow. Walking, running and wind drift slow linearly toward 10% speed just below 1 m. At 1 m the surface becomes impassable until settling or melting brings it below the threshold. Test both the current zone and the destination so a player cannot enter a buried walkway from a clear room. On stairs, allow retreat toward an open landing. The covered service aisle stays clear. On the vehicle, sample the local height map for each exposed walkway, tread and landing. The road still uses one regional depth.
 
@@ -285,7 +285,7 @@ The player keeps full speed through 5 cm of settled snow. Walking, running and w
 
 ### Stage 5B · Walkways and stairs
 
-Extend the roof model to the patio, both catwalks, both wheel decks, rear gangway and exterior stairs. Keep the underbody service aisle dry under the hull. Use 8 × 8 columns per added floor tile (22.5 cm pitch) and eight across each stair tread. The roof retains its 12 × 12 resolution. Together the walkable height maps contain 9,248 columns, including the doorway drifts.
+Extend the roof model to the patio, both catwalks, both wheel decks, rear gangway and exterior stairs. Keep the underbody service aisle dry under the hull. Use 8 × 8 columns per added floor tile (22.5 cm pitch) and eight across each stair tread. The roof retains its 12 × 12 resolution. Together the walkable height maps contain 10,656 columns, including the doorway drifts.
 
 Bake neighbouring edges once. Floor tiles within a zone exchange snow and share rendered seams. Hull walls retain snow and open rail edges shed excess out of the vehicle simulation. Each front, wheel and rear flight uses the same endpoints as movement. Snow above the retention depth of a tread slides to the next lower step and then onto the landing, accounting for the different sample areas. The front lower flight and road landing move with the retracting stair assembly. Overlapping rear platforms remain distinct by elevation.
 
@@ -293,9 +293,17 @@ Walking compresses the path and shifts snow toward its sides. Check local resist
 
 ### Stage 5C · Doorway drifts
 
-Move actual mass and volume through eleven exterior openings. The Engineering catwalk and patio openings and the rear greenhouse entrance are always open. The cab’s port and patio doors and the Electronics door admit snow only across exposed portions of their sliding leaves. Snow can reach the first 1.8 m of sheltered floor at each entrance. Give the advancing bank a sloped profile that meets the floor. Leave the rest of the interior clear.
+Move actual mass and volume through eleven exterior openings. The Engineering catwalk and patio openings and the rear greenhouse entrance are always open. The cab’s port and patio doors and the Electronics door admit snow only across exposed portions of their sliding leaves. Snow can reach the first 1.8 m of sheltered floor at each entrance. Give each portal three sheltered floor cells. Snow crosses the central tile and spreads laterally into both neighbors. Taper the toes of the bank to the floor. At the bottom of the front stairs, shed excess over all four platform edges and taper the snow to the moving striped platform. Leave the rest of the interior clear.
 
 The receiving floor gets no direct snowfall or wind scour. Track the snow that crosses the threshold even after the door shuts. Apply normal walking resistance, compression and displacement there. Use an assumed sheltered temperature of 8 °C for gradual thaw until a room heat model is available. Keep the new drifts in saves and initialize these sheltered cells dry for older journeys.
+
+### Stage 5D · Glass and solar snow
+
+Track depth and mass on a 12 × 4 grid per sloping pane and a 6 × 20 grid per solar section. These add 1,920 columns for 12,576 total. The gangway feeds the uphill edges of the glass. Snow above the local holding depth releases in strips and moves one column downhill per snow update. Warm panes shed thinner layers. When snow leaves an eave, transfer its mass and volume to the inboard panel below using the ratio of the two column areas. Snow beyond the panel ends leaves the vehicle.
+
+Retracting frames scrape the three lower sections on each side. Each covered strip pushes its snow into the next exposed strip until the bank falls off the tip. The two top sections stay exposed. Save the individual maps and expand legacy uniform loads when first disturbed. Render changing heights from one shared texture. Up to 96 falling clumps illustrate releases in one additional draw call. Reduced motion hides the clumps.
+
+The weather console queues 20 climate seconds of region-wide snowfall per press. Each second delivers 1 kg/m² at 100 kg/m³ before shelter and losses. Use the falling snow visuals, melt, compaction and transport. Retain ambient visibility and temperature so clear-weather tests remain visible. The storm population keeps evolving. Save the remaining ticks, and use the usual four-second groups at 8×.
 
 ### Stage 6 · Physical weather station and forecasts
 
