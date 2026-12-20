@@ -64,6 +64,7 @@ export function capture(
     settings,
     player: { ...w.p },
     route: w.route ? structuredClone(w.route) : null,
+    windows: [...w.doors.windows],
     manualDoors: w.doors.leaves.filter(d => d.mode === "Manual")
       .map(d => ({name: d.name, open: d.manualOpen})),
     locks: w.doors.leaves.filter(d => d.mode === "Locked").map(d => d.name),
@@ -128,6 +129,8 @@ export function decode(raw: string): Save {
   const { journey: j, settings: v, player: p } = s;
   if (!Object.hasOwn(s, "locks")) s.locks = [];
   check(Array.isArray(s.locks) && s.locks.every(name => entrances.some(d => d.name === name)));
+  if (!Object.hasOwn(s, "windows")) s.windows = [false, false];
+  check(Array.isArray(s.windows) && s.windows.length === 2 && s.windows.every(v => typeof v === "boolean"));
   if (!Object.hasOwn(s, "manualDoors")) s.manualDoors = [];
   check(Array.isArray(s.manualDoors) && s.manualDoors.every(d =>
     typeof d?.open === "boolean" && entrances.some(e => e.name === d.name) && !s.locks.includes(d.name)));

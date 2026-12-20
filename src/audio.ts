@@ -1,6 +1,7 @@
+import { cabWindows } from "./doors.ts";
 import { wildlife } from "./wildlife.ts";
 import {radioAudio} from "./radioAudio.ts";
-import { airLevels, locate, nearbyVoice, type Listener, type Threat } from "./acoustics.ts";
+import { roadRoughness, airLevels, locate, nearbyVoice, type Listener, type Threat } from "./acoustics.ts";
 import { tires, axleHeight } from "./tires.ts";
 import type { Journey } from "./power.ts";
 import type { Weather } from "./weather.ts";
@@ -96,6 +97,8 @@ function createMixer() {
   }
 
   const motor = layer(false), harmonic = layer(false), road = layer(), fan = layer();
+  const aperture = layer(true, 16), strain = layer(true, 22);
+  let nextCreak = 0;
   const distant = layer(true, 1.4);
   const wind = layer(), rain = layer(), actuator = layer(true, 9), hum = layer(false);
   const doors = new Map<string, number>();
@@ -226,6 +229,16 @@ function createMixer() {
       }
     }
 
+    let opening = outside ? 0 : openness;
+    cabWindows.forEach((pane,i) => {
+      if (!walker.doors.windows[i]) return;
+      const {gain, pan} = locate(ear, pane, 2.8);
+      if (gain * 0.55 > opening) {
+        opening = gain * 0.55;
+        doorway = pan;
+      }
+    });
+    openness = Math.max(openness, opening);
     storm.frequency.setTargetAtTime((glass ? 960 : 430) + openness * 15000, now, 0.09);
     shelter.gain.setTargetAtTime(0.68 + openness * 0.32, now, 0.09);
     let charge = 0;
@@ -243,9 +256,11 @@ function createMixer() {
       wheel.roll(170 + 570 * openness, gain * speed * (0.08 + 0.36 * openness), pan);
     }
     const rear = locate(ear, {x:0, y:-1.9, z:5}, 8);
-    const drive = speed * (outside || cockpitDeck ? 1 : 0.45);
+    // The lower engineering deck carries motor vibration through the hull.
+    const room = outside ? 0.88 : deck === -1 ? 1.28 : cab ? 0.47 : cockpitDeck ? 0.8 : deck === 2 ? 0.24 : 0.38;
+    const drive = speed * room * (0.72 + 0.48 * rear.gain);
     motor(52 + 72 * speed, drive * 0.054);
-    harmonic(104 + 144 * speed, drive * 0.032 * rear.gain, rear.pan);
+    harmonic(104 + 144 * speed, drive * 0.036 * (0.3 + rear.gain) * room, rear.pan);
     road(95 + 290 * openness, Math.sqrt(speed) * (0.32 + openness * 0.18));
     hum(cockpitDeck ? 60 : 120, outside ? 0 : cockpitDeck ? 0.029 : 0.009);
     const {surface, gust, type} = w.local;
@@ -261,7 +276,18 @@ function createMixer() {
     const residue = Math.max(0, (wetUntil - now) / 12);
     runoff(870, wet ** 2 * 0.14 * (0.3 + openness), -0.56);
     whistle(540 + breeze * 370, (breeze ** 3 + (type === "Snow" ? w.strength : 0)) * (0.03 + openness * 0.17), 0.43);
+    aperture(470 + 670 * breeze + 28 * Math.sin(now * 4), opening * breeze ** 2 * 0.85, doorway);
     const stress = Math.max(breeze - 0.68, 1 - w.local.nearest / 500);
+    const flex = Math.max(0, Math.min(1, stress * 3));
+    const sway = Math.sin(now * 1.7 + Math.sin(now * 0.73));
+    strain(174 + 43 * sway, flex * (0.5 + 0.4 * sway) * (outside ? 0.45 : 1.1), -0.4 * sway);
+    if (flex > 0.12 && now >= nextCreak) {
+      const pitch = 155 + Math.random() * 65;
+      for (let i = 0; i < 5; i++) {
+        hit(pitch * (1 + i * 0.046), flex * 0.034, 0.36, false, i * 0.068, sway * 0.6, 0.045);
+      }
+      nextCreak = now + 1.6 + Math.random() * 3;
+    }
     if (stress > 0 && now >= nextRattle) {
       const side = Math.random()*2 - 1;
       hit(165, stress*0.1, 0.24, false, 0, side);
@@ -274,14 +300,28 @@ function createMixer() {
     }
     if (wet && now >= nextDrop) {
       const side = Math.random()*2-1;
-      hit(glass ? 2400 : 1070, wet * (w.hail ? 0.15 : 0.056), 0.09, true, 0, side);
-      if (w.hail) hit(glass ? 1490 : 520, wet*0.06, 0.14, false, 0, side);
+      // Glass gives a short tick. Sheet metal rings and hail rebounds.
+      const pane = glass && Math.random() < 0.76;
+      const energy = wet * (w.hail ? 1 : 0.36) * (0.55 + Math.random() * 0.65) * (deck === -1 ? 0.36 : 1);
+      const pitch = (pane ? 1680 : 465) * (0.84 + Math.random() * 0.32);
+      hit(pane ? 3200 : 1250, energy * 0.23, 0.065, true, 0, side, 0.001);
+      hit(pitch, energy * 0.051, pane ? 0.065 : 0.21, false, 0, side, 0.002);
+      if (w.hail) hit(pitch * 1.52, energy * 0.028, 0.11, false, 0.038 + Math.random() * 0.05, side);
       nextDrop = now + (0.045 + Math.random() * 0.18) / Math.max(0.18, wet);
     }
     if (speed && now >= nextJoint) {
       hit(88, drive * 0.09, 0.24);
       hit(580, drive * 0.055, 0.13, true, 0.08);
-      nextJoint = now + (1.6 + Math.random() * 3) / Math.max(speed, 0.25);
+      // Model rough stretches by road position so a return trip hits the same patches.
+      const rough = roadRoughness(j.distance);
+      const rack = locate(ear, {x: 2.8, y: 0.9, z: 2}, 7);
+      for (let i = 0; i < 2 + Math.floor(rough * 4); i++) {
+        const force = rack.gain * speed * (0.3 + rough) * 0.74 ** i;
+        const delay = 0.045 + i * 0.048 + Math.random() * 0.02;
+        hit(1830, force * 0.17, 0.065, true, delay, rack.pan, 0.002);
+        hit(i % 2 ? 760 : 1080, force * 0.05, 0.135, false, delay, rack.pan, 0.002);
+      }
+      nextJoint = now + (1.6 - rough + Math.random() * 1.8) / Math.max(speed, 0.25);
     }
     const lifting = (j.extension > 0 && j.extension < 1) || (j.stairLift > 0 && j.stairLift < 1);
     actuator(430 + j.extension * 95, lifting ? 0.38 : 0);

@@ -19,7 +19,13 @@ export const entrances = [
 export const modes = ["Auto", "Manual", "Locked"] as const;
 type Mode = typeof modes[number];
 
+export const cabWindows = [
+  {name: "Port", x: -3.5, y: 1.08, z: -9},
+  {name: "Starboard", x: 0.5, y: 1.08, z: -9},
+];
+
 export class CabDoors {
+  windows = cabWindows.map(() => false);
   readonly leaves = entrances.map((door) => ({ ...door, open: 0, hold: 0, mode: "Auto" as Mode, manualOpen: false,
     setMode(mode: Mode) {
       if (this.mode === mode) return;

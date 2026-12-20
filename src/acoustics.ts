@@ -53,3 +53,7 @@ export function cabSpeaker(ear:Listener, speaker:Point, inCab:boolean,
   return {pan,gain:gain*clarity,cutoff:650+clarity*3350};
 }
 type PointDoor = Pick<import("./doors.ts").CabDoors["leaves"][number],"deck"|"x"|"z"|"axis"|"open">;
+
+export function roadRoughness(distance: number) {
+  return 0.5 + 0.31 * Math.sin(distance * 0.29) + 0.19 * Math.cos(distance * 0.81);
+}

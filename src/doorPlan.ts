@@ -1,3 +1,4 @@
+import { cabWindows } from "./doors.ts";
 import { modes, type CabDoors } from "./doors.ts";
 import { decks, tile } from "./ship.ts";
 
@@ -113,6 +114,9 @@ export function doorPlan(root:HTMLElement, system:CabDoors) {
     button(get("allModes"),mode,()=>system.setAll(mode));
     return button(selected,mode,()=>current?.setMode(mode));
   });
+  const windows = cabWindows.map((pane,i) => button(get("allModes"), pane.name, () => {
+    system.windows[i] = !system.windows[i];
+  }));
   const action=button(selected,"",()=>current?.toggleManual());
   let pins:{door:Door; label:HTMLButtonElement; dot:HTMLButtonElement}[]=[];
   function draw(level:number) {
@@ -140,6 +144,13 @@ export function doorPlan(root:HTMLElement, system:CabDoors) {
     update();
   }
   function update() {
+    windows.forEach((b,i) => {
+      const text = cabWindows[i].name + " window · " + (system.windows[i] ? "Open" : "Closed");
+      if (b.textContent !== text) {
+        b.textContent = text;
+        b.setAttribute("aria-pressed", String(system.windows[i]));
+      }
+    });
     for(const {door,label,dot} of pins) {
       const text=door.name+"\n"+door.mode+" · "+positionText(door);
       if(label.textContent!==text) {

@@ -1,3 +1,4 @@
+import { cabWindows } from "./doors.ts";
 import { axles, axleHeight, tireOffset } from "./tires.ts";
 import { connections, shaftGuards, guards, type Landing, type Staircase, type StairFlight } from "./staircase.ts";
 import { faces, fittings as depths, mount, slots } from "./walls.ts";
@@ -833,6 +834,7 @@ function cabWalls() {
     const glass = new T.Mesh(new T.BoxGeometry(width, 0.68, 0.018), pane);
     glass.position.y = 1.08;
     parent.add(glass);
+    return glass;
   }
   // Rear bulkhead and glazed forward side panels.
   b(-2, 0.8, -7.49, 3, 1.6, 0.08, steel);
@@ -841,15 +843,15 @@ function cabWalls() {
     b(x, 0.96, -7.565, 0.81, 0.85, 0.027, 0x657978);
     b(x, 1.34, -7.59, 0.72, 0.035, 0.03, gold);
   }
-  for (const x of [-3.5, 0.5]) {
+  const panes = cabWindows.map(({x}) => {
     b(x, 0.37, -9, 0.07, 0.74, 1, steel);
     b(x, 1.51, -9, 0.08, 0.18, 1, steel);
     const side = new T.Group();
     side.rotation.y = Math.PI / 2;
     side.position.set(x, 0, -9);
-    windowPane(side, 1);
     group.add(side);
-  }
+    return windowPane(side, 1);
+  });
   group.add(frame.finish());
   const serviceDoor = new T.Group();
   serviceDoor.position.y = -rise;
@@ -896,6 +898,7 @@ function cabWalls() {
   return {
     group, serviceDoor, greenhouseDoor,
     update(doors: CabDoors, full: boolean) {
+      panes.forEach((pane, i) => { pane.visible = !doors.windows[i]; });
       // Lower the walls in the overhead cutaway so the seat and aisle stay visible.
       greenhouseDoor.scale.y = group.scale.y = serviceDoor.scale.y = full ? 1 : 0.26;
       panels.forEach((panel, i) => {

@@ -359,3 +359,13 @@ test("manual door commands survive saves and older lock-only journeys decode", (
   delete save.manualDoors;
   assert.deepEqual(decode(JSON.stringify(save)).manualDoors, []);
 });
+
+test("cab windows save independently and older games load with both shut", () => {
+  const walker = new Walker({...spawn});
+  walker.doors.windows[1] = true;
+  const state = snapshot(walker);
+  assert.deepEqual(decode(JSON.stringify(state)).windows, [false, true]);
+  delete state.windows;
+  assert.deepEqual(decode(JSON.stringify(state)).windows, [false, false]);
+  assert.throws(() => decode(JSON.stringify({...state, windows: [false, 1]})));
+});
