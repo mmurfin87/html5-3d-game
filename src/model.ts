@@ -2,7 +2,7 @@ import { axles, axleHeight, tireOffset } from "./tires.ts";
 import { connections, shaftGuards, guards, type Landing, type Staircase, type StairFlight } from "./staircase.ts";
 import { faces, fittings as depths, mount, slots } from "./walls.ts";
 import { entrances, type CabDoors } from "./doors.ts";
-import {cabItems,type Target} from "./furniture.ts";
+import {cabItems,targets,type Target} from "./furniture.ts";
 import {instruments} from "./instruments.ts";
 import type {Journey} from "./power.ts";
 import * as T from "three";
@@ -985,7 +985,7 @@ function furnishCab(root: T.Group) {
       b(i * 0.115, 0.42, d / 2 - 0.02, 0.065, 0.21, 0.025, color);
     const display = instruments(
       id,
-      table ? 0.38 : nav ? 0.76 : 0.85,
+      table ? 0.81 : nav ? 0.76 : 0.85,
       table ? 0.47 : nav ? 0.36 : 0.43,
     );
     display.face.position.set(0, 0.75, nav ? -0.09 : 0);
@@ -994,25 +994,8 @@ function furnishCab(root: T.Group) {
       chart = display.chart;
       for (let i = -4; i <= 4; i++)
         b(i * 0.1, 0.746, 0, 0.002, 0.002, d, 0x512c20);
-      for (const side of [-1, 1]) {
-        const q = new Parts(),
-          a = q.box.bind(q);
-        a(0, 0.84, -0.13, 0.245, 0.2, 0.28, side < 0 ? 0x505938 : steel);
-        a(0, 0.945, -0.16, 0.2, 0.02, 0.13, side < 0 ? gold : cyan);
-        if (side < 0) {
-          for (const s of [-1, 1])
-            a(s * 0.071, 0.96, -0.045, 0.046, 0.04, 0.046, dark, 0, disc);
-          // Remote tuning pad beside the map.
-          for(let k=0;k<10;k++)
-            a((k%2-.5)*.079,.754,.039+Math.floor(k/2)*.054,.064,.021,.04,k===0?gold:steel);
-        } else {
-          a(0, 0.817, 0.15, 0.14, 0.025, 0.14, trim, 0, disc);
-          a(0, 0.838, 0.135, 0.023, 0.018, 0.094, red);
-        }
-        mount(side < 0 ? "radio" : "weather", q, x + side * 0.33, z);
-      }
       const cover = new T.Mesh(
-        new T.BoxGeometry(0.4, 0.016, 0.495),
+        new T.BoxGeometry(0.84, 0.016, 0.495),
         new T.MeshBasicMaterial({
           color: 0xb8faff,
           transparent: true,
@@ -1075,26 +1058,53 @@ function furnishCab(root: T.Group) {
   }
   const overhead=new T.Group();
   root.add(overhead);
-  function monitor(id:"radio"|"weather",canvas:HTMLCanvasElement,width:number,x:number){
+  function monitor(id:"radio"|"weather",canvas:HTMLCanvasElement){
+    const radio=id==="radio";
+    const {left,right}=targets[id];
+    const width=right-left;
     const housing=new Parts();
-    housing.box(0,0,-.034,width+.024,.282,.062,dark);
-    housing.box(0,.15,-.04,.12,.055,.05,steel);
-    housing.box(0,-.14,-.026,width+.016,.009,.045,gold);
-    const unit=housing.finish();
-    unit.position.set(cabItems.seat.x+x,1.435,-9.29);
-    unit.rotation.x=.15;
+    const black=0x10191e;
+    housing.box(0,0,-.049,width,.282,.09,radio?0x283139:dark);
+    housing.box(0,.15,-.06,.12,.055,.05,steel);
+    housing.box(0,-.14,-.046,width-.01,.009,.075,gold);
+    if(radio){
+      // Recessed spectrum bezel, lower soft keys, speaker grille and VFO dial.
+      housing.box(-.069,.019,0,.283,.224,.015,black);
+      for(let k=0;k<7;k++){
+        housing.box(-.185+k*.039,-.112,.006,.03,.021,.02,k===0?red:k===6?gold:steel);
+        housing.box(.134,.061+k*.011,0,.115,.005,.009,black);
+      }
+      const knob=new T.CylinderGeometry(.5,.5,1,32).rotateX(Math.PI/2);
+      const dial=(x:number,y:number,size:number)=>{
+        housing.box(x,y,.006,size,size,.017,trim,0,knob);
+        housing.box(x,y,.023,size*.88,size*.88,.03,black,0,knob);
+        housing.box(x,y,.04,size*.63,size*.63,.006,steel,0,knob);
+        housing.box(x,y+size*.31,.045,.005,size*.21,.006,gold);
+      };
+      dial(.136,-.014,.122);
+      dial(.103,-.109,.044);
+      dial(.17,-.109,.044);
+      for(let k=0;k<24;k++){
+        const a=k*Math.PI/12;
+        housing.box(.136-.055*Math.sin(a),-.014+.055*Math.cos(a),.024,.005,.006,.025,dark,a);
+      }
+    }
+    const unit=housing.finish(new T.MeshLambertMaterial());
+    unit.position.set((left+right)/2,1.435,-9.29);
     unit.userData.target=id;
     unit.name=id+".receiver";
+    groups.set(id,unit);
     const texture=new T.CanvasTexture(canvas);
     texture.colorSpace=T.SRGBColorSpace;
-    const face=new T.Mesh(new T.PlaneGeometry(width,.26),new T.MeshBasicMaterial({map:texture}));
+    const face=new T.Mesh(new T.PlaneGeometry(radio ? .269 : .26,radio ? .21 : .26),new T.MeshBasicMaterial({map:texture}));
+    if(radio) face.position.set(-.069,.019,.009);
     face.name=id+".display";
     unit.add(face);
     overhead.add(unit);
     return texture;
   }
-  const radarMap=monitor("weather",document.querySelector<HTMLCanvasElement>("#scope")!,.26,-.175);
-  const radioMap=monitor("radio",document.querySelector<HTMLCanvasElement>("#spectrum")!,.325,.145);
+  const radarMap=monitor("weather",document.querySelector<HTMLCanvasElement>("#scope")!);
+  const radioMap=monitor("radio",document.querySelector<HTMLCanvasElement>("#spectrum")!);
   const outline = new T.Box3Helper(new T.Box3(), 0xfff191);
   root.add(outline);
   function update(j: Journey, selected?: Target) {

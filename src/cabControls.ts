@@ -37,6 +37,13 @@ export function cabControls(
   function current(direct?: Target) {
     if (overview() || walker.route) return;
     if (seated) return direct==="weather" || direct==="radio" ? direct : "seat";
+    if(!direct && walkingLook() && walk.pitch>.05){
+      const aimX=walker.p.x-Math.tan(walk.yaw)*(9.29+walker.p.z);
+      if(Math.cos(walk.yaw)>.65){
+        for(const id of ["weather","radio"] as const)
+          if(aimX>=targets[id].left && aimX<=targets[id].right) direct=id;
+      }
+    }
     return select(walker.p, facing, direct);
   }
   function refresh() {
@@ -234,7 +241,6 @@ export function cabControls(
   window.addEventListener("keydown", (e) => {
     if (
       document.querySelector("dialog[open]") ||
-      !seated ||
       e.repeat ||
       e.ctrlKey ||
       e.metaKey ||
@@ -243,6 +249,7 @@ export function cabControls(
       return;
     if(e.code==="KeyR") use("radio");
     if(e.code==="KeyP") use("weather");
+    if(!seated) return;
     if(/^Digit[0-9]$/.test(e.code)) channel=Number(e.code.slice(-1)) || channels;
     if (e.code === "KeyC") center();
     if (e.code === "KeyH") el("headlights").click();
@@ -411,8 +418,8 @@ export function cabControls(
     while (node && !node.userData.target) node = node.parent;
     if(!node) return;
     const overhead=node.name==="weather.receiver" || node.name==="radio.receiver";
-    if(seated!==overhead) return;
-    if(seated) e.preventDefault();
+    if(seated && !overhead) return;
+    if(overhead) e.preventDefault();
     use(node.userData.target);
   });
   return {

@@ -76,9 +76,7 @@ test("each working edge accepts off-center approaches and direct selection", () 
     dash: -2.8,
     nav: -2.23,
     solar: -0.8,
-    radio: -0.28,
     map: 0.07,
-    weather: 0.26,
     seat: -2.14,
   })) {
     const p = at(x, -8.53),
@@ -89,7 +87,11 @@ test("each working edge accepts off-center approaches and direct selection", () 
   }
   assert.equal(select(at(-2, -8.55), { x: 0, z: 1 }), "seat");
   assert.equal(select(at(-2, -8.55)), "nav");
-  assert.equal(select(at(-2, -8.55), undefined, "radio"), undefined);
+  for(const id of ["radio","weather"]){
+    assert.equal(select(at(-2,-8.55),undefined,id),id);
+    assert.equal(select(at(0,-8.55),undefined,id),undefined);
+  }
+  for(const x of [-.28,.26]) assert.equal(select(at(x,-8.55)),"map");
   assert.equal(select(at(-0.25, -8.65), undefined, "solar"), undefined);
   assert.equal(select(at(0.8, -8.75), undefined, "weather"), undefined);
   assert.equal(select({ ...at(-2, -8.5), deck: 1 }), undefined);

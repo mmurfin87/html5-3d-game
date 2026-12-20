@@ -81,13 +81,13 @@ Use **Headlights** (H) to cycle Auto, On and Off. Auto follows daylight. **Cab**
 
 Moving storm cells bring drizzle, rain, sleet, snow, lightning and hail. Cloud cover, precipitation, fog and the length of the seasonal day affect solar charging. The cab weather station reports sunrise, sunset, wind, precipitation and available sunlight.
 
-From the driver’s seat tap the overhead radar (**P**) or radio (**R**) to open it. The map table still has remote controls on either side of the chart. Press **E** facing the right control for weather or the left for radio.
+From the driver’s seat or standing beside navigation, tap the overhead radar (**P**) or radio (**R**) to open it. In first person, look up at the console and press **E**. The entire map table opens the chart.
 
 The radio monitors ten channels. The green trace shows relay beacons as peaks above a fluctuating noise floor. The gold line marks the tuned channel. Tap the spectrum in the expanded view or press **1–9** or **0** (channel 10) while driving. Electrical storms and nearby lightning can drown out a relay until the noise subsides. These are simulated identification signals without voice audio.
 
 Open **F8 → Instruments** or **Menu → Weather console → Instruments**. Uncheck a device to simulate a failure. **Restore all** brings every instrument online. Switches last for this session only. The console keeps showing the actual weather for comparison. The amber radar sector behind the radio mast is blind and weak distant echoes can go undetected.
 
-The radar, wind instruments and aft radio mast each have a yellow power and electronics box facing the roof gangway. The roof scanner sweeps 6 km every five simulation seconds. Road ahead is up. Rain, snow and mixed precipitation have separate colors with stronger echoes at 3 and 15 mm/h. The dark area during startup has yet to be scanned. Dry hazards can go undetected. Temperature, humidity and pressure traces show the last minute of onboard readings. Loading a save or jumping seasons starts a new scan and history.
+The radar, wind instruments and aft radio mast each have a yellow power and electronics box facing the roof gangway. The roof scanner sweeps 6 km every five simulation seconds. Road ahead is up. Rain, snow and mixed precipitation have separate colors with stronger echoes at 3 and 15 mm/h. The dark area during startup has yet to be scanned. The scope shows precipitation around a tornado without marking the funnel. A tornado watch appears in the weather report. With the scanner and receiver online, the HUD reports the nearest funnel’s stage and distance within 1.5 km. Dry hazards can go undetected. Temperature, humidity and pressure traces show the last minute of onboard readings. Loading a save or jumping seasons starts a new scan and history.
 
 After two sweeps, the cab forecast estimates arrival windows and crossing times in simulation seconds for precipitation on your course. The HUD prioritizes nearby funnels and vehicle strikes over tornado, blizzard, wind and lightning risks. Watches are estimates. Storms can change course or dissipate, and dry hazards can escape detection.
 

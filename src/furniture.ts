@@ -110,9 +110,9 @@ export const targets = {
   dash: target("dash", "Read instruments", "use"),
   nav: target("nav", "Navigation controls", "configure"),
   solar: target("solar", "Solar controls", "configure"),
-  radio: target("map", "Tune radio", "configure", -0.48, -0.19),
-  map: target("map", "View map", "use", -0.19, 0.19),
-  weather: target("map", "Weather report", "use", 0.19, 0.48),
+  radio: target("nav", "Tune radio", "configure", -.07, .36),
+  map: target("map", "View map", "use"),
+  weather: target("nav", "Weather report", "use", -.36, -.08),
   seat: target("seat", "Sit", "use", -0.325, 0.325),
 };
 export type Target = keyof typeof targets;
@@ -146,6 +146,9 @@ export function select(
   let best: Target | undefined,
     score = -Infinity;
   for (const id of Object.keys(targets) as Target[]) {
+    // Overhead equipment shares the navigation aisle. Keep the lower panel
+    // accessible unless the player specifically targets an overhead unit.
+    if (!direct && (id==="radio" || id==="weather")) continue;
     if (direct && id !== direct) continue;
     const { item, left, right } = targets[id];
     const front = item.z + item.depth / 2;

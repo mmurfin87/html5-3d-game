@@ -601,7 +601,9 @@ function render() {
     camera.lookAt(focus);
   }
   const blendSeat=overview?0:T.MathUtils.smoothstep(seatBlend,0,1);
-  cockpit.overhead.visible=eyes || outside || blendSeat>0;
+  // Tilt the fixed consoles toward the cutaway camera when walking overhead.
+  for(const unit of cockpit.overhead.children)
+    unit.rotation.x=eyes || outside ? .15 : T.MathUtils.lerp(-1.05,.15,blendSeat);
   details.visible=eyes || outside || blendSeat>0.97;
   actor.visible=!eyes && !guns.active && blendSeat<0.35;
   if (eyes) {
@@ -614,7 +616,7 @@ function render() {
   }
   guns.render(camera, overview);
   // Leave room for both screens on tall portrait viewports.
-  const seatedFov=Math.max(64,2*T.MathUtils.radToDeg(Math.atan(.28/camera.aspect)));
+  const seatedFov=Math.max(64,2*T.MathUtils.radToDeg(Math.atan(.315/camera.aspect)));
   const fov=guns.active ? 68 : T.MathUtils.lerp(eyes ? 74 : 44,seatedFov,blendSeat);
   if(camera.fov!==fov){
     camera.fov=fov;

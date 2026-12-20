@@ -81,7 +81,7 @@ export function weatherStation(roof:T.Group, barometer:T.Group, texture:T.Canvas
     parent.add(mesh);
     return mesh;
   }
-  box(barometer,0,.793,.15,.18,.1,.13,steel).name="weather.barometer";
+  box(barometer,0,0,-.105,.18,.1,.035,steel).name="weather.barometer";
   function mount(name:string,x:number,y:number,z:number){
     const group=new T.Group();
     group.name="weather."+name;
