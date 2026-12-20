@@ -29,10 +29,11 @@ test("Each station has a unique walkable access point on its deck", () => {
 });
 
 function fixture() {
-  globalThis.document = {
+  const canvas = new EventTarget();
+  globalThis.document = Object.assign(new EventTarget(), {
     getElementById: () => ({ style: {} }),
     body: { classList: { add() {}, remove() {} } },
-  };
+  });
   globalThis.window = new EventTarget();
   const vehicle = new T.Group(),
     camera = new T.PerspectiveCamera(68, 1.6, 0.06, 260);
@@ -42,10 +43,10 @@ function fixture() {
     vehicle,
     Array.from({ length: 4 }, () => new T.Group()),
     walker,
-    new EventTarget(),
+    canvas,
     keys,
   );
-  return { vehicle, camera, walker, keys, guns };
+  return { vehicle, camera, walker, keys, guns, canvas };
 }
 
 test("Both turret hatches are clear through the wall and rear glass, with solid frames", () => {
@@ -101,5 +102,29 @@ test("Shots from every mount converge on the camera center and stay there", () =
       guns.step(1, 0, 0);
     }
     guns.leave();
+  }
+});
+
+test("locked gun stops firing on mouse release or pointer lock loss", () => {
+  const { guns, canvas, walker } = fixture();
+  Object.assign(walker.p, access.find(p => p.deck === 0));
+  assert.ok(guns.use());
+  document.pointerLockElement = canvas;
+  const mouse = type => Object.assign(new Event(type), {
+    pointerType: "mouse", button: 0, pointerId: 1,
+  });
+  const weapon = guns.active.weapon;
+  for (const end of ["pointerup", "pointerlockchange"]) {
+    const before = weapon.rounds;
+    canvas.dispatchEvent(mouse("pointerdown"));
+    guns.step(0.2, 0, 0);
+    assert.equal(weapon.rounds, before - 1);
+    if (end === "pointerup") canvas.dispatchEvent(mouse(end));
+    else {
+      document.pointerLockElement = null;
+      document.dispatchEvent(new Event(end));
+    }
+    guns.step(0.2, 0, 0);
+    assert.equal(weapon.rounds, before - 1);
   }
 });

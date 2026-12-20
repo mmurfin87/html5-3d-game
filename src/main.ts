@@ -248,7 +248,7 @@ el("perspective").onclick = (e) => togglePerspective(e.pointerType === "mouse");
 const cabUI = cabControls(walker, journey, cockpit.root, cockpit.stick, cockpit.chart, camera, canvas, () => overview, keys,()=>weather.report, walkingLook);
 
 const mouseLocked = () => document.pointerLockElement === canvas;
-const canLook = () => walkingLook() && !cabUI.seated && !document.querySelector("dialog[open]");
+const canLook = () => (walkingLook() || cabUI.seated || guns.active) && !document.querySelector("dialog[open]");
 let hoverLook = false;
 function captureMouse() {
   if (!canLook() || mouseLocked()) return;
@@ -267,15 +267,22 @@ document.addEventListener("pointerlockchange", () => {
   if (!canLook()) releaseMouse();
 });
 window.addEventListener("blur", releaseMouse);
-canvas.addEventListener("click", (e) => {
-  if (e.pointerType === "mouse") captureMouse();
-});
+for (const target of [canvas, el("mount"), el("station")]) {
+  target.addEventListener("click", (e) => {
+    if (e.pointerType === "mouse" && !e.defaultPrevented) captureMouse();
+  });
+}
+function mouseLook(e: MouseEvent) {
+  if (!canLook()) return;
+  if (guns.active) guns.aim(e.movementX * 0.004, e.movementY * 0.004);
+  else cabUI.view.move(e.movementX * 0.0025, e.movementY * 0.0025);
+}
 document.addEventListener("mousemove", (e) => {
-  if (mouseLocked() && canLook()) cabUI.view.move(e.movementX * 0.0025, e.movementY * 0.0025);
+  if (mouseLocked()) mouseLook(e);
 });
 canvas.addEventListener("pointermove", (e) => {
-  if (hoverLook && !mouseLocked() && e.pointerType === "mouse" && canLook())
-    cabUI.view.move(e.movementX * 0.0025, e.movementY * 0.0025);
+  if (hoverLook && !mouseLocked() && e.pointerType === "mouse" && (!e.buttons || guns.active))
+    mouseLook(e);
 });
 el("rate").onclick=()=>fast=!fast;
 const runButton = el("run");
@@ -298,11 +305,16 @@ addEventListener("keydown", (e) => {
   if (e.key.startsWith("Arrow")) e.preventDefault();
 
   if (!e.repeat && !e.metaKey && !e.ctrlKey) {
-    if (e.code === "KeyE" && (guns.active || !overview) && guns.use()) return;
+    if (e.code === "KeyE") {
+      const handled = !overview && guns.use();
+      if (!handled) cabUI.use();
+      if (canLook()) captureMouse();
+      else releaseMouse();
+      return;
+    }
     if (hoverLook && e.code === "Escape") releaseMouse();
     if (guns.active && e.code === "Escape") return guns.leave();
     if (guns.active && e.code === "KeyR") guns.active.weapon.replaceCan();
-    if (e.code === "KeyE") cabUI.use();
     if (e.code === "KeyF") togglePerspective(true);
     if (e.code === "KeyV" && !cabUI.seated && !guns.active) toggleOverview(true);
     if (e.code === "KeyT") fast = !fast;

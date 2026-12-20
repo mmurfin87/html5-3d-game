@@ -288,18 +288,18 @@ export function mounts(
     lastY = 0;
   canvas.addEventListener("pointerdown", (e) => {
     if (!active || e.button !== 0) return;
-    canvas.setPointerCapture(e.pointerId);
+    if (document.pointerLockElement !== canvas) canvas.setPointerCapture(e.pointerId);
     drag = e.pointerId;
     lastX = e.clientX;
     lastY = e.clientY;
     if (e.pointerType === "mouse") trigger = true;
   });
-  canvas.addEventListener("lostpointercapture", (e) => {
-    if (drag === e.pointerId) {
-      drag = undefined;
-      if (e.pointerType === "mouse") trigger = false;
-    }
-  });
+  // Pointer lock disables pointer capture, so button-up must stop fire directly.
+  for (const event of ["pointerup", "pointercancel", "lostpointercapture"] as const)
+    canvas.addEventListener(event, (e) => {
+      if (drag === e.pointerId) release();
+    });
+  document.addEventListener("pointerlockchange", release);
   function aim(dx: number, dy: number) {
     if (!active) return;
     const r = active.aim.rotation;
@@ -309,9 +309,7 @@ export function mounts(
     r.x = T.MathUtils.clamp(r.x - dy, -0.6, 0.75);
   }
   canvas.addEventListener("pointermove", (e) => {
-    if (e.pointerType === "mouse") {
-      aim(e.movementX * 0.004, e.movementY * 0.004);
-    } else if (drag === e.pointerId) {
+    if (e.pointerType !== "mouse" && drag === e.pointerId) {
       aim((e.clientX - lastX) * 0.006, (e.clientY - lastY) * 0.006);
       lastX = e.clientX;
       lastY = e.clientY;
@@ -371,6 +369,7 @@ export function mounts(
   return {
     use,
     leave,
+    aim,
     step,
     render,
     get active() {

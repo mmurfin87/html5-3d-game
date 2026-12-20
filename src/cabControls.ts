@@ -230,6 +230,7 @@ export function cabControls(
   });
   window.addEventListener("blur", endPan);
   // Project the physical handle so the hit area follows the camera and viewport.
+  let stickClick = false;
   let drag: number | undefined,
     origin = 0;
   function release() {
@@ -239,7 +240,8 @@ export function cabControls(
     j.manual(0);
   }
   canvas.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || document.pointerLockElement === canvas) return;
+    stickClick = false;
     if (!seated) {
       if (!walkingLook() || pan || e.pointerType === "mouse") return;
       lookedAround = false;
@@ -263,6 +265,7 @@ export function cabControls(
       return;
     }
     if (drag !== undefined) return;
+    stickClick = true;
     origin = e.clientY;
     drag = e.pointerId;
     canvas.setPointerCapture(drag);
@@ -327,6 +330,7 @@ export function cabControls(
       const node = el(id);
       if (node.textContent !== text) node.textContent = text;
     }
+    show("lookHelp", document.pointerLockElement === canvas ? "Esc for cursor" : "Drag to look");
     show("headlights", "Headlights · " + view.headlights);
     show("cabLight", "Cab · " + (view.cabLight ? "On" : "Off"));
     el("cabLight").setAttribute("aria-pressed", String(view.cabLight));
@@ -366,6 +370,8 @@ export function cabControls(
   button.onclick = () => use();
   const ray = new T.Raycaster();
   canvas.addEventListener("click", (e) => {
+    // Using the physical throttle with a free cursor must not recapture it.
+    if (seated && stickClick) e.preventDefault();
     if (seated || overview() || panel.open || document.pointerLockElement === canvas) return;
     if (walkingLook() && e.pointerType !== "mouse" && lookedAround) return;
     const rect = canvas.getBoundingClientRect();
