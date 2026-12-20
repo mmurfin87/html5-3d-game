@@ -41,7 +41,7 @@ test("a moving horde stamps the terrain and compresses the lowered stairs",t=>{
   tracks.update(snow.at(-1),0);
   const flight=snow[zones.find(z=>z.name==="Front flight 1").index];
   const initial=flight.depth;
-  const crowd=horde(new Scene());
+  const crowd=horde(new Scene(),[{x:-2,z:-15,count:1,heading:0},{x:18,z:0,count:1,heading:-Math.PI/2}]);
   for(let i=0;i<250 && flight.depth===initial;i++) crowd.step(.1,0,true,tracks,snow);
   assert.ok([tracks.near,tracks.middle].every(b=>b.samples.subarray(0,b.count*b.n*b.n).some(v=>v<128)));
   assert.ok(flight.depth<initial);

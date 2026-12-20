@@ -16,7 +16,7 @@ function layers(air: Conditions) {
     `Dew ${air.dew.toFixed(1)}°C · Ground ${air.ground.toFixed(1)}°C · Δ ${air.tendency.toFixed(1)} hPa/15s\nCharge ${Math.round(air.charge*100)}% · Shear ${Math.round(air.shear)} km/h`;
 }
 
-export function weatherLab(w: Weather, j: Journey) {
+export function weatherLab(w: Weather, j: Journey, spawnGroup: () => number) {
   const panel = document.createElement("dialog");
   panel.id = "weather-lab";
   panel.setAttribute("aria-label","Weather console");
@@ -41,6 +41,10 @@ export function weatherLab(w: Weather, j: Journey) {
           <button>Develop</button>
           <div role="status">Aims at the pin or vehicle position. Allow 15–45 climate seconds.</div>
         </div>
+        <div>
+          <button class="spawn">Spawn zombie group</button>
+          <span class="spawn-result" role="status"></span>
+        </div>
         <div class="loads">
           <label>Snow <select>${surfaces.map(s=>`<option>${s.name}</option>`).join("")}</select></label>
           <div></div>
@@ -56,6 +60,11 @@ export function weatherLab(w: Weather, j: Journey) {
         <p>Clock edits persist in saves. Rate resets on close. Scrubbing regenerates cells. Rates are liquid equivalent. Climate speed moves storms while the day clock runs normally.</p>
       </div>
     </div>`;
+  panel.querySelector<HTMLButtonElement>(".spawn")!.onclick = () => {
+    const count = spawnGroup();
+    panel.querySelector(".spawn-result")!.textContent = count
+      ? count + " zombies spawned nearby" : "Zombie limit reached";
+  };
   const hud = document.createElement("div");
   hud.id = "weather-readout";
   hud.hidden = true;

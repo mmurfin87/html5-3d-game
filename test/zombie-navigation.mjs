@@ -67,3 +67,25 @@ test("crowded walkers settle at the truck without reversing every tick", () => {
   assert.ok(crowd[0].attacking);
   assert.ok(travel < 1, `unsettled crowd traveled ${travel}`);
 });
+
+test("neighbors on opposite sides of the detection radius react independently", () => {
+  const nav = navigation();
+  const near = approach(35, 0, Math.PI / 2);
+  const far = approach(37, 0, Math.PI / 2);
+  nav.begin([near, far]);
+  for (const a of [near, far]) nav.advance(a, 0.03, 0, false, false);
+  assert.ok(near.x < 35 && far.x > 37);
+});
+
+test("roaming resumes when a passing truck or a player leaves range", () => {
+  const nav = navigation();
+  const a = approach(0, 35, 0);
+  nav.advance(a, 0.1, 0, false, false);
+  assert.ok(a.driftZ < 0);
+  nav.advance(a, 0.1, 5, false, false);
+  assert.ok(a.driftZ > 0);
+  nav.advance(a, 0.1, 0, false, false, 1 / 60, { x: 0, z: 30 });
+  assert.ok(a.driftZ < 0);
+  nav.advance(a, 0.1, 0, false, false, 1 / 60, { x: 60, z: 30 });
+  assert.ok(a.driftZ > 0 && !a.attacking);
+});

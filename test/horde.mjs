@@ -4,18 +4,16 @@ import { Scene, Vector3 } from "three";
 import { horde } from "../src/horde.ts";
 
 function fixture(t) {
-  // Isolate the first zombie at +Z, 42.5 units away.
   const scene = new Scene();
-  let first = true;
-  t.mock.method(Math, "random", () => (first ? ((first = false), 0.5) : 0.9));
-  const targets = horde(scene);
+  t.mock.method(Math, "random", () => 0.9);
+  const targets = horde(scene, [{ x: 0, z: 42.5, heading: Math.PI, count: 1 }]);
   function fire(x, y, z = 43) {
     return targets.hit(new Vector3(x, y, 41), new Vector3(x, y, z));
   }
   return { targets, fire, mesh: scene.children[0] };
 }
 
-test("headshots stop at tracer range, kill once and recycle", (t) => {
+test("headshots stop at tracer range, kill once and clear the body", (t) => {
   const { targets, fire, mesh } = fixture(t);
   const initial = mesh.count;
   assert.equal(fire(0, -2.72, 41.5), false);
@@ -25,7 +23,7 @@ test("headshots stop at tracer range, kill once and recycle", (t) => {
   targets.step(1 / 60, 0);
   assert.ok(mesh.count > initial);
   for (let i = 0; i < 420; i++) targets.step(1 / 60, 0);
-  assert.equal(mesh.count, initial);
+  assert.equal(mesh.count, 0);
   assert.equal(targets.status, "KILLS 1");
 });
 
@@ -46,7 +44,15 @@ test("leg loss forces a crawl and only headshots kill", (t) => {
 });
 
 test("headshots leave intact bodies and only small blood sprays", (t) => {
-  const { targets, mesh } = fixture(t);
+  const scene = new Scene();
+  const groups = Array.from({ length: 40 }, (_, i) => ({
+    x: 62 * Math.sin((i + 1) * 2.399963),
+    z: 62 * Math.cos((i + 1) * 2.399963),
+    heading: (i + 1) * 2.399963 + Math.PI,
+    count: 1,
+  }));
+  const targets = horde(scene, groups);
+  const mesh = scene.children[0];
   const initial = mesh.count;
   for (let i = 1; i <= 40; i++) {
     const angle = i * 2.399963;
@@ -67,4 +73,20 @@ test("arm loss does not change walking speed", (t) => {
   assert.ok(
     Math.abs(torsoZ - (42.5 - 0.1 * 1.2 * (0.65 + 0.9 * 1.55))) < 0.001,
   );
+});
+
+test("random encounters, road scroll and manual spawns share a fixed limit", (t) => {
+  const scene = new Scene();
+  t.mock.method(Math, "random", () => 0.5);
+  const targets = horde(scene, []);
+  const mesh = scene.children[0];
+  assert.equal(mesh.count, 0);
+  for (let i = 0; i < 1080; i++) targets.step(1 / 60, 0);
+  assert.equal(mesh.count, 60 * 13);
+  targets.step(0.1, 220);
+  assert.equal(mesh.count, 0);
+  for (let i = 0; i < 7; i++) assert.equal(targets.spawnGroup(), 60);
+  assert.equal(targets.spawnGroup(), 0);
+  targets.step(0, 0);
+  assert.equal(mesh.count, 420 * 13);
 });

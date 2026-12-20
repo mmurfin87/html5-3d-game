@@ -1,3 +1,4 @@
+import { encounter, type Encounter, type Point } from "./roaming.ts";
 import type {GroundTracks} from "./groundTracks.ts";
 import type {Deposit} from "./snow.ts";
 import {localSnow} from "./walkSnow.ts";
@@ -12,14 +13,12 @@ const blood = 0x970d21;
 const rand = () => Math.random();
 const vector = T.Vector3;
 
-function spawn(i: number, ahead = false) {
+const capacity = 420;
+function spawn(i: number, group: Encounter) {
   const angle = i * 2.399963;
-  const radius = 18 + rand() * 49;
+  const radius = 0.85 * Math.sqrt(i);
   return {
-    ...approach(
-      Math.sin(angle) * radius,
-      ahead ? -78 - rand() * 18 : Math.cos(angle) * radius,
-    ),
+    ...approach(group.x + Math.sin(angle)*radius, group.z + Math.cos(angle)*radius, group.heading),
     speed: 1.2 * (0.65 + rand() * 1.55),
     strike: 0,
     dx:0, dz:0,
@@ -44,14 +43,22 @@ type Fragment = {
   angle: number;
 };
 
-export function horde(scene: T.Scene) {
+export function horde(scene: T.Scene, initial: Encounter[] = Array.from({ length: 1 + Math.floor(rand()*3) }, () => encounter())) {
   const nav = navigation();
-  const crowd = Array.from({ length: 420 }, (_, i) => spawn(i));
+  const crowd: Zombie[] = [];
+  function spawnGroup(group = encounter(true)) {
+    const count = Math.min(group.count, capacity - crowd.length);
+    for (let i = 0; i < count; i++) crowd.push(spawn(i, group));
+    return count;
+  }
+  for (const group of initial) spawnGroup(group);
+  let nextSpawn = 10 + rand()*15;
+
   const debris: Fragment[] = [];
   const boxes = new T.InstancedMesh(
     new T.BoxGeometry(),
     new T.MeshLambertMaterial(),
-    crowd.length * 13 + 1200,
+    capacity * 13 + 1200,
   );
   boxes.frustumCulled = false;
   boxes.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -196,14 +203,20 @@ export function horde(scene: T.Scene) {
     if (debris.length > 1200) debris.splice(0, debris.length - 1200);
   }
 
-  function step(dt: number, scroll: number, lowered = true, tracks?:GroundTracks, snow?:Deposit[], stats?:{snowPhysicsMs:number}) {
+  function step(dt: number, scroll: number, lowered = true, tracks?:GroundTracks, snow?:Deposit[], stats?:{snowPhysicsMs:number}, player?:Point) {
+    nextSpawn -= dt + Math.abs(scroll) / 6;
+    if (nextSpawn <= 0) {
+      spawnGroup(encounter(false,scroll > 0));
+      nextSpawn = 10 + rand()*15;
+    }
     nav.begin(crowd);
     boxes.count = 0;
     timer -= dt;
-    for (const [i, a] of crowd.entries()) {
+    for (let i=crowd.length-1;i>=0;i--) {
+      const a=crowd[i];
       if (a.delay > 0) {
         a.delay -= dt;
-        if (a.delay <= 0) crowd[i] = spawn(i, scroll > 0);
+        if (a.delay <= 0) crowd.splice(i,1);
         else {
           a.z += scroll;
           a.y = Math.max(ground, a.y - 7 * dt);
@@ -216,10 +229,13 @@ export function horde(scene: T.Scene) {
       if (crawling) a.fall = Math.min(1, a.fall + dt * 3);
       const speed = a.speed * (crawling ? 0.32 : 1);
       const x=a.x,z=a.z+scroll;
-      nav.advance(a, dt * speed, scroll, lowered, crawling, dt);
+      nav.advance(a, dt * speed, scroll, lowered, crawling, dt, player);
       a.dx=a.x-x;
       a.dz=a.z-z;
-      if (a.z > 76) crowd[i] = spawn(i, true);
+      if (Math.hypot(a.x,a.z)>125 && (!player || Math.hypot(a.x-player.x,a.z-player.z)>125)) {
+        crowd.splice(i,1);
+        continue;
+      }
       a.strike += (Number(a.attacking) - a.strike) * (1 - Math.exp(-12 * dt));
       const pace = a.climbing ? 1 : Math.hypot(a.driftX, a.driftZ);
       const gait = Math.max(1, pace * (crawling ? 3 : 4 * speed));
@@ -328,6 +344,7 @@ export function horde(scene: T.Scene) {
   step(0, 0);
   return {
     step,
+    spawnGroup,
     hit,
     get status() {
       return "KILLS " + kills + (timer > 0 ? " · " + feedback : "");

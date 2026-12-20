@@ -265,7 +265,7 @@ function togglePerspective(mouse: boolean) {
   }
 }
 el("perspective").onclick = (e) => togglePerspective(e.pointerType === "mouse");
-const lab = weatherLab(weather, journey);
+const lab = weatherLab(weather, journey, () => zombies.spawnGroup());
 function weatherReport(detail = false) {
   if (!detail) return weather.warning || weather.report;
   const air = weather.local;
@@ -411,7 +411,7 @@ function step(dt: number) {
   const trackStart=performance.now();
   tracks.update(weather.snow.at(-1)!,journey.distance);
   stats.snowPhysicsMs+=performance.now()-trackStart;
-  zombies.step(dt, journey.distance - previousDistance, journey.stairLift === 0 && journey.speed === 0,tracks,weather.snow,stats);
+  zombies.step(dt, journey.distance - previousDistance, journey.stairLift === 0 && journey.speed === 0,tracks,weather.snow,stats, player.deck === -2 ? player : undefined);
   guns.step(dt, horizontal, vertical);
   if (guns.active) return;
   if (walkingLook() && !cabUI.seated) {

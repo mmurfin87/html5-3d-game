@@ -1,10 +1,13 @@
+import { nearbyTarget, type Point } from "./roaming.ts";
 import { ladderFoot, ladderTop, midpoint, roadHeight } from "./exterior.ts";
 import { elevation } from "./model.ts";
 
-export function approach(x: number, z: number) {
+export function approach(x: number, z: number, heading = Math.atan2(-x, -z)) {
   return {
     x,
     z,
+    heading,
+    turnIn: 8,
     delay: 0,
     neighbors: 0,
     alignX: 0,
@@ -19,7 +22,7 @@ export function approach(x: number, z: number) {
     headingZ: 0,
     atFoot: false,
     y: roadHeight,
-    yaw: Math.atan2(-x, -z),
+    yaw: heading,
     attacking: false,
     tried: false,
     climbing: false,
@@ -110,10 +113,20 @@ export function navigation() {
     lowered: boolean,
     crawling: boolean,
     dt = 1 / 60,
+    player?: Point,
   ) {
+    const target = nearbyTarget(a.x, a.z + scroll, player);
+    const roaming = !target;
+    if (roaming) {
+      a.turnIn -= dt;
+      if (a.turnIn <= 0) {
+        a.heading += (Math.random() - 0.5) * 1.6;
+        a.turnIn = 6 + Math.random() * 12;
+      }
+    }
     const striking = a.attacking;
     a.attacking = false;
-    if (a.climbing && (!lowered || crawling)) {
+    if (a.climbing && (!lowered || crawling || roaming)) {
       release(a);
       a.z = ladderFoot.z - 1;
     }
@@ -122,7 +135,7 @@ export function navigation() {
       a.y = Math.max(roadHeight, a.y - 0.15);
       const close = Math.hypot(a.x - ladderFoot.x, a.z - ladderFoot.z) < 1.65;
       if (!close) a.tried = false;
-      if (close && lowered && !crawling && !a.tried && !climber) {
+      if (!roaming && close && lowered && !crawling && !a.tried && !climber) {
         a.tried = true;
         if (Math.random() < 0.35) {
           climber = a;
@@ -153,12 +166,24 @@ export function navigation() {
       front = lowered && Math.abs(a.x) < 2.7 ? -11.9 : -10.6;
     if (scroll > step && a.z >= front && a.z < rear && Math.abs(a.x) < side)
       a.x = (Math.sign(a.x) || 1) * side;
-    const distance = Math.hypot(a.x, a.z) || 1;
+    let goalX = (target?.x ?? 0) - a.x;
+    let goalZ = (target?.z ?? 0) - a.z;
+    const distance = Math.hypot(goalX, goalZ);
+    if (roaming) {
+      goalX = Math.sin(a.heading);
+      goalZ = Math.cos(a.heading);
+    } else {
+      goalX /= Math.max(1, distance);
+      goalZ /= Math.max(1, distance);
+    }
     const n = a.neighbors || 1;
+    // Roamers follow local neighbors more strongly than pursuers.
+    const alignment = roaming ? 0.65 : 0.24;
+    const cohesion = roaming ? 0.32 : 0.105;
     const vx =
-      -a.x / distance + a.repelX + (0.24 * a.alignX + 0.105 * a.centerX) / n;
+      goalX + a.repelX + (alignment * a.alignX + cohesion * a.centerX) / n;
     const vz =
-      -a.z / distance + a.repelZ + (0.24 * a.alignZ + 0.105 * a.centerZ) / n;
+      goalZ + a.repelZ + (alignment * a.alignZ + cohesion * a.centerZ) / n;
     // Preserve small forces near equilibrium instead of taking a full stride
     // each time the balance between pursuit and separation changes sign.
     const force = Math.hypot(vx, vz);
@@ -170,15 +195,22 @@ export function navigation() {
     a.z += step * a.driftZ;
 
     // Crowd pressure can move a zombie sideways or backwards without
-    // changing its target. Turn toward the truck along the shortest arc.
-    let facing = Math.atan2(-a.x, -a.z);
+    // changing its target. Turn toward the goal along the shortest arc.
+    let facing =
+      roaming && Math.hypot(a.driftX, a.driftZ) > 0.2
+        ? Math.atan2(a.driftX, a.driftZ)
+        : Math.atan2(goalX, goalZ);
+    if (target && distance < (striking ? 1.3 : 1)) a.attacking = true;
     const dx = Math.abs(a.x) - side,
       dz = Math.max(front - a.z, a.z - rear);
-    if (Math.max(dx, dz) < (striking ? 0.4 : 0.25)) {
+    if (!roaming && Math.max(dx, dz) < (striking ? 0.4 : 0.25)) {
       a.attacking = true;
       // Blend the two wall normals across corners.
       const weight = clamp(0.5 + dx - dz, 0, 1);
-      facing = Math.atan2(-Math.sign(a.x) * weight, -Math.sign(a.z) * (1 - weight));
+      facing = Math.atan2(
+        -Math.sign(a.x) * weight,
+        -Math.sign(a.z) * (1 - weight),
+      );
       if (dx > dz) {
         a.x = Math.sign(a.x) * Math.max(side, Math.abs(a.x));
       } else {
@@ -186,7 +218,8 @@ export function navigation() {
       }
     }
     const delta = facing - a.yaw;
-    a.yaw += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-8 * dt));
+    a.yaw +=
+      Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-8 * dt));
   }
   return { begin, advance, release };
 }
