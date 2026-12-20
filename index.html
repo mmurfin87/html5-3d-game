@@ -409,12 +409,33 @@
       #scope {width:min(100%,30dvh);height:auto;margin:auto}
       #trends {height:auto;margin-top:6px}
       #radar small {display:block;font-size:11px;margin-top:6px}
-      #locks {border:1px solid #53767b;border-radius:8px;margin-top:12px;min-width:0}
-      #locks legend {color:#ffca70}
-      #lockList > div {display:grid;grid-template-columns:1fr 5.5rem 4.5rem;align-items:center;border-top:1px solid #34515b;font-size:13px}
-      #locks button, #locks select {font-size:13px;padding:7px 5px}
-      #locks select {background:#102934;color:#ffcf78;border:1px solid #53767b;border-radius:5px}
-      #lockList button:disabled {background:none;border:none;color:#aac6ca;cursor:default}
+      dialog:has(#locks:not([hidden])) {width:min(96vw,710px);max-width:98vw;padding:12px;max-height:96dvh}
+      dialog:has(#locks:not([hidden])) form {position:absolute;right:8px;top:4px}
+      dialog:has(#locks:not([hidden])) h2 {padding-right:68px;font-size:17px}
+      dialog:has(#locks:not([hidden])) p {display:inline-block;white-space:normal;font-size:12px;margin:8px 4px 4px 0}
+      #locks {min-width:0;border:0;padding:0;margin:4px 0}
+      #locks button {font-size:13px;padding:7px;margin:2px}
+      #locks button[aria-pressed=true] {background:#ffca70;color:#172c32}
+      #doorDecks,#selectedDoor,#allModes {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:2px}
+      #allModes {margin-top:8px;color:#aad4cd}
+      #doorName {margin-right:6px}
+      #selectedDoor {min-height:44px;background:#0b202a;margin:5px 0;color:#ffce83}
+      #paper {position:relative;aspect-ratio:10/9;width:min(100%,72dvh);margin:auto;container-type:inline-size;
+        background:linear-gradient(#678c9e25 1px,transparent 1px),linear-gradient(90deg,#678c9e25 1px,transparent 1px),radial-gradient(#fff5d8,#e4d3aa);
+        background-size:3.667% 4.074%,3.667% 4.074%,100% 100%;border-radius:4px;box-shadow:inset 0 0 18px #8c612e40}
+      #paper canvas {width:100%;height:auto}
+      #paper button {position:absolute;translate:-50% -50%;margin:0;padding:0;border-radius:3px;box-shadow:none}
+      #paper .callout {font:600 2.96cqw/1.23 system-ui;white-space:pre-line;width:30%;height:11%;background:#fff8df;border:1px solid currentColor;rotate:-1deg}
+      #paper .callout::first-line {font:bold italic 3.42cqw Georgia,serif;color:#283d49}
+      #paper .chosen {outline:2px solid #a8541b;background-color:#ffdf91;outline-offset:1px}
+      #paper .pin {width:3.45%;height:2.15%;background:currentColor;border:1px solid #fff6d8;z-index:1}
+      #paper .pin.open {background:linear-gradient(90deg,currentColor 23%,#fff9de 23% 77%,currentColor 77%)}
+      #paper button:focus-visible {outline:3px solid #1747bb}
+      @media(max-width:520px),(max-height:540px){
+        #locks button {padding:6px 4px;font-size:12px}
+        #paper {width:100%}
+        #doorName {width:100%;text-align:center}
+      }
       #chart {width:min(100%,90dvh); height:auto; margin:auto}
       #chart.editing {touch-action:none; cursor:grab}
       #chart.editing:active {cursor:grabbing}
@@ -797,9 +818,11 @@
       </label>
       <button id="panelCommand"></button><button id="panelCabLight" hidden></button><button id="panelSteps"></button><button id="stop">Emergency stop</button>
       <fieldset id="locks" hidden>
-        <legend>Doors</legend>
-        <div id="allModes">Set all</div>
-        <div id="lockList"></div>
+        <div id="doorDecks" role="group" aria-label="Deck"></div>
+        <div id="selectedDoor"><strong id="doorName"></strong></div>
+        <div id="paper"><canvas width="1200" height="1080" aria-label="Deck floor plan"></canvas></div>
+        <div id="allModes">Set all doors</div>
+
       </fieldset>
       <form method="dialog"><button>Close</button></form>
     </dialog>

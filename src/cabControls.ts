@@ -1,4 +1,4 @@
-import { modes } from "./doors.ts";
+import { doorPlan } from "./doorPlan.ts";
 import {defaultRadioSound,airtime,conversations,tune,channels,type radioReceiver} from "./radio.ts";
 import type { Settings } from "./saves.ts";
 import * as T from "three";
@@ -89,7 +89,7 @@ export function cabControls(
           "\nCruise speed applies while autopilot is on."
         );
       case "solar":
-        updateLocks();
+        plan.update();
         command.textContent = j.requested ? "Retract arrays" : "Deploy arrays";
         return (
           "Generation   +" +
@@ -146,6 +146,7 @@ export function cabControls(
       radioChannel.value=String(channel);
     }
     active = id;
+    if (id === "solar") plan.open();
     el("locks").hidden = id !== "solar";
     title.textContent = id === "solar" ? "Survivor · Solar & security" : targets[id].prompt;
     command.hidden = id !== "dash" && targets[id].action !== "configure";
@@ -261,35 +262,7 @@ export function cabControls(
     };
   }
   el("security").onclick = () => use("solar");
-  for (const mode of modes) {
-    const all = document.createElement("button");
-    all.textContent = mode;
-    all.onclick = () => walker.doors.setAll(mode);
-    el("allModes").append(all);
-  }
-  const locks = walker.doors.leaves.map(door => {
-    const row = document.createElement("div");
-    const name = document.createElement("span");
-    name.textContent = door.name;
-    const select = document.createElement("select");
-    select.setAttribute("aria-label", door.name + " mode");
-    for (const mode of modes) select.add(new Option(mode, mode));
-    select.onchange = () => door.setMode(modes[select.selectedIndex]);
-    const action = document.createElement("button");
-    action.onclick = () => door.toggleManual();
-    row.append(name, select, action);
-    el("lockList").append(row);
-    return {door, select, action};
-  });
-  function updateLocks() {
-    for (const {door, select, action} of locks) {
-      if (select.value !== door.mode) select.value = door.mode;
-      action.disabled = door.mode !== "Manual";
-      const label = door.mode === "Manual" ? (door.manualOpen ? "Close" : "Open")
-        : door.mode === "Locked" && door.open ? "Pending" : door.open ? "Open" : "Closed";
-      if (action.textContent !== label) action.textContent = label;
-    }
-  }
+  const plan = doorPlan(el("locks"), walker.doors);
   el("stand").onclick = () => {
     if (seated) use();
   };
