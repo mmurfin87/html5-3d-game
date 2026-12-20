@@ -15,6 +15,25 @@ import {
 } from "./ship.ts";
 import { blocked } from "./furniture.ts";
 
+export function levelName(d: number) {
+  return "Level " + (d + 1) + " · " + decks[d];
+}
+export class CellError extends Error {
+  readonly cell: Position;
+  constructor(d: number, x: number, z: number, reason: string) {
+    super(
+      levelName(d) +
+        " · column " +
+        (x + 6) +
+        ", row " +
+        (z + 8) +
+        " · " +
+        reason,
+    );
+    this.cell = { deck: d, x, z };
+  }
+}
+
 export const tools = {
   floor: "Clear",
   platform: "Platform",
@@ -76,15 +95,15 @@ function clearance(plan: Layout, l: Flight, others: Flight[]) {
   for (let d = l.from; d <= l.to; d++) {
     for (let z = l.z; z >= upperZ(l); z--) {
       if (!flightAt(d, l.x, z, [l])) continue;
-      const where = decks[d] + " · column " + (l.x + 6) + ", row " + (z + 8);
+
       if (!editable(d, l.x, z))
-        throw Error("Outside editable floor at " + where);
+        throw new CellError(d, l.x, z, "Outside editable floor.");
       if (flightAt(d, l.x, z, others))
-        throw Error("Another staircase at " + where);
+        throw new CellError(d, l.x, z, "Another staircase is here.");
       const kind = baseTile(d, l.x, z, plan);
       const end = z === l.z || z === upperZ(l);
       if (kind !== "floor" && !(end && kind === "platform"))
-        throw Error("Clear " + kind + " at " + where + " first.");
+        throw new CellError(d, l.x, z, "Clear " + kind + " first.");
     }
   }
 }
@@ -194,13 +213,6 @@ export function validateLayout(plan: Layout, p?: Position) {
     for (let z = -7; z <= 7; z++)
       for (let x = -5; x <= 5; x++) {
         if (open(d, x, z, plan) && !seen.has([d, x, z].join()))
-          throw Error(
-            decks[d] +
-              " has an unreachable area near column " +
-              (x + 6) +
-              ", row " +
-              (z + 8) +
-              ".",
-          );
+          throw new CellError(d, x, z, "This area is unreachable.");
       }
 }

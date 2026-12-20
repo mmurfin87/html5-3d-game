@@ -421,22 +421,56 @@
       #manage button:disabled {opacity:.48;cursor:default}
       #manage #edit,#manage #apply {background:#ffc75e;color:#142430;font-weight:bold}
       #notice {font-size:13px;color:#ffcf78;margin-top:8px}
-      #plan {display:grid;grid-template-columns:repeat(11,1fr);gap:2px;margin:6px 0}
-      #plan button {padding:0;margin:0; border-radius:3px;height:clamp(22px,3.8dvh,34px);font:bold 11px monospace;background:#865d3f}
-      #plan button:is([data-kind=floor],[data-kind=walk]) {background:#264453}
-      #plan button:is([data-kind=crop],[data-kind=plant]) {background:#34644c}
-      #plan button:is([data-kind=stairs],[data-kind=landing],[data-kind=door]) {background:#b17e28}
-      #plan button:is([data-kind=wall],[data-kind=locker],[data-kind=engine]) {background:#546778}
+      #manage:has(#editor:not([hidden])) {width:min(620px,98vw)}
+      #editorBar,.levelControls,.editActions {display:flex;align-items:center;gap:5px}
+      #editorBar,.editActions {justify-content:space-between}
+      #editorBar {padding-bottom:10px;border-bottom:1px solid #ffffff24}
+      #editorBar #editDeck {font-weight:650;margin:0;min-width:0}
+      #editorBar button {margin:0;padding:4px;width:36px;height:36px;font:bold 19px system-ui;background:#214452}
+      #workspace {display:grid;grid-template-columns:137px 1fr;gap:14px;margin:10px 0}
+      #palette {display:grid;align-content:start;gap:4px}
+      #palette button {margin:0;display:flex;align-items:center;gap:7px;background:#183645;padding:5px 7px;border-radius:6px;font-weight:600;border-color:#ffffff21}
+      #palette button[aria-pressed=true] {background:#ffd078;color:#112632;border-color:#fff0bd}
+      #palette b {font:bold 12px monospace;border-radius:4px;padding:5px 0;width:23px;color:#fff;text-align:center}
+      #plan {display:grid;grid-template-columns:20px repeat(11,minmax(0,1fr));gap:2px;align-content:start}
+      #plan span {display:grid;place-items:center;font:bold 11px monospace;color:#a3c6cf;height:100%}
+      #plan span:nth-child(-n+12) {height:19px}
+      #plan button {padding:0;margin:0;border-radius:4px;height:clamp(21px,calc((94dvh - 200px) / 15),35px);font:bold 12px monospace;box-shadow:none}
+      #editor [data-kind] {background:#865d3f}
+      #editor :is([data-kind=floor],[data-kind=walk]) {background:#264453}
+      #editor :is([data-kind=crop],[data-kind=plant]) {background:#34644c}
+      #editor :is([data-kind=stairs],[data-kind=landing],[data-kind=door]) {background:#995616}
+      #editor :is([data-kind=wall],[data-kind=locker],[data-kind=engine]) {background:#546778}
+      #editor [data-kind=platform] {background:#886028}
       #plan button[data-kind=void] {visibility:hidden}
       #plan button[data-available=yes] {background:#12675e;border-color:#80e7cf}
-      #stairHelp {color:#afe5da;font-size:12px}
-      #plan button[data-kind=platform] {background:#886028}
-      #plan button:is([data-kind=stairs],[data-kind=landing]) {font: bold 14px system-ui; color:white;background:#995616}
-      #editor:has(#stairHelp:not([hidden])) #plan button {height:clamp(21px,calc((92dvh - 315px) / 15),34px)}
-      #editor:has(#stairHelp:not([hidden])) small {display:none}
-      #notice {position:sticky;bottom:0;background:#102934}
+      #plan button:is([data-kind=stairs],[data-kind=landing]) {font:bold 14px system-ui;color:white}
       #plan .here {outline:2px solid #5bf6ff;outline-offset:-2px}
-      #editor small {line-height:1.6;letter-spacing:0}
+      #plan button.problem {opacity:1;background:#982e30;outline:2px solid #ff947c;outline-offset:-2px}
+      #plan button:enabled:hover {border-color:white}
+      #stairHelp {color:#afe5da;font-size:12px;margin-top:8px}
+      #notice {line-height:1.4}
+      .editActions {flex-wrap:wrap;border-top:1px solid #ffffff24;padding-top:7px}
+      #editor .editActions button {margin:0}
+      #editor #apply {padding-inline:16px}
+      @media(min-width:571px) and (max-height:670px){
+        #palette button {padding-block:2px}
+        #editor #workspace {margin:6px 0}
+      }
+      @media(max-width:570px){
+        #manage:has(#editor:not([hidden])) {padding:9px}
+        #editorBar {justify-content:center;padding-bottom:6px}
+        #editorBar h2 {display:none}
+        #workspace {grid-template-columns:1fr;gap:5px;margin:6px 0}
+        #palette {grid-template-columns:repeat(4,1fr);gap:3px}
+        #palette button {padding:4px 2px;gap:3px;font-size:clamp(10px,2.95vw,12px);justify-content:center}
+        #palette b {width:18px;font-size:10px}
+        #plan {grid-template-columns:17px repeat(11,minmax(0,1fr))}
+        #plan button {height:clamp(22px,calc((94dvh - 350px) / 15),32px)}
+        #plan button:is([data-kind=stairs],[data-kind=landing]) {font-size:11px}
+        .editActions {justify-content:center}
+        #editor .editActions button {font-size:12px;padding:7px}
+      }
       #menu {position:static;padding:5px 10px;margin-top:6px;font-size:12px}
     </style>
   </head>
@@ -502,13 +536,22 @@
         <button id="edit">Edit layout</button><button id="resume">Resume</button>
       </div>
       <div id="editor" hidden>
-        <h2>Deck editor</h2>
-        <div><select id="editDeck" aria-label="Deck"></select><select id="brush" aria-label="Place object"></select></div>
+        <div id="editorBar">
+          <h2>Deck editor</h2>
+          <div class="levelControls">
+            <button id="levelDown" aria-label="Lower level" title="Lower level (↓)">↓</button>
+            <select id="editDeck" aria-label="Level"></select>
+            <button id="levelUp" aria-label="Higher level" title="Higher level (↑)">↑</button>
+          </div>
+        </div>
         <div id="stairHelp" hidden></div>
-        <div id="plan"></div>
-        <small>▰ Partition · B Bed · T Table · L Locker · M Machine<br>Co Counter · P Plant · Cr Crop · ◇ Platform · ◆ Landing · ↑ ↓ ↕ Stairs</small>
-        <div><button id="undo">Undo</button><button id="redo">Redo</button><button id="resetPlan">Reset all</button></div>
-        <div><button id="import">Import</button><input id="importPlan" hidden type="file" accept=".json"><button id="export">Export</button><button id="back">Cancel</button><button id="apply">Apply</button></div>
+        <div id="workspace">
+          <div id="palette" role="group" aria-label="Tile palette"></div>
+          <div id="plan"></div>
+        </div>
+        <div class="editActions">
+        <button id="undo">Undo</button><button id="redo">Redo</button><button id="resetPlan">Reset all</button>
+        <button id="import">Import</button><input id="importPlan" hidden type="file" accept=".json"><button id="export">Export</button><button id="back">Cancel</button><button id="apply">Apply</button></div>
       </div>
       <div id="notice" role="status"></div>
     </dialog>

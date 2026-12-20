@@ -1,5 +1,4 @@
 import {
-  decks,
   flightAt,
   stairsFor,
   upperZ,
@@ -12,6 +11,8 @@ import {
 } from "./ship.ts";
 import {
   editable,
+  CellError,
+  levelName,
   tools,
   validateLayout,
   cycleStair,
@@ -32,7 +33,8 @@ export function menu(
   const modal = el("manage") as HTMLDialogElement;
   const message = el("notice");
   const deck = el("editDeck") as HTMLSelectElement;
-  const brush = el("brush") as HTMLSelectElement;
+  let brush = "floor";
+  const palette = el("palette");
   const slots = el("slots"),
     grid = el("plan");
   let draft: Layout = {},
@@ -40,8 +42,27 @@ export function menu(
     redo: Layout[] = [];
   let busy = false;
   function fail(e: unknown) {
+    grid.querySelector(".problem")?.classList.remove("problem");
     message.textContent =
       e instanceof Error ? e.message : "Could not complete that action.";
+    if (e instanceof CellError && !el("editor").hidden) {
+      const { deck: d, x, z } = e.cell;
+      if (Math.abs(x) > 5 || Math.abs(z) > 7) return;
+      if (Number(deck.value) !== d) {
+        message.append(
+          button("Show cell", () => {
+            switchDeck(d);
+            fail(e);
+          }),
+        );
+        return;
+      }
+      const target = grid.querySelector<HTMLElement>(
+        '[data-cell="' + x + "," + z + '"]',
+      );
+      target?.classList.add("problem");
+      target?.scrollIntoView({ block: "nearest" });
+    }
   }
   async function run(fn: () => Promise<void>) {
     if (busy) return;
@@ -136,14 +157,70 @@ export function menu(
   window.addEventListener("keydown", (e) => {
     if (!e.repeat && e.code === "KeyM" && !e.ctrlKey && !e.metaKey) open();
   });
-  for (const [i, name] of decks.slice(0, 3).entries())
-    deck.add(new Option(name, String(i)));
-  for (const [id, name] of Object.entries(tools))
-    brush.add(new Option(name, id));
-  brush.add(new Option("Stairs", "stairs"), 1);
+  const legend: Record<string, string> = {
+    floor: "·",
+    void: "",
+    walk: "–",
+    door: "↕",
+    platform: "◇",
+    landing: "◆",
+    stairs: "↕",
+    wall: "▰",
+    crop: "Cr",
+    counter: "Co",
+    plant: "P",
+    engine: "M",
+    locker: "L",
+    bed: "B",
+    table: "T",
+  };
+
+  const up = el("levelUp") as HTMLButtonElement;
+  const down = el("levelDown") as HTMLButtonElement;
+  for (let d = 0; d < 3; d++) deck.add(new Option(levelName(d), String(d)));
+  function switchDeck(d: number) {
+    if (d < 0 || d >= deck.length) return;
+    deck.value = String(d);
+    draw();
+  }
+  up.onclick = () => switchDeck(Number(deck.value) + 1);
+  down.onclick = () => switchDeck(Number(deck.value) - 1);
+  window.addEventListener("keydown", (e) => {
+    if (
+      !modal.open ||
+      el("editor").hidden ||
+      e.altKey ||
+      e.ctrlKey ||
+      e.metaKey
+    )
+      return;
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    e.preventDefault();
+    switchDeck(Number(deck.value) + (e.key === "ArrowUp" ? 1 : -1));
+  });
+  const choices = Object.entries(tools);
+  choices.splice(1, 0, ["stairs", "Stairs"]);
+  for (const [id, name] of choices) {
+    const item = button(name, () => {
+      brush = id;
+      draw();
+    });
+    item.dataset.tool = id;
+    const icon = document.createElement("b");
+    icon.dataset.kind = id;
+    icon.textContent = legend[id];
+    icon.setAttribute("aria-hidden", "true");
+    item.prepend(icon);
+    palette.append(item);
+  }
+  function axis(value: string) {
+    const label = document.createElement("span");
+    label.textContent = value;
+    grid.append(label);
+  }
   const help = el("stairHelp");
   function describe() {
-    help.hidden = brush.value !== "stairs";
+    help.hidden = brush !== "stairs";
     help.textContent =
       "Tap to place. Tap the same tread again to cycle " +
       (deck.value === "1"
@@ -174,32 +251,38 @@ export function menu(
     grid.replaceChildren();
     const flights = stairsFor(draft);
     const d = Number(deck.value);
-    for (let z = -7; z <= 7; z++)
+    up.disabled = d === deck.length - 1;
+    down.disabled = d === 0;
+    for (const item of palette.querySelectorAll("button"))
+      item.setAttribute("aria-pressed", String(item.dataset.tool === brush));
+    axis("↑");
+    for (let col = 1; col <= 11; col++) axis(String(col));
+    for (let z = -7; z <= 7; z++) {
+      axis(String(z + 8));
       for (let x = -5; x <= 5; x++) {
         const key = [d, x, z].join(),
           kind = tile(d, x, z, draft);
         const flight = flightAt(d, x, z, flights);
         const cell = button("", () => {
-          if (flight && brush.value !== "stairs") {
-            if (brush.value === "floor")
-              change(changeFlight(draft, flight, false));
+          if (flight && brush !== "stairs") {
+            if (brush === "floor") change(changeFlight(draft, flight, false));
             else
               message.textContent =
                 "Select Clear to remove this whole staircase.";
             return;
           }
-          if (brush.value === "stairs") {
+          if (brush === "stairs") {
             try {
               const { flight: l, plan } = cycleStair(draft, d, x, z);
               change(plan);
               validateDraft();
               message.textContent =
                 "Platforms · " +
-                decks[l.from] +
+                levelName(l.from) +
                 " row " +
                 (l.z + 8) +
                 " and " +
-                decks[l.to] +
+                levelName(l.to) +
                 " row " +
                 (upperZ(l) + 8) +
                 ".";
@@ -209,30 +292,13 @@ export function menu(
             return;
           }
           const next = { ...draft };
-          if (brush.value === original(d, x, z)) delete next[key];
-          else next[key] = brush.value;
+          if (brush === original(d, x, z)) delete next[key];
+          else next[key] = brush;
           change(next);
         });
         const fixed = !editable(d, x, z);
         cell.disabled = fixed;
         cell.dataset.kind = kind;
-        const legend: Record<string, string> = {
-          floor: "·",
-          void: "",
-          walk: "–",
-          door: "↕",
-          platform: "◇",
-          landing: "◆",
-          stairs: "≋",
-          wall: "▰",
-          crop: "Cr",
-          counter: "Co",
-          plant: "P",
-          engine: "M",
-          locker: "L",
-          bed: "B",
-          table: "T",
-        };
         const arrow = flight
           ? d === flight.from
             ? "↑"
@@ -245,7 +311,7 @@ export function menu(
             arrow +
             (flight.to - flight.from === 2 && d !== 1 ? "2" : "")
           : (legend[kind] ?? kind);
-        if (brush.value === "stairs" && !fixed && !flight) {
+        if (brush === "stairs" && !fixed && !flight) {
           try {
             cycleStair(draft, d, x, z);
             cell.dataset.available = "yes";
@@ -261,7 +327,12 @@ export function menu(
         cell.title =
           kind +
           (flight
-            ? " " + arrow + " " + decks[flight.from] + " – " + decks[flight.to]
+            ? " " +
+              arrow +
+              " " +
+              levelName(flight.from) +
+              " – " +
+              levelName(flight.to)
             : "") +
           " · column " +
           (x + 6) +
@@ -270,14 +341,16 @@ export function menu(
           (fixed ? " · fixed" : "") +
           (here ? " · you" : "");
         cell.setAttribute("aria-label", cell.title);
+        cell.dataset.cell = x + "," + z;
         grid.append(cell);
       }
+    }
     (el("undo") as HTMLButtonElement).disabled = !undo.length;
     (el("redo") as HTMLButtonElement).disabled = !redo.length;
     message.textContent =
-      brush.value === "stairs"
+      brush === "stairs"
         ? "Teal cells have clearance. Tap another cell to check the obstruction."
-        : "Bow ↑ · Clear a tread or landing to remove its flight.";
+        : "Bow ↑ · ◆ Landing · Cyan marks your position. Dim cells are fixed.";
     try {
       validateDraft();
     } catch (e) {
@@ -294,7 +367,7 @@ export function menu(
     el("editor").hidden = false;
     draw();
   };
-  deck.onchange = brush.onchange = draw;
+  deck.onchange = draw;
   el("undo").onclick = () => {
     if (undo.length) {
       redo.push(draft);

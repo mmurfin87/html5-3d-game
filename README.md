@@ -76,12 +76,12 @@ Each slot includes your deck edits, position and stair progress, stamina, day an
 
 ## Deck editor
 
-1. Open **Menu → Edit layout**. Choose Engineering, Habitat or Greenhouse. The bow is at the top. The cyan outline marks your position.
-2. Select a brush and tap cells to place partitions, beds, tables, counters, lockers, machines, plants or crops. Use **Clear** to restore floor. Dim cells are fixed.
+1. Open **Menu → Edit layout**. Use the ↑ and ↓ buttons or arrow keys to switch between Level 1 Engineering, Level 2 Habitat and Level 3 Greenhouse. The bow is at the top. The cyan outline marks your position.
+2. Select a tool from the palette. The gold highlight stays on your tool across levels. Tap cells to place partitions, beds, tables, counters, lockers, machines, plants or crops. Use **Clear** to restore floor. Dim cells are fixed.
 3. Use **Undo**, **Redo** or **Reset all** (factory layout across all three decks). **Cancel** discards the draft. **Apply** updates the game and returns to the save slots. **Save** to keep the new layout after reload.
 4. **Export** downloads the draft as layout-only JSON. **Import** opens an exported layout for review before applying it. This replaces the whole layout, preserving your current journey.
 
-The editor keeps the cab, main entrances, outer structure, roof, exterior stairs, gangways and lower service deck fixed. It checks floor connectivity and player clearance before applying an edit.
+The editor keeps the cab, main entrances, outer structure, roof, exterior stairs, gangways and lower service deck fixed. It checks floor connectivity and player clearance before applying an edit. Columns 1–11 run left to right and rows 1–15 run from bow to stern. A red outline marks a reported obstruction or unreachable cell. Use **Show cell** if the issue is on another level.
 
 ### Stairs and platforms
 
