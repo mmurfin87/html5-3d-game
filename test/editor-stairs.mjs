@@ -15,6 +15,7 @@ import {
   changeFlight,
   validateLayout,
   cycleStair,
+  rotateStair,
 } from "../src/layout.ts";
 import { capture, decode } from "../src/saves.ts";
 import { Journey } from "../src/power.ts";
@@ -221,6 +222,45 @@ test("shared platform opens to both flights and guards their far ends", async ()
       }
     });
     assert.deepEqual(ends.sort((a,b) => a-b), [-1.46, 1.46]);
+  } finally {
+    setLayout({});
+  }
+});
+
+test("a fixed tread rotates both platforms and four turns restore the original save keys", () => {
+  const original = cycleStair({}, 0, 0, 3).plan;
+  let plan = original;
+  for (const [dx, dz] of [[1,0], [0,1], [-1,0], [0,-1]]) {
+    plan = rotateStair(plan, 0, 0, 3);
+    validateLayout(plan);
+    assert.equal(tile(0, 0, 3, plan), "stairs");
+    assert.equal(tile(0, -dx, 3-dz, plan), "landing");
+    assert.equal(tile(1, dx, 3+dz, plan), "landing");
+  }
+  assert.deepEqual(plan, original);
+  const blocked = { ...original, "1,1,3": "locker" };
+  assert.throws(() => rotateStair(blocked, 0, 0, 3), /Clear locker/);
+  assert.deepEqual(blocked, { ...original, "1,1,3": "locker" });
+  assert.throws(() => validateLayout({ "stair,0,1,-1,3,Q": "add" }), /Invalid staircase/);
+});
+
+test("rotating a shared platform carries both flights and supports sideways climbs across saves", () => {
+  const plan = rotateStair(allLevels({}, 1, 0, 0), 1, 0, 0);
+  assert.deepEqual(plan, allLevels({}, 1, 0, 0, "E"));
+  validateLayout(plan);
+  setLayout(plan);
+  try {
+    const w = new Walker({ deck: 1, x: 0, z: 0 });
+    for (let i = 0; i < 20; i++) w.step(1, 0, 1/60);
+    assert.ok(w.route);
+    const save = decode(JSON.stringify(capture(new Journey(), w, new Weather(), settings)));
+    setLayout(save.layout);
+    const back = new Walker(save.player);
+    back.route = save.route;
+    for (let i = 0; i < 30; i++) back.step(1, 0, 1/60);
+    assert.equal(back.p.deck, 2);
+    for (let i = 0; i < 110; i++) back.step(-1, 0, 1/60);
+    assert.equal(back.p.deck, 0);
   } finally {
     setLayout({});
   }

@@ -41,8 +41,8 @@ export function staircase(start: Landing, runs: [Heading, 1 | 3 | 6][]): Stairca
   return { landings, flights, shaft };
 }
 
-export function straight(l: { from: number; to: number; x: number; z: number }) {
-  return staircase({ x: l.x, z: l.z, deck: l.from }, [["N", l.to - l.from === 2 ? 6 : 3]]);
+export function straight(l: { from: number; to: number; x: number; z: number; heading?: Heading }) {
+  return staircase({ x: l.x, z: l.z, deck: l.from }, [[l.heading ?? "N", l.to - l.from === 2 ? 6 : 3]]);
 }
 
 export function turnKey(p: Landing, path: string) {

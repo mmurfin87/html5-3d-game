@@ -1,30 +1,30 @@
 import {rearStairs,switchback,roadDeck,frontStairs,ladderFoot,ladderTop,wheelStops} from "./exterior.ts";
 import { footing, snowPace, snowLimit, type Deposit } from "./snow.ts";
 import { exposed, windStep, type Wind } from "./exposure.ts";
-import { straight, connections, turns, occupies, type Landing } from "./staircase.ts";
+import { type Heading, straight, connections, turns, occupies, type Landing } from "./staircase.ts";
 import { wallBlocked } from "./walls.ts";
 import { CabDoors } from "./doors.ts";
 import { blocked, consoleEdge } from "./furniture.ts";
 export const decks = ["Engineering", "Habitat", "Greenhouse", "Roof gangway"];
 export const roofDeck = 3;
 export * from "./exterior.ts";
-export const links = [
+export const links: StairLink[] = [
   { x: -2, z: 2, from: 0, to: 1 },
   { x: 2, z: 0, from: 1, to: 2 },
   { x: 1, z: -3, from: 0, to: 2 },
 ];
 export type Position = Landing;
 
-// The lower landing is at z. Each rise takes a full grid cell toward the bow.
-export function upperZ(l: (typeof links)[number]) {
-  return l.z - (l.to - l.from) - 1;
+export function upperZ(l: StairLink) {
+  return straight(l).flights[0].end.z;
 }
 export function destinations({ x, z, deck }: Position, list = activeLinks) {
   const result: number[] = [];
   for (const l of list) {
-    if (l.x !== Math.round(x)) continue;
-    if (deck === l.from && Math.round(z) === l.z) result.push(l.to);
-    if (deck === l.to && Math.round(z) === upperZ(l)) result.push(l.from);
+    const { start, end } = straight(l).flights[0];
+    for (const p of [start, end])
+      if (p.deck === deck && p.x === Math.round(x) && p.z === Math.round(z))
+        result.push(p === start ? l.to : l.from);
   }
   return result;
 }
@@ -43,7 +43,10 @@ export function turnsFor(plan = layout) {
   return plan === layout ? activeTurns : turns(plan);
 }
 export function customPassages(p: Position, plan = layout) {
-  return turnsFor(plan).flatMap((s) => connections(s, p));
+  const routes = interiorStairs(plan).flatMap((s) => connections(s, p));
+  // At a shared landing both exits need the same directional controls.
+  return routes.some(r => r.direction.z !== r.sign || !Number.isInteger(r.end.deck) ||
+    !Number.isInteger(r.start.deck)) ? routes : [];
 }
 export function setLayout(next: Layout) {
   const nextLinks = stairsFor(next);
@@ -56,9 +59,9 @@ export function getLayout() {
   return { ...layout };
 }
 // Compact straight-link format retained for editor cycling and version 1 saves.
-export type StairLink = (typeof links)[number];
+export type StairLink = { from: number; to: number; x: number; z: number; heading?: Heading };
 export function stairKey(l: StairLink) {
-  return ["stair", l.from, l.to, l.x, l.z].join(",");
+  return ["stair", l.from, l.to, l.x, l.z].join(",") + (l.heading && l.heading !== "N" ? "," + l.heading : "");
 }
 export function stairsFor(plan: Layout = layout) {
   if (plan === layout) return activeLinks;
@@ -66,20 +69,13 @@ export function stairsFor(plan: Layout = layout) {
   for (const [key, value] of Object.entries(plan)) {
     if (!key.startsWith("stair,") || value !== "add") continue;
     const [, from, to, x, z] = key.split(",").map(Number);
-    list.push({ from, to, x, z });
+    const heading = key.split(",")[5] as Heading;
+    list.push({ from, to, x, z, ...(heading && { heading }) });
   }
   return list;
 }
 export function flightAt(d: number, x: number, z: number, list: StairLink[]) {
-  return list.find(
-    (l) =>
-      l.x === x &&
-      d >= l.from &&
-      d <= l.to &&
-      ((z === l.z && d === l.from) ||
-        (z === upperZ(l) && d === l.to) ||
-        (z < l.z && z > upperZ(l))),
-  );
+  return list.find(l => occupies(straight(l), d, x, z));
 }
 export function tile(d: number, x: number, z: number, plan = layout, paths = interiorStairs(plan)) {
   if (!Number.isInteger(d) && d < 2)
@@ -222,7 +218,7 @@ export function passage(
   for (const stairs of interiorStairs(plan)) {
     const route = connections(stairs,p).find(matches);
     if (!route) continue;
-    if (stairs.flights[0].thirds === 1) return route;
+    if (customPassages(p, plan).length) return route;
     // Straight interiors keep the original centered entry and camera controls.
     return { start: route.start, end: route.end, sign: route.sign, progress: 0 };
   }

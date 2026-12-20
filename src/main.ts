@@ -691,6 +691,7 @@ function render() {
   const depth = footing(weather.snow,walker.snowPosition);
   const pace = snowPace(depth);
   const location = frontFlight ? "Front stairs"
+    : insideFlight && Number.isInteger(walker.route!.start.deck) && Number.isInteger(walker.route!.end.deck) ? "Stairs"
     : insideFlight || (!Number.isInteger(d) && d < 2) ? "Switchback"
     : below ? (z < -9.5 ? "Service landing" : z < -7.5 ? "Electronics" : z < 2.5 ? "Service gangway" : "Motor bay")
     : flight || (d > 2 && d < roofDeck) ? "Rear stairs"
@@ -712,7 +713,7 @@ function render() {
     : eyes ? mouseLocked() ? "Esc to release mouse · F for top down"
       : hoverLook ? "Move mouse to look · F for top down"
       : "Click to capture mouse · Drag on touch · F for top down"
-    : insideFlight || custom.length ? "Follow the arrows · Turn on the striped platforms"
+    : insideFlight || custom.length ? "Follow the arrows to climb or descend"
     : d === roofDeck ? "↑ Rail MG at bow · Rail MG midway"
     : d === 1 ? "Twin turrets · Both front corners"
     : d >= 2 && z >= 7.5

@@ -1,12 +1,12 @@
 import { EditorHistory, sameLayout, type Edit } from "./editorHistory.ts";
-import { directions, occupies, turn, turns, type Landing, type Heading } from "./staircase.ts";
+import { straight, directions, occupies, turn, turns, type Landing, type Heading } from "./staircase.ts";
 import { turretEntry, faces, fittings, slots as wallSlots, wallKey } from "./walls.ts";
 import {
-  customPassages,
-  interiorStairs,
+
+  decks, interiorStairs,
   flightAt,
   stairsFor,
-  upperZ,
+  passage,
   destinations,
   getLayout,
   original,
@@ -21,7 +21,7 @@ import {
   levelName,
   tools,
   validateLayout,
-  cycleStair,
+  clockwise, rotateStair, cycleStair,
   changeFlight,
 } from "./layout.ts";
 import { decode, type capture, type SaveStore } from "./saves.ts";
@@ -181,6 +181,7 @@ export function menu(
     platform: "◇",
     landing: "◆",
     stairs: "↕",
+    rotate: "↻",
     turn: "↱",
     wall: "▰",
     crop: "Cr",
@@ -256,7 +257,7 @@ export function menu(
   }
   const choices = Object.entries(tools);
   choices.splice(1, 0, ["mounts", "Wall fittings"]);
-  choices.splice(1, 0, ["stairs", "Stairs"], ["turn","Switchback"]);
+  choices.splice(1, 0, ["stairs", "Stairs"], ["rotate", "Rotate stairs"], ["turn","Switchback"]);
   for (const [id, name] of choices) {
     const item = button(name, () => {
       if (start) commit({ draft, path: "" });
@@ -276,9 +277,11 @@ export function menu(
     label.textContent = value;
     grid.append(label);
   }
+  let facing: Heading = "N";
+  const arrows = { N:"↑", E:"→", S:"↓", W:"←" };
   const help = el("stairHelp");
   function describe() {
-    help.hidden = brush !== "stairs" && brush !== "turn";
+    help.hidden = brush !== "stairs" && brush !== "turn" && brush !== "rotate";
     if (start && start.deck !== Number(deck.value)) {
       help.hidden = false;
       help.textContent = "Switchback preview · ";
@@ -291,28 +294,29 @@ export function menu(
         : "Tap a teal arrow for landing " + (path.length+1) + " of 3. Tap the current platform to go back.";
       return;
     }
+    if (brush === "rotate") {
+      help.textContent = "Tap a tread or landing to rotate the connected stairs 90° clockwise around it.";
+      return;
+    }
     help.textContent =
       "Tap to place. Tap the same cell again to cycle " +
       (deck.value === "1"
         ? "↑ Up → ↓ Down → ↕ Through → ◆↕ All levels."
         : "one floor → express → all levels.") +
       " Blocked choices are skipped.";
+    if (brush === "stairs") help.prepend(button("↻ Climb " + arrows[facing] + " " + facing, () => {
+      facing = clockwise[facing];
+      draw();
+    }));
   }
   function validateDraft() {
     validateLayout(draft, walker.route ? undefined : walker.p);
     const r = walker.route;
-    if (r?.direction && Math.min(r.start.deck,r.end.deck) >= 0 && Math.max(r.start.deck,r.end.deck) <= 2 &&
-        !customPassages(r.start,draft).some(({end}) =>
-          end.deck === r.end.deck && end.x === r.end.x && end.z === r.end.z))
-      throw Error("Finish climbing before replacing this switchback.");
-    if (
-      r &&
-      !r.direction &&
-      r.start.deck >= 0 &&
-      r.end.deck >= 0 &&
-      !destinations(r.start, stairsFor(draft)).includes(r.end.deck)
-    )
-      throw Error("Finish climbing before replacing this staircase.");
+    if (r && Math.min(r.start.deck,r.end.deck) >= 0 && Math.max(r.start.deck,r.end.deck) <= 2) {
+      const route = passage(r.start, draft, r.sign);
+      if (!route || route.end.deck !== r.end.deck || route.end.x !== r.end.x || route.end.z !== r.end.z)
+        throw Error("Finish climbing before replacing this staircase.");
+    }
   }
   const editorState = (): Edit => ({ draft, start, path });
   function commit(next: Edit) {
@@ -412,15 +416,20 @@ export function menu(
             return;
           }
           if (shared && brush === "floor") {
-            const pair = flights.filter(
-              (l) =>
-                l.x === x &&
-                ((l.from === 1 && l.z === z) ||
-                  (l.to === 1 && upperZ(l) === z)),
-            );
+            const pair = flights.filter(l => destinations({deck:d,x,z}, [l]).length);
             change(
               pair.reduce((plan, l) => changeFlight(plan, l, false), draft),
             );
+            return;
+          }
+          if (brush === "rotate") {
+            try {
+              change(rotateStair(draft, d, x, z));
+              validateDraft();
+              message.textContent = "Stairs and platforms rotated clockwise.";
+            } catch (e) {
+              fail(e);
+            }
             return;
           }
           if (flight && brush !== "stairs") {
@@ -432,23 +441,17 @@ export function menu(
           }
           if (brush === "stairs") {
             try {
-              const { flight: l, plan, mode } = cycleStair(draft, d, x, z);
+              const { flight: l, plan, mode } = cycleStair(draft, d, x, z, facing);
               change(plan);
               validateDraft();
+              const platforms = straight(l).landings;
               if (mode === "all") {
-                message.textContent = `All levels · Engineering row ${l.z + 8} · Habitat row ${l.z + 6} · Greenhouse row ${l.z + 4}`;
-                return;
+                const middle = platforms[1];
+                const upper = stairsFor(plan).find(f => f.from === 1 && f.x === middle.x && f.z === middle.z)!;
+                platforms.push(straight(upper).landings[1]);
               }
-              message.textContent =
-                "Platforms · " +
-                levelName(l.from) +
-                " row " +
-                (l.z + 8) +
-                " and " +
-                levelName(l.to) +
-                " row " +
-                (upperZ(l) + 8) +
-                ".";
+              message.textContent = platforms.map(p =>
+                decks[p.deck] + " · column " + (p.x + 6) + ", row " + (p.z + 8)).join(" → ");
             } catch (e) {
               fail(e);
             }
@@ -463,7 +466,7 @@ export function menu(
           d === 1 &&
           x === 0 &&
           z === 0 &&
-          (brush === "stairs" || (brush === "floor" && kind === "landing"));
+          (brush === "stairs" || brush === "rotate" || (brush === "floor" && kind === "landing"));
         const fixed = !editable(d, x, z) && !spawnLanding;
         cell.disabled = !!inspecting || (brush === "mounts" ? !edge : fixed);
         cell.dataset.kind = kind;
@@ -481,9 +484,12 @@ export function menu(
             arrow +
             (flight.to - flight.from === 2 && d !== 1 ? "2" : "")
           : (legend[kind] ?? kind);
+        if (flight && kind === "stairs") cell.textContent = arrows[flight.heading ?? "N"] +
+          (flight.to - flight.from === 2 ? "2" : "");
+        if (brush === "rotate" && flight) cell.dataset.available = "yes";
         if (brush === "stairs" && !fixed && !flight) {
           try {
-            cycleStair(draft, d, x, z);
+            cycleStair(draft, d, x, z, facing);
             cell.dataset.available = "yes";
           } catch {
             /* Tap an unavailable cell to see the obstruction. */
@@ -522,7 +528,7 @@ export function menu(
             ? " · All levels · exit sideways"
             : flight
               ? " " +
-                arrow +
+                "climbs " + (flight.heading ?? "N") +
                 " " +
                 levelName(flight.from) +
                 " – " +

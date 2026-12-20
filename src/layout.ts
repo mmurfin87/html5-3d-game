@@ -1,4 +1,4 @@
-import { turns, occupies, turnKey, directions, type Landing } from "./staircase.ts";
+import { straight, type Heading, turns, occupies, turnKey, directions, type Landing } from "./staircase.ts";
 import { crossesWall, turretEntry, faces, wallKey, fittings, slots } from "./walls.ts";
 import {
   decks,
@@ -8,7 +8,7 @@ import {
   stairKey,
   stairsFor, interiorStairs,
   flightAt,
-  upperZ,
+
   baseTile,
   type StairLink,
   open,
@@ -72,17 +72,26 @@ export function validPosition(p: Position, plan: Layout) {
 
 export type StairMode = "up" | "down" | "through";
 
-// The selected cell is a tread, not the platform. Through starts on
-// the aft tread in Habitat. Both tread columns stay clear on all decks.
+export const clockwise: Record<Heading, Heading> = { N: "E", E: "S", S: "W", W: "N" };
+
+function offset(x: number, z: number, heading: Heading, steps: number) {
+  const dir = directions[heading];
+  return { x: x + steps * dir.x, z: z + steps * dir.z };
+}
+function oriented(heading: Heading) {
+  return heading === "N" ? {} : { heading };
+}
+
 export function proposed(
   d: number,
   x: number,
   z: number,
   mode: StairMode,
+  heading: Heading = "N",
 ): StairLink {
   return {
-    x,
-    z: z + 1,
+    ...offset(x, z, heading, -1),
+    ...oriented(heading),
     from: mode === "up" ? d : d - 1,
     to: mode === "down" ? d : d + 1,
   };
@@ -90,48 +99,42 @@ export function proposed(
 function clearance(plan: Layout, l: StairLink, others: StairLink[]) {
   if (l.from < 0 || l.to > 2 || l.from >= l.to)
     throw Error("Choose a direction within the three decks.");
+  const stairs = straight(l);
   for (let d = l.from; d <= l.to; d++) {
-    for (let z = l.z; z >= upperZ(l); z--) {
-      if (!flightAt(d, l.x, z, [l])) continue;
-
-      const end = z === l.z || z === upperZ(l);
+    for (const { x, z } of [...stairs.shaft, ...stairs.landings.filter(p => p.deck === d)]) {
+      const end = stairs.landings.some(p => p.deck === d && p.x === x && p.z === z);
       // The spawn must stay walkable. A landing keeps the full cell clear.
-      if (!editable(d, l.x, z) && !(end && d === 1 && l.x === 0 && z === 0))
-        throw new CellError(d, l.x, z, "Outside editable floor.");
-      if (turns(plan).some(s => occupies(s,d,l.x,z)))
-        throw new CellError(d,l.x,z,"A switchback is here.");
-      const other = flightAt(d, l.x, z, others);
+      if (!editable(d, x, z) && !(end && d === 1 && x === 0 && z === 0))
+        throw new CellError(d, x, z, "Outside editable floor.");
+      if (turns(plan).some(s => occupies(s,d,x,z)))
+        throw new CellError(d,x,z,"A switchback is here.");
+      const overlaps = others.filter(other => flightAt(d, x, z, [other]));
       // Only an incoming and an outgoing flight can share a platform.
-      if (
-        other &&
-        !(
-          end &&
-          ((d === l.from && other.to === d && upperZ(other) === z) ||
-            (d === l.to && other.from === d && other.z === z))
-        )
-      )
-        throw new CellError(d, l.x, z, "Another staircase is here.");
-      const kind = baseTile(d, l.x, z, plan);
+      const shared = end && overlaps.length === 1 &&
+        destinations({ deck: d, x, z }, overlaps).some(target => d === l.from ? target < d : target > d);
+      if (overlaps.length && !shared)
+        throw new CellError(d, x, z, "Another staircase is here.");
+      const kind = baseTile(d, x, z, plan);
       if (kind !== "floor" && !(end && kind === "platform"))
-        throw new CellError(d, l.x, z, "Clear " + kind + " first.");
+        throw new CellError(d, x, z, "Clear " + kind + " first.");
     }
   }
 }
-export function allLevels(plan: Layout, d: number, x: number, z: number) {
-  const middle = z + 2 * (d - 1);
+export function allLevels(plan: Layout, d: number, x: number, z: number, heading: Heading = "N") {
+  const middle = offset(x, z, heading, 2 * (1 - d));
   let next = plan;
   for (const l of [
-    { from: 0, to: 1, x, z: middle + 2 },
-    { from: 1, to: 2, x, z: middle },
+    { from: 0, to: 1, ...offset(middle.x, middle.z, heading, -2), ...oriented(heading) },
+    { from: 1, to: 2, ...middle, ...oriented(heading) },
   ]) {
     if (!stairsFor(next).some((other) => stairKey(other) === stairKey(l)))
       next = changeFlight(next, l, true);
   }
-  checkMiddleExit(next, x, middle);
+  checkMiddleExit(next, middle.x, middle.z);
   return next;
 }
 function checkMiddleExit(plan: Layout, x: number, z: number) {
-  if (!open(1, x - 1, z, plan) && !open(1, x + 1, z, plan))
+  if (!Object.values(directions).some(v => open(1, x + v.x, z + v.z, plan)))
     throw new CellError(
       1,
       x,
@@ -148,18 +151,33 @@ export function changeFlight(plan: Layout, l: StairLink, add: boolean) {
   else next[key] = add ? "add" : "remove";
   return next;
 }
-// Keep the selected tread under the pointer. On the top deck it is the
-// forward tread of a through flight, keeping the upper platform in place.
-export function cycleStair(plan: Layout, d: number, x: number, z: number) {
+function connected(list: StairLink[], old: StairLink) {
+  if (old.to - old.from === 2) return [old];
+  const middle = straight(old).landings.find(p => p.deck === 1)!;
+  return list.filter(l => destinations(middle, [l]).length);
+}
+
+export function rotateStair(plan: Layout, d: number, x: number, z: number) {
   const list = stairsFor(plan);
   const old = flightAt(d, x, z, list);
-  const middle = old && (old.from === 1 ? old.z : upperZ(old));
-  const pair = old && old.to - old.from === 1
-    ? list.filter(l => l.x === x && ((l.from === 1 && l.z === middle) ||
-        (l.to === 1 && upperZ(l) === middle)))
-    : [];
-  const shared = pair.length === 2 && (d !== 1 || z === middle);
-  if (old && (z === old.z || z === upperZ(old)) && !(shared && d === 1))
+  if (!old) throw Error("Tap a stair tread or platform to rotate.");
+  const group = connected(list, old);
+  let next = group.reduce((p, l) => changeFlight(p, l, false), plan);
+  for (const l of group) {
+    const heading = clockwise[l.heading ?? "N"];
+    next = changeFlight(next, { from:l.from, to:l.to, x:x-(l.z-z), z:z+(l.x-x), ...oriented(heading) }, true);
+  }
+  return next;
+}
+
+export function cycleStair(plan: Layout, d: number, x: number, z: number, facing: Heading = "N") {
+  const list = stairsFor(plan);
+  const old = flightAt(d, x, z, list);
+  const heading = old ? old.heading ?? "N" : facing;
+  const pair = old ? connected(list, old) : [];
+  const landing = old && destinations({deck:d,x,z}, [old]).length;
+  const shared = pair.length === 2 && (d !== 1 || !!landing);
+  if (landing && !(shared && d === 1))
     throw Error("Tap a tread to change the connection.");
   const modes: (StairMode | "all")[] = d === 1
     ? ["up", "down", "through", "all"]
@@ -177,15 +195,13 @@ export function cycleStair(plan: Layout, d: number, x: number, z: number) {
       if (mode === "all") {
         // Keep the outer tread under the pointer. On Habitat the same
         // cell becomes the shared platform so another tap cycles onward.
-        const habitat = z + d - 1;
-        const next = allLevels(base, 1, x, habitat);
-        const flight = { from: 0, to: 1, x, z: habitat + 2 };
+        const habitat = offset(x, z, heading, 1 - d);
+        const next = allLevels(base, 1, habitat.x, habitat.z, heading);
+        const flight = { from: 0, to: 1, ...offset(x, z, heading, -1-d), ...oriented(heading) };
         return { mode, flight, plan: next };
       }
-      const flight =
-        mode === "through"
-          ? proposed(1, x, z + (d === 2 ? 1 : 0), mode)
-          : proposed(d, x, z, mode);
+      const tread = offset(x, z, heading, mode === "through" && d === 2 ? -1 : 0);
+      const flight = proposed(mode === "through" ? 1 : d, tread.x, tread.z, mode, heading);
       return { mode, flight, plan: changeFlight(base, flight, true) };
     } catch (error) {
       obstruction ??= error;
@@ -242,10 +258,12 @@ function validateFlights(plan: Layout) {
   for (const [key, value] of Object.entries(plan)) {
     if (!key.startsWith("stair,")) continue;
     const [, from, to, x, z] = key.split(",").map(Number);
+    const heading = key.split(",")[5] as Heading | undefined;
     const builtin = links.some((l) => stairKey(l) === key);
     if (
       ![from, to, x, z].every(Number.isSafeInteger) ||
-      key !== stairKey({ from, to, x, z }) ||
+      (heading !== undefined && !Object.hasOwn(directions, heading)) ||
+      key !== stairKey({ from, to, x, z, heading }) ||
       value !== (builtin ? "remove" : "add")
     )
       throw Error("Invalid staircase.");
