@@ -1064,30 +1064,44 @@ function furnishCab(root: T.Group) {
     const width=right-left;
     const housing=new Parts();
     const black=0x10191e;
-    housing.box(0,0,-.049,width,.282,.09,radio?0x283139:dark);
-    housing.box(0,.15,-.06,.12,.055,.05,steel);
-    housing.box(0,-.14,-.046,width-.01,.009,.075,gold);
+    const height=radio ? .194:.282;
+    housing.box(0,0,-.049,width,height,.09,radio?0x22272a:dark);
+    housing.box(0,radio ? .125:.15,-.06,.12,radio ? .08:.055,.05,steel);
+    housing.box(0,-height/2,-.046,width-.01,.009,.075,radio?black:gold);
     if(radio){
-      // Recessed spectrum bezel, lower soft keys, speaker grille and VFO dial.
-      housing.box(-.069,.019,0,.283,.224,.015,black);
-      for(let k=0;k<7;k++){
-        housing.box(-.185+k*.039,-.112,.006,.03,.021,.02,k===0?red:k===6?gold:steel);
-        housing.box(.134,.061+k*.011,0,.115,.005,.009,black);
-      }
+      const box=housing.box.bind(housing);
       const knob=new T.CylinderGeometry(.5,.5,1,32).rotateX(Math.PI/2);
-      const dial=(x:number,y:number,size:number)=>{
-        housing.box(x,y,.006,size,size,.017,trim,0,knob);
-        housing.box(x,y,.023,size*.88,size*.88,.03,black,0,knob);
-        housing.box(x,y,.04,size*.63,size*.63,.006,steel,0,knob);
-        housing.box(x,y+size*.31,.045,.005,size*.21,.006,gold);
-      };
-      dial(.136,-.014,.122);
-      dial(.103,-.109,.044);
-      dial(.17,-.109,.044);
-      for(let k=0;k<24;k++){
-        const a=k*Math.PI/12;
-        housing.box(.136-.055*Math.sin(a),-.014+.055*Math.cos(a),.024,.005,.006,.025,dark,a);
+      const charcoal=0x34393d, silver=0x899699;
+      box(-.047,.002,0,.186,.128,.015,black);
+      for(const side of [-1,1]) box(side*.208,0,.002,.013,.194,.019,black);
+      function dial(x:number,y:number,size:number){
+        box(x,y,.004,size,size,.016,silver,0,knob);
+        box(x,y,.018,size*.91,size*.91,.025,black,0,knob);
+        box(x,y,.031,size*.74,size*.74,.004,charcoal,0,knob);
+        box(x,y+size*.29,.034,.003,size*.18,.003,trim);
       }
+      dial(-.171,.027,.043);
+      dial(-.171,-.036,.043);
+      dial(.076,.042,.035);
+      dial(.076,-.04,.035);
+      dial(.152,-.034,.086);
+      for(let k=0;k<32;k++){
+        const a=k*Math.PI/16;
+        box(.152-.039*Math.sin(a),-.034+.039*Math.cos(a),.02,.003,.004,.022,charcoal,a);
+      }
+      box(.172,-.048,.034,.016,.016,.003,black,0,knob);
+      for(let k=0;k<9;k++) box(.152,.023+k*.007,0,.079,.004,.011,black);
+      function key(x:number,y:number,color=charcoal){
+        box(x,y,.005,.026,.014,.016,color);
+        box(x,y,.014,.012,.002,.002,trim);
+      }
+      for(let k=0;k<6;k++) key(-.123+k*.031,-.077);
+      key(-.172,.074,red);
+      key(-.172,-.077);
+      key(.076,0);
+      key(.076,-.077);
+      box(-.1,.08,.001,.075,.009,.011,silver);
+      for(let k=0;k<5;k++) box(-.016+k*.014,.08,.003,.01,.005,.012,k===0?gold:black);
     }
     const unit=housing.finish(new T.MeshLambertMaterial());
     unit.position.set((left+right)/2,1.435,-9.29);
@@ -1096,8 +1110,8 @@ function furnishCab(root: T.Group) {
     groups.set(id,unit);
     const texture=new T.CanvasTexture(canvas);
     texture.colorSpace=T.SRGBColorSpace;
-    const face=new T.Mesh(new T.PlaneGeometry(radio ? .269 : .26,radio ? .21 : .26),new T.MeshBasicMaterial({map:texture}));
-    if(radio) face.position.set(-.069,.019,.009);
+    const face=new T.Mesh(new T.PlaneGeometry(radio ? .173 : .26,radio ? .115 : .26),new T.MeshBasicMaterial({map:texture}));
+    if(radio) face.position.set(-.047,.002,.009);
     face.name=id+".display";
     unit.add(face);
     overhead.add(unit);

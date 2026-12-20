@@ -77,3 +77,25 @@ export function elevation(hour: number, hours = 12) {
     ? Math.cos(Math.PI * distance / hours)
     : -Math.sin(Math.PI * (distance - hours / 2) / (24 - hours));
 }
+
+// Normalized ionization proxy. Both grids sample the same moving field.
+// Blend over the outer 2 km of the local 6 km radar footprint.
+export function ionosphere(seed:number, seconds:number, hour:number, road:number) {
+  const sun = elevation(hour, climate(seconds).hours);
+  function node(x:number,y:number) {
+    const wave = Math.sin(x/43000 + y/71000 - seconds/43 + seed*.013);
+    const drift = Math.cos(y/31000 - x/55000 + seconds/26 + seed*.027);
+    return .54 + .21*sun + .14*wave + .10*drift;
+  }
+  function grid(x:number,y:number,size:number) {
+    const a = Math.floor(x/size)*size, b = Math.floor(y/size)*size;
+    const row = (v:number)=>mix(node(a,v),node(a+size,v),(x-a)/size);
+    return mix(row(b),row(b+size),(y-b)/size);
+  }
+  return (x:number,y:number)=>{
+    const distance = Math.hypot(x,y-road);
+    if(distance>=6000) return grid(x,y,25000);
+    const local = grid(x,y,spacing);
+    return distance<=4000 ? local : mix(local,grid(x,y,25000),smooth((distance-4000)/2000));
+  };
+}

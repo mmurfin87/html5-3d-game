@@ -83,7 +83,7 @@ Moving storm cells bring drizzle, rain, sleet, snow, lightning and hail. Cloud c
 
 From the driver’s seat or standing beside navigation, tap the overhead radar (**P**) or radio (**R**) to open it. In first person, look up at the console and press **E**. The entire map table opens the chart.
 
-The radio monitors ten channels. The green trace shows relay beacons as peaks above a fluctuating noise floor. The gold line marks the tuned channel. Tap the spectrum in the expanded view or press **1–9** or **0** (channel 10) while driving. Electrical storms and nearby lightning can drown out a relay until the noise subsides. These are simulated identification signals without voice audio.
+The radio monitors ten channels. The green trace shows relay beacons as peaks above a fluctuating noise floor. The gold line marks the tuned channel. Tap the spectrum in the expanded view or press **1–9** or **0** (channel 10) while driving. Each station broadcasts a short voice message. Listen in the cab. Distance and ionization along the route affect reception. The ten dry recordings use the Piper Lessac medium voice. The game filters the speech and mixes in static as reception changes.
 
 Open **F8 → Instruments** or **Menu → Weather console → Instruments**. Uncheck a device to simulate a failure. **Restore all** brings every instrument online. Switches last for this session only. The console keeps showing the actual weather for comparison. The amber radar sector behind the radio mast is blind and weak distant echoes can go undetected.
 

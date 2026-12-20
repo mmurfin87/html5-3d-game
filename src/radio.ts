@@ -1,21 +1,52 @@
 import type {Weather} from "./weather.ts";
+import {ionosphere} from "./atmosphere.ts";
 
-export const channels=10;
+// East and north in km from the journey origin, followed by airtime in seconds.
+export const stations = [
+  ["Pine Ridge", -32, 75, 4.59],
+  ["Quarry", 85, 120, 4.07],
+  ["Beacon Hill", -160, 95, 3.37],
+  ["Delta Ferry", 52, 240, 4.01],
+  ["Relay Four", -230, 190, 4.06],
+  ["Copper Pass", 180, 310, 3.84],
+  ["Lake Tower", -92, 420, 4.14],
+  ["Airfield", 310, 390, 4.34],
+  ["North Point", -240, 530, 3.76],
+  ["Summit", 110, 690, 3.58],
+] as const;
+export const channels=stations.length;
 export function tune(channel:number){
   return (Math.floor(channel)-1+channels)%channels+1;
 }
 
-// Independent repeating identification bursts. Only the energy above the
-// receiver noise floor is detectable, including on the unselected channels.
-export function spectrum(time:number,seed:number,charge:number,impulse:number){
-  const staticLevel=charge*charge*(.48+.43*Math.sin(1.7*time)**2)+impulse;
-  return Array.from({length:channels},(_,i)=>{
-    const phase=(time+i*17.3+seed%97)%(31+i*3);
-    const carrier=phase<8 ? .57+.25*Math.cos(i*2+phase*.43) : 0;
+type Charge = (x:number,y:number)=>number;
+export function propagation(road:number,x:number,y:number,charge:Charge){
+  const distance=Math.hypot(x,y-road);
+  // Integrate in two stretches so even distant paths resolve the local grid.
+  const local=Math.min(6000,distance);
+  function integral(start:number,length:number,step:number){
+    const count=Math.ceil(length/step);
+    let sum=0;
+    for(let i=0;i<count;i++){
+      const f=(start+length*(i+.5)/count)/distance;
+      sum+=charge(x*f,road+(y-road)*f);
+    }
+    return count ? sum*length/count : 0;
+  }
+  const path=distance ? (integral(0,local,500)+integral(local,distance-local,12500))/distance : charge(0,road);
+  return {distance,path,strength:Math.min(1,(.15+1.25*path)/(1+distance/520000))};
+}
+
+export function spectrum(time:number,seed:number,road:number,charge:Charge){
+  return stations.map(([name,east,north,duration],i)=>{
+    const link=propagation(road,east*1000,north*1000,charge);
+    const period=19+i*1.4;
+    const phase=(time+i*17.3+seed%97)%period;
     const ripple=Math.sin(i*75.8+time*13+seed)**2;
-    const noise=Math.min(1,.04+.09*ripple+staticLevel*(.78+.34*ripple));
+    const noise=.035+.055*ripple+(1-link.path)**2*(.16+.18*Math.sin(time*1.7+i)**2);
+    const carrier=phase<duration ? link.strength*(.92+.08*Math.cos(phase*4+i)) : 0;
     const received=carrier>noise+.09;
-    return {noise,level:received?carrier:noise,received};
+    return {...link,name,phase,noise,level:received?carrier:noise,received};
   });
 }
 
@@ -23,7 +54,9 @@ export function radioReceiver(weather:Weather){
   const canvas=document.querySelector<HTMLCanvasElement>("#spectrum")!;
   const c=canvas.getContext("2d")!;
   let last=-1,selected=0,status="";
-  function update(channel:number,road:number,online=true){
+  let reception:ReturnType<typeof spectrum>[number] | undefined;
+  function update(channel:number,road:number,online:boolean,hour:number,t:number){
+    if(!online) reception=undefined;
     if(!online){
       if(!selected && status) return;
       selected=0;
@@ -36,25 +69,27 @@ export function radioReceiver(weather:Weather){
       c.fillText("MAST OFFLINE",250,220);
       return true;
     }
-    const t=weather.elapsed;
     if(selected===channel && t>=last && t-last<.1) return;
     last=t;
     selected=channel;
-    const s=weather.strike;
-    const age=weather.climateTime-s.time;
-    const impulse=s.time<0 || age<0 ? 0 :
-      1.6*Math.max(0,1-age/4)*Math.max(0,1-Math.hypot(s.originX,s.originY-road)/2000);
-    const bands=spectrum(t,weather.seed,weather.local.charge,impulse);
-    const active=bands[channel-1];
-    const label=active.received?"BEACON":active.noise>.27?"STATIC":"QUIET";
-    status="Channel "+channel+" · "+(active.received?"Relay "+channel+" identification":
-      active.noise>.27?"EM interference":"No signal")+" · Noise "+Math.round(active.noise*100)+"%";
+    const bands=spectrum(t,weather.seed,road,ionosphere(weather.seed,weather.climateTime,hour,road));
+    const active=reception=bands[channel-1];
+    const label=active.received?"RX":"SQL";
+    status="CH "+channel+" · "+active.name+" · "+Math.round(active.distance/1000)+" km\n"+
+      "Path charge "+Math.round(active.path*100)+"% · Signal "+Math.round((active.received?active.level:0)*100)+
+      "% · Noise "+Math.round(active.noise*100)+"%";
     c.fillStyle="#06141d";
     c.fillRect(0,0,500,400);
     c.textAlign="center";
     c.font="bold 53px monospace";
     c.fillStyle="#ffda85";
-    c.fillText("CH "+channel+"  "+label,250,62);
+    c.fillText((7.1+(channel-1)*.005).toFixed(3)+" MHz",185,59);
+    c.font="bold 32px monospace";
+    c.fillText(label+" "+channel,427,52);
+    for(let i=0;i<32;i++){
+      c.fillStyle=i>=active.level*32?"#243c49":i<24?"#54ffce":"#ff9944";
+      c.fillRect(12+i*15,72,11,13);
+    }
     for(let y=100;y<=340;y+=60){
       c.fillStyle="#25434c";
       c.fillRect(0,y,500,3);
@@ -89,5 +124,5 @@ export function radioReceiver(weather:Weather){
     c.stroke(signal);
     return true;
   }
-  return {canvas,update,get status(){return status;}};
+  return {canvas,update,get reception(){return reception;},get status(){return status;}};
 }

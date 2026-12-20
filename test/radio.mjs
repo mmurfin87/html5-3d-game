@@ -10,7 +10,7 @@ test("ten channels wrap and remap legacy channel saves",()=>{
 });
 
 test("all channels transmit intermittently even when another channel is selected",()=>{
-  const frames=Array.from({length:90},(_,i)=>spectrum(i,123,0,0));
+  const frames=Array.from({length:90},(_,i)=>spectrum(i,123,0,()=>.7));
   assert.equal(frames[0].length,10);
   for(let i=0;i<10;i++){
     assert.ok(frames.some(f=>f[i].received));
@@ -18,9 +18,32 @@ test("all channels transmit intermittently even when another channel is selected
   }
 });
 
-test("storm charge can mask a beacon and a strong strike masks the entire band",()=>{
-  assert.ok(spectrum(1,0,0,0)[0].received);
-  assert.ok(!spectrum(1,0,1,0)[0].received);
-  assert.ok(spectrum(1,0,0,1.6).every(b=>!b.received && b.level===b.noise));
-  assert.ok(spectrum(5,0,0,0)[0].received);
+import {ionosphere} from "../src/atmosphere.ts";
+import {propagation,stations} from "../src/radio.ts";
+import {readFileSync} from "node:fs";
+
+test("distance attenuates a carrier and depleted mid-path charge can erase it",()=>{
+  const clear=()=>.6;
+  assert.ok(propagation(0,0,10000,clear).strength>propagation(0,0,600000,clear).strength);
+  assert.ok(spectrum(1,0,0,clear)[0].received);
+  const weak=spectrum(1,0,0,(_,y)=>y>2000 && y<73000 ? 0 : .6)[0];
+  assert.ok(!weak.received && weak.level===weak.noise);
+  assert.equal(propagation(100,0,100,clear).path,.6);
+});
+
+test("local and long range ionization join continuously and evolve with sunlight",()=>{
+  const field=ionosphere(123,45,12,-3000);
+  for(const x of [0,500,4000,6000,25000,600000]){
+    assert.ok(Math.abs(field(x-.01,-3000)-field(x+.01,-3000))<.00001);
+    assert.ok(field(x,-3000)>ionosphere(123,45,0,-3000)(x,-3000));
+  }
+});
+
+test("each transmission matches a mono PCM recording",()=>{
+  stations.forEach(([,,,duration],i)=>{
+    const data=readFileSync(new URL('../public/radio/'+(i+1)+'.wav',import.meta.url));
+    assert.equal(data.toString('ascii',8,12),'WAVE');
+    assert.equal(data.readUInt16LE(22),1);
+    assert.ok(Math.abs(data.readUInt32LE(40)/data.readUInt32LE(28)-duration)<.01);
+  });
 });
