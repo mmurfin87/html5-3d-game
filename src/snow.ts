@@ -1,5 +1,5 @@
 import {eaveStep,slideGlass,eaveCount} from "./eaveSnow.ts";
-import {zones,walkStep,localSnow,drifts,spillDoors} from "./walkSnow.ts";
+import {zones,walkStep,localSnow,drifts} from "./walkSnow.ts";
 import {gridFor,roofDepth,roofStep,type RoofGrid} from "./roofSnow.ts";
 import type { Conditions } from "./fronts.ts";
 import { sectionCount, solarPose } from "./solarGeometry.ts";
@@ -38,7 +38,6 @@ export const roofIndex=surfaces.findIndex(s=>s.name==="Roof gangway");
 export function seedExterior(snow:Deposit[]) {
   seedRoof(snow);
   for(const zone of zones) if(zone!==drifts) walkStep(zone,snow,20,100,0,0);
-  spillDoors(snow);
 }
 const panes=surfaces.flatMap((s,i)=>s.kind==="glass" ? [i] : []);
 // Developer control. Add 20 cm of powder without changing the weather.
@@ -130,7 +129,6 @@ export function applySnow(snow:Deposit[], samples:SnowSample[]) {
     d.depth+=(d.mass/380-d.depth)*settle;
     if (d.mass<.0001) d.mass=d.depth=0;
   }
-  spillDoors(snow);
   for(const i of panes) slideGlass(snow,i,surfaces[i].side,surfaces[i].index);
   // Transfer a share of loose snow from windward to leeward panes
   // of equal area. The remainder blows off the vehicle.

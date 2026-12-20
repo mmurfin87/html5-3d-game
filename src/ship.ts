@@ -284,7 +284,11 @@ export class Walker {
     this.previous="";
     this.frame=this.side;
     this.running=false;
-    for(const door of this.doors.leaves)door.hold=door.open=0;
+    for (const door of this.doors.leaves) {
+      door.hold = 0;
+      door.open = this.p.deck === door.deck && Math.abs(this.p[door.axis]-door[door.axis]) < .2 &&
+        Math.hypot(this.p.x-door.x,this.p.z-door.z) < .74 ? 1 : 0;
+    }
     this.doors.step(this.p,0,0,1);
   }
 

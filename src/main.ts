@@ -84,6 +84,7 @@ vehicle.add(
   rear.base, rear.top,
   cockpit.root,
   cockpit.walls.serviceDoor,
+  cockpit.walls.greenhouseDoor,
   details,
   wheelGangs(),
   canopy,
@@ -384,6 +385,14 @@ const action = document.querySelector<HTMLElement>("#action")!;
 const footer = document.querySelector("footer")!;
 const status = document.querySelector("#deck")!,
   speed = document.querySelector("#speed")!;
+const localLock = el("localLock");
+function nearbyDoor() {
+  if (!overview && !guns.active && !cabUI.seated && !walker.route) return walker.doors.nearest(player);
+}
+localLock.onclick = () => {
+  const door = nearbyDoor();
+  if (door) door.locked = !door.locked;
+};
 addEventListener("keydown", (e) => {
   if (electrical.panel.open) {
     if (e.code === "KeyE" && !e.repeat) electrical.panel.close();
@@ -410,6 +419,7 @@ addEventListener("keydown", (e) => {
   if (e.key.startsWith("Arrow")) e.preventDefault();
 
   if (!e.repeat && !e.metaKey && !e.ctrlKey) {
+    if (e.code === "KeyL") localLock.click();
     if (e.code === "KeyE") {
       if (inEngineering()) return openCabinet();
       const handled = !overview && guns.use();
@@ -524,7 +534,7 @@ function step(dt: number) {
   const walking = x !== 0 || z !== 0;
   if (walker.doors.leaves.some(d=>d.open>0)) {
     const start=performance.now();
-    spillDoors(weather.snow,walker.doors,true);
+    spillDoors(weather.snow,walker.doors);
     stats.snowPhysicsMs+=performance.now()-start;
   }
   if (walking) {
@@ -592,6 +602,7 @@ function render() {
   levels.forEach(
     (g, i) => (g.visible = eyes || outside || (!cutaway && i <= Math.floor(walker.height))),
   );
+  cockpit.walls.greenhouseDoor.visible = levels[2].visible;
   rear.base.visible = levels[2].visible;
   rear.top.visible = rear.base.visible &&
     (eyes || outside || rearFlight || (d === 2 && Math.abs(x) > 1.25));
@@ -763,6 +774,12 @@ function render() {
   setText(status, !pace ? "Blocked · "+Math.floor(depth*100)+" cm snow" :
     walker.snowBlocked ? "Snow blocks path" :
     location + (pace<1 ? " · "+Math.floor(depth*100)+" cm snow" : ""));
+  const nearby = nearbyDoor();
+  localLock.hidden = !nearby;
+  if (nearby) {
+    const label = "L · " + (nearby.locked ? "Unlock " : "Lock ") + nearby.name;
+    if (localLock.textContent !== label) localLock.textContent = label;
+  }
   const help = overview || cabUI.seated
     ? ""
     : eyes ? mouseLocked() ? "Esc to release mouse · F for top down"
@@ -865,6 +882,7 @@ const management=menu(new LocalStore(),walker,
     walker.stamina=save.stamina;
     walker.exhausted=save.exhausted;
     walker.recoveryDelay=save.recoveryDelay;
+    for (const door of walker.doors.leaves) door.locked = save.locks.includes(door.name);
     walker.resetInput();
     side=walker.side;
     firstPerson = false;

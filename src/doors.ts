@@ -1,16 +1,37 @@
 import type { Position } from "./ship.ts";
 
 // Axis is the direction of travel. Each leaf slides one cell toward the
-// negative end of the other axis, into the adjoining wall.
+// other axis, into the adjoining wall.
 export const entrances = [
   { deck: 0, name: "Port", x: -3.5, z: -8, axis: "x" },
   { deck: 0, name: "Patio", x: 0.5, z: -8, axis: "x" },
   { deck: 0, name: "Cockpit", x: 0, z: -7.5, axis: "z" },
   { deck: -1, name: "Engineering", x: 0, z: -9.54, axis: "z" },
+  { deck: 0, name: "Port bow", x: -4, z: -7.5, axis: "z" },
+  { deck: 0, name: "Main patio", x: 3, z: -7.5, axis: "z" },
+  { deck: 2, name: "Greenhouse", x: 0, z: 7.5, axis: "z" },
+  ...[-1, 1].flatMap(side => [-5, 0, 5].map((z, i) => ({
+    deck: 0, x: side * 4.5, z, axis: "x" as const,
+    name: (side < 0 ? "Port " : "Starboard ") + ["fore", "mid", "aft"][i],
+  }))),
 ] as const;
 
 export class CabDoors {
-  readonly leaves = entrances.map((door) => ({ ...door, open: 0, hold: 0 }));
+  readonly leaves = entrances.map((door) => ({ ...door, open: 0, hold: 0, locked: false,
+    slide: door.name === "Port bow" ? 1 : -1 }));
+
+  nearest(p: Position) {
+    let range = 1.1;
+    let nearest: typeof this.leaves[number] | undefined;
+    for (const door of this.leaves) {
+      const distance = Math.hypot(p.x - door.x, p.z - door.z);
+      if (door.deck === p.deck && distance < range) {
+        nearest = door;
+        range = distance;
+      }
+    }
+    return nearest;
+  }
 
   sense(p: Position, dx: number, dz: number) {
     for (const door of this.leaves) {
@@ -19,11 +40,12 @@ export class CabDoors {
       const across = side ? p.z - door.z : p.x - door.x;
       const approaching =
         distance * (side ? dx : dz) < 0 && Math.abs(distance) < 1.25;
-      const occupied = Math.abs(distance) < 0.3;
+      // A lock waits for an occupied threshold, but cannot trigger a closed leaf.
+      const occupied = door.locked ? door.open > 0 && Math.abs(distance) < 0.2 : Math.abs(distance) < 0.3;
       if (
         p.deck === door.deck &&
         Math.abs(across) < 0.72 &&
-        (approaching || occupied)
+        ((approaching && !door.locked) || occupied)
       ) {
         door.hold = 0.32;
       }
@@ -48,8 +70,9 @@ export class CabDoors {
       const distance = side ? x - d.x : z - d.z;
       const across = side ? z - d.z : x - d.x;
       return (
-        Math.abs(distance) < radius + 0.025 &&
-        Math.abs(across + d.open) < 0.5 + radius - 1e-8
+        Math.abs(distance) < radius &&
+        Math.abs(across) < 0.5 + radius &&
+        Math.abs(across - d.slide * d.open) < 0.5 + radius - 1e-8
       );
     });
   }

@@ -77,7 +77,7 @@ for(const side of [-1,1]) for(const z of wheelStops)
 // Keep the original centre tiles first for older saves.
 // Local u runs across the aperture and v increases into the room.
 export const drifts=zone("Doorway drifts");
-function opening(deck:number,x:number,z:number,dx:number,dz:number,door?:string) {
+function opening(deck:number,x:number,z:number,dx:number,dz:number,door:string) {
   const {zone:s,tile}=at.get(key(deck,x,z))!;
   const inside:Tile=add(drifts,tile.layer,deck,x+dx,z+dz,.025);
   inside.inward={x:dx,z:dz,side:0};
@@ -95,8 +95,8 @@ function opening(deck:number,x:number,z:number,dx:number,dz:number,door?:string)
 }
 const openings=[
   opening(0,-4,-8,1,0,"Port"),opening(0,1,-8,-1,0,"Patio"),
-  opening(0,3,-8,0,1),opening(-1,0,-10,0,1,"Engineering"),opening(2,0,8,0,-1),
-  ...[-1,1].flatMap(side=>[-5,0,5].map(z=>opening(0,5*side,z,-side,0)))
+  opening(0,3,-8,0,1,"Main patio"),opening(-1,0,-10,0,1,"Engineering"),opening(2,0,8,0,-1,"Greenhouse"),
+  ...[-1,1].flatMap(side=>[-5,0,5].map((z,i)=>opening(0,5*side,z,-side,0,(side<0?"Port ":"Starboard ")+["fore","mid","aft"][i])))
 ];
 
 export const originalDriftCount=drifts.count;
@@ -109,12 +109,12 @@ for(const {inside,dx,dz,wings} of openings){
   }
 }
 
-export function spillDoors(snow:Deposit[],doors?:CabDoors,slidingOnly=false) {
+export function spillDoors(snow:Deposit[],doors:CabDoors) {
   const dest=snow[drifts.index];
   for(const {s,door,lanes,wings,dx,dz} of openings){
-    const open=door ? doors?.leaves.find(d=>d.name===door)?.open ?? 0 : 1;
+    const open=doors.leaves.find(d=>d.name===door)!.open;
     const src=snow[s.index];
-    if(!open || !src.mass || (slidingOnly && !door)) continue;
+    if(!open || !src.mass) continue;
     const outside=grid(src,s);
     let mass=0, depth=0;
     const limit=.225*(.72+.5*Math.min(1,Math.max(0,(src.temperature+8)/8)));

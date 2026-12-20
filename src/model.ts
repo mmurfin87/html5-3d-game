@@ -853,6 +853,9 @@ function cabWalls() {
   group.add(frame.finish());
   const serviceDoor = new T.Group();
   serviceDoor.position.y = -rise;
+  const greenhouseDoor = new T.Group();
+  greenhouseDoor.position.y = elevation(2);
+  const indicators: T.MeshBasicMaterial[] = [];
   const panels = entrances.map(({ x, z, axis, name, deck }) => {
     const jamb = new T.Group();
     jamb.position.set(x, 0, z);
@@ -882,16 +885,24 @@ function cabWalls() {
     }
     windowPane(panel, 0.78);
     panel.add(leaf.finish());
-    jamb.add(panel);
-    (deck === -1 ? serviceDoor : group).add(jamb);
+    const lamp = new T.MeshBasicMaterial();
+    indicators.push(lamp);
+    const strip = new T.Mesh(new T.BoxGeometry(.72, .07, .14), lamp);
+    strip.position.y = 1.58;
+    jamb.add(panel, strip);
+    (deck === -1 ? serviceDoor : deck === 2 ? greenhouseDoor : group).add(jamb);
     return panel;
   });
   return {
-    group, serviceDoor,
+    group, serviceDoor, greenhouseDoor,
     update(doors: CabDoors, full: boolean) {
       // Lower the walls in the overhead cutaway so the seat and aisle stay visible.
-      group.scale.y = serviceDoor.scale.y = full ? 1 : 0.26;
-      panels.forEach((panel, i) => (panel.position.x = -doors.leaves[i].open));
+      greenhouseDoor.scale.y = group.scale.y = serviceDoor.scale.y = full ? 1 : 0.26;
+      panels.forEach((panel, i) => {
+        const door = doors.leaves[i];
+        panel.position.x = door.slide * door.open;
+        indicators[i].color.setHex(door.locked ? (door.open ? 0xffb135 : 0xff3939) : 0x52fabc);
+      });
     },
   };
 }

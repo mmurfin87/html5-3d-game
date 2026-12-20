@@ -44,7 +44,7 @@ export function cabSpeaker(ear:Listener, speaker:Point, inCab:boolean,
   const {pan,gain}=locate(ear,speaker,2.5);
   let clarity=inCab ? 1 : .12;
   if(!inCab) for(const door of doors){
-    if(door.deck!==0 || !door.open) continue;
+    if(door.deck!==0 || door.z > -7.5 || Math.abs(door.x)>3.5 || !door.open) continue;
     const axis=door.axis;
     if((ear[axis]-door[axis])*(speaker[axis]-door[axis])>0) continue;
     const spill=locate(ear,{x:door.x,y:speaker.y,z:door.z},2).gain;

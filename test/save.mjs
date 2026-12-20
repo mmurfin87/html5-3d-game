@@ -203,7 +203,7 @@ test("roof tracks persist, invalid columns fail and a uniform older pack remains
 });
 
 import {seedExterior} from "../src/snow.ts";
-import {localSnow,zones} from "../src/walkSnow.ts";
+import {localSnow,zones,spillDoors} from "../src/walkSnow.ts";
 test("stair and deck tracks survive saves and roof-only saves retain ground snow",()=>{
   const w=new Weather();
   seedExterior(w.snow);
@@ -250,6 +250,9 @@ test("pre-doorway saves gain dry interior cells without losing exterior tracks",
 test("single-tile doorway saves preserve centre drifts and start both sides dry",()=>{
   const w=new Weather();
   seedExterior(w.snow);
+  const doors=new Walker({...spawn}).doors;
+  doors.leaves[0].open=1;
+  spillDoors(w.snow,doors);
   const save=capture(new Journey(),new Walker({...spawn}),w,{...settings});
   const zone=zones.find(s=>s.name==="Doorway drifts"),d=save.weather.snow[zone.index];
   for(const k of ["mass","depth"]){
@@ -333,4 +336,13 @@ test("old saves inherit the active lightning bolt",()=>{
   const loaded=decode(JSON.stringify(save)).weather;
   assert.deepEqual(loaded.visibleStrike,loaded.strike);
   assert.equal(loaded.boltPower,loaded.flash);
+});
+
+test("lock selections persist and older saves start unlocked", () => {
+  const walker = new Walker({...spawn});
+  walker.doors.leaves.find(d => d.name === "Greenhouse").locked = true;
+  const save = snapshot(walker);
+  assert.deepEqual(decode(JSON.stringify(save)).locks, ["Greenhouse"]);
+  delete save.locks;
+  assert.deepEqual(decode(JSON.stringify(save)).locks, []);
 });

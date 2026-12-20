@@ -140,6 +140,8 @@ Clear stretches alternate with brief storm fronts. Gusts drive the clouds and pr
 
 Three sliding doors connect the cab to the port gangway, patio and Cockpit. Each opens on approach from either side, holds while someone occupies the threshold and closes after they clear it. Leave the floor free of door swings. Full-height walls and glass enclose the seated view. Lower the walls for overhead play. Doors work with an empty traction battery so the crew can always reach the solar controls.
 
+Press L or tap the nearby lock button on either side of a door. The Survivor solar panel in the cockpit and the seated Door locks button control individual locks or all doors together. Green means unlocked, amber means waiting for the doorway to clear and red means locked. Locks persist in journey saves.
+
 ## Proposed systems for the next prototype
 
 These are design proposals. The quantities below are starting values for playtesting. The current build has no hunger, panel wear or repair costs.
@@ -293,7 +295,7 @@ Walking compresses the path and shifts snow toward its sides. Check local resist
 
 ### Stage 5C · Doorway drifts
 
-Move actual mass and volume through eleven exterior openings. The Cockpit catwalk and patio openings and the rear greenhouse entrance are always open. The cab’s port and patio doors and the Engineering door admit snow only across exposed portions of their sliding leaves. Snow can reach the first 1.8 m of sheltered floor at each entrance. Give each portal three sheltered floor cells. Snow crosses the central tile and spreads laterally into both neighbors. Taper the toes of the bank to the floor. Taper snow to the support at exposed edges of flat walkways and landings, including both ends of the wheel gangways and the front stair platforms. Keep shared edges continuous across adjacent tiles and thresholds. Leave the rest of the interior clear.
+Move actual mass and volume through eleven exterior openings. Snow enters only across the exposed portions of sliding doors. Snow can reach the first 1.8 m of sheltered floor at each entrance. Give each portal three sheltered floor cells. Snow crosses the central tile and spreads laterally into both neighbors. Taper the toes of the bank to the floor. Taper snow to the support at exposed edges of flat walkways and landings, including both ends of the wheel gangways and the front stair platforms. Keep shared edges continuous across adjacent tiles and thresholds. Leave the rest of the interior clear.
 
 The receiving floor gets no direct snowfall or wind scour. Track the snow that crosses the threshold even after the door shuts. Apply normal walking resistance, compression and displacement there. Use an assumed sheltered temperature of 8 °C for gradual thaw until a room heat model is available. Keep the new drifts in saves and initialize these sheltered cells dry for older journeys.
 

@@ -36,7 +36,7 @@ export function cabControls(
   const facing = { x: 0, z: -1 };
   function current(direct?: Target) {
     if (overview() || walker.route) return;
-    if (seated) return direct==="weather" || direct==="radio" ? direct : "seat";
+    if (seated) return direct==="solar" || direct==="weather" || direct==="radio" ? direct : "seat";
     if(!direct && walkingLook() && walk.pitch>.05){
       const aimX=walker.p.x-Math.tan(walk.yaw)*(9.29+walker.p.z);
       if(Math.cos(walk.yaw)>.65){
@@ -89,6 +89,7 @@ export function cabControls(
           "\nCruise speed applies while autopilot is on."
         );
       case "solar":
+        updateLocks();
         command.textContent = j.requested ? "Retract arrays" : "Deploy arrays";
         return (
           "Generation   +" +
@@ -145,7 +146,8 @@ export function cabControls(
       radioChannel.value=String(channel);
     }
     active = id;
-    title.textContent = targets[id].prompt;
+    el("locks").hidden = id !== "solar";
+    title.textContent = id === "solar" ? "Survivor · Solar & security" : targets[id].prompt;
     command.hidden = id !== "dash" && targets[id].action !== "configure";
     command.disabled = false;
     panelSteps.hidden = stop.hidden = id !== "nav";
@@ -233,6 +235,7 @@ export function cabControls(
       channel = tune(channel+1);
       return;
     }
+    if (seated && active === "solar") return j.command("solar");
     if (active && current(active)) j.operate(walker, overview(), active);
   };
   stop.onclick = () => {
@@ -255,6 +258,28 @@ export function cabControls(
         j.command(action);
       }
     };
+  }
+  el("security").onclick = () => use("solar");
+  const locks = walker.doors.leaves.map(door => {
+    const toggle = document.createElement("button");
+    toggle.onclick = () => { door.locked = !door.locked; };
+    el("lockList").append(toggle);
+    return {door, toggle};
+  });
+  for (const locked of [true, false]) {
+    el(locked ? "lockAll" : "unlockAll").onclick = () => {
+      for (const {door} of locks) door.locked = locked;
+    };
+  }
+  function updateLocks() {
+    for (const {door, toggle} of locks) {
+      const state = door.locked ? (door.open ? "Lock pending" : "Locked") : (door.open ? "Open" : "Unlocked");
+      const label = door.name + "\n" + state;
+      if (toggle.textContent !== label) {
+        toggle.textContent = label;
+        toggle.setAttribute("aria-pressed", String(door.locked));
+      }
+    }
   }
   el("stand").onclick = () => {
     if (seated) use();

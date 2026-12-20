@@ -14,7 +14,7 @@ test("glass, exposed decks, ground and eight individual sections retain deposits
   for(let i=0;i<100;i++) snowStep(snow,calm,1);
   assert.equal(surfaces.filter(s=>s.kind==="glass").length,20);
   assert.equal(surfaces.filter(s=>s.kind==="panel").length,8);
-  assert.ok(snow.every(s=>s.mass>0 && s.depth>0));
+  assert.ok(snow.every((s,i)=>i===drifts.index ? s.mass===0 : s.mass>0 && s.depth>0));
   assert.ok(snow[at("Port glass 3")].mass<snow[at("Ground")].mass);
   const prior=structuredClone(snow);
   snowStep(snow,{...calm,mm:0},1);
@@ -286,21 +286,24 @@ test("drifts enter open thresholds, conserve mass and remain walkable after door
   ];
   const total=()=>zones.reduce((sum,s)=>sum+snow[s.index].mass*s.count,0);
   const before=total();
-  spillDoors(snow,doors,true);
+  spillDoors(snow,doors);
   for(const p of inside) assert.equal(footing(snow,p),0);
+  assert.equal(snow[drifts.index].mass,0);
+  for(const d of doors.leaves.slice(4)) d.open=1;
+  spillDoors(snow,doors);
   for(const side of [-1,1]) for(const z of [-5,0,5])
     assert.ok(footing(snow,{deck:0,x:side*4.4,z})>0);
   assert.ok(footing(snow,{deck:2,x:0,z:7.4})>0);
   assert.ok(footing(snow,{deck:0,x:3,z:-7.4})>0);
   doors.leaves[0].open=.5;
-  spillDoors(snow,doors,true);
+  spillDoors(snow,doors);
   assert.equal(footing(snow,{...inside[0],z:-8.3}),0);
   assert.ok(footing(snow,{...inside[0],z:-7.7})>0);
   for(const d of doors.leaves) d.open=1;
-  spillDoors(snow,doors,true);
+  spillDoors(snow,doors);
   assert.ok(Math.abs(total()-before)<1e-7);
   for(const d of doors.leaves) d.open=0;
-  spillDoors(snow,doors,true);
+  spillDoors(snow,doors);
   for(const p of inside) {
     const h=footing(snow,p);
     assert.ok(h>.05 && snowPace(h)<1);
@@ -317,7 +320,9 @@ import {elevation} from "../src/model.ts";
 
 test("three sheltered cells per portal, both shoulders take real snow and the landing rim meets its support",()=>{
   const snow=newSnow();
-  for(let j=0;j<6;j++) seedExterior(snow);
+  const doors=new CabDoors();
+  for(const d of doors.leaves) d.open=1;
+  for(let j=0;j<6;j++) { seedExterior(snow); spillDoors(snow,doors); }
   assert.equal(drifts.tiles.length,33);
   const d=snow[drifts.index];
   for(const z of [-5,0,5]) for(const side of [-1,1]) for(const offset of [-1,1]){

@@ -1,3 +1,4 @@
+import { entrances } from "./doors.ts";
 import { initialAmmo, type Ammo } from "./weapons.ts";
 import {defaultRadioSound,type RadioSound} from "./radio.ts";
 import {eaveCount} from "./eaveSnow.ts";
@@ -63,6 +64,7 @@ export function capture(
     settings,
     player: { ...w.p },
     route: w.route ? structuredClone(w.route) : null,
+    locks: w.doors.leaves.filter(d => d.locked).map(d => d.name),
     stamina: w.stamina,
     exhausted: w.exhausted,
     recoveryDelay: w.recoveryDelay,
@@ -122,6 +124,8 @@ export function decode(raw: string): Save {
   const s: Save = JSON.parse(raw);
   check(s?.version === 1 && within(s.savedAt, 0, 8.64e15));
   const { journey: j, settings: v, player: p } = s;
+  if (!Object.hasOwn(s, "locks")) s.locks = [];
+  check(Array.isArray(s.locks) && s.locks.every(name => entrances.some(d => d.name === name)));
   // Older saves lifted the steps automatically while driving.
   if (j && typeof j === "object" && !Object.hasOwn(j, "stepsRequestedUp")) {
     j.stepsRequestedUp = Boolean(j.speed || j.autopilot);
