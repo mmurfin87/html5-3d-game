@@ -16,7 +16,7 @@ export function combat(scene: T.Scene, camera: T.Camera, canvas: HTMLCanvasEleme
   const el = (id: string) => document.getElementById(id)!;
   let kit = new Loadout();
   let alternate = false;
-  let armed = true;
+  let armed = false;
   const holster = el("holster");
   function toggleWeapon() {
     if (walking() && !guns.active) armed = !armed;
@@ -178,6 +178,7 @@ export function combat(scene: T.Scene, camera: T.Camera, canvas: HTMLCanvasEleme
   return { step, render, shoot, launch, reload, toggleWeapon,
     save: () => ({...kit.ammo}),
     restore(ammo?: Ammo) {
+      armed = false;
       kit = new Loadout();
       if (ammo) kit.ammo = {...ammo};
       for (const r of rounds) r.body.visible = r.blast.visible = false;

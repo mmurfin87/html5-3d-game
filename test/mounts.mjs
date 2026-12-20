@@ -233,6 +233,9 @@ test("Wheel and touch switch to empty hands without changing ammo", () => {
   const targets = { gunshot() { shots++; }, hit() {}, status: "" };
   const arsenal = combat(new T.Scene(), camera, canvas, guns, targets, () => true, () => true);
   const button = document.getElementById("holster");
+  arsenal.render();
+  assert.equal(button.textContent, "Draw shotgun");
+  arsenal.toggleWeapon();
   for (let i=0; i<3; i++)
     canvas.dispatchEvent(Object.assign(new Event("wheel"), {deltaY: 5}));
   arsenal.render();
@@ -245,4 +248,7 @@ test("Wheel and touch switch to empty hands without changing ammo", () => {
   assert.equal(button.textContent, "Holster");
   arsenal.shoot();
   assert.equal(shots, 1);
+  arsenal.restore(arsenal.save());
+  arsenal.render();
+  assert.equal(button.textContent, "Draw shotgun");
 });
