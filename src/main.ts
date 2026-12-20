@@ -335,8 +335,34 @@ controlPanel.addEventListener("close", () => {
   if (walkingLook()) captureMouse();
 });
 const mouseLocked = () => document.pointerLockElement === canvas;
-const canLook = () => !cabUI.seated && (walkingLook() || guns.active || (struggle.recoil > 0 && firstPerson && !overview)) && !document.querySelector("dialog[open]");
+const canLook = () => lab.stopStrike.hidden && !cabUI.seated && (walkingLook() || guns.active || (struggle.recoil > 0 && firstPerson && !overview)) && !document.querySelector("dialog[open]");
 let hoverLook = false;
+function setStrikeMode(active:boolean) {
+  lab.stopStrike.hidden = !active;
+  canvas.style.cursor = active ? "crosshair" : "";
+  if (active) {
+    releaseMouse();
+    lab.panel.close();
+  }
+}
+lab.startStrike.onclick = () => setStrikeMode(true);
+lab.stopStrike.onclick = () => setStrikeMode(false);
+// Capture before weapon fire, console use and camera drag handlers.
+for (const type of ["pointerdown","mousedown","click"] as const) {
+  canvas.addEventListener(type,e=>{
+    if (lab.stopStrike.hidden || e.button!==0) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (type!=="click") return;
+    const rect = canvas.getBoundingClientRect();
+    const picker = new T.Raycaster();
+    picker.setFromCamera(new T.Vector2(
+      2*(e.clientX-rect.left)/rect.width-1, 1-2*(e.clientY-rect.top)/rect.height
+    ),camera);
+    const target = zombies.strikeTarget(picker.ray);
+    if (target) zombies.groundStrike(weather.strikeAt(target.x,target.z,journey.distance),journey.distance);
+  },true);
+}
 const arsenal = combat(scene, camera, canvas, guns, zombies,
   () => !overview && !struggle.active && !cabUI.seated && !document.querySelector("dialog[open]"),
   () => !firstPerson || mouseLocked() || hoverLook,
@@ -420,6 +446,10 @@ localLock.onclick = () => {
   if (door) door.setMode(modes[(modes.indexOf(door.mode) + 1) % modes.length]);
 };
 addEventListener("keydown", (e) => {
+  if (e.code==="Escape" && !lab.stopStrike.hidden && !document.querySelector("dialog[open]")) {
+    setStrikeMode(false);
+    return;
+  }
   if (electrical.panel.open) {
     if (e.code === "KeyE" && !e.repeat) electrical.panel.close();
     return;

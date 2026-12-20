@@ -45,6 +45,7 @@ export function weatherLab(w: Weather, j: Journey, spawnGroup: (single?: boolean
         <div>
           <button class="spawn">Spawn zombie group</button>
           <button class="skitter">Spawn Skitter</button>
+          <button class="strike">Enable click-to-strike lightning</button>
           <span class="spawn-result" role="status"></span>
         </div>
         <details class="devices">
@@ -98,7 +99,11 @@ export function weatherLab(w: Weather, j: Journey, spawnGroup: (single?: boolean
   const hud = document.createElement("div");
   hud.id = "weather-readout";
   hud.hidden = true;
-  document.body.append(panel, hud);
+  const stopStrike = document.createElement("button");
+  stopStrike.id = "stop-strike";
+  stopStrike.textContent = "Lightning active · Stop (Esc)";
+  stopStrike.hidden = true;
+  document.body.append(panel, hud, stopStrike);
   const slider = panel.querySelector<HTMLInputElement>("[type=range]")!;
   const keep = panel.querySelector<HTMLInputElement>("[type=checkbox]")!;
   const rate = panel.querySelector<HTMLSelectElement>(".rate")!;
@@ -243,6 +248,8 @@ export function weatherLab(w: Weather, j: Journey, spawnGroup: (single?: boolean
   };
   return {
     panel,
+    startStrike: panel.querySelector<HTMLButtonElement>(".strike")!,
+    stopStrike,
     open() {
       clearInterval(timer);
       hud.hidden = true;

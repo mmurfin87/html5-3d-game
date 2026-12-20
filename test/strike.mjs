@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {Scene} from "three";
+import {Weather} from "../src/weather.ts";
+import {Ray,Vector3,Scene} from "three";
 import {horde} from "../src/horde.ts";
 import {discharge} from "../src/severe.ts";
 
@@ -38,4 +39,36 @@ for (const skitter of [false,true]) test("rocks hit a "+(skitter?"skitter":"zomb
   assert.ok(!group.voices[0].flight);
   for(let i=0;i<38;i++) tick(group);
   assert.match(group.status,/KILLS 1 .*FLYING DEBRIS/);
+});
+
+test("lab clicks use the road position and reject sky and distant horizon",()=>{
+  const group = horde(new Scene(),[]);
+  const ray = new Ray(new Vector3(-12,10,24),new Vector3(0,-1,0));
+  const target = group.strikeTarget(ray);
+  assert.deepEqual(target,{x:-12,z:24});
+  const w = new Weather();
+  const event = w.strikeAt(target.x,target.z,100);
+  assert.equal(event.x,-12*1.8);
+  assert.equal(event.y,76*1.8);
+  assert.equal(w.visibleStrike,event);
+  assert.equal(w.flash,1);
+  w.flash = 0;
+  assert.notEqual(w.strikeAt(-12,24,100),event);
+  assert.equal(w.flash,0);
+  assert.equal(w.boltPower,1);
+  ray.direction.y = 1;
+  assert.equal(group.strikeTarget(ray),undefined);
+  ray.direction.set(0,-.01,1).normalize();
+  assert.equal(group.strikeTarget(ray),undefined);
+});
+
+for (const skitter of [false,true]) test("clicking a "+(skitter?"skitter":"zombie")+" targets its feet",()=>{
+  const group = horde(new Scene(),[at(30,skitter)]);
+  const a = group.voices[0];
+  const ray = new Ray(a.centers[0].clone().add(new Vector3(0,0,12)),new Vector3(0,0,-1));
+  const target = group.strikeTarget(ray);
+  assert.deepEqual(target,{x:a.x,z:a.z});
+  assert.equal(a.wounded,false);
+  group.groundStrike(new Weather().strikeAt(target.x,target.z,100),100);
+  assert.equal(a.flight.lightning,"fatal");
 });

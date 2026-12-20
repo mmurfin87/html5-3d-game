@@ -675,13 +675,11 @@ export function horde(
   const ray = new T.Ray(),
     sphere = new T.Sphere(),
     point = new vector();
-  function hit(start: T.Vector3, end: T.Vector3) {
-    let nearest = start.distanceToSquared(end);
+  function trace(ray: T.Ray, nearest: number, outsideOnly = false) {
     let victim: Zombie | undefined,
       part = 0;
-    ray.origin.copy(start);
-    ray.direction.subVectors(end, start).normalize();
     for (const a of crowd) {
+      if (outsideOnly && (a.aboard || a.grabbed)) continue;
       if (a.delay > 0 || ray.distanceSqToPoint(a.centers[0]) > 1.8) continue;
       for (let j = 0; j < a.centers.length; j++) {
         if (a.missing & (1 << j)) continue;
@@ -689,7 +687,7 @@ export function horde(
         sphere.radius = j === 0 ? 0.38 : j === 1 ? 0.28 : 0.235;
         if (a.skitter) sphere.radius *= 1 - 0.6*a.tuck;
         if (!ray.intersectSphere(sphere, point)) continue;
-        const d = point.distanceToSquared(start);
+        const d = point.distanceToSquared(ray.origin);
         if (d <= nearest) {
           nearest = d;
           victim = a;
@@ -697,6 +695,12 @@ export function horde(
         }
       }
     }
+    return {victim, part};
+  }
+  function hit(start: T.Vector3, end: T.Vector3) {
+    ray.origin.copy(start);
+    ray.direction.subVectors(end, start).normalize();
+    const {victim, part} = trace(ray,start.distanceToSquared(end));
     if (!victim) return false;
     const a = victim;
     burst(a.centers[part], ray.direction, part === 1 ? 14 : 10);
@@ -729,6 +733,15 @@ export function horde(
     step,
     spawnGroup,
     groundStrike,
+    strikeTarget(ray: T.Ray) {
+      const floor = ray.intersectPlane(new T.Plane(new vector(0,1,0),-roadHeight),new vector());
+      // Aim at the feet even when a shallow viewing angle puts the ground
+      // behind the clicked head or limb.
+      const {victim} = trace(ray,floor ? floor.distanceToSquared(ray.origin) : Infinity,true);
+      const target = victim ?? floor;
+      if (target && Math.hypot(target.x,target.z)<=240/1.8)
+        return {x:target.x,z:target.z};
+    },
     spawnSkitter() {
       return spawnGroup({x: 0, z: -13, heading: 0, count: 1, skitter: true});
     },

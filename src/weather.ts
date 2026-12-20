@@ -61,6 +61,22 @@ export class Weather {
     return "";
   }
   nextStrike = 0;
+
+  strikeAt(x:number,z:number,distance:number) {
+    const y = (distance-z)*1.8;
+    this.visibleStrike = this.strike = {
+      time:this.climateTime, originX:x*1.8, originY:y, x:x*1.8, y,
+      altitude:0, intensity:1, target:"Ground",
+    };
+    this.boltPower = 1;
+    this.arcDelay = 1.65;
+    // Repeated clicks can launch bolts without strobing the whole screen.
+    if (this.nextStrike<=0) {
+      this.flash = 1;
+      this.nextStrike = 6;
+    }
+    return this.strike;
+  }
   #local = this.sample(14,0,0);
   get local() { return this.#local; }
   // Keep underlying visibility and temperature so the developer can
