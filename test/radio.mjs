@@ -115,3 +115,44 @@ test("signal overrides follow individual stations and respect silence and noise"
   event.turns=conversations[1];
   assert.deepEqual(bands(1),spectrum(1,0,0,()=>.4,event));
 });
+
+import {squelchGate} from "../src/radioAudio.ts";
+import {defaultRadioSound} from "../src/radio.ts";
+import {cabSpeaker} from "../src/acoustics.ts";
+import {CabDoors} from "../src/doors.ts";
+
+test("automatic squelch tracks noise, holds short fades and resets between calls",()=>{
+  const gate=squelchGate(), sound={...defaultRadioSound};
+  const band={clip:2,received:true,level:.3,noise:.2};
+  assert.equal(gate(band,sound,1),false);
+  assert.equal(gate({...band,noise:.1},sound,2),true);
+  assert.equal(gate(band,sound,2.1),true);
+  assert.equal(gate(band,sound,2.3),false);
+  assert.equal(gate({...band,level:1},sound,3),true);
+  assert.equal(gate({...band,clip:3},sound,3.1),false);
+  sound.auto=false;
+  assert.equal(gate(band,sound,4),true);
+  sound.squelch=31;
+  assert.equal(gate(band,sound,5),false);
+  sound.squelch=0;
+  assert.equal(gate({...band,received:false},sound,6),true);
+  assert.equal(gate(undefined,sound,7),false);
+});
+
+test("cab speaker pans with the listener and spills through the matching doorway",()=>{
+  const doors=new CabDoors().leaves;
+  const speaker={x:0,y:1.5,z:-9.29};
+  const ear={x:1,y:1.35,z:-8,rightX:1,rightZ:0};
+  const hear=()=>cabSpeaker(ear,speaker,false,doors);
+  const closed=hear();
+  assert.ok(closed.pan<0);
+  ear.rightX=-1;
+  assert.ok(hear().pan>0);
+  doors.find(d=>d.name==="Port").open=1;
+  assert.equal(hear().gain,closed.gain);
+  doors.find(d=>d.name==="Patio").open=1;
+  assert.ok(hear().gain>closed.gain && hear().cutoff>closed.cutoff);
+  const near=cabSpeaker(ear,speaker,true,doors);
+  ear.x=8;
+  assert.ok(cabSpeaker(ear,speaker,true,doors).gain<near.gain);
+});

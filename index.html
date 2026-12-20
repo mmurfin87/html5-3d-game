@@ -378,6 +378,12 @@
       dialog:has(#radar:not([hidden])) p {font-size:13px;line-height:1.45}
       #radar {font:12px monospace;color:#abccc9;text-align:center;background:#06141d;margin-top:8px;padding:6px;border-radius:8px}
       #outlook {white-space:pre-line;color:#ffdb91;line-height:1.55;padding:4px;background:#132d36}
+      #radioSound {display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center;margin:12px 0;padding:10px;background:#06141d;border-radius:8px;font-size:14px}
+      #radioSound label {display:flex;align-items:center;gap:6px}
+      #radioSound output {margin-left:auto;color:#54ffce;font:14px monospace}
+      #radioSound input {accent-color:#54dfbd}
+      #radioSound input[type=range] {display:block;width:100%;height:30px;touch-action:none;grid-column:1/-1;margin:0}
+      #radioSound input:disabled {opacity:.35}
       #radioDev {margin-top:12px;background:#06141d;padding:10px;border-radius:8px;font-size:14px}
       #radioDev summary {color:#ffca70;cursor:pointer}
       #radioDev label {display:block;margin-top:10px}
@@ -685,6 +691,14 @@
       <div id="radioPanel" hidden>
         <canvas id="spectrum" width="500" height="400" aria-label="Radio spectrum, channels one through ten"></canvas>
         Tap to tune · Peaks show active channels
+        <div id="radioSound" role="group" aria-label="Radio audio">
+          <label for="radioVolume">Volume <output id="volumeValue"></output></label>
+          <label><input type="checkbox" id="radioMute">Mute</label>
+          <input type="range" min="0" max="100" id="radioVolume">
+          <label for="squelch">Squelch <output id="squelchValue"></output></label>
+          <label><input type="checkbox" checked id="autoSquelch">Auto</label>
+          <input type="range" min="0" max="100" id="squelch" disabled>
+        </div>
         <details id="radioDev">
           <summary>Radio developer tools</summary>
           <label>Conversation<select id="radioCall"></select></label>

@@ -285,3 +285,11 @@ test("legacy driving saves resume with the front steps fully raised", () => {
   assert.equal(journey.stairLift, 1);
   assert.ok(journey.speed > 0);
 });
+
+test("radio sound settings round trip and reject invalid percentages",()=>{
+  const save=snapshot();
+  save.settings.radioSound={volume:68,muted:true,auto:false,squelch:45};
+  assert.deepEqual(decode(JSON.stringify(save)).settings.radioSound,save.settings.radioSound);
+  save.settings.radioSound.squelch=101;
+  assert.throws(()=>decode(JSON.stringify(save)));
+});

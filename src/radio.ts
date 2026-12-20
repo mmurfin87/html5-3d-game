@@ -140,9 +140,13 @@ export function spectrum(time:number,seed:number,road:number,charge:Charge,event
   });
 }
 
+export const defaultRadioSound={volume:80,muted:false,auto:true,squelch:30};
+export type RadioSound=typeof defaultRadioSound;
+
 export function radioReceiver(weather:Weather){
   const canvas=document.querySelector<HTMLCanvasElement>("#spectrum")!;
   const c=canvas.getContext("2d")!;
+  const sound={...defaultRadioSound};
   const broadcast=schedule();
   const overrides=new Map<string,number>();
   let last=-1,selected=0,status="";
@@ -224,5 +228,5 @@ export function radioReceiver(weather:Weather){
     c.stroke(signal);
     return true;
   }
-  return {canvas,update,trigger,overrides,get reception(){return reception;},get status(){return status;}};
+  return {canvas,update,trigger,overrides,sound,get reception(){return reception;},get status(){return status;}};
 }

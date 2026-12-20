@@ -1,4 +1,20 @@
-import type {spectrum} from "./radio.ts";
+import {cabSpeaker} from "./acoustics.ts";
+import type {RadioSound,spectrum} from "./radio.ts";
+
+type Band=ReturnType<typeof spectrum>[number];
+
+// Short release bridges fading without letting a previous channel open the gate.
+export function squelchGate(){
+  let until=0, lastClip:number|undefined;
+  return (band:Pick<Band,"received"|"noise"|"level"|"clip">|undefined,sound:RadioSound,now:number)=>{
+    if(!band || !sound.auto || lastClip!==band.clip) until=0;
+    lastClip=band?.clip;
+    if(!band) return false;
+    if(!sound.auto) return sound.squelch===0 || (band.received && band.level*100>=sound.squelch);
+    if(band.received && band.level>=band.noise+.12) until=now+.22;
+    return now<until;
+  };
+}
 
 export function radioAudio(ctx:AudioContext, output:GainNode, noise:AudioBuffer){
   const speech=ctx.createGain(), hiss=ctx.createGain();
@@ -7,7 +23,10 @@ export function radioAudio(ctx:AudioContext, output:GainNode, noise:AudioBuffer)
   high.type="highpass";
   high.frequency.value=310;
   low.frequency.value=2900;
-  speech.connect(high).connect(low).connect(output);
+  const gate=squelchGate();
+  const volume=ctx.createGain(), pan=ctx.createStereoPanner();
+  volume.gain.value=0;
+  speech.connect(high).connect(low).connect(volume).connect(pan).connect(output);
   hiss.connect(high);
   const staticSource=ctx.createBufferSource();
   staticSource.buffer=noise;
@@ -32,8 +51,12 @@ export function radioAudio(ctx:AudioContext, output:GainNode, noise:AudioBuffer)
   }
 
   let source:AudioBufferSourceNode|undefined, playing=0, start=0;
-  return (band:ReturnType<typeof spectrum>[number]|undefined)=>{
+  return (band:Band|undefined,sound:RadioSound,...position:Parameters<typeof cabSpeaker>)=>{
     const now=ctx.currentTime;
+    const spatial=cabSpeaker(...position);
+    const open=gate(band,sound,now) && !sound.muted;
+    volume.gain.setTargetAtTime(open ? spatial.gain*sound.volume/100 : 0,now,.015);
+    pan.pan.setTargetAtTime(spatial.pan,now,.04);
     // Keep a small rolling cache while scanning.
     if(band) for(const {clip} of band.upcoming){
       if(!pending.has(clip) && !clips.has(clip)) void load(clip);
@@ -43,7 +66,7 @@ export function radioAudio(ctx:AudioContext, output:GainNode, noise:AudioBuffer)
     const quality=band?.received ? Math.min(1,(band.level-band.noise)*1.55) : 0;
     hiss.gain.setTargetAtTime(band ? (.025+band.noise*.43)*(1-.85*quality) : 0,now,.04);
     speech.gain.setTargetAtTime(.95*quality,now,.025);
-    low.frequency.setTargetAtTime(1450+quality*1550,now,.04);
+    low.frequency.setTargetAtTime(Math.min(spatial.cutoff,1450+quality*1550),now,.04);
     // Join broadcasts in progress. Re-sync after a pause, load or time jump.
     if(source && (!band?.received || playing!==id || Math.abs(now-start-band.phase)>.25)){
       source.stop();

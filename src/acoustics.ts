@@ -36,3 +36,20 @@ export function airLevels(breeze: number, time: number, openness: number, outsid
   const fan = outside ? 0 : engineering ? 0.045 : 0.015;
   return { wind, rustle, fan };
 }
+
+// The cab shell blocks the direct path. An open door on the listener's
+// side lets sound spill into the adjoining space, strongest at the doorway.
+export function cabSpeaker(ear:Listener, speaker:Point, inCab:boolean,
+                           doors:readonly PointDoor[]){
+  const {pan,gain}=locate(ear,speaker,2.5);
+  let clarity=inCab ? 1 : .12;
+  if(!inCab) for(const door of doors){
+    if(door.deck!==0 || !door.open) continue;
+    const axis=door.axis;
+    if((ear[axis]-door[axis])*(speaker[axis]-door[axis])>0) continue;
+    const spill=locate(ear,{x:door.x,y:speaker.y,z:door.z},2).gain;
+    clarity=Math.max(clarity,.12+.88*door.open*spill);
+  }
+  return {pan,gain:gain*clarity,cutoff:650+clarity*3350};
+}
+type PointDoor = Pick<import("./doors.ts").CabDoors["leaves"][number],"deck"|"x"|"z"|"axis"|"open">;

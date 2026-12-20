@@ -659,7 +659,10 @@ function render() {
   renderer.render(scene, camera);
   const patio = d === 0 && z <= -7.5 && x >= 0.5;
   const inCab = d === 0 && z <= -7.5 && x >= -3.5 && !patio;
-  mixer?.radio(inCab ? radio.reception : undefined);
+  mixer?.radio(radio.reception,radio.sound,{
+    x:actor.position.x, y:cabUI.seated ? 1.24 : y+1.35, z:actor.position.z,
+    rightX:camera.matrixWorld.elements[0], rightZ:camera.matrixWorld.elements[2],
+  },cockpit.speaker,inCab,walker.doors.leaves);
   mixer?.update(journey, weather, walker, !shelter.indoors.value, inCab, {
     x: overview ? 0 : actor.position.x, y: overview ? 2 : actor.position.y, z: overview ? 0 : actor.position.z,
     rightX: camera.matrixWorld.elements[0], rightZ: camera.matrixWorld.elements[2],

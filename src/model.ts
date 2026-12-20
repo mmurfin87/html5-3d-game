@@ -1056,6 +1056,7 @@ function furnishCab(root: T.Group) {
     }
     mount(id, p, x, z).add(display.face);
   }
+  const speaker=new T.Vector3(.152,.051,0);
   const overhead=new T.Group();
   root.add(overhead);
   function monitor(id:"radio"|"weather",canvas:HTMLCanvasElement){
@@ -1090,7 +1091,7 @@ function furnishCab(root: T.Group) {
         box(.152-.039*Math.sin(a),-.034+.039*Math.cos(a),.02,.003,.004,.022,charcoal,a);
       }
       box(.172,-.048,.034,.016,.016,.003,black,0,knob);
-      for(let k=0;k<9;k++) box(.152,.023+k*.007,0,.079,.004,.011,black);
+      for(let k=-4;k<=4;k++) box(speaker.x,speaker.y+k*.007,0,.079,.004,.011,black);
       function key(x:number,y:number,color=charcoal){
         box(x,y,.005,.026,.014,.016,color);
         box(x,y,.014,.012,.002,.002,trim);
@@ -1105,6 +1106,7 @@ function furnishCab(root: T.Group) {
     }
     const unit=housing.finish(new T.MeshLambertMaterial());
     unit.position.set((left+right)/2,1.435,-9.29);
+    if(radio) speaker.add(unit.position);
     unit.userData.target=id;
     unit.name=id+".receiver";
     groups.set(id,unit);
@@ -1131,5 +1133,5 @@ function furnishCab(root: T.Group) {
       if (id === selected) outline.box.setFromObject(g).expandByScalar(0.012);
     }
   }
-  return { root, update, chart, stick, overhead, radarMap, radioMap, barometer:groups.get("weather")! };
+  return { root, update, chart, stick, overhead, speaker, radarMap, radioMap, barometer:groups.get("weather")! };
 }

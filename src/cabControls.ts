@@ -1,4 +1,4 @@
-import {airtime,conversations,tune,channels,type radioReceiver} from "./radio.ts";
+import {defaultRadioSound,airtime,conversations,tune,channels,type radioReceiver} from "./radio.ts";
 import type { Settings } from "./saves.ts";
 import * as T from "three";
 import { cabItems, select, targets, type Target } from "./furniture.ts";
@@ -160,6 +160,26 @@ export function cabControls(
     active = undefined;
     keys.clear();
   };
+  const volume=panel.querySelector<HTMLInputElement>("#radioVolume")!;
+  const mute=panel.querySelector<HTMLInputElement>("#radioMute")!;
+  const squelch=panel.querySelector<HTMLInputElement>("#squelch")!;
+  const auto=panel.querySelector<HTMLInputElement>("#autoSquelch")!;
+  function showSound(){
+    const sound=radio.sound;
+    volume.value=String(sound.volume);
+    mute.checked=sound.muted;
+    squelch.value=String(sound.squelch);
+    squelch.disabled=auto.checked=sound.auto;
+    panel.querySelector("output#volumeValue")!.textContent=sound.volume+"%";
+    panel.querySelector("output#squelchValue")!.textContent=sound.auto ? "Adaptive" :
+      sound.squelch ? sound.squelch+"%" : "Open";
+  }
+  volume.oninput=mute.onchange=squelch.oninput=auto.onchange=()=>{
+    Object.assign(radio.sound,{volume:volume.valueAsNumber,muted:mute.checked,
+      squelch:squelch.valueAsNumber,auto:auto.checked});
+    showSound();
+  };
+  showSound();
   const radioCall=panel.querySelector<HTMLSelectElement>("#radioCall")!;
   const radioChannel=panel.querySelector<HTMLSelectElement>("#radioChannel")!;
   conversations.forEach((turns,i)=>{
@@ -517,10 +537,12 @@ export function cabControls(
     },
     settings() {
       const { headlights, cabLight, yaw, pitch } = view;
-      return { channel, seated, headlights, cabLight, yaw, pitch };
+      return { channel, radioSound:{...radio.sound}, seated, headlights, cabLight, yaw, pitch };
     },
     restore(s: Settings) {
       channel = tune(s.channel);
+      Object.assign(radio.sound,s.radioSound ?? defaultRadioSound);
+      showSound();
       seated = s.seated;
       view.headlights = s.headlights as typeof view.headlights;
       view.cabLight = s.cabLight;

@@ -1,3 +1,4 @@
+import {defaultRadioSound,type RadioSound} from "./radio.ts";
 import {eaveCount} from "./eaveSnow.ts";
 import {zones,n,drifts,originalDriftCount} from "./walkSnow.ts";
 import {samples as roofSamples} from "./roofSnow.ts";
@@ -39,6 +40,7 @@ export interface Settings {
   run: boolean;
   seated: boolean;
   channel: number;
+  radioSound?: RadioSound;
   headlights: string;
   cabLight: boolean;
   yaw: number;
@@ -197,7 +199,13 @@ export function decode(raw: string): Save {
   for (const seed of [s.weather.seed, s.weather.stormSeed])
     check(Number.isInteger(seed) && within(seed, 0, 0xffffffff));
   check(s.weather.elapsed >= 0 && within(s.weather.climateTime,0,1e12));
+  if(v && Object.hasOwn(v,"radioSound")){
+    const sound=v.radioSound!;
+    fields(sound,defaultRadioSound);
+    check(within(sound.volume,0,100) && within(sound.squelch,0,100));
+  }
   fields(v, {
+    ...(v?.radioSound ? {radioSound:defaultRadioSound} : {}),
     overview: false,
     fast: false,
     run: false,
