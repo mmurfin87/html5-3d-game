@@ -21,6 +21,7 @@ import {storm, windshield} from "./storm.ts";
 import { cabControls } from "./cabControls.ts";
 import { Journey } from "./power.ts";
 import { solar } from "./solar.ts";
+import { gangwayPitch } from "./solarGeometry.ts";
 import { highway,type CarSurface,type CarFootprint } from "./highway.ts";
 import { atmosphere, daylightFactor } from "./sky.ts";
 import * as T from "three";
@@ -557,7 +558,9 @@ function render() {
       ? 0.01
       : walker.height > 0
         ? 0.16
-        : 0.31 + Math.min(0, walker.height) * 0.16,
+        : walker.height === 0
+          ? gangwayPitch(journey.extension)
+          : 0.31 + walker.height * 0.16,
     blend,
   );
   const center = new T.Vector3(

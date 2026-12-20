@@ -17,3 +17,8 @@ export function sectionPosition(pose: ReturnType<typeof solarPose>, side: number
     y: (sectionCount - 1 - index) * pose.gap,
   };
 }
+
+// Keep the first-floor camera below the descending port wing as it unfolds.
+export function gangwayPitch(extension: number) {
+  return 0.31 - 0.17 * solarPose(extension).slide;
+}

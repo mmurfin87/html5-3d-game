@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Box3, Matrix4, Vector3 } from "three";
+import { Box3, Matrix4, Raycaster, Vector3 } from "three";
 import { deck, rearGangway, rise } from "../src/model.ts";
 import { discharge } from "../src/severe.ts";
 import { solar } from "../src/solar.ts";
+import { gangwayPitch } from "../src/solarGeometry.ts";
 
 test("batched panels slide symmetrically and return to their starting pose", () => {
   const { root, update } = solar();
@@ -97,4 +98,25 @@ test("stern supports clear Habitat walls and the roof bow has just one guard", (
     if (box.max.z < -7.4 && box.min.y > 0 && box.max.x - box.min.x > 0.9) rails++;
   }
   assert.equal(rails, 2);
+});
+
+test("first-floor camera sees the walker under both solar wings", () => {
+  const { root, update } = solar();
+  const ray = new Raycaster();
+  assert.equal(gangwayPitch(0), 0.31);
+  for (const extension of [0, 0.4, 0.8, 0.9, 1]) {
+    update(extension);
+    root.updateMatrixWorld();
+    const pitch = gangwayPitch(extension);
+    for (const side of [-1, 1]) {
+      const camera = new Vector3().setFromSphericalCoords(16, Math.PI / 2 - pitch, side * 1.21)
+        .add(new Vector3(side * 5, 0.45, 0));
+      for (const height of [0.1, 0.8, 1.6]) {
+        const target = new Vector3(side * 5, height, 0);
+        ray.far = camera.distanceTo(target);
+        ray.set(camera, target.sub(camera).normalize());
+        assert.equal(ray.intersectObject(root).length, 0, JSON.stringify({extension, side, height}));
+      }
+    }
+  }
 });
