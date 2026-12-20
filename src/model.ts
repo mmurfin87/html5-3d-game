@@ -59,6 +59,34 @@ export class Parts {
   }
 }
 export const ridgeRise = 3.33;
+
+function habitatWalls(parts: Parts) {
+  const b = parts.box.bind(parts);
+  const height = rise - 0.22;
+  for (const side of [-1, 1]) {
+    // Timber lining fills the fixed side walls and closes behind the bunks and galley.
+    b(side * 4, height / 2, 0, 1, height, 15, 0xdcc49e);
+    b(0, height / 2, side * 7.47, 7, height, 0.06, 0xdcc49e);
+    b(side * 3.49, 0.14, 0, 0.04, 0.28, 15, 0x895635);
+
+    // Lapped aluminum courses wrap both ends at the same height as the sides.
+    function band(y: number, h: number, depth: number, color: number) {
+      b(side * (4.5 + depth / 2), y, 0, depth, h, 15, color);
+      b(0, y, side * (7.5 + depth / 2), 9, h, depth, color);
+    }
+    const pitch = height / 10;
+    for (let row = 0; row < 10; row++) {
+      const teal = row === 2 || row === 3;
+      band((row + 0.5) * pitch, pitch, 0.045, teal ? 0x398787 : 0xdeddd0);
+      band(row * pitch, 0.026, 0.075, teal ? 0x65aaa6 : 0xf5f0dd);
+    }
+    band(0.04, 0.1, 0.09, steel);
+    band(height - 0.045, 0.09, 0.09, trim);
+    for (const end of [-1, 1])
+      b(side * 4.5, height / 2, end * 7.5, 0.2, height, 0.2, trim);
+  }
+}
+
 export function deck(d: number) {
   const lights = new Parts();
   const parts = new Parts(),
@@ -176,29 +204,10 @@ export function deck(d: number) {
       if (t === "wall") {
         const edge = Math.abs(x) === 4;
         if (edge) {
-          const s = Math.sign(x);
+          if (d === 1) continue; // Built as one enclosure below.
           if (d === 2) {
             b(x, 0.12, z, 0.85, 0.24, 0.99, 0x855834);
             b(x, 0.44, z, 0.55, 0.55, 0.88, z % 2 ? 0x59821c : 0x80a934);
-          } else if (d === 1) {
-            b(x, 0.83, z, 0.96, 1.67, 1, 0xe2c9a0);
-            b(x, 0.55, z, 0.98, 0.34, 1, 0x478e8c);
-            b(x, 1.61, z, 1.03, 0.14, 1, 0xaf8760);
-            if (Math.abs(z) % 3 !== 1) {
-              b(x, 1, z, 1.01, 0.78, 0.96, 0x492d25);
-              lights.box(x, 1, z, 1.04, 0.61, 0.8, 0xffbd60);
-              b(x, 1, z, 1.07, 0.68, 0.047, 0x77422f);
-              for (const i of [-1, 1])
-                b(x, 1, z + 0.34 * i, 1.06, 0.65, 0.13, 0xa04d30);
-              b(x + s * 0.59, 1.44, z, 0.51, 0.07, 1.01, 0xc98648, -s * 0.24);
-            } else {
-              for (let i = -2; i <= 2; i++)
-                b(x, 1.04, z + i * 0.18, 0.99, 0.65, 0.02, 0xb69d7d);
-              b(x + s * 0.58, 0.39, z, 0.24, 0.28, 0.75, 0x9d4529);
-              b(x + s * 0.6, 0.58, z, 0.26, 0.21, 0.7, 0x4a792c);
-              for (let j = -1; j <= 1; j++)
-                b(x + s * 0.64, 0.74, z + j * 0.22, 0.11, 0.16, 0.1, 0xdc543c);
-            }
           } else {
             b(x, 0.82, z - 0.45, 0.88, 1.67, 0.09, dark);
             b(x, 1.58, z, 0.99, 0.14, 1, 0xb37932);
@@ -283,19 +292,7 @@ export function deck(d: number) {
         b(x, 0.64, z, 0.45, 0.025, 0.32, 0xffeac0);
         b(x + 0.28, 0.71, z - 0.22, 0.14, 0.16, 0.14, 0xde7755);
       }
-      if (Math.abs(z) === 7) {
-        if (d === 1 && Math.abs(x) < 4) {
-          b(x, 0.8, z + Math.sign(z) * 0.49, 1, 1.6, 0.04, 0xe3c690);
-          lights.box(
-            x,
-            1.1,
-            z + Math.sign(z) * 0.49,
-            0.79,
-            0.62,
-            0.055,
-            0xffc16a,
-          );
-        }
+      if (d !== 1 && Math.abs(z) === 7) {
         if (d === 0 && z === -7 && (x === 0 || x === -5 || x === 3)) continue;
         if (z === 7 && x === 0 && d >= 2) continue;
         const end = z + Math.sign(z) * 0.47;
@@ -303,6 +300,7 @@ export function deck(d: number) {
         for (const y of [0.25, 0.62]) b(x, y, end, 1, 0.06, 0.06, gold);
       }
     }
+  if (d === 1) habitatWalls(parts);
   const g = parts.finish();
   g.add(lights.finish(new T.MeshBasicMaterial()));
   g.position.y = d === roofDeck ? 2 * rise + ridgeRise : d * rise;
@@ -714,24 +712,7 @@ export function fittings() {
     light = new Parts();
   b(-1.5, 1.68, -8.45, 4.25, 0.19, 2.13, gold);
   b(-1.5, 0.69, -9.49, 3.98, 0.06, 0.08, 0x74fdfa);
-  // Riveted camper brow, storage over the cab and a striped fabric sunshade.
   for (const s of [-1, 1]) {
-    b(s * 3.87, 2.73, -7.47, 0.74, 1.69, 0.19, 0xd9b987);
-    b(s * 3.87, 2.43, -7.59, 0.8, 0.32, 0.07, 0x337879);
-    for (let j = 0; j < 4; j++) {
-      const x = s * (0.52 + j * 1.03);
-      b(x, 2.42, -7.554, 1, 0.32, 0.06, 0x307a7b);
-      b(x, 2.98, -7.56, 0.98, 0.82, 0.07, 0x604235);
-      light.box(x, 2.98, -7.61, 0.83, 0.64, 0.04, 0xffc06c);
-      b(x - 0.3, 2.98, -7.66, 0.2, 0.68, 0.04, 0xbc603e);
-      b(x + 0.3, 2.98, -7.66, 0.2, 0.68, 0.04, 0xbc603e);
-      b(x, 2.98, -7.67, 0.04, 0.68, 0.045, dark);
-      b(x, 3.48, -7.73, 0.99, 0.09, 0.52, j % 2 ? 0xc58853 : 0xe8c393);
-    }
-    for (let z = -6; z <= 6; z += 3) {
-      light.box(s * 4.66, 3.29, z, 0.16, 0.27, 0.16, 0xffc760);
-      b(s * 4.66, 3.46, z, 0.22, 0.07, 0.22, 0x74432b);
-    }
     for (let i = 0; i < 9; i++) {
       b(s * 3.69, -0.68 - i * 0.17, -8.6, 0.062, 0.07, 1.26, 0xaa651c);
     }

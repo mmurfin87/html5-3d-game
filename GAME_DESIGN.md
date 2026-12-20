@@ -10,7 +10,7 @@ The player can get up, walk through a familiar room, step onto a steel catwalk a
 
 ### Home and landscape
 
-Use the scale and exterior walkways of a Caterpillar 794 AC mining truck as a reference. The crew removed the entire dump bed. They fitted an engineering and storage deck, salvaged camper living quarters and a rooftop greenhouse to the electric chassis. Connect rooms, machinery, lookout points and weapons with doors, stairs and railed walkways. Make it possible to recognize the way home from a glance at a doorway.
+Use the scale and exterior walkways of a Caterpillar 794 AC mining truck as a reference. The crew removed the entire dump bed. They fitted an engineering and storage deck, a single enclosed Habitat deck and a rooftop greenhouse to the electric chassis. The crew wrapped all four Habitat walls in ribbed aluminum siding salvaged from RVs. A continuous teal stripe ties the walls together. The border cells are structural walls, with no individual trailer windows or entrances. Connect rooms, machinery, lookout points and weapons with doors, stairs and railed walkways. Make it possible to recognize the way home from a glance at a doorway.
 
 Earth after the collapse is lush. A clearing can be full of life and still offer almost nothing safe to eat. The families cannot settle here. The route is fixed, but the reason for choosing its destination is open. They may have heard of a region with abundant resources or learned how to farm again and need fertile soil.
 
