@@ -84,3 +84,14 @@ test("long calls keep the channel through the final word and release it after a 
   assert.ok(band.received);
   assert.equal(at(end+5).start,end+5);
 });
+
+test("manual trigger replaces an active broadcast and reschedules automatic traffic",()=>{
+  const at=schedule(()=>0);
+  const turns=conversations[6];
+  const event=at(20,{channel:10,turns});
+  assert.equal(event.channel,10);
+  assert.equal(event.turns,turns);
+  assert.equal(spectrum(21,1,0,()=>1,event)[9].clip,7);
+  assert.equal(at(100),event);
+  assert.equal(at(300).channel,1);
+});

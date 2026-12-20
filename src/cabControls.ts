@@ -1,4 +1,4 @@
-import {tune,channels,type radioReceiver} from "./radio.ts";
+import {airtime,conversations,tune,channels,type radioReceiver} from "./radio.ts";
 import type { Settings } from "./saves.ts";
 import * as T from "three";
 import { cabItems, select, targets, type Target } from "./furniture.ts";
@@ -141,6 +141,10 @@ export function cabControls(
       endPan();
     }
     el("radioPanel").hidden=id!=="radio";
+    if(id==="radio"){
+      radioChannel.value=String(channel);
+      el("radioResult").textContent="";
+    }
     active = id;
     title.textContent = targets[id].prompt;
     command.hidden = id !== "dash" && targets[id].action !== "configure";
@@ -155,6 +159,19 @@ export function cabControls(
     if(active==="nav") releaseThrottle();
     active = undefined;
     keys.clear();
+  };
+  const radioCall=panel.querySelector<HTMLSelectElement>("#radioCall")!;
+  const radioChannel=panel.querySelector<HTMLSelectElement>("#radioChannel")!;
+  conversations.forEach((turns,i)=>{
+    const seconds=Math.round(airtime(turns));
+    const duration=Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");
+    radioCall.add(new Option(turns[0].source[0]+" ↔ "+turns[1].source[0]+" · "+duration,String(i)));
+  });
+  for(let i=1;i<=channels;i++) radioChannel.add(new Option("CH "+i,String(i)));
+  panel.querySelector<HTMLButtonElement>("#radioStart")!.onclick=()=>{
+    channel=Number(radioChannel.value);
+    radio.trigger(channel,Number(radioCall.value));
+    el("radioResult").textContent="Started on CH "+channel+" · "+radioCall.selectedOptions[0].text;
   };
   radio.canvas.onclick=e=>{
     const rect=radio.canvas.getBoundingClientRect();

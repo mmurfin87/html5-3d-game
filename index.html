@@ -378,6 +378,12 @@
       dialog:has(#radar:not([hidden])) p {font-size:13px;line-height:1.45}
       #radar {font:12px monospace;color:#abccc9;text-align:center;background:#06141d;margin-top:8px;padding:6px;border-radius:8px}
       #outlook {white-space:pre-line;color:#ffdb91;line-height:1.55;padding:4px;background:#132d36}
+      #radioDev {margin-top:12px;background:#06141d;padding:10px;border-radius:8px;font-size:14px}
+      #radioDev summary {color:#ffca70;cursor:pointer}
+      #radioDev label {display:block;margin-top:10px}
+      #radioDev select {background:#132d36;color:#e1f2ec;border:1px solid #407075;padding:8px;border-radius:6px;width:100%;margin-top:4px}
+      #radioDev button {margin:10px 0 4px;width:100%}
+      #radioDev small {display:block;color:#abccc9}
       #spectrum {height:auto;cursor:pointer;margin:12px auto;width:min(100%,55dvh)}
       #radar.unavailable > :not(#scope):not(#outlook), #radar.noScan .legend {display:none}
       dialog:has(#radar:not([hidden])) form {position:absolute;top:2px;right:10px}
@@ -673,6 +679,14 @@
       <div id="radioPanel" hidden>
         <canvas id="spectrum" width="500" height="400" aria-label="Radio spectrum, channels one through ten"></canvas>
         Tap to tune · Peaks show active channels
+        <details id="radioDev">
+          <summary>Radio developer tools</summary>
+          <label>Conversation<select id="radioCall"></select></label>
+          <label>Channel<select id="radioChannel"></select></label>
+          <button type="button" id="radioStart">Tune and start conversation</button>
+          <small>Replaces the current call. Signal conditions still apply.</small>
+          <output id="radioResult" aria-live="polite"></output>
+        </details>
       </div>
       <p></p>
 <label id="navCruise"><span>Cruise</span><input type="range" class="cruise" min="0.5" max="5" step="0.1"></label>

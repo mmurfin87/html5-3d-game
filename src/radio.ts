@@ -78,7 +78,12 @@ export function schedule(random=Math.random){
   // Keep the usual cadence when possible, with at least five seconds of clear air.
   const interval=()=>Math.max(50+20*random(),airtime(event.turns)+5);
   let next=event.start+interval();
-  return (time:number)=>{
+  return (time:number,trigger?:{channel:number,turns:Turn[]})=>{
+    if(trigger){
+      // Leave a short pre-roll for the receiver to load newly selected audio.
+      event={...trigger,start:time+.6};
+      next=event.start+interval();
+    }
     while(time>=next){
       event=pick(next);
       next+=interval();
@@ -138,8 +143,15 @@ export function radioReceiver(weather:Weather){
   const c=canvas.getContext("2d")!;
   const broadcast=schedule();
   let last=-1,selected=0,status="";
+  let requested:Parameters<typeof broadcast>[1];
+  function trigger(channel:number,index:number){
+    requested={channel,turns:conversations[index]};
+  }
   let reception:ReturnType<typeof spectrum>[number] | undefined;
   function update(channel:number,road:number,online:boolean,hour:number,t:number){
+    const event=broadcast(t,requested);
+    if(requested) last=-1;
+    requested=undefined;
     if(!online) reception=undefined;
     if(!online){
       if(!selected && status) return;
@@ -156,7 +168,7 @@ export function radioReceiver(weather:Weather){
     if(selected===channel && t>=last && t-last<.1) return;
     last=t;
     selected=channel;
-    const bands=spectrum(t,weather.seed,road,ionosphere(weather.seed,weather.climateTime,hour,road),broadcast(t));
+    const bands=spectrum(t,weather.seed,road,ionosphere(weather.seed,weather.climateTime,hour,road),event);
     const active=reception=bands[channel-1];
     const label=active.received?"RX":"SQL";
     status="CH "+channel+" · "+(active.received
@@ -209,5 +221,5 @@ export function radioReceiver(weather:Weather){
     c.stroke(signal);
     return true;
   }
-  return {canvas,update,get reception(){return reception;},get status(){return status;}};
+  return {canvas,update,trigger,get reception(){return reception;},get status(){return status;}};
 }
