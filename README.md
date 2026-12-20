@@ -52,7 +52,7 @@ Interior, front and rear stairs use the same staircase, flight and landing model
 
 ## Front patio and road access
 
-Walk right out of the cab and follow the STEPS marker toward the bow. The radio mast and junction box are on the front patio rail. Hold **Left** to descend, **Right** to climb. Up and Down let you sidestep between the rails.
+Walk right out of the cab and follow the STEPS marker toward the bow. Hold **Left** to descend, **Right** to climb. Up and Down let you sidestep between the rails.
 
 At the middle landing, walk **Down** through the automatic grille door into the five-cell-wide Electronics room. Follow the open-sided gangway to the rear motors. Walk Up to return to the landing. This route stays open while driving.
 
@@ -72,7 +72,7 @@ Use **Headlights** (H) to cycle Auto, On and Off. Auto follows daylight. **Cab**
 
 Moving storm cells bring drizzle, rain, sleet, snow, lightning and hail. Cloud cover, precipitation, fog and the length of the seasonal day affect solar charging. The cab weather station reports sunrise, sunset, wind, precipitation and available sunlight.
 
-Tap the screen on the right of the cab map table or face it and press **E**. The roof scanner sweeps 6 km every five simulation seconds. Road ahead is up. Rain, snow and mixed precipitation have separate colors with stronger echoes at 3 and 15 mm/h. The dark area during startup has yet to be scanned. Dry hazards can go undetected. Temperature, humidity and pressure traces show the last minute of onboard readings. Loading a save or jumping seasons starts a new scan and history.
+Tap the screen on the right of the cab map table or face it and press **E**. The radar, wind instruments and aft radio mast each have a yellow power and electronics box facing the roof gangway. The roof scanner sweeps 6 km every five simulation seconds. Road ahead is up. Rain, snow and mixed precipitation have separate colors with stronger echoes at 3 and 15 mm/h. The dark area during startup has yet to be scanned. Dry hazards can go undetected. Temperature, humidity and pressure traces show the last minute of onboard readings. Loading a save or jumping seasons starts a new scan and history.
 
 Open **Menu → Weather console** while walking or driving, or press **F8**. The simulation resumes when the console opens. Select precipitation, pressure or visibility. Hover to inspect, tap or click to pin a location relative to the vehicle, or keep vehicle readings on the HUD. Rates use liquid-equivalent mm/h. Jumping seasons rebuilds nearby cells and changes the saved weather clock. Reduced motion disables lightning flashes and bolts.
 

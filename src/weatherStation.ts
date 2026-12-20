@@ -1,3 +1,4 @@
+import {powerBoard} from "./model.ts";
 import * as T from "three";
 import {Receiver, arc, bins, range, sweepSeconds} from "./radar.ts";
 import type {Weather} from "./weather.ts";
@@ -79,7 +80,8 @@ export function weatherStation(roof:T.Group, receiver:T.Group, weather:Weather){
     roof.add(group);
     return group;
   }
-  for(const [x,z,h] of [[.46,-5,1.74],[-.46,-3,1.6]]){
+  for(const [id,x,z,h] of [["weather.scanner",.46,-5,1.74],["weather.sensors",-.46,-3,1.6]] as const){
+    roof.add(powerBoard(id,x,z));
     box(roof,x,h/2,z,.055,h,.055,steel);
     box(roof,x,h-.08,z,.09,.14,.09,gold);
   }

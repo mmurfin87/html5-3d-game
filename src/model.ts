@@ -402,7 +402,9 @@ export function deck(d: number) {
         for (const y of [0.25, 0.62]) b(x, y, end, 1, 0.06, 0.06, gold);
       }
     }
-  return finishDeck(d, parts);
+  const level=finishDeck(d, parts);
+  if(d===roofDeck) level.add(radioMast());
+  return level;
 }
 
 export function finishDeck(d: number, parts = new Parts()) {
@@ -516,16 +518,6 @@ export function chassis() {
     drawLanding(p.deck === -2 ? lower : fixed,frontStairs,p,p.deck === -2 ? -1 : 0);
   b(3, -0.08, -10, 3, 0.16, 1, steel);
   fixed.box(3, -0.08, z, 1, 0.16, 1, steel);
-  // Railing-mounted aerial and sealed junction box.
-  b(4, -0.01, -10.46, 0.24, 0.22, 0.19, dark);
-  b(4, 1.67, -10.46, 0.055, 3.35, 0.055, steel);
-  b(4, 0.57, -10.42, 0.48, 0.42, 0.18, dark);
-  b(4, 0.57, -10.32, 0.41, 0.34, 0.04, yellow);
-  b(4.12, 0.57, -10.29, 0.045, 0.12, 0.04, steel);
-  for (let i = 0; i < 6; i++)
-    b(4, 3.1, -10.91 + i * 0.18, 0.93 - i * 0.08, 0.035, 0.035, dark);
-  b(4, 3.1, -10.46, 0.04, 0.04, 1.26, dark);
-  b(4, 3.36, -10.46, 0.09, 0.09, 0.09, 0xff482a);
   b(3, 0.61, z - 0.46, 1, 0.055, 0.06, gold);
   b(3.46, 0.61, z, 0.06, 0.055, 1, gold);
   b(4, 0.61, -10.46, 1, 0.055, 0.06, gold);
@@ -681,6 +673,36 @@ export function rearGangway() {
   const base = lower.finish(), top = upper.finish();
   base.position.y = top.position.y = 2 * rise;
   return { base, top };
+}
+
+// Mount the enclosure outboard with its service door facing the gangway.
+export function powerBoard(id:string,x:number,z:number) {
+  const p=new Parts();
+  p.box(0,0,0,.48,.42,.18,dark);
+  p.box(0,0,.10,.41,.34,.04,0xe69b18);
+  p.box(.12,0,.13,.045,.12,.04,steel);
+  const board=p.finish();
+  board.name=id+".powerBoard";
+  board.position.set(x+Math.sign(x)*.10,.55,z);
+  board.rotation.y=-Math.sign(x)*Math.PI/2;
+  return board;
+}
+
+function radioMast() {
+  const p=new Parts();
+  p.box(0,.11,0,.19,.22,.24,dark);
+  p.box(0,1.67,0,.055,3.35,.055,steel);
+  for(let i=0;i<6;i++)
+    p.box(0,3.1,-.45+i*.18,.93-i*.08,.035,.035,dark);
+  p.box(0,3.1,0,.04,.04,1.26,dark);
+  p.box(0,3.36,0,.09,.09,.09,0xff482a);
+  const mast=p.finish();
+  mast.name="radio.mast";
+  mast.position.set(.46,0,6);
+  const board=powerBoard("radio",mast.position.x,mast.position.z);
+  board.position.sub(mast.position);
+  mast.add(board);
+  return mast;
 }
 
 export function roof() {

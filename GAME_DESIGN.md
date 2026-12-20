@@ -72,7 +72,7 @@ Give each direction one meaning at a landing. On interior stairs, Up climbs towa
 
 Keep the same camera orientation on the patio, stairs, service deck and road. At Z −11, travel left from X 2 to the service landing at X 0 and left again to the road at X −2. Each flight follows the two-cell rule. Only the lower flight retracts. Road access closes while the truck moves.
 
-From the middle landing, Down leads through an automatic sliding door flush with the grille into a 5 × 2 electronics room. The battery management and motor control boards flank a one-cell open-sided gangway to the 5 × 5 rear bay. Leave a clear path between the two rear traction motors. The electronics, motors and front railing antenna box have no player controls yet.
+From the middle landing, Down leads through an automatic sliding door flush with the grille into a 5 × 2 electronics room. The battery management and motor control boards flank a one-cell open-sided gangway to the 5 × 5 rear bay. Leave a clear path between the two rear traction motors. The electronics, motors and roof gangway control boxes have no player controls yet.
 
 ### Rear greenhouse switchback
 
@@ -309,6 +309,6 @@ The weather console queues 20 climate seconds of region-wide snowfall per press.
 
 ### Stage 6 · Physical weather station and forecasts
 
-Mount a rotating radar on the top gangway clear of walkways and solar travel. Give the scanner, mast anemometer and vane, sheltered temperature and humidity probe, barometer, receiver and cab display separate component identities and mount positions. Route observations through these devices so a future failed scanner can remove radar returns while local readings remain available.
+Provide separate electronics and power control boards on the radar, weather sensor and aft radio masts facing the gangway. Mount a rotating radar on the top gangway clear of walkways and solar travel. Give the scanner, mast anemometer and vane, sheltered temperature and humidity probe, barometer, receiver and cab display separate component identities and mount positions. Route observations through these devices so a future failed scanner can remove radar returns while local readings remain available.
 
 Feed a small range-ring screen at the cab weather station with precipitation echoes from successive sweeps. Show the vehicle at center, road forward up, range and last sweep age. The developer pressure map is a diagnostic. Radar measures precipitation and can miss dry hazards. Use local history for pressure trends and successive scans for uncertain arrival windows. Distinguish stale or missing observations from clear skies. Keep the driver summary short and leave detailed trends and warnings at the station.
