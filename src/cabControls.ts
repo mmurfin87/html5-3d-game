@@ -95,6 +95,7 @@ export function cabControls(
         plan.update();
         command.textContent = j.requested ? "Retract arrays" : "Deploy arrays";
         return (
+          (j.motorOnline ? "" : "Wing drive offline · Check Engineering\n") +
           "Generation   +" +
           j.generationKW.toFixed(1) +
           " kW\nExtension   " +
@@ -489,7 +490,7 @@ export function cabControls(
     );
     show(
       "heading",
-      roadLabel(j,beatty)+" · " + (j.odometer * 0.0018).toFixed(2) + " km\n" + j.state,
+      roadLabel(j,beatty)+" · " + (j.odometer * 0.0018).toFixed(2) + " km\n" + (j.faultAlert || j.state),
     );
     updateSteps(driverSteps);
     (el("auto") as HTMLButtonElement).disabled = !j.stepsUp || !onRoad(j,beatty);

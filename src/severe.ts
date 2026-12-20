@@ -49,7 +49,14 @@ export function discharge(c: Cell, time: number, road: number, extension: number
     const side = x<0 ? -1 : 1;
     const panel = extension>.05 && Math.abs(x)>7;
     y = road + Math.max(-8,Math.min(8,y-road));
-    if (panel) {
+    if (Math.abs(x) <= 7 && Math.abs(y-road) >= 2) {
+      const aft = y < road;
+      const radar = !aft && x >= 0;
+      target = aft ? "Radio mast" : radar ? "Radar mast" : "Weather mast";
+      x = (aft || radar ? .46 : -.46) * 1.8;
+      y = road + (aft ? -6 : radar ? 5 : 3) * 1.8;
+      altitude = (4.4 + 7.13 + (aft ? 3.36 : radar ? 1.79 : 1.65)) * 1.8;
+    } else if (panel) {
       const section = Math.min(sectionCount-1,Math.floor(Math.abs(x)/11));
       const pose = solarPose(extension);
       const center = sectionPosition(pose,side,section);

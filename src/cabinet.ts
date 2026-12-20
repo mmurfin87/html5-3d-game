@@ -1,44 +1,91 @@
 import { capacityKWh, systems, wings } from "./electrical.ts";
+import { mainRating, priorities, type Priority } from "./protection.ts";
 import type { Journey } from "./power.ts";
 
 export function cabinet(journey: Journey) {
   const panel = document.querySelector<HTMLDialogElement>("#cabinet")!;
   const meter = panel.querySelector("output")!;
-  const switches = new Map<string, HTMLButtonElement>();
+  const rows: Array<(bus: Journey["bus"]) => void> = [];
+  const choice = document.createElement("label");
+  choice.textContent = "Shed first below 5 kWh ";
+  const priority = document.createElement("select");
+  for (const id of priorities) priority.add(new Option(systems[1].circuits[id], id));
+  priority.onchange = () => { journey.firstShed = priority.value as Priority; update(); };
+  choice.append(priority);
+  panel.append(choice);
+
   function update() {
     const bus = journey.bus;
+    priority.value = journey.firstShed;
     const rate = Math.abs(bus.battery).toFixed(2) + " kW";
-    const status = !bus.powered ? "Bus offline · Manual wing drive"
+    const status = !journey.mainOnline ? "Downstream feeds offline"
+      : !bus.powered ? "Battery empty · Manual wing drive"
       : bus.battery < 0 ? "Discharging " + rate + " · " + bus.runtime.toFixed(1) + " game h left"
       : bus.battery > 0 ? "Charging " + rate : "Battery idle";
     const text = "Battery " + journey.storedKWh.toFixed(1) + " / " + capacityKWh + " kWh · " + journey.batteryLabel + "%"
       + "\nSolar " + bus.solar.toFixed(2) + " kW · Load " + bus.load.toFixed(2) + " kW"
-      + "\n" + status + (!bus.auxiliary ? "\nReserve · Instruments and radio resume at 2 kWh" : "")
-      + "\nWing drive " + bus.delivered.actuator + " kW";
+      + "\n" + status + (journey.mainOnline && !bus.auxiliary ? "\nReserve · Auxiliary restart at 2 kWh" : "")
+      + (journey.shedding ? "\nFirst shed returns at 7 kWh" : "");
     if (meter.textContent !== text) meter.textContent = text;
-    for (const [id, button] of switches) {
-      if (id === "traction" || id === "radar" || id === "weather" || id === "radio") {
-        const blocked = bus.requested[id] > bus.delivered[id];
-        const label = button.dataset.label + " · " + bus.delivered[id].toFixed(2)
-          + (blocked ? " / " + bus.requested[id].toFixed(2) : "") + " kW";
-        if (button.textContent !== label) button.textContent = label;
-      }
-      const state = String(journey.circuits[id]);
-      if (button.getAttribute("aria-pressed") !== state) button.setAttribute("aria-pressed", state);
-    }
+    for (const refresh of rows) refresh(bus);
   }
+
   function breaker(parent: HTMLElement, id: string, label: string) {
-    const button = document.createElement("button");
-    button.dataset.label = label;
-    button.textContent = label;
-    button.onclick = () => {
-      journey.circuits[id] = !journey.circuits[id];
-      if (id === "traction" && !journey.circuits.traction) journey.command("stop");
+    const row = document.createElement("div");
+    row.className = "feed";
+    const info = document.createElement("span");
+    const toggle = document.createElement("button");
+    const reset = document.createElement("button");
+    reset.textContent = "Reset";
+    reset.setAttribute("aria-label", "Reset " + label);
+    reset.onclick = () => { journey.resetBreaker(id); update(); };
+    toggle.onclick = () => {
+      journey.toggleBreaker(id);
       update();
     };
-    switches.set(id, button);
-    parent.append(button);
+    row.append(info, toggle, reset);
+    parent.append(row);
+    rows.push(bus => {
+      const closed = journey.circuits[id];
+      const trip = journey.trips[id];
+      const aux = id === "radar" || id === "weather" || id === "radio";
+      const state = journey.breakerState(id, bus.auxiliary);
+      let text = label + " · " + state;
+      if (id === "main") {
+        text += "\n" + bus.load.toFixed(2) + " / " + mainRating + " kW";
+        if (journey.peakFaultKW) text += "\n" + (trip ? "F01" : "Last F01") + " · Overload at "
+          + journey.peakFaultKW.toFixed(2) + " kW" + (trip ? "\nReduce load before restarting drive." : "");
+      } else if (aux || id === "traction" || id === "actuator") {
+        text += "\n" + bus.delivered[id].toFixed(2) + " kW";
+        if (bus.requested[id] > bus.delivered[id]) text += " of " + bus.requested[id].toFixed(2) + " requested";
+        if (id === "traction" && !journey.mainOnline) text += "\nF02 · Supply lost at main breaker";
+      }
+      if (trip === "motor") {
+        text += "\nOvercurrent · Check snow and wind";
+        if (journey.motorBlocked)
+          text += "\nStill overloaded · Reset blocked";
+      }
+      if (trip === "surge") text += "\nSurge · Check exposed equipment";
+      if (info.textContent !== text) info.textContent = text;
+      if (row.dataset.status !== state) row.dataset.status = state;
+      reset.hidden = !trip;
+      reset.disabled = id === "actuator" && journey.motorBlocked;
+      const action = closed ? "Isolate" : "Connect";
+      if (toggle.textContent !== action) {
+        toggle.textContent = action;
+        toggle.setAttribute("aria-label", action + " " + label);
+        toggle.setAttribute("aria-pressed", String(closed));
+      }
+    });
   }
+  const details = document.createElement("details");
+  const summary = document.createElement("summary");
+  details.append(summary);
+  rows.push(() => {
+    const count = wings.flatMap(w => w.sections).filter(id => journey.trips[id]).length;
+    const title = "Solar sections" + (count ? " · " + count + " tripped" : "");
+    if (summary.textContent !== title) summary.textContent = title;
+  });
   for (const system of systems) {
     const rack = document.createElement("fieldset");
     const title = document.createElement("legend");
@@ -49,13 +96,8 @@ export function cabinet(journey: Journey) {
     for (const [id, label] of Object.entries(system.circuits)) breaker(rack, id, label);
     panel.append(rack);
   }
-  const details = document.createElement("details");
-  details.innerHTML = "<summary>Solar sections</summary><p>Charging requires the main solar feed. Wing actuators operate independently.</p>";
-  for (const wing of wings) {
-    const row = document.createElement("div");
-    wing.sections.forEach((id, i) => breaker(row, id, wing.name + " " + (i + 1)));
-    details.append(row);
-  }
+  for (const wing of wings)
+    wing.sections.forEach((id, i) => breaker(details, id, wing.name + " " + (i + 1)));
   panel.append(details);
   return { panel, update };
 }

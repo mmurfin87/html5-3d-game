@@ -1,3 +1,4 @@
+import { priorities, validTrip } from "./protection.ts";
 import { entrances } from "./doors.ts";
 import { initialAmmo, type Ammo } from "./weapons.ts";
 import {defaultRadioSound,type RadioSound} from "./radio.ts";
@@ -59,7 +60,7 @@ export function capture(
     version: 1,
     savedAt: Date.now(),
     layout: getLayout(),
-    journey: { ...j, circuits: {...j.circuits}, throttle: 0, steering: 0 },
+    journey: { ...j, trips: {...j.trips}, circuits: {...j.circuits}, throttle: 0, steering: 0 },
     weather: { ...weather, snow: weather.snapshotSnow(), strike: {...weather.strike}, cells: structuredClone(weather.cells) },
     settings,
     player: { ...w.p },
@@ -147,7 +148,15 @@ export function decode(raw: string): Save {
     Object.assign(j,{steering:0,lateral:0,yaw:0,turnStart:0,spurOrigin:0});
   if (j && typeof j === "object" && !Object.hasOwn(j,"reversed")) j.reversed = false;
   if (j && typeof j === "object" && !Object.hasOwn(j,"longitudinal")) Object.assign(j,{longitudinal:0,blocked:false});
+  if (j && typeof j === "object" && !Object.hasOwn(j, "trips")) {
+    Object.assign(j, {trips: defaults.trips, peakFaultKW: 0, shedding: false, firstShed: defaults.firstShed});
+    if (j.circuits && typeof j.circuits === "object")
+      Object.assign(j.circuits, {main: true, actuator: true});
+  }
   fields(j, defaults);
+  fields(j.trips, defaults.trips);
+  check(!Array.isArray(j.trips) && Object.entries(j.trips).every(([id, cause]) => validTrip(id, cause)));
+  check(priorities.includes(j.firstShed) && j.peakFaultKW >= 0);
   fields(j.circuits, defaults.circuits);
   check(!Array.isArray(j.circuits));
   // Saves predating the atmosphere have only the storm timer.

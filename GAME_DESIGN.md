@@ -254,7 +254,7 @@ Keep instruments readable as the world disappears. Target 300–600 m in light r
 
 Sample precipitation at the vortex so a driver outside the rain can see curtains around the funnel. At touchdown, a soft shadow anchors a skirt of dust on dry ground. Rain suppresses dust and shifts its color toward spray. Regional snow cover turns the plume pale and reduces visible debris. Stronger shear lifts more fragments higher in two spirals. Solid fragments disappear in ground fog before the suspended plume. Reduced motion freezes the curtains and plume and hides fragments.
 
-Resolve the nearest active charged cell within 1.2 km on climate ticks, with at least nine climate seconds between strikes. A ground leader within 72 m can attach to greenhouse framing or an exposed solar section. Record the component and world coordinates without applying damage. Thunder travels at 343 m/s. At accelerated time throttle sound and flashes independently from the recorded discharge. Reduced motion hides bolts, flashes, funnel rotation and debris.
+Resolve the nearest active charged cell within 1.2 km on climate ticks, with at least nine climate seconds between strikes. A ground leader within 72 m can attach to greenhouse framing, a roof mast or an exposed solar section. Record the component and world coordinates. Direct mast and panel strikes trip the corresponding feed. The frame is grounded. Thunder travels at 343 m/s. At accelerated time throttle sound and flashes independently from the recorded discharge. Reduced motion hides bolts, flashes, funnel rotation and debris.
 
 Spring and summer favor charged storms, hail and rare rotating cells. Track lightning origin, endpoint, time, intensity and exposed component hit. Include cloud flashes, ground strikes, vehicle strikes and distance-delayed thunder. Keep real-time flash limits and reduced-motion suppression even at 8×.
 
@@ -351,7 +351,7 @@ The Cockpit occupies level 01. Engineering sits below the cab behind the grille.
 | Port · Factory | Battery management, traction motors, dashboard, navigation and autopilot, retractable front steps |
 | Starboard · Survivor retrofit | Solar charging and wing drives, radar, weather sensors, receiver and display, radio, Habitat and Greenhouse systems |
 
-The main bus uses a provisional 500 kWh bank and 80 kW peak solar output. Saves retain percentage charge. Ten simulation seconds represent an hour. Acceleration adds to rolling and aerodynamic demand. Healthy radar, weather instruments and radio draw 1.5, 0.25 and 0.25 kW respectively. Wing motion draws 2 kW. A low reserve disconnects auxiliary instruments below 0.5 kWh until the bank recovers to 2 kWh. Traction, charging, individual photovoltaic sections, radar, weather instruments and radio have saved switches. Habitat and Greenhouse loads will come with the thermal simulation. A section disconnect removes its share of generation without disabling the wing drive.
+The main bus uses a provisional 500 kWh bank and 80 kW peak solar output. Saves retain percentage charge. Ten simulation seconds represent an hour. Acceleration adds to rolling and aerodynamic demand. Healthy radar, weather instruments and radio draw 1.5, 0.25 and 0.25 kW respectively. Unloaded wing motion draws 2 kW. A low reserve disconnects auxiliary instruments below 0.5 kWh until the bank recovers to 2 kWh. Traction, charging, individual photovoltaic sections, radar, weather instruments and radio have saved switches. Habitat and Greenhouse loads will come with the thermal simulation. A section disconnect removes its share of generation without disabling the wing drive.
 
 ### Stage 7A · Component foundation
 
@@ -370,6 +370,12 @@ Connect solar arrays, a battery bank and a future backup generator to a main bus
 | Auxiliary | Radar scanning, radio reception and transmission, moving solar actuators, weapons and other active equipment |
 
 ### Stage 7C · Engineering controls
+
+The aft wall carries a factory switchboard and a salvaged retrofit bank. Read and operate their handles in first person or use the detailed cabinet. The factory controller records peak load and differentiates main overload F01 from downstream supply loss F02. Retrofit labels identify the affected circuit and broad fault class. Lightning opens the struck section or mast circuit independently of visual flash limits.
+
+Prototype ratings use 55 kW of delivered load on the main bus and 6 kW for the shared wing motors. A moving wing adds 4 kW at 20 kg/m² of snow on the heavier wing or a 100 km/h gust at full extension. Wind pressure scales with speed squared and exposed area. Check the branch before the main. A normal full acceleration peaks near 50 kW of traction, leaving room for 2 kW of instruments and 2 kW of unloaded wing movement. A heavily loaded motor can exceed the remaining margin. Main trips cancel drive. Manual isolation and breaker latches persist separately.
+
+Choose the first auxiliary branch to disconnect below 5 kWh and restore it at 7 kWh. The deeper reserve disconnects the remaining auxiliary loads below 0.5 kWh and restores them at 2 kWh. The following thermal tradeoffs depend on later stages.
 
 Place a breaker cabinet in Engineering. Show live generation, demand by circuit, battery charge or discharge rate, estimated runtime at current draw and fault indicators. Let the player isolate branches, reset breakers and choose which loads shed first when power runs short. Distinguish deliberate isolation, automatic shedding and fault trips so the player can diagnose a dark console.
 

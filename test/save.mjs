@@ -386,3 +386,22 @@ test("off-road position and heading round trip and old road saves still load",()
   delete save.journey.blocked;
   assert.equal(decode(JSON.stringify(save)).journey.longitudinal,0);
 });
+
+test("breaker latches and priorities persist, migrate and reject impossible faults", () => {
+  const save = snapshot(), j = save.journey;
+  j.trips.radio = "surge";
+  j.firstShed = "weather";
+  const loaded = decode(JSON.stringify(save)).journey;
+  assert.equal(loaded.trips.radio, "surge");
+  assert.equal(loaded.firstShed, "weather");
+  j.trips.radio = "motor";
+  assert.throws(() => decode(JSON.stringify(save)));
+  for (const key of ["trips","firstShed","shedding","peakFaultKW"]) delete j[key];
+  delete j.circuits.main;
+  delete j.circuits.actuator;
+  j.circuits.radio = false;
+  const legacy = decode(JSON.stringify(save)).journey;
+  assert.ok(legacy.circuits.main && legacy.circuits.actuator);
+  assert.equal(legacy.circuits.radio, false);
+  assert.equal(legacy.trips.radio, "");
+});

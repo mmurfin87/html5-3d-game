@@ -14,10 +14,10 @@ export const wings = [-1, 1].map(side => {
 
 export const systems = [
   { origin: "Factory", location: "Port rack", circuits: {
-    traction: "Traction motors",
+    main: "Main bus", traction: "Traction motors",
   }, equipment: { battery: "Battery management", dash: "Dashboard", nav: "Navigation", steps: "Front steps" } },
   { origin: "Survivor", location: "Starboard rack", circuits: {
-    solar: "Solar charging", radar: "Weather radar", weather: "Weather instruments", radio: "Radio mast",
+    solar: "Solar charging", actuator: "Wing motors", radar: "Weather radar", weather: "Weather instruments", radio: "Radio mast",
   }, equipment: { wings: "Solar wing controls", habitat: "Habitat", greenhouse: "Greenhouse" } },
 ] as const;
 
@@ -58,16 +58,16 @@ export function feed(id: Device) {
 }
 
 export function balance(circuits: Record<string, boolean>, healthy: Record<Device, boolean>,
-  stored: number, solar: number, traction: number, moving: boolean, reserve: boolean) {
-  const requested = { traction, radar: 0, weather: 0, radio: 0, actuator: moving ? 2 : 0 };
+  stored: number, solar: number, traction: number, motorKW: number, reserve: boolean) {
+  const requested = { traction, radar: 0, weather: 0, radio: 0, actuator: motorKW };
   for (const id of devices) if (healthy[id]) requested[feed(id)] += deviceKW[id];
   const delivered = { ...requested };
-  for (const id of ["traction", "radar", "weather", "radio"] as const)
+  for (const id of ["traction", "radar", "weather", "radio", "actuator"] as const)
     if (!circuits[id]) delivered[id] = 0;
   // Reserve the last 0.5 kWh for propulsion and wing travel.
   const demand = delivered.traction + delivered.radar + delivered.weather + delivered.radio + delivered.actuator;
-  const auxiliary = stored >= (reserve ? 2 : .5);
-  const powered = stored > 0 || solar >= (auxiliary ? demand : delivered.traction + delivered.actuator);
+  const auxiliary = circuits.main && stored >= (reserve ? 2 : .5);
+  const powered = circuits.main && (stored > 0 || solar >= (auxiliary ? demand : delivered.traction + delivered.actuator));
   if (!auxiliary) delivered.radar = delivered.weather = delivered.radio = 0;
   if (!powered) {
     delivered.traction = delivered.radar = delivered.weather = delivered.radio = delivered.actuator = 0;

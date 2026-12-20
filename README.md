@@ -60,9 +60,15 @@ Interior, front and rear stairs use the same staircase, flight and landing model
 
 Walk right out of the cab and follow the STEPS marker toward the bow. Hold **Left** to descend, **Right** to climb. Up and Down let you sidestep between the rails.
 
-At the middle landing, walk **Down** through the automatic grille door into the five-cell-wide Engineering room. Press **E** or tap **Electrical** here to open the breaker cabinet. The port rack controls factory traction. Switching it off stops the truck and disengages autopilot. The starboard rack controls survivor solar charging, weather radar, instruments and radio. Expand **Solar sections** to disconnect individual panels without stopping deployment. Switch settings persist across saves.
+At the middle landing, walk **Down** through the automatic grille door into the five-cell-wide Engineering room. In first person face aft toward the motor bay. Aim at a handle on either side of the passage and press **E** or tap the highlighted action to isolate, connect or reset it. An upright handle is connected, a lowered handle is isolated and a centered handle has tripped. The lamps show whether power is available. Tap **Diagnostics** or look away from the handles and press **E** to open the cabinet. The port rack controls factory traction. Switching it off stops the truck and disengages autopilot. The starboard rack controls survivor solar charging, weather radar, instruments and radio. Expand **Solar sections** to disconnect individual panels without stopping deployment. Switch settings persist across saves.
 
-Engineering shows stored energy, solar generation, live demand and estimated game hours at current net draw. When a load is blocked, its two readings show delivered and requested kW. The 500 kWh bank reserves its last 0.5 kWh for propulsion and solar movement. Radar, instruments and radio reconnect at 2 kWh if their switches are on. At zero charge, deploying the wings takes 15 seconds at normal speed using the manual backup.
+Engineering shows stored energy, solar generation, live demand and estimated game hours at current net draw. When a load is blocked, its two readings show delivered and requested kW. Choose radar, weather or radio to shed first below 5 kWh. It reconnects at 7 kWh. The 500 kWh bank reserves its last 0.5 kWh for propulsion and solar movement. Other auxiliary feeds reconnect at 2 kWh. A tripped or manually isolated circuit stays open. At zero charge, deploying the wings takes 15 seconds at normal speed using the manual backup.
+
+**Troubleshooting in Engineering**
+
+- **F01** records the peak load that opened the 55 kW main breaker. **F02** on traction indicates loss of upstream power. Reset the main and restart driving after the wings finish moving. Normal acceleration alone stays below the limit.
+- **Surge** follows a direct hit on a roof mast or exposed solar section. Check the affected branch, including the eight small switches under the retrofit rack. Resetting a breaker leaves any separate device fault intact.
+- **Overcurrent** stops both wing motors in place. Wait for gusts to ease or snow to slide or melt before resetting. A pending movement resumes on reset. The charging circuit is separate.
 
 Follow the open-sided gangway to the rear motors. Walk Up to return to the landing. This route stays open while driving.
 

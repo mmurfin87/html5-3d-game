@@ -1,6 +1,7 @@
-import { instruments } from "./devices.ts";
+import { mainRating, motorDemand, motorRating, newTrips, strikeCircuit, type Priority } from "./protection.ts";
+import { devices, instruments } from "./devices.ts";
 import { sectionCount } from "./solarGeometry.ts";
-import { balance, capacityKWh, connectedCircuits, kwPerPercentPerSecond, secondsPerHour, solarFraction } from "./electrical.ts";
+import { feed, balance, capacityKWh, connectedCircuits, kwPerPercentPerSecond, secondsPerHour, solarFraction } from "./electrical.ts";
 import { select, type Target } from "./furniture.ts";
 import type { Walker } from "./ship.ts";
 // A game hour lasts ten seconds at normal simulation speed.
@@ -23,6 +24,60 @@ export class Journey {
   get sunrise() { return 12-(this.#sun?.hours ?? 12)/2; }
   get sunset() { return 24-this.sunrise; }
   circuits = connectedCircuits();
+  trips = newTrips();
+  firstShed: Priority = "radar";
+  shedding = false;
+  peakFaultKW = 0;
+  #snowLoad = 0;
+  #gust = 0;
+  setWingLoad(snowKgM2: number, gustKmh: number) {
+    this.#snowLoad = snowKgM2;
+    this.#gust = gustKmh;
+  }
+  get motorKW() {
+    return motorDemand(this.#snowLoad, this.#gust, this.extension);
+  }
+  lightning(target: string) {
+    const id = strikeCircuit(target);
+    if (id && this.circuits[id]) this.trips[id] = "surge";
+  }
+  get mainOnline() { return this.circuits.main && !this.trips.main; }
+  get driveOnline() { return this.mainOnline && this.circuits.traction; }
+  get motorOnline() { return this.mainOnline && this.circuits.actuator && !this.trips.actuator; }
+  get effective() {
+    const feeds = { ...this.circuits };
+    for (const id in feeds) if (!this.mainOnline || this.trips[id]) feeds[id] = false;
+    if (this.shedding) feeds[this.firstShed] = false;
+    return feeds;
+  }
+  breakerState(id: string, auxiliary: boolean) {
+    if (this.trips[id]) return "Tripped";
+    if (!this.circuits[id]) return "Isolated";
+    if (!this.mainOnline) return "Bus open";
+    if (id.includes(".pv.") && !this.circuits.solar) return "Feed open";
+    if (id === "radar" || id === "weather" || id === "radio") {
+      if (!auxiliary || (this.shedding && this.firstShed === id)) return "Shed";
+      if (devices.some(d => feed(d) === id && !this.healthy[d])) return "Device fault";
+    }
+    return "Connected";
+  }
+  toggleBreaker(id: string) {
+    this.circuits[id] = !this.circuits[id];
+    if (!this.driveOnline) this.command("stop");
+  }
+  get motorBlocked() {
+    return this.motorKW >= motorRating && this.extension !== Number(this.requested);
+  }
+  resetBreaker(id: string) {
+    if (!this.trips[id]) return;
+    if (id === "actuator" && this.motorBlocked) return;
+    this.trips[id] = "";
+  }
+  get faultAlert() {
+    if (this.trips.main) return "Main bus tripped";
+    if (this.trips.actuator) return "Wing motors tripped";
+    return Object.values(this.trips).some(Boolean) ? "Breaker tripped" : "";
+  }
   hour = 14;
   day = 1;
   charge = 52;
@@ -57,7 +112,7 @@ export class Journey {
   turnStart = 0;
   spurOrigin = 0;
   manual(value: number, steering = 0) {
-    if (!this.stepsUp || !this.circuits.traction) return;
+    if (!this.stepsUp || !this.driveOnline) return;
     this.throttle = Math.max(-1, Math.min(1, value));
     this.steering = Math.max(-1, Math.min(1, steering));
     if (this.throttle || this.steering) this.autopilot = false;
@@ -88,25 +143,26 @@ export class Journey {
       this.#accelerationKW = 0;
     }
     if (control === "solar") this.requested = !this.requested;
-    if (control === "nav" && this.circuits.traction && this.stepsUp) this.autopilot = !this.autopilot;
+    if (control === "nav" && this.driveOnline && this.stepsUp) this.autopilot = !this.autopilot;
   }
   get daylight() {
     return this.hour >= this.sunrise && this.hour < this.sunset;
   }
   get solar() {
     return this.extension === 1 && this.daylight
-      ? (this.#sun ? this.#sun.irradiance / 1000 : Math.sin(((this.hour - 6) * Math.PI) / 12)) * 1.6 * solarFraction(this.circuits, this.#cover)
+      ? (this.#sun ? this.#sun.irradiance / 1000 : Math.sin(((this.hour - 6) * Math.PI) / 12)) * 1.6 * solarFraction(this.effective, this.#cover)
       : 0;
   }
   get storedKWh() { return capacityKWh * this.charge / 100; }
   get generationKW() { return this.solar * kwPerPercentPerSecond; }
   get driveKW() { return this.draw * kwPerPercentPerSecond + this.#accelerationKW; }
   get bus() {
-    return balance(this.circuits, this.healthy, this.storedKWh, this.generationKW,
-      this.driveKW, this.extension !== Number(this.requested), this.reserve);
+    return balance(this.effective, this.healthy, this.storedKWh, this.generationKW,
+      this.driveKW, this.extension !== Number(this.requested) ? this.motorKW : 0, this.reserve);
   }
   get state() {
-    if (!this.circuits.traction) return "Traction isolated";
+    if (!this.mainOnline) return this.trips.main ? "Main breaker tripped" : "Main isolated";
+    if (!this.driveOnline) return "Traction isolated";
     if (!this.charge) return "Battery empty";
     if (!this.stepsUp) {
       if (this.stepsRequestedUp) return "Raising steps";
@@ -123,7 +179,7 @@ export class Journey {
       this.hour -= 24;
       this.day++;
     }
-    if (!this.circuits.traction || !this.charge || !this.stepsUp) this.command("stop");
+    if (!this.driveOnline || !this.charge || !this.stepsUp) this.command("stop");
     const target = this.autopilot
       ? Math.max(0.5, Math.min(5, this.cruise))
       : this.throttle * 5;
@@ -138,11 +194,22 @@ export class Journey {
       1,
       Math.max(0, this.stairLift + (this.stepsRequestedUp ? 1 : -1) * dt * 1.5),
     );
-    const bus = this.bus;
+    this.shedding = this.storedKWh < (this.shedding ? 7 : 5);
+    const moving = this.extension !== Number(this.requested);
+    if (moving && this.motorOnline && this.charge > 0 && this.motorKW >= motorRating)
+      this.trips.actuator = "motor";
+    // Branch protection opens first. Only actual remaining loads reach the bus.
+    let bus = this.bus;
+    if (bus.load > mainRating) {
+      this.peakFaultKW = bus.load;
+      this.trips.main = "overload";
+      this.command("stop");
+      bus = this.bus;
+    }
     // Manual backup prevents stranding an empty truck with its wings folded.
-    this.reserve = !bus.auxiliary;
+    if (this.mainOnline) this.reserve = !bus.auxiliary;
     const travel = bus.powered ? 3 : 15;
-    this.extension = Math.max(
+    if (this.motorOnline) this.extension = Math.max(
       0,
       Math.min(1, this.extension + ((this.requested ? 1 : -1) * dt) / travel),
     );

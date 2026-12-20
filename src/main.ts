@@ -1,3 +1,4 @@
+import { switchboard } from "./switchboard.ts";
 import {Obstacles} from "./obstacles.ts";
 import {highwayTileLength} from "./exterior.ts";
 import { modes } from "./doors.ts";
@@ -18,7 +19,7 @@ import {weatherStation} from "./weatherStation.ts";
 import {localSnow,spillDoors} from "./walkSnow.ts";
 import {tread} from "./roofSnow.ts";
 import { FrameStats } from "./performance.ts";
-import { sectionCover, solarCover, roofIndex, footing, snowPace, snowReport } from "./snow.ts";
+import { wingLoad, sectionCover, solarCover, roofIndex, footing, snowPace, snowReport } from "./snow.ts";
 import { snowCover } from "./snowCover.ts";
 import { shelterFog } from "./shelterFog.ts";
 import { reading } from "./atmosphere.ts";
@@ -78,6 +79,8 @@ let seatBlend=0, frameSeconds=0;
 
 const arrays = solar();
 const truck = chassis();
+const boards = switchboard(journey);
+truck.service.add(boards.root);
 const { body, wheels, stairs, shell } = truck;
 const levels = decks.map((_, i) => deck(i));
 const { actor, limbs } = person();
@@ -382,7 +385,7 @@ runButton.onclick = () => {
 const electrical = cabinet(journey);
 const breakers = document.querySelector<HTMLButtonElement>("#breakers")!;
 function inEngineering() {
-  return !overview && !walker.route && !walker.side && player.deck === -1
+  return !overview && !struggle.active && !walker.route && !walker.side && player.deck === -1
     && player.z >= -9.5 && player.z < -7.5;
 }
 function openCabinet() {
@@ -392,6 +395,15 @@ function openCabinet() {
   electrical.panel.showModal();
 }
 breakers.onclick = openCabinet;
+const lever = document.querySelector<HTMLButtonElement>("#lever")!;
+function useLever() {
+  const aim = walkingLook() && inEngineering() ? boards.target(camera) : undefined;
+  if (!aim) return false;
+  if (journey.trips[aim.id]) journey.resetBreaker(aim.id);
+  else journey.toggleBreaker(aim.id);
+  return true;
+}
+lever.onclick = useLever;
 const action = document.querySelector<HTMLElement>("#action")!;
 const footer = document.querySelector("footer")!;
 const status = document.querySelector("#deck")!,
@@ -435,6 +447,7 @@ addEventListener("keydown", (e) => {
     if (e.code === "KeyO") manualDoor.click();
     if (e.code === "KeyL") localLock.click();
     if (e.code === "KeyE") {
+      if (useLever()) return;
       if (inEngineering()) return openCabinet();
       const handled = !overview && guns.use();
       if (!handled) cabUI.use();
@@ -483,7 +496,11 @@ function step(dt: number) {
   const steps = fast ? 8 : 1;
   for (let i = 0; i < steps; i++) {
     const weatherStart=performance.now();
+    const previousStrike = weather.strike;
     weather.step(dt/steps,steps,lab.rate(),journey.hour,journey.distance*1.8,journey.extension,stats);
+    if (weather.strike !== previousStrike) journey.lightning(weather.strike.target);
+    const { surface, gust } = weather.local;
+    journey.setWingLoad(wingLoad(weather.snow), Math.hypot(surface.east, surface.forward) * gust);
     stats.weatherMs+=performance.now()-weatherStart;
     journey.setSun(weather.local,sectionCover(weather.snow, panelSnow));
     const extension=journey.extension;
@@ -746,6 +763,15 @@ function render() {
   setText(el("forecast"),weatherAlert() || (weather.strength || weather.local.sight.metres<100 ? weatherReport() : ""));
   cockpit.walls.update(walker.doors,details.visible);
   cockpit.update(journey, cabUI.update(compactControls.matches));
+  boards.root.visible = below || !!frontFlight;
+  const aim = boards.root.visible ? boards.update(camera, walkingLook() && inEngineering()) : undefined;
+  lever.hidden = !aim;
+  setText(breakers, aim ? "Diagnostics" : "Electrical · E");
+  if (aim) {
+    const op = journey.trips[aim.id] ? "Reset" : journey.circuits[aim.id] ? "Isolate" : "Connect";
+    const blocked = aim.id === "actuator" && journey.trips.actuator && journey.motorBlocked;
+    setText(lever, blocked ? "Reset blocked · Check snow and wind" : "E · " + op + " " + aim.label);
+  }
   renderer.render(scene, camera);
   drawGrab(renderer,camera.aspect,reducedMotion.matches);
   const patio = d === 0 && z <= -7.5 && x >= 0.5 && x < 4.5;
@@ -854,7 +880,7 @@ function render() {
       ":" +
       pad(minutes % 60),
   );
-  setText(el("state"), journey.state);
+  setText(el("state"), journey.faultAlert ? journey.faultAlert + " · Engineering" : journey.state);
   setText(el("charge"), journey.batteryLabel + "%");
   el("fill").style.transform = "scaleX(" + journey.charge / 100 + ")";
   setText(el("pilot"), journey.autopilot ? "Autopilot on" : "Autopilot off");
@@ -965,7 +991,7 @@ renderer.setAnimationLoop((now) => {
     step(1 / 60);
     carry -= 1 / 60;
   }
-  supply(journey.circuits, healthy, station.rx.online, journey.bus.auxiliary);
+  supply(journey.effective, healthy, station.rx.online, journey.bus.auxiliary);
   station.update(journey.distance*1.8);
   if(radio.update(cabUI.channel,journey.distance*1.8,station.rx.online.radio,journey.hour,broadcastTime)) cockpit.radioMap.needsUpdate=true;
   const tornado=!!station.rx.rotation;

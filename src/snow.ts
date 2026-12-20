@@ -172,6 +172,15 @@ function opacity(depth:number){
   const t=clamp(depth/.04);
   return t*t*(3-2*t);
 }
+// The two wings share a drive breaker. Use the heavier wing's mean load.
+export function wingLoad(snow: Deposit[]) {
+  let port = 0, starboard = 0;
+  for (const i of panels) {
+    if (surfaces[i].side < 0) port += snow[i].mass;
+    else starboard += snow[i].mass;
+  }
+  return Math.max(port, starboard) / sectionCount;
+}
 export function panelCover(d:Deposit){
   const g=d.grid;
   if(!g) return opacity(d.depth);

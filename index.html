@@ -671,6 +671,10 @@
         #gunnery span {display:none}
       }
       .armed:not(.autoAim) main::after, .mounted main::after {content:"";pointer-events:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:24px;height:24px;border:1px solid white;border-radius:50%;background:radial-gradient(white 2px,transparent 2px);box-shadow:0 0 3px black,inset 0 0 3px black}
+      #controls:has(#lever:not([hidden])) footer {display:none}
+      #lever {position:absolute;bottom:69px;left:50%;transform:translateX(-50%);color:#ffd885;padding:8px 12px;white-space:nowrap}
+      #controls:has(#lever:not([hidden]))::after {content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:7px;height:7px;border:2px solid white;border-radius:50%;box-shadow:0 0 3px black;pointer-events:none}
+      @media(pointer:coarse),(max-width:760px){#lever {bottom:auto;top:22%;font-size:12px}}
       #cabinet {max-height:88dvh;overflow:auto;width:min(480px,90vw)}
       #cabinet, #cabinet * {touch-action:pan-y}
       #cabinet form {float:right}
@@ -679,8 +683,14 @@
       #cabinet fieldset+fieldset {border-color:#ffbf55}
       #cabinet legend {padding:0 6px;font-weight:bold}
       #cabinet p {margin:4px;color:#bad2da}
-      #cabinet button[aria-pressed]::after {content:" · OFF";color:#ffad86}
-      #cabinet button[aria-pressed=true]::after {content:" · ON";color:#78edce}
+      #cabinet .feed {display:flex;align-items:center;gap:4px;border-top:1px solid #32515c;padding:4px 0}
+      #cabinet .feed span {flex:1;font-size:13px;white-space:pre-line;line-height:1.45}
+      #cabinet .feed[data-status="Tripped"] span {color:#ff9982}
+      #cabinet .feed[data-status="Shed"] span {color:#ffd070}
+      #cabinet .feed button {margin:0;padding:10px 7px}
+      #cabinet .feed button:last-child {background:#ffc36e;color:#172532}
+      #cabinet select {background:#071c26;color:white;padding:8px;border:1px solid #62d8d5}
+      #cabinet label {font-size:14px}
       #cabinet button[aria-pressed] {font-size:13px;color:white;background:#071c26}
       #cabinet summary {cursor:pointer;padding:8px}
       #grip {position:fixed;inset:0;z-index:100;background:radial-gradient(ellipse,transparent 28%,#160312cc 93%)}
@@ -707,6 +717,7 @@
       <canvas aria-label="Homeship"></canvas>
       <div id="hud">
         <div id="controls">
+          <button id="lever" hidden></button>
           <button id="mount" hidden></button>
           <div id="hands" hidden>
             <button id="holster" title="Switch weapon · X or mouse wheel">Draw shotgun</button>

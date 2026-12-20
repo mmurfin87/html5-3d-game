@@ -454,17 +454,10 @@ function serviceDeck(shell: Parts) {
   }
   const drum = new T.CylinderGeometry(1, 1, 1, 20);
   for (const s of [-1, 1]) {
-    // Low board racks along the aft bulkhead, with paired orange power trunks.
-    for (let i = 1; i <= 2; i++) {
-      const x = s * i;
-      b(x, 0.6, -7.525, 0.96, 1.2, 0.05, dark);
-      b(x, 0.75, -7.56, 0.84, 0.74, 0.025, 0x287763);
-      b(x, 1.15, -7.56, 0.88, 0.05, 0.05, s < 0 ? cyan : gold);
-      for (let j = -2; j <= 2; j++) {
-        b(x + j * 0.16, 0.84, -7.59, 0.115, 0.32, 0.04, s < 0 ? trim : 0x15212b);
-        b(x + j * 0.16, 0.55, -7.59, 0.06, 0.05, 0.04, j === i ? gold : cyan);
-      }
-      b(x, 0.18, -7.58, 1, 0.055, 0.055, copper);
+    // The live switchboards mount above the orange power trunks.
+    for (const x of [.76, 1, 1.94, 2.17]) {
+      b(s*x, .12, -7.56, .058, .24, .062, copper);
+      b(s*x, .13, -7.56, .075, .055, .075, dark);
     }
     for (const h of [0.15, 0.29])
       b(s * 0.5, h, -2.6, 0.055, 0.06, 10.2, copper);
