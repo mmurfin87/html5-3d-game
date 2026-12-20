@@ -13,6 +13,8 @@ export function approach(x: number, z: number) {
     centerZ: 0,
     repelX: 0,
     repelZ: 0,
+    driftX: 0,
+    driftZ: 0,
     headingX: 0,
     headingZ: 0,
     atFoot: false,
@@ -107,7 +109,9 @@ export function navigation() {
     scroll: number,
     lowered: boolean,
     crawling: boolean,
+    dt = 1 / 60,
   ) {
+    const striking = a.attacking;
     a.attacking = false;
     if (a.climbing && (!lowered || crawling)) {
       release(a);
@@ -155,19 +159,34 @@ export function navigation() {
       -a.x / distance + a.repelX + (0.24 * a.alignX + 0.105 * a.centerX) / n;
     const vz =
       -a.z / distance + a.repelZ + (0.24 * a.alignZ + 0.105 * a.centerZ) / n;
-    walk(a, a.x + vx, a.z + vz, step);
+    // Preserve small forces near equilibrium instead of taking a full stride
+    // each time the balance between pursuit and separation changes sign.
+    const force = Math.hypot(vx, vz);
+    const scale = force < 0.04 ? 0 : Math.min(1, (force - 0.04) / 0.96) / force;
+    const response = a.neighbors ? 1 - Math.exp(-12 * dt) : 1;
+    a.driftX += (vx * scale - a.driftX) * response;
+    a.driftZ += (vz * scale - a.driftZ) * response;
+    a.x += step * a.driftX;
+    a.z += step * a.driftZ;
+
+    // Crowd pressure can move a zombie sideways or backwards without
+    // changing its target. Turn toward the truck along the shortest arc.
+    let facing = Math.atan2(-a.x, -a.z);
     const dx = Math.abs(a.x) - side,
       dz = Math.max(front - a.z, a.z - rear);
-    if (Math.max(dx, dz) < 0.25) {
+    if (Math.max(dx, dz) < (striking ? 0.4 : 0.25)) {
       a.attacking = true;
+      // Blend the two wall normals across corners.
+      const weight = clamp(0.5 + dx - dz, 0, 1);
+      facing = Math.atan2(-Math.sign(a.x) * weight, -Math.sign(a.z) * (1 - weight));
       if (dx > dz) {
         a.x = Math.sign(a.x) * Math.max(side, Math.abs(a.x));
-        a.yaw = (-Math.sign(a.x) * Math.PI) / 2;
       } else {
         a.z = a.z < 0 ? Math.min(front, a.z) : Math.max(rear, a.z);
-        a.yaw = a.z < 0 ? 0 : Math.PI;
       }
     }
+    const delta = facing - a.yaw;
+    a.yaw += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-8 * dt));
   }
   return { begin, advance, release };
 }

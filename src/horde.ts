@@ -17,6 +17,7 @@ function spawn(i: number, ahead = false) {
       ahead ? -78 - rand() * 18 : Math.cos(angle) * radius,
     ),
     speed: 1.2 * (0.65 + rand() * 1.55),
+    strike: 0,
     phase: rand() * 6,
     wounded: false,
     fall: 0,
@@ -80,7 +81,7 @@ export function horde(scene: T.Scene) {
       sin = Math.sin(yaw),
       cos = Math.cos(yaw);
     const stride = Math.sin(a.phase);
-    const lunge = a.attacking ? Math.max(0, stride) ** 3 : 0;
+    const lunge = a.strike * Math.max(0, stride) ** 3;
     const tilt = (a.fall * Math.PI) / 2;
     const y =
       a.y + (1 - a.fall) * (0.045 * Math.abs(stride) + 1.12) + a.fall * 0.33;
@@ -209,9 +210,12 @@ export function horde(scene: T.Scene) {
       const crawling = !!(a.missing & 48);
       if (crawling) a.fall = Math.min(1, a.fall + dt * 3);
       const speed = a.speed * (crawling ? 0.32 : 1);
-      nav.advance(a, dt * speed, scroll, lowered, crawling);
+      nav.advance(a, dt * speed, scroll, lowered, crawling, dt);
       if (a.z > 76) crowd[i] = spawn(i, true);
-      a.phase += dt * (a.attacking ? 5 : crawling ? 3 : 4 * speed);
+      a.strike += (Number(a.attacking) - a.strike) * (1 - Math.exp(-12 * dt));
+      const pace = a.climbing ? 1 : Math.hypot(a.driftX, a.driftZ);
+      const gait = Math.max(1, pace * (crawling ? 3 : 4 * speed));
+      a.phase += dt * (a.attacking ? 5 : gait);
     }
 
     for (const a of crowd) if (!a.delay) draw(a);
@@ -281,6 +285,7 @@ export function horde(scene: T.Scene) {
       kills++;
       a.delay = 2 + rand() * 3;
       a.attacking = false;
+      a.strike = 0;
       nav.release(a);
       feedback = "HEADSHOT";
     } else if (part >= 2) {

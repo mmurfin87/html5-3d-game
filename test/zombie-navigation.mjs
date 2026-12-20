@@ -50,3 +50,20 @@ test("only one upright visitor climbs the lowered front steps at a time", (t) =>
   nav.advance(b, 0.1, 0, true, false);
   assert.ok(b.climbing);
 });
+
+test("crowded walkers settle at the truck without reversing every tick", () => {
+  const nav = navigation();
+  const crowd = Array.from({ length: 16 }, (_, i) => approach(6 + i * 0.8, 0));
+  let travel = 0;
+  for (let tick = 0; tick < 900; tick++) {
+    nav.begin(crowd);
+    for (const a of crowd) {
+      const { x, z, yaw } = a;
+      nav.advance(a, 2 / 60, 0, false, false);
+      assert.ok(Math.cos(yaw - a.yaw) > 0.98);
+      if (tick >= 780) travel += Math.hypot(a.x - x, a.z - z);
+    }
+  }
+  assert.ok(crowd[0].attacking);
+  assert.ok(travel < 1, `unsettled crowd traveled ${travel}`);
+});
