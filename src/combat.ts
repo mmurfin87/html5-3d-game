@@ -236,6 +236,7 @@ export function combat(scene: T.Scene, camera: T.Camera, canvas: HTMLCanvasEleme
     }
   }
   return { step, render, shoot, launch, reload, toggleWeapon,
+    get armed() { return source() === "hand"; },
     save: () => ({...kit.ammo}),
     restore(ammo?: Ammo) {
       armed = false;

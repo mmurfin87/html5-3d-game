@@ -957,7 +957,6 @@ function furnishCab(root: T.Group, beatty: boolean) {
   const groups = new Map<Target, T.Group>();
   const disc = new T.CylinderGeometry(0.5, 0.5, 1, 12);
   const red = 0xe94724,
-    cyan = 0x55efe8,
     wood = 0x93522e;
   function mount(id: Target, p: Parts, x: number, z: number) {
     const mat = new T.MeshLambertMaterial();
@@ -993,10 +992,10 @@ function furnishCab(root: T.Group, beatty: boolean) {
     const display = instruments(
       id,
       table ? 0.81 : nav ? 0.76 : 0.85,
-      table ? 0.47 : nav ? 0.36 : 0.43,
+      table ? 0.47 : nav ? 0.36 : solar ? 0.19 : 0.37,
       beatty,
     );
-    display.face.position.set(0, 0.75, nav ? -0.09 : 0);
+    display.face.position.set(0, 0.75, nav ? -0.09 : solar ? -0.165 : table ? 0 : -0.05);
     updates.push(display.update);
     if (table) {
       for (let i = -4; i <= 4; i++)
@@ -1014,8 +1013,6 @@ function furnishCab(root: T.Group, beatty: boolean) {
       root.add(cover);
     } else if (solar) {
       for (const i of [-1, 0, 1]) {
-        b(i * 0.25, 0.774, 0.16, 0.105, 0.04, 0.09, dark);
-        b(i * 0.25, 0.83, 0.16, 0.03, 0.12, 0.03, trim, i * 0.28);
         b(
           0.32 + i * 0.045,
           0.53,
@@ -1047,19 +1044,7 @@ function furnishCab(root: T.Group, beatty: boolean) {
         stick.position.set(x,0.78,z+0.2);
         stick.userData.target="nav";
         root.add(stick);
-        b(0.32, 0.8, 0.2, 0.135, 0.09, 0.135, red, 0, disc);
-        b(-0.32, 0.78, 0.2, 0.15, 0.06, 0.09, cyan);
-      } else
-        for (let i = 0; i < 4; i++)
-          b(
-            -0.33 + i * 0.22,
-            0.77,
-            0.243,
-            0.11,
-            0.04,
-            0.042,
-            i === 0 ? red : i === 1 ? gold : cyan,
-          );
+      }
     }
     mount(id, p, x, z).add(display.face);
   }

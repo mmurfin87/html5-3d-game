@@ -1,3 +1,4 @@
+import { keyBank, securityKeys } from "./cabKeys.ts";
 import { doorPlan } from "./doorPlan.ts";
 import {roadLabel,onRoad} from "./route.ts";
 import {defaultRadioSound,airtime,conversations,tune,channels,type radioReceiver} from "./radio.ts";
@@ -24,6 +25,8 @@ export function cabControls(
   walkingLook: () => boolean,
   radio:ReturnType<typeof radioReceiver>,
   beatty:boolean,
+  mouseAim: () => boolean,
+  handsFree: () => boolean,
 ) {
   const panel = document.querySelector("dialog")!;
   const button = document.getElementById("station")!;
@@ -38,7 +41,7 @@ export function cabControls(
   const facing = { x: 0, z: -1 };
   function current(direct?: Target) {
     if (overview() || walker.route) return;
-    if (seated) return direct==="solar" || direct==="weather" || direct==="radio" ? direct : "seat";
+    if (seated) return direct ?? "seat";
     if(!direct && walkingLook() && walk.pitch>.05){
       const aimX=walker.p.x-Math.tan(walk.yaw)*(9.29+walker.p.z);
       if(Math.cos(walk.yaw)>.65){
@@ -241,7 +244,7 @@ export function cabControls(
       channel = tune(channel+1);
       return;
     }
-    if (seated && active === "solar") return j.command("solar");
+    if (seated && (active === "solar" || active === "nav")) return j.command(active);
     if (active && current(active)) j.operate(walker, overview(), active);
   };
   stop.onclick = () => {
@@ -330,9 +333,10 @@ export function cabControls(
           : "Auto";
   }
   el("headlights").onclick = cycleHeadlights;
-  el("panelCabLight").onclick = el("cabLight").onclick = () => {
+  function toggleCabLight() {
     view.cabLight = !view.cabLight;
-  };
+  }
+  el("panelCabLight").onclick = el("cabLight").onclick = toggleCabLight;
   window.addEventListener("keydown", (e) => {
     if (
       document.querySelector("dialog[open]") ||
@@ -350,6 +354,39 @@ export function cabControls(
     if (e.code === "KeyH") el("headlights").click();
     if (e.code === "KeyB") el("cabLight").click();
   });
+  const bank = keyBank(root);
+  const door = securityKeys(walker.doors);
+  bank.add(-.38, .01, .14, .14, door.previous);
+  bank.add(0, .01, .59, .14, door.status);
+  bank.add(.38, .01, .14, .14, door.next);
+  bank.add(-.34, .179, .21, .155, {station:"solar", label:() => "ARRAY",
+    active:() => j.requested, press:() => j.command("solar")});
+  bank.add(-.115, .179, .21, .155, door.lock);
+  bank.add(.115, .179, .21, .155, door.auto);
+  bank.add(.34, .179, .21, .155, door.manual);
+  bank.add(-.34,.208,.21,.125,{station:"dash", label:() => "BEAM\n"+view.headlights,
+    active:() => view.headlights === "On", press:cycleHeadlights});
+  bank.add(-.115,.208,.21,.125,{station:"dash", label:() => "CAB",
+    active:() => view.cabLight, press:toggleCabLight});
+  for (const i of [0,1]) {
+    bank.add(.115+i*.225,.208,.21,.125,{station:"dash", label:() => i ? "STBD" : "PORT",
+      active:() => walker.doors.windows[i],
+      press:() => { walker.doors.windows[i] = !walker.doors.windows[i]; }});
+  }
+  bank.add(-.31,.204,.27,.185,{station:"nav", label:() => "PILOT",
+    disabled:() => !j.stepsUp || !onRoad(j,beatty) || !j.driveOnline,
+    active:() => j.autopilot, press:() => { release(); keys.clear(); j.command("nav"); }});
+  bank.add(.31,.204,.27,.185,{station:"nav", label:() => "STOP", danger:true,
+    press:() => { release(); keys.clear(); j.command("stop"); }});
+  bank.add(0,-.22,.29,.107,{station:"nav", label:() => "STEPS",
+    disabled:() => !j.canToggleSteps, active:() => j.stepsRequestedUp, press:() => j.toggleSteps()});
+  for (const delta of [-1,1]) {
+    bank.add(.288*delta,-.22,.25,.107,{station:"nav", label:() => delta<0 ? "SPD −" : "SPD +",
+      press:() => {
+        j.cruise = T.MathUtils.clamp(Math.round(j.cruise*10+delta)/10,.5,5);
+        syncCruise();
+      }});
+  }
   window.addEventListener("blur", endPan);
   // Project the physical handle so the hit area follows the camera and viewport.
   let stickClick = false;
@@ -361,11 +398,29 @@ export function cabControls(
     drag = undefined;
     j.manual(0);
   }
+  const ray = new T.Raycaster();
+  function pick(e: MouseEvent) {
+    const rect = canvas.getBoundingClientRect();
+    const aim = walkingLook() && mouseAim();
+    camera.updateMatrixWorld();
+    ray.setFromCamera(aim ? new T.Vector2() : new T.Vector2(
+      ((e.clientX - rect.left) * 2) / rect.width - 1,
+      1 - ((e.clientY - rect.top) * 2) / rect.height,
+    ), camera);
+    return ray.intersectObject(root).find(({object}) => {
+      if (!(object instanceof T.Mesh)) return false;
+      for (let node: T.Object3D | null = object; node; node = node.parent)
+        if (!node.visible) return false;
+      return true;
+    });
+  }
   canvas.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || document.pointerLockElement === canvas) return;
-    stickClick = false;
-    lookedAround=false;
-    if (!seated) {
+    if (e.button !== 0) return;
+    stickClick = lookedAround = false;
+    if (document.pointerLockElement === canvas) return;
+    const hit = handsFree() && (seated || current("nav")) ? pick(e) : undefined;
+    const onStick = hit?.object.parent?.parent === stick;
+    if (!seated && !onStick) {
       if (!walkingLook() || pan || e.pointerType === "mouse") return;
       lookedAround = false;
       pan = { id: e.pointerId, x: e.clientX, y: e.clientY };
@@ -378,6 +433,7 @@ export function cabControls(
     const dx = e.clientX - rect.left - ((1 + point.x) * rect.width) / 2;
     const dy = e.clientY - rect.top - ((1 - point.y) * rect.height) / 2;
     if (
+      (hit && bank.keys.has(hit.object)) ||
       point.z < -1 ||
       point.z > 1 ||
       Math.hypot(dx, dy) > Math.max(34, rect.height * 0.09)
@@ -396,12 +452,9 @@ export function cabControls(
   });
   canvas.addEventListener("pointermove", (e) => {
     if (pan?.id === e.pointerId) {
-      if (!seated) {
-        if (!walkingLook()) return endPan();
-        if (!lookedAround && Math.hypot(e.clientX-pan.x, e.clientY-pan.y) < 5) return;
-        lookedAround = true;
-      }
-      if(seated && Math.hypot(e.clientX-pan.x,e.clientY-pan.y)>2) lookedAround=true;
+      if (!seated && !walkingLook()) return endPan();
+      if (!lookedAround && Math.hypot(e.clientX-pan.x, e.clientY-pan.y) < 5) return;
+      lookedAround = true;
       const sensitivity =
         2.7 / Math.min(canvas.clientWidth, canvas.clientHeight);
       view.move(
@@ -507,23 +560,23 @@ export function cabControls(
     show("arrays", j.requested ? "Retract arrays" : "Deploy arrays");
   }
   button.onclick = () => use();
-  const ray = new T.Raycaster();
+  const sight = document.createElement("div");
+  sight.style.cssText = "position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:5px;height:5px;border:1px solid black;border-radius:50%;background:white;pointer-events:none";
+  sight.hidden = true;
+  document.body.append(sight);
   canvas.addEventListener("click", (e) => {
-    // Using the physical throttle with a free cursor must not recapture it.
-    if (seated && stickClick) e.preventDefault();
-    if ((seated && (stickClick || lookedAround)) || overview() || panel.open || document.pointerLockElement === canvas) return;
-    if (walkingLook() && e.pointerType !== "mouse" && lookedAround) return;
-    const rect = canvas.getBoundingClientRect();
-    ray.setFromCamera(
-      new T.Vector2(
-        ((e.clientX - rect.left) * 2) / rect.width - 1,
-        1 - ((e.clientY - rect.top) * 2) / rect.height,
-      ),
-      camera,
-    );
-    const hit = ray
-      .intersectObject(root)
-      .find((h) => h.object instanceof T.Mesh && h.object.parent?.parent?.visible!==false);
+    if (stickClick || lookedAround) {
+      e.preventDefault();
+      return;
+    }
+    if (overview() || walker.route || !handsFree() || document.querySelector("dialog[open]")) return;
+    const hit = pick(e);
+    const key = hit && bank.keys.get(hit.object);
+    if (key && (seated || current(key.station))) {
+      e.preventDefault();
+      key.press();
+      return;
+    }
     if(hit?.object.userData.clearLamp && current("weather")){
       e.preventDefault();
       hit.object.userData.clearLamp();
@@ -533,7 +586,26 @@ export function cabControls(
     while (node && !node.userData.target) node = node.parent;
     if(!node) return;
     const overhead=node.name==="weather.receiver" || node.name==="radio.receiver";
-    if(seated && !overhead) return;
+    if (node.name === "radio.receiver" && hit && current("radio")) {
+      e.preventDefault();
+      const {x,y} = node.worldToLocal(hit.point.clone());
+      const sound = radio.sound;
+      if (Math.hypot(x-.152,y+.034)<.05) channel = tune(channel+1);
+      else if (Math.abs(x+.171)<.03 && y>.055) sound.muted = !sound.muted;
+      else if (Math.abs(x+.171)<.03 && y>-.065)
+        sound.volume = T.MathUtils.clamp(sound.volume+(y>0 ? 5 : -5),0,100);
+      else if (Math.abs(x-.076)<.025 && Math.abs(y)<.065) {
+        if (Math.abs(y)<.018) sound.auto = !sound.auto;
+        else {
+          sound.auto = false;
+          sound.squelch = T.MathUtils.clamp(sound.squelch+(y>0 ? 5 : -5),0,100);
+        }
+      } else if (y<-.06 && x>=-.138 && x<.048) channel = 1+Math.floor((x+.138)/.031);
+      else return use("radio");
+      showSound();
+      return;
+    }
+    if (seated && node.userData.target === "seat") return;
     if(overhead) e.preventDefault();
     use(node.userData.target);
   });
@@ -570,6 +642,8 @@ export function cabControls(
     },
     seat: cabItems.seat,
     update(compact: boolean) {
+      if (root.visible && !overview()) bank.update();
+      sight.hidden = !(walkingLook() && mouseAim() && handsFree() && current());
       if (panel.open) {
         const value = refresh();
         if (readout.textContent !== value) readout.textContent = value;

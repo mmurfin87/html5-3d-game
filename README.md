@@ -76,6 +76,13 @@ While parked, continue left from the landing to the road. Walk Up onto the pavem
 
 ## Driving and weather
 
+Click or tap the raised cockpit keys from close by in top-down or first-person view. With mouse look active, aim the white dot and click. Press Esc for a free cursor. Click an instrument screen for the full popup. Green keys indicate active settings and gray keys are unavailable.
+
+- On the right console, use ◀ and ▶ to select a door. **LOCK** secures it. **AUTO** unlocks it and restores proximity operation. **OPEN** switches an unlocked door to manual operation, then **CLOSE** shuts it. The display shows the actual door position. **ARRAY** controls solar deployment.
+- On the center console, raise **STEPS** before engaging **PILOT** on a road. Use **SPD −/+** to adjust cruise speed and **STOP** for an emergency stop. Drag the joystick with a free cursor.
+- On the left console, **BEAM** cycles the headlights, **CAB** toggles interior lighting and **PORT** and **STBD** operate the side windows.
+- On the overhead radio, press the large dial to advance channels or the six lower presets for channels 1–6. The red key mutes sound. The left dials raise and lower volume. The smaller right dials adjust squelch and the key between them toggles adaptive squelch.
+
 Face the driver's chair and press **E** or tap **Sit**. The first-person windshield view combines the dashboard, navigation and solar controls. Drag the joystick up/down to drive and left/right to steer, or use W/S and A/D or the arrow keys together. Centering the steering holds your world heading. Drive through gaps in the barriers or posts to leave the road. Large rocks, parked cars, rails and posts stop the truck on contact. Back away to clear them. Autopilot is available on pavement and centers the truck on the current road. Manual input disengages autopilot and preserves the cruise setting. Release to brake. The speed meter shows motor draw and metres per 1% of battery before solar generation. Emergency stop cuts speed and disengages autopilot. Press **E** or tap **Stand** to leave the chair.
 
 You start with empty hands. In **first person (F)**, scroll the mouse wheel, press **X**, or tap **Holster / Draw shotgun** to switch between the shotgun and empty hands. Empty hands disable shooting and grenade throws. With the shotgun drawn, left click or press **Space** to shoot the six-shell pump shotgun. **R** reloads from an unlimited shell supply. Right click or press **Q** to throw a grenade. Touch players can drag to aim and use Shotgun, Throw and Reload. Grenades detonate on contact with a zombie or a floor, or after three seconds.

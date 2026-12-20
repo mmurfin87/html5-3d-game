@@ -70,7 +70,7 @@ export function instruments(id: string, width: number, depth: number, beatty = f
         : id === "solar"
           ? j.generationKW.toFixed(1)
           : id === "nav"
-            ? String(j.autopilot)
+            ? [j.autopilot,j.cruise].join()
             : id;
     if (key === last) return;
     last = key;
@@ -91,19 +91,13 @@ export function instruments(id: string, width: number, depth: number, beatty = f
       line([0, 196, 115, 136, 213, 167, 318, 65, 512, 87], cyan, 10);
       line([185, 180, 214, 122, 239, 180, 214, 167, 185, 180], cream, 9);
       label("N ↑", 435, 56, 42);
-      label(j.autopilot ? "AUTO ON" : "STANDBY", 256, 268, 41);
+      label((j.autopilot ? "AUTO " : "SET ") + (j.cruise*6.48).toFixed(1) + " KM/H", 256, 268, 41);
     } else if (id === "solar") {
       c.fillStyle = "#ffd251";
       c.fillRect(0, 0, 512, 300);
       c.fillStyle = ink;
-      c.fillRect(32, 22, 448, 114);
-      label("+" + key + " kW", 256, 104, 63, "#afff79");
-      c.save();
-      c.rotate(-0.045);
-      c.font = "italic bold 45px cursive";
-      c.fillStyle = ink;
-      c.fillText("PORT   /   STBD", 252, 204);
-      c.restore();
+      c.fillRect(10, 12, 492, 276);
+      label("+" + key + " kW", 256, 201, 78, "#afff79");
     }
     texture.needsUpdate = true;
   }
