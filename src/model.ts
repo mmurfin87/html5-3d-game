@@ -906,7 +906,7 @@ function cabWalls() {
     },
   };
 }
-export function cab() {
+export function cab(beatty = false) {
   const p = new Parts(),
     b = p.box.bind(p),
     labels = [];
@@ -951,11 +951,10 @@ export function cab() {
   g.add(...labels, sign, port);
   const walls = cabWalls();
   g.add(walls.group);
-  return { ...furnishCab(g), walls };
+  return { ...furnishCab(g,beatty), walls };
 }
 
-function furnishCab(root: T.Group) {
-  let chart = "";
+function furnishCab(root: T.Group, beatty: boolean) {
   const stick=new T.Group();
   const updates: ((j: Journey) => void)[] = [];
   const groups = new Map<Target, T.Group>();
@@ -998,11 +997,11 @@ function furnishCab(root: T.Group) {
       id,
       table ? 0.81 : nav ? 0.76 : 0.85,
       table ? 0.47 : nav ? 0.36 : 0.43,
+      beatty,
     );
     display.face.position.set(0, 0.75, nav ? -0.09 : 0);
     updates.push(display.update);
     if (table) {
-      chart = display.chart;
       for (let i = -4; i <= 4; i++)
         b(i * 0.1, 0.746, 0, 0.002, 0.002, d, 0x512c20);
       const cover = new T.Mesh(
@@ -1144,5 +1143,5 @@ function furnishCab(root: T.Group) {
       if (id === selected) outline.box.setFromObject(g).expandByScalar(0.012);
     }
   }
-  return { root, update, chart, stick, overhead, speaker, radarMap, radioMap, barometer:groups.get("weather")! };
+  return { root, update, stick, overhead, speaker, radarMap, radioMap, barometer:groups.get("weather")! };
 }

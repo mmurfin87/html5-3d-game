@@ -414,7 +414,8 @@
       #lockList {display:grid;grid-template-columns:1fr 1fr}
       #lockList button {font-size:12px;padding:7px 3px;white-space:pre-line;color:#75e6da}
       #lockList button[aria-pressed=true] {color:#ffbf55;border-color:currentColor}
-      dialog img {width:100%; max-height:32vh; object-fit:contain}
+      #chart {width:100%; height:auto; max-height:52dvh; object-fit:contain}
+      dialog:has(#chart:not([hidden])) {width:min(620px,94vw)}
       #weather-lab {width:min(760px,96vw);padding:0;max-height:94dvh;font:13px/1.5 system-ui;font-variant-numeric:tabular-nums}
       #weather-lab[open] {display:flex;flex-direction:column}
       #weather-lab .tools,#weather-lab .tools *:not(input) {touch-action:pan-y}
@@ -781,7 +782,7 @@
       </div>
       <p></p>
 <label id="navCruise"><span>Cruise</span><input type="range" class="cruise" min="0.5" max="5" step="0.1"></label>
-      <img alt="Paper highway map">
+      <canvas id="chart" hidden aria-label="Live highway map with a miniature dump truck"></canvas>
       <label id="manualDrive" hidden>Reverse ← Throttle → Forward
         <input id="throttle" type="range" min="-1" max="1" step=".05" value="0">
       </label>

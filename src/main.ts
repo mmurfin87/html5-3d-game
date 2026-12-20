@@ -62,8 +62,9 @@ const camera = new T.PerspectiveCamera(44, 1, 0.06, 260);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.BasicShadowMap;
 const cars:CarSurface[]=[], footprints:CarFootprint[]=[];
+const beatty = new URLSearchParams(location.search).get("route") === "beatty";
 const sky = atmosphere(scene),
-  road = new URLSearchParams(location.search).get("route") === "beatty" ? beattyDrive(scene) : highway(scene,cars,footprints);
+  road = beatty ? beattyDrive(scene) : highway(scene,cars,footprints);
 const tracks=new GroundTracks(footprints);
 const deposits=snowCover(scene,tracks,cars);
 const journey = new Journey();
@@ -79,7 +80,7 @@ const canopy = roof(),
   details = fittings();
 const vehicle = new T.Group();
 const rear = rearGangway();
-const cockpit = cab();
+const cockpit = cab(beatty);
 const station=weatherStation(levels[roofDeck],cockpit.barometer,cockpit.radarMap,weather);
 const wetGlass = windshield(cockpit.root);
 vehicle.add(
@@ -318,7 +319,7 @@ function weatherReport(detail = false) {
 }
 const radio=radioReceiver(weather);
 let broadcastTime=0;
-const cabUI = cabControls(walker, journey, cockpit.root, cockpit.stick, cockpit.chart, camera, canvas, () => overview, keys,weatherReport, walkingLook,radio);
+const cabUI = cabControls(walker, journey, cockpit.root, cockpit.stick, camera, canvas, () => overview, keys,weatherReport, walkingLook,radio);
 
 const controlPanel = document.querySelector<HTMLDialogElement>('dialog[aria-labelledby="panel-title"]')!;
 controlPanel.addEventListener("close", () => {

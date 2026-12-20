@@ -14,7 +14,6 @@ export function cabControls(
   j: Journey,
   root: T.Group,
   stick: T.Group,
-  chartUrl: string,
   camera: T.Camera,
   canvas: HTMLCanvasElement,
   overview: () => boolean,
@@ -29,7 +28,7 @@ export function cabControls(
   const readout = panel.querySelector("p")!;
   const command = panel.querySelector<HTMLButtonElement>("#panelCommand")!;
   const stop = document.getElementById("stop")!;
-  const chart = panel.querySelector("img")!;
+  const chart = document.getElementById("chart")!;
   let active: Target | undefined,
     seated = false,
     channel = 1;
@@ -517,7 +516,6 @@ export function cabControls(
     );
     show("arrays", j.requested ? "Retract arrays" : "Deploy arrays");
   }
-  chart.src = chartUrl;
   button.onclick = () => use();
   const ray = new T.Raycaster();
   canvas.addEventListener("click", (e) => {

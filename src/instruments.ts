@@ -1,7 +1,9 @@
+import { mapTable } from "./mapTable.ts";
 import * as T from "three";
 import type { Journey } from "./power.ts";
 
-export function instruments(id: string, width: number, depth: number) {
+export function instruments(id: string, width: number, depth: number, beatty = false) {
+  if (id === "map") return mapTable(width,depth,beatty);
   const canvas = document.createElement("canvas");
   canvas.width = 512;
   canvas.height = 300;
@@ -102,25 +104,8 @@ export function instruments(id: string, width: number, depth: number) {
       c.fillStyle = ink;
       c.fillText("PORT   /   STBD", 252, 204);
       c.restore();
-    } else {
-      updateMap();
     }
     texture.needsUpdate = true;
   }
-  function updateMap() {
-    c.fillStyle = "#dcbc88";
-    c.fillRect(0, 0, 512, 300);
-    for (let i = 0; i < 9; i++)
-      line(
-        [22 + i * 50, 0, 57 + i * 50, 92, 9 + i * 50, 230, 28 + i * 50, 300],
-        "#b09362",
-        3,
-      );
-    line([0, 231, 168, 202, 297, 116, 512, 95], "#548395", 15);
-    line([256, 300, 187, 202, 284, 93, 312, 0], "#a13c23", 9);
-    label("✥", 431, 81, 85, ink);
-    line([15, 12, 15, 286, 497, 286], "#fff4", 13);
-  }
-  if (id === "map") updateMap();
-  return { face, update, chart: id === "map" ? canvas.toDataURL() : "" };
+  return { face, update };
 }
