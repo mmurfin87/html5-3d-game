@@ -15,7 +15,6 @@ import {
   levelName,
   tools,
   validateLayout,
-  allLevels,
   cycleStair,
   changeFlight,
 } from "./layout.ts";
@@ -166,7 +165,6 @@ export function menu(
     platform: "◇",
     landing: "◆",
     stairs: "↕",
-    allLevels: "◆↕",
     wall: "▰",
     crop: "Cr",
     counter: "Co",
@@ -201,7 +199,7 @@ export function menu(
     switchDeck(Number(deck.value) + (e.key === "ArrowUp" ? 1 : -1));
   });
   const choices = Object.entries(tools);
-  choices.splice(1, 0, ["stairs", "Stairs"], ["allLevels", "All levels"]);
+  choices.splice(1, 0, ["stairs", "Stairs"]);
   for (const [id, name] of choices) {
     const item = button(name, () => {
       brush = id;
@@ -222,17 +220,12 @@ export function menu(
   }
   const help = el("stairHelp");
   function describe() {
-    help.hidden = brush !== "stairs" && brush !== "allLevels";
-    if (brush === "allLevels") {
-      help.textContent =
-        "Tap a platform location on this level. Each higher platform sits two rows toward the bow. Exit sideways on Habitat.";
-      return;
-    }
+    help.hidden = brush !== "stairs";
     help.textContent =
-      "Tap to place. Tap the same tread again to cycle " +
+      "Tap to place. Tap the same cell again to cycle " +
       (deck.value === "1"
-        ? "↑ Up → ↓ Down → ↕ Through."
-        : "one or two floors.") +
+        ? "↑ Up → ↓ Down → ↕ Through → ◆↕ All levels."
+        : "one floor → express → all levels.") +
       " Blocked choices are skipped.";
   }
   function validateDraft() {
@@ -274,26 +267,6 @@ export function menu(
           kind === "landing" &&
           destinations({ deck: d, x, z }, flights).length === 2;
         const cell = button("", () => {
-          if (brush === "allLevels") {
-            try {
-              const next = allLevels(draft, d, x, z);
-              if (next !== draft) change(next);
-              validateDraft();
-              const row = z + 8 + 2 * d;
-              message.textContent =
-                "Column " +
-                (x + 6) +
-                " · Engineering row " +
-                row +
-                " · Habitat row " +
-                (row - 2) +
-                " · Greenhouse row " +
-                (row - 4);
-            } catch (e) {
-              fail(e);
-            }
-            return;
-          }
           if (shared && brush === "floor") {
             const pair = flights.filter(
               (l) =>
@@ -315,9 +288,13 @@ export function menu(
           }
           if (brush === "stairs") {
             try {
-              const { flight: l, plan } = cycleStair(draft, d, x, z);
+              const { flight: l, plan, mode } = cycleStair(draft, d, x, z);
               change(plan);
               validateDraft();
+              if (mode === "all") {
+                message.textContent = `All levels · Engineering row ${l.z + 8} · Habitat row ${l.z + 6} · Greenhouse row ${l.z + 4}`;
+                return;
+              }
               message.textContent =
                 "Platforms · " +
                 levelName(l.from) +
@@ -342,7 +319,7 @@ export function menu(
           d === 1 &&
           x === 0 &&
           z === 0 &&
-          (brush === "allLevels" || (brush === "floor" && kind === "landing"));
+          (brush === "stairs" || (brush === "floor" && kind === "landing"));
         const fixed = !editable(d, x, z) && !spawnLanding;
         cell.disabled = fixed;
         cell.dataset.kind = kind;
@@ -360,17 +337,6 @@ export function menu(
             arrow +
             (flight.to - flight.from === 2 && d !== 1 ? "2" : "")
           : (legend[kind] ?? kind);
-        if (brush === "allLevels" && !fixed) {
-          try {
-            const next = allLevels(draft, d, x, z);
-            if (next !== draft) {
-              validateLayout(next, walker.route ? undefined : walker.p);
-              cell.dataset.available = "yes";
-            }
-          } catch {
-            /* Clicking reports the exact obstruction. */
-          }
-        }
         if (brush === "stairs" && !fixed && !flight) {
           try {
             cycleStair(draft, d, x, z);
@@ -410,9 +376,7 @@ export function menu(
     (el("undo") as HTMLButtonElement).disabled = !undo.length;
     (el("redo") as HTMLButtonElement).disabled = !redo.length;
     message.textContent =
-      brush === "allLevels"
-        ? "Teal cells fit all three platforms. ◆↕ marks the shared landing."
-        : brush === "stairs"
+      brush === "stairs"
           ? "Teal cells have clearance. Tap another cell to check the obstruction."
           : "Bow ↑ · ◆ Landing · Cyan marks your position. Dim cells are fixed.";
     try {

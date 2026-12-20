@@ -101,20 +101,37 @@ test("repeat taps cycle Habitat connections in place and restore the original pl
   assert.deepEqual(first.flight, proposed(1, -1, 0, "up"));
   assert.deepEqual(down.flight, proposed(1, -1, 0, "down"));
   assert.deepEqual(through.flight, proposed(1, -1, 0, "through"));
-  assert.deepEqual(cycleStair(through.plan, 1, -1, 0), first);
+  const all = cycleStair(through.plan, 1, -1, 0);
+  assert.equal(all.mode, "all");
+  assert.deepEqual(all.plan, allLevels({}, 1, -1, 0));
+  assert.deepEqual(cycleStair(all.plan, 1, -1, 0), first);
   for (const edit of [first, down, through]) validateLayout(edit.plan);
 });
-test("outer decks switch between adjacent and express flights", () => {
+test("outer decks switch between adjacent, express and all levels", () => {
   for (const deck of [0, 2]) {
-    const first = cycleStair({}, deck, -1, 0);
-    const second = cycleStair(first.plan, deck, -1, 0);
+    const z = 1 - deck;
+    const first = cycleStair({}, deck, -1, z);
+    const second = cycleStair(first.plan, deck, -1, z);
     assert.equal(second.flight.to - second.flight.from, 2);
-    assert.deepEqual(cycleStair(second.plan, deck, -1, 0), first);
+    const all = cycleStair(second.plan, deck, -1, z);
+    assert.equal(all.mode, "all");
+    validateLayout(all.plan);
+    assert.deepEqual(cycleStair(all.plan, deck, -1, z), first);
     validateLayout(second.plan);
   }
 });
+test("placed platforms rule out treads but allow matching landings", () => {
+  const base = { "2,-1,0": "platform", "1,-1,0": "platform" };
+  const only = cycleStair(base, 1, -1, 0);
+  assert.equal(only.mode, "all");
+  assert.throws(() => cycleStair(only.plan, 1, -1, 0), /platform/);
+  assert.deepEqual(only.plan, allLevels(base, 1, -1, 0));
+  const down = cycleStair({ "2,-1,0": "platform" }, 1, -1, 0);
+  assert.equal(down.mode, "down");
+  assert.equal(cycleStair(down.plan, 1, -1, 0).mode, "all");
+});
 test("blocked options are skipped without deleting stairs or furnishings", () => {
-  const base = { "2,-1,0": "locker" };
+  const base = { "2,-1,0": "locker", "2,-1,-2": "locker" };
   const down = cycleStair(base, 1, -1, 0);
   const before = { ...down.plan };
   assert.equal(down.flight.from, 0);

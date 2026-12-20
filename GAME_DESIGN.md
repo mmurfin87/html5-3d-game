@@ -177,7 +177,7 @@ Store each interior flight once, using the lower platform position and the lower
 
 Up and Down describe the connection from the edited deck. Both allow return travel. On Habitat, Bidirectional places an express shaft with no middle exit. Keep each tread cell clear on every intersected floor and check both landing cells before placing a flight. Allow existing flat platforms at the ends. A standalone platform adds level walking space. Clear or undo a flight as one operation across all decks.
 
-With the Stairs brush, tap once to place a flight and tap its tread again to cycle connections. Habitat cycles up, down and through. The outer decks alternate between adjacent and express destinations. Skip obstructed choices and preserve the previous flight if none fit. Treat each successful replacement as a single undoable edit.
+With the Stairs brush, tap once to place a flight and tap the same cell again to cycle connections. Habitat cycles up, down, through and all levels. Outer decks cycle adjacent, express and all levels. Existing platforms can host landings but cannot become treads. Skip obstructed choices and preserve the previous flight if none fit. Treat each successful replacement as a single undoable edit.
 
 ### Shared staircase platforms
 
