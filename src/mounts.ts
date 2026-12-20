@@ -1,18 +1,56 @@
 import * as T from "three";
-import { Parts } from "./model.ts";
-import { roofDeck, type Walker } from "./ship.ts";
+import { Parts, rise, ridgeRise } from "./model.ts";
+import { roofDeck, switchback, type Position, type Walker } from "./ship.ts";
 import { Weapon, capacity, reloadSeconds } from "./weapons.ts";
 
 const dark = 0x172934,
   steel = 0x48616a,
   brass = 0xffb535;
-function mount(twin: boolean) {
+const aft = switchback[1];
+const roofHeight = 2 * rise + ridgeRise;
+export const placements = [
+  ...[-1, 1].flatMap((side) => [
+    ...[-5, 5].map((z) => ({
+      deck: 0,
+      x: side * 5.46,
+      y: 0,
+      z,
+      yaw: (-side * Math.PI) / 2,
+    })),
+    { deck: 1, x: side * 5, y: rise, z: 0, yaw: (-side * Math.PI) / 2 },
+  ]),
+  {
+    deck: aft.deck,
+    x: aft.x,
+    y: 2 * rise + ridgeRise / 3,
+    z: aft.z + 0.46,
+    yaw: Math.PI,
+  },
+  { deck: roofDeck, x: 0.46, y: roofHeight, z: 2, yaw: -Math.PI / 2 },
+  { deck: roofDeck, x: 0, y: roofHeight, z: -7.46, yaw: 0 },
+];
+
+export function withinReach(p: Position, site: (typeof placements)[number]) {
+  if (p.deck !== site.deck) return false;
+  const reach = site.deck === 1 ? 1.35 : 1.05;
+  return Math.hypot(p.x - site.x, p.z - site.z) <= reach;
+}
+
+// Sample the tracer in the sight frame frozen at the instant of firing.
+// Remove the barrel offset over the first 12 units, then follow the sight ray.
+export function tracerPoint(out: T.Vector3, muzzle: T.Vector3, travel: number) {
+  const offset = Math.max(0, 1 - travel / 12);
+  return out.set(muzzle.x * offset, muzzle.y * offset, muzzle.z - travel);
+}
+
+function mount(site: (typeof placements)[number]) {
+  const twin = site.deck === 1;
   const weapon = new Weapon(twin);
   const root = new T.Group(),
     aim = new T.Group(),
     gun = new T.Group();
-  root.position.set(twin ? 0 : 0.46, 0, twin ? -8 : 2);
-  root.rotation.y = twin ? 0 : -Math.PI / 2;
+  root.position.set(site.x, site.y, site.z);
+  root.rotation.y = site.yaw;
   const base = new Parts();
   if (twin) {
     base.box(0, 0, 0, 1, 0.14, 1, steel);
@@ -91,17 +129,18 @@ function mount(twin: boolean) {
   }
   const feed = can.finish();
   gun.add(body.finish(), feed);
-  return { root, aim, gun, feed, flashes, weapon };
+  return { site, root, aim, gun, feed, flashes, weapon };
 }
 
 export function mounts(
-  roof: T.Group,
+  vehicle: T.Group,
+  levels: T.Group[],
   walker: Walker,
   canvas: HTMLCanvasElement,
   keys: Set<string>,
 ) {
-  const stations = [mount(false), mount(true)];
-  for (const station of stations) roof.add(station.root);
+  const stations = placements.map(mount);
+  for (const station of stations) vehicle.add(station.root);
   let active: (typeof stations)[number] | undefined;
   const element = (id: string) => document.getElementById(id)!;
   const enter = element("mount"),
@@ -109,22 +148,51 @@ export function mounts(
     reload = element("reload");
   const fire = element("fire"),
     meter = element("supply") as HTMLProgressElement;
+  const forward = new T.Vector3(0, 0, -1);
   const shots = Array.from({ length: 16 }, () => {
     const tracer = new T.Mesh(
-      new T.BoxGeometry(0.019, 0.019, 2),
+      new T.BoxGeometry(0.032, 0.032, 1),
       new T.MeshBasicMaterial({ color: 0xffdf73 }),
     );
-    tracer.visible = false;
-    roof.add(tracer);
-    return tracer;
+    const frame = new T.Group();
+    frame.visible = false;
+    frame.add(tracer);
+    vehicle.add(frame);
+    const muzzle = new T.Vector3(),
+      head = new T.Vector3();
+    let travel = 0;
+    return {
+      launch(s: (typeof stations)[number]) {
+        frame.position.copy(s.root.position).add(s.aim.position);
+        frame.quaternion.copy(s.root.quaternion).multiply(s.aim.quaternion);
+        muzzle.copy(s.flashes[s.weapon.barrel].position).add(s.gun.position);
+        frame.visible = true;
+        travel = 0;
+        this.advance(0);
+      },
+      advance(dt: number) {
+        if (!frame.visible) return;
+        travel += dt * 95;
+        if (travel > 100) {
+          frame.visible = false;
+          return;
+        }
+        const tail = tracerPoint(tracer.position, muzzle, travel);
+        tracerPoint(head, muzzle, travel + 2);
+        tracer.scale.z = head.distanceTo(tail);
+        head.sub(tail);
+        tail.addScaledVector(head, 0.5);
+        tracer.quaternion.setFromUnitVectors(forward, head.normalize());
+      },
+    };
   });
   let next = 0,
     trigger = false,
     drag: number | undefined;
   function nearby() {
     const p = walker.p;
-    if (p.deck !== roofDeck || walker.route) return;
-    return stations.find((s) => Math.abs(p.z - s.root.position.z) < 1.35);
+    if (walker.route) return;
+    return stations.find((s) => withinReach(p, s.site));
   }
   function release() {
     trigger = false;
@@ -158,7 +226,8 @@ export function mounts(
     trigger = true;
   };
   fire.onlostpointercapture = () => (trigger = false);
-  let lastX = 0, lastY = 0;
+  let lastX = 0,
+    lastY = 0;
   canvas.addEventListener("pointerdown", (e) => {
     if (!active || e.button !== 0) return;
     canvas.setPointerCapture(e.pointerId);
@@ -177,7 +246,7 @@ export function mounts(
     if (!active) return;
     const r = active.aim.rotation;
     r.order = "YXZ";
-    const arc = active.weapon.twin ? 2.25 : 1.4;
+    const arc = 1.4;
     r.y = T.MathUtils.clamp(r.y - dx, -arc, arc);
     r.x = T.MathUtils.clamp(r.x - dy, -0.6, 0.75);
   }
@@ -193,30 +262,11 @@ export function mounts(
   window.addEventListener("blur", release);
   function step(dt: number, dx: number, dy: number) {
     aim(dx * dt * 1.6, dy * dt * 1.6);
-    for (const shot of shots)
-      if (shot.visible) {
-        shot.translateZ(-dt * 95);
-        if (shot.position.length() > 110 || shot.position.y < -11.5)
-          shot.visible = false;
-      }
+    for (const shot of shots) shot.advance(dt);
     for (const s of stations) {
       const w = s.weapon;
       if (w.step(dt, s === active && (trigger || keys.has(" ")))) {
-        const shot = shots[next++ % shots.length];
-        shot.quaternion.copy(s.root.quaternion).multiply(s.aim.quaternion);
-        const muzzle = s.flashes[w.barrel].position;
-        shot.position
-          .copy(muzzle)
-          .applyQuaternion(shot.quaternion)
-          .add(s.aim.position)
-          .add(s.root.position);
-        const target = new T.Vector3(0, 0, -45)
-          .applyQuaternion(shot.quaternion)
-          .add(s.root.position)
-          .add(s.aim.position);
-        shot.lookAt(shot.position.clone().multiplyScalar(2).sub(target));
-        shot.translateZ(-1);
-        shot.visible = true;
+        shots[next++ % shots.length].launch(s);
       }
       s.flashes.forEach(
         (f, i) =>
@@ -228,6 +278,8 @@ export function mounts(
     }
   }
   function render(camera: T.Camera, overview: boolean) {
+    for (const s of stations)
+      s.root.visible = levels[Math.floor(s.site.deck)].visible;
     const station = nearby();
     enter.hidden = !!active || overview || !station;
     if (station)

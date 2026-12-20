@@ -1,0 +1,77 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as T from "three";
+import { mounts, placements, withinReach } from "../src/mounts.ts";
+import { Walker, open, switchback } from "../src/ship.ts";
+
+const access = [
+  ...[-1, 1].flatMap((side) => [
+    { deck: 0, x: side * 5, z: -5 },
+    { deck: 0, x: side * 5, z: 5 },
+    { deck: 1, x: side * 4, z: 0 },
+  ]),
+  switchback[1],
+  { deck: 3, x: 0, z: 2 },
+  { deck: 3, x: 0, z: -7 },
+];
+
+test("Each station has a unique walkable access point on its deck", () => {
+  assert.equal(placements.length, access.length);
+  for (const p of access) {
+    assert.ok(open(p.deck, p.x, p.z));
+    assert.equal(placements.filter((site) => withinReach(p, site)).length, 1);
+  }
+  for (const site of placements) {
+    assert.equal(access.filter((p) => withinReach(p, site)).length, 1);
+    assert.ok(!withinReach({ ...site, deck: site.deck + 1 }, site));
+  }
+});
+
+test("Shots from every mount converge on the camera center and stay there", () => {
+  globalThis.document = {
+    getElementById: () => ({ style: {} }),
+    body: { classList: { add() {}, remove() {} } },
+  };
+  globalThis.window = new EventTarget();
+  const vehicle = new T.Group(),
+    camera = new T.PerspectiveCamera(68, 1.6, 0.06, 260);
+  const walker = new Walker({ ...access[0] }),
+    keys = new Set();
+  const guns = mounts(
+    vehicle,
+    Array.from({ length: 4 }, () => new T.Group()),
+    walker,
+    new EventTarget(),
+    keys,
+  );
+  for (const p of access) {
+    Object.assign(walker.p, p);
+    assert.ok(guns.use());
+    assert.equal(guns.active.weapon.twin, p.deck === 1);
+    guns.step(0.2, 1, -1);
+    guns.render(camera, false);
+    camera.updateMatrixWorld();
+    for (let barrel = 0; barrel < (p.deck === 1 ? 2 : 1); barrel++) {
+      keys.add(" ");
+      guns.step(1 / 60, 0, 0);
+      keys.clear();
+      const shots = vehicle.children.filter(
+        (obj) => obj.visible && obj.children.length === 1,
+      );
+      assert.equal(shots.length, 1);
+      const tracer = shots[0].children[0];
+      const point = new T.Vector3();
+      const error = () => {
+        tracer.getWorldPosition(point).project(camera);
+        return Math.hypot(point.x, point.y);
+      };
+      assert.ok(error() > 0.01);
+      for (let tick = 1; tick <= 45; tick++) {
+        guns.step(1 / 60, 0, 0);
+        if (tick >= 8) assert.ok(error() < 1e-8);
+      }
+      guns.step(1, 0, 0);
+    }
+    guns.leave();
+  }
+});

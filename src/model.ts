@@ -189,6 +189,11 @@ export function deck(d: number) {
               ? 0x637575
               : 0x88958e,
       );
+      if (d === roofDeck && z === -7) {
+        for (const h of [0.28, 0.64])
+          b(0, h, z - 0.46, 1, 0.052, 0.055, gold);
+        b(0, 0.32, z - 0.46, 0.055, 0.65, 0.055, dark);
+      }
       if (d === roofDeck)
         for (const side of [-1, 1]) {
           b(side * 0.46, 0.32, z, 0.05, 0.65, 0.055, dark);

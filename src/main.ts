@@ -223,7 +223,7 @@ el("time").onclick = () => (fast = !fast);
 const player = { x: 0, z: 0, deck: 1 };
 const walker = new Walker(player);
 const keys = new Set<string>();
-const guns = mounts(levels[roofDeck], walker, canvas, keys);
+const guns = mounts(vehicle, levels, walker, canvas, keys);
 const cabUI = cabControls(walker, journey, cockpit.root, cockpit.stick, cockpit.chart, camera, canvas, () => overview, keys,()=>weather.report);
 el("rate").onclick=()=>fast=!fast;
 const runButton = el("run");
@@ -341,6 +341,7 @@ function render() {
   const stern = d >= 2 ? T.MathUtils.smoothstep(z, 6, 8) : 0;
   const outside =
     overview ||
+    !!guns.active ||
     walker.height > 2 ||
     d === roofDeck ||
 
@@ -485,7 +486,8 @@ function render() {
   );
   const help = overview
     ? ""
-    : d === roofDeck ? "↑ Twin turret at bow · Rail MG midway"
+    : d === roofDeck ? "↑ Rail MG at bow · Rail MG midway"
+    : d === 1 ? "Twin turrets · Midway along both side walls"
     : d >= 2 && z >= 7.5
       ? "Roof  ↓ → ↑　·　Greenhouse  ↓ ← ↑"
     : d === -2 && !walker.route ? "↓ Return to stairs　·　→ Climb"
