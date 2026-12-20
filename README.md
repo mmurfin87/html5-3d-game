@@ -76,7 +76,7 @@ Moving storm cells bring drizzle, rain, sleet, snow, lightning and hail. Cloud c
 
 From the driver’s seat tap the overhead radar (**P**) or radio (**R**) to open it. The map table still has remote controls on either side of the chart. Press **E** facing the right control for weather or the left for radio.
 
-The radio monitors ten channels. Green peaks show detectable relay beacons above the orange noise floor. The gold line marks the tuned channel. Tap the spectrum in the expanded view or press **1–9** or **0** (channel 10) while driving. Electrical storms and nearby lightning can drown out a relay until the noise subsides. These are simulated identification signals without voice audio.
+The radio monitors ten channels. The green trace shows relay beacons as peaks above a fluctuating noise floor. The gold line marks the tuned channel. Tap the spectrum in the expanded view or press **1–9** or **0** (channel 10) while driving. Electrical storms and nearby lightning can drown out a relay until the noise subsides. These are simulated identification signals without voice audio.
 
 The radar, wind instruments and aft radio mast each have a yellow power and electronics box facing the roof gangway. The roof scanner sweeps 6 km every five simulation seconds. Road ahead is up. Rain, snow and mixed precipitation have separate colors with stronger echoes at 3 and 15 mm/h. The dark area during startup has yet to be scanned. Dry hazards can go undetected. Temperature, humidity and pressure traces show the last minute of onboard readings. Loading a save or jumping seasons starts a new scan and history.
 

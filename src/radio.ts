@@ -57,7 +57,7 @@ export function radioReceiver(weather:Weather){
     });
     // Smooth the noise between channel centres. Each detected carrier peaks
     // at its measured level and rolls off to the floor at both band edges.
-    const signal=new Path2D(), floor=new Path2D();
+    const signal=new Path2D();
     for(let x=0;x<=500;x+=5){
       const f=x/50-.5;
       const left=Math.floor(f), u=f-left;
@@ -65,16 +65,16 @@ export function radioReceiver(weather:Weather){
       const noise=lo.noise+(hi.noise-lo.noise)*u*u*(3-2*u);
       const band=u<.5?lo:hi;
       const peak=Math.max(0,band.level-noise)*Math.cos(Math.PI*u)**4;
-      floor.lineTo(x,340-noise*250);
-      signal.lineTo(x,340-(noise+(band.received?peak:0))*250);
+      // Keep measured channel centres fixed while the baseline flickers.
+      const ripple=Math.sin(x*1.7+t*17)+Math.sin(x*.81-t*23);
+      const jitter=ripple*(.018+.018*noise)*Math.abs(Math.sin(Math.PI*u));
+      const level=Math.min(1,noise+jitter+(band.received?peak:0));
+      signal.lineTo(x,340-level*250);
     }
     c.lineJoin="round";
     c.strokeStyle="#54ffce";
-    c.lineWidth=10;
+    c.lineWidth=7;
     c.stroke(signal);
-    c.strokeStyle="#ff805d";
-    c.lineWidth=8;
-    c.stroke(floor);
     return true;
   }
   return {canvas,update,get status(){return status;}};
