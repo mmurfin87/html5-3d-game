@@ -1,3 +1,4 @@
+import { doorHardware } from "./doorHardware.ts";
 import { keyBank, securityKeys } from "./cabKeys.ts";
 import { doorPlan } from "./doorPlan.ts";
 import {roadLabel,onRoad} from "./route.ts";
@@ -314,6 +315,7 @@ export function cabControls(
   let lookedAround = false;
   let pan: { id: number; x: number; y: number } | undefined;
   function endPan() {
+    boltDrag=undefined;
     if (pan && canvas.hasPointerCapture(pan.id))
       canvas.releasePointerCapture(pan.id);
     pan = undefined;
@@ -355,29 +357,11 @@ export function cabControls(
     if (e.code === "KeyB") el("cabLight").click();
   });
   const bank = keyBank(root);
-  const rails = walker.doors.leaves.map((door,i) => ({
-    door, rail:bank.doorRail(walls.jambs[i],door),
-  }));
+  const hardware = doorHardware(walker.doors,walls.panels);
+  let boltDrag: {id:number; x:number; y:number; target:NonNullable<ReturnType<typeof hardware.target>>} | undefined;
   function inReach(door: typeof walker.doors.leaves[number]) {
     const p = walker.p;
     return !seated && door.deck === p.deck && Math.hypot(door.x-p.x,door.z-p.z)<1.1;
-  }
-  function placeRails() {
-    const p = walker.p;
-    const eyes = seated || walkingLook();
-    for (const {door,rail} of rails) {
-      rail.visible = !overview() && p.deck === door.deck && Math.hypot(door.x-p.x,door.z-p.z)<3;
-      if (!rail.visible) continue;
-      // The header stays accessible when the leaf disappears into its pocket.
-      // Undo the cutaway wall compression so labels keep their proportions.
-      const scale = rail.parent!.parent!.scale.y;
-      const side = door.axis === "x" ? door.x-p.x : p.z-door.z;
-      const face = side < 0 ? -1 : 1;
-      rail.position.set(0,eyes ? 1.49 : 1.62+.03/scale,eyes ? face*.104 : 0);
-      rail.scale.y = 1/scale;
-      rail.rotation.set(eyes ? Math.PI/2 : 0,eyes && face<0 ? Math.PI : 0,0,"YXZ");
-      rail.updateWorldMatrix(true,true);
-    }
   }
   const door = securityKeys(walker.doors);
   bank.add(-.38, .01, .14, .14, door.previous);
@@ -428,7 +412,7 @@ export function cabControls(
     cursor = e.pointerType === "touch" ? undefined : e;
   });
   canvas.addEventListener("pointerleave", () => { cursor = undefined; });
-  function pick(e?: MouseEvent) {
+  function aimRay(e?: MouseEvent) {
     const rect = canvas.getBoundingClientRect();
     const aim = walkingLook() && mouseAim();
     camera.updateMatrixWorld();
@@ -436,6 +420,10 @@ export function cabControls(
       ((e.clientX - rect.left) * 2) / rect.width - 1,
       1 - ((e.clientY - rect.top) * 2) / rect.height,
     ), camera);
+    return ray.ray;
+  }
+  function pick(e?: MouseEvent) {
+    aimRay(e);
     const deck = walker.p.deck;
     const controls = deck === -1 ? walls.serviceDoor : deck === 2 ? walls.greenhouseDoor : root;
     return ray.intersectObject(controls).find(({object}) => {
@@ -448,13 +436,19 @@ export function cabControls(
   function reachableKey(object?: T.Object3D) {
     const key = object && bank.keys.get(object);
     if (!key) return;
-    if (typeof key.station === "string" ? seated || current(key.station) : inReach(key.station)) return key;
+    if (seated || current(key.station)) return key;
   }
   canvas.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     stickClick = lookedAround = false;
     if (document.pointerLockElement === canvas) return;
-    const hit = handsFree() && (seated || current("nav")) ? pick(e) : undefined;
+    const hit = handsFree() && (seated || current("nav") || walker.doors.nearest(walker.p)) ? pick(e) : undefined;
+    const target = hardware.target(hit,inReach);
+    if (target?.bolt && !overview() && !walker.route && !mouseAim()) {
+      boltDrag = {id:e.pointerId,x:e.clientX,y:e.clientY,target};
+      canvas.setPointerCapture(e.pointerId);
+      return;
+    }
     const onStick = hit?.object.parent?.parent === stick;
     if (!seated && !onStick) {
       if (!walkingLook() || pan || e.pointerType === "mouse") return;
@@ -487,6 +481,13 @@ export function cabControls(
     canvas.setPointerCapture(drag);
   });
   canvas.addEventListener("pointermove", (e) => {
+    if (boltDrag?.id === e.pointerId) {
+      if (Math.hypot(e.clientX-boltDrag.x,e.clientY-boltDrag.y)>4) lookedAround=true;
+      if (lookedAround) {
+        hardware.slide(boltDrag.target,aimRay(e),false);
+      }
+      return;
+    }
     if (pan?.id === e.pointerId) {
       if (!seated && !walkingLook()) return endPan();
       if (!lookedAround && Math.hypot(e.clientX-pan.x, e.clientY-pan.y) < 5) return;
@@ -510,6 +511,13 @@ export function cabControls(
     "lostpointercapture",
   ] as const)
     canvas.addEventListener(event, (e) => {
+      if (boltDrag?.id === e.pointerId) {
+        if (event==="pointerup" && lookedAround && handsFree() && !overview() && !walker.route &&
+            inReach(boltDrag.target.item.door) && !document.querySelector("dialog[open]")) {
+          hardware.slide(boltDrag.target,aimRay(e),true);
+        }
+        boltDrag=undefined;
+      }
       if (e.pointerId === drag) release();
       if (e.pointerId === pan?.id) endPan();
     });
@@ -648,6 +656,12 @@ export function cabControls(
     }
     if (overview() || walker.route || !handsFree() || document.querySelector("dialog[open]")) return;
     const hit = pick(e);
+    const doorTarget = hardware.target(hit,inReach);
+    if (doorTarget) {
+      e.preventDefault();
+      hardware.press(doorTarget);
+      return;
+    }
     const key = reachableKey(hit?.object);
     if (key) {
       e.preventDefault();
@@ -702,12 +716,13 @@ export function cabControls(
     },
     seat: cabItems.seat,
     update(compact: boolean) {
-      placeRails();
-      const near = seated || rails.some(({door})=>inReach(door)) || current();
+      hardware.place(walker.p,seated || walkingLook(),overview(),lookedAround ? boltDrag?.target : undefined);
+      const near = seated || walker.doors.nearest(walker.p) || current();
       const ready = near && !overview() && !walker.route && handsFree() && !document.querySelector("dialog[open]");
       const aiming = walkingLook() && mouseAim();
       sight.hidden = !(ready && aiming);
       const hit = ready && !pan && drag === undefined && (aiming || cursor) ? pick(cursor) : undefined;
+      hardware.focus(boltDrag?.target ?? hardware.target(hit,inReach));
       bank.update(hit && reachableKey(hit.object) ? hit.object : undefined);
       const receiver = hit && receiverButton(hit);
       glow.visible = !!receiver;

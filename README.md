@@ -76,7 +76,7 @@ While parked, continue left from the landing to the road. Walk Up onto the pavem
 
 ## Driving and weather
 
-Every sliding door has four buttons on its top rail. Approach from either side and point at a button to highlight it. In top-down view the buttons face up. **LOCK** secures the door and disables manual movement. **AUTO** unlocks it and restores proximity operation. **OPEN** and **CLOSE** leave the door in manual mode until you select another mode. The controls stay on the frame when the door slides away.
+Each sliding door has a brass deadbolt on the frame. Drag the knob with a free cursor or tap a marked stop from either side. **LOCK** secures the door, **MAN** gives you manual control and **AUTO** restores proximity operation. In Manual, click the door or its pull to open or close it. The pull stays within reach at the edge of the opening. In top-down view the hardware faces up. **L** cycles the nearest door’s mode and **O** operates it in Manual.
 
 Click or tap the raised cockpit keys from close by in top-down or first-person view. With mouse look active, aim the white dot and click. Press Esc for a free cursor. Click an instrument screen for the full popup. Green keys indicate active settings and gray keys are unavailable.
 

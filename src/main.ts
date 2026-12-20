@@ -328,7 +328,7 @@ function weatherReport(detail = false) {
 const radio=radioReceiver(weather);
 let broadcastTime=0;
 const cabUI = cabControls(walker, journey, cockpit, camera, canvas, () => overview, keys,weatherReport, walkingLook,radio,beatty,
-  () => mouseLocked() || hoverLook, () => !guns.active && !struggle.active && !arsenal.armed);
+  () => mouseLocked() || hoverLook, () => lab.stopStrike.hidden && !guns.active && !struggle.active && !arsenal.armed);
 
 const controlPanel = document.querySelector<HTMLDialogElement>('dialog[aria-labelledby="panel-title"]')!;
 controlPanel.addEventListener("close", () => {
@@ -436,15 +436,13 @@ const footer = document.querySelector("footer")!;
 const status = document.querySelector("#deck")!,
   speed = document.querySelector("#speed")!;
 const localLock = el("localLock");
-const manualDoor = el("manualDoor");
-manualDoor.onclick = () => nearbyDoor()?.toggleManual();
 function nearbyDoor() {
   if (!overview && !guns.active && !cabUI.seated && !walker.route) return walker.doors.nearest(player);
 }
-localLock.onclick = () => {
+function cycleDoor() {
   const door = nearbyDoor();
   if (door) door.setMode(modes[(modes.indexOf(door.mode) + 1) % modes.length]);
-};
+}
 addEventListener("keydown", (e) => {
   if (e.code==="Escape" && !lab.stopStrike.hidden && !document.querySelector("dialog[open]")) {
     setStrikeMode(false);
@@ -475,8 +473,8 @@ addEventListener("keydown", (e) => {
   if (e.key.startsWith("Arrow")) e.preventDefault();
 
   if (!e.repeat && !e.metaKey && !e.ctrlKey) {
-    if (e.code === "KeyO") manualDoor.click();
-    if (e.code === "KeyL") localLock.click();
+    if (e.code === "KeyO") nearbyDoor()?.toggleManual();
+    if (e.code === "KeyL") cycleDoor();
     if (e.code === "KeyE") {
       if (useLever()) return;
       if (inEngineering()) return openCabinet();
@@ -866,11 +864,9 @@ function render() {
     location + (pace<1 ? " · "+Math.floor(depth*100)+" cm snow" : ""));
   const nearby = nearbyDoor();
   localLock.hidden = !nearby;
-  manualDoor.hidden = nearby?.mode !== "Manual";
-  if (!manualDoor.hidden) setText(manualDoor, nearby?.manualOpen ? "O · Close" : "O · Open");
   if (nearby) {
-    const label = nearby.name + " · " + nearby.mode + " (L ↻)";
-    if (localLock.textContent !== label) localLock.textContent = label;
+    const action = nearby.mode === "Manual" ? (nearby.manualOpen ? " · O Close" : " · O Open") : "";
+    setText(localLock,nearby.name+" · "+nearby.mode+" · L Mode"+action);
   }
   const help = overview || cabUI.seated
     ? ""

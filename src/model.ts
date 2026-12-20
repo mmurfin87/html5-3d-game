@@ -869,7 +869,6 @@ function cabWalls() {
       leaf.box(edge, 1.08, 0, 0.1, 0.68, 0.05, paint);
     for (const face of [-1, 1]) {
       leaf.box(0, 0.31, face * 0.029, 0.81, 0.42, 0.012, steel);
-      leaf.box(0.35, 0.64, face * 0.04, 0.16, 0.05, 0.035, dark);
       leaf.box(0, 0.07, face * 0.03, 0.95, 0.045, 0.015, trim);
       const label = cabLabel(name.toUpperCase(), 0xffda82);
       label.scale.set(0.62, 0.72, 0.72);
@@ -889,7 +888,7 @@ function cabWalls() {
     return panel;
   });
   return {
-    group, serviceDoor, greenhouseDoor, jambs: panels.map(panel => panel.parent!),
+    group, serviceDoor, greenhouseDoor, panels,
     update(doors: CabDoors, full: boolean) {
       panes.forEach((pane, i) => { pane.visible = !doors.windows[i]; });
       // Lower the walls in the overhead cutaway so the seat and aisle stay visible.

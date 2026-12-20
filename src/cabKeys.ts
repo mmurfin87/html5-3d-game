@@ -3,10 +3,9 @@ import { cabItems } from "./furniture.ts";
 import type { CabDoors } from "./doors.ts";
 import { positionText } from "./doorPlan.ts";
 
-type Door = CabDoors["leaves"][number];
 type Console = "dash" | "nav" | "solar";
 export type Key = {
-  station: Console | Door;
+  station: Console;
   label: () => string;
   press: () => void;
   active?: () => boolean;
@@ -50,7 +49,7 @@ export function securityKeys(system: CabDoors) {
 export function keyBank(root: T.Group) {
   const keys = new Map<T.Object3D, Key>();
   const draws: (() => void)[] = [];
-  function add(x: number, z: number, width: number, depth: number, key: Omit<Key,"station"> & {station:Console}) {
+  function add(x: number, z: number, width: number, depth: number, key: Key) {
     const base = cabItems[key.station];
     mount(root, base.x+x, .779, base.z+z, width, depth, key);
   }
@@ -107,29 +106,7 @@ export function keyBank(root: T.Group) {
       map.needsUpdate = true;
     });
   }
-  function doorRail(jamb:T.Object3D, station:Door) {
-    const rail = new T.Group();
-    rail.name = station.name + " controls";
-    jamb.add(rail);
-    const locked = () => station.mode === "Locked";
-    function manual(open:boolean) {
-      if (locked()) return;
-      station.setMode("Manual");
-      if (station.manualOpen !== open) station.toggleManual();
-    }
-    const buttons: Key[] = [
-      {station, label:()=> "LOCK", active:locked, danger:true, press:()=>station.setMode("Locked")},
-      {station, label:()=> "AUTO", active:()=>station.mode==="Auto", press:()=>station.setMode("Auto")},
-      ...[true,false].map(open => ({
-        station, label:()=> open ? "OPEN" : "CLOSE", disabled:locked,
-        active:()=>station.mode==="Manual" && station.manualOpen===open,
-        press:()=>manual(open),
-      })),
-    ];
-    buttons.forEach((key,i)=>mount(rail,(i-1.5)*.242,0,0,.236,.17,key));
-    return rail;
-  }
-  return {add, keys, doorRail, update(target?:T.Object3D) {
+  return {add, keys, update(target?:T.Object3D) {
     focus = target;
     for (const draw of draws) draw();
   }};
