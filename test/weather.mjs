@@ -86,3 +86,17 @@ test("developer rate changes only the climate clock", () => {
   assert.equal(w.climateTime,480);
   assert.equal(w.elapsed,16);
 });
+
+import { vehicleWeather } from "../src/weatherLab.ts";
+
+test("vehicle console distinguishes storm wind and relative rain and hail intensity", () => {
+  const w = new Weather();
+  assert.match(vehicleWeather(w), /Clear · Intensity 0% · Storm wind 0 km\/h/);
+  w.duration = 40;
+  w.age = 2.5;
+  w.direction = -1;
+  assert.match(vehicleWeather(w), /Rain · Intensity 50% · Storm wind ←/);
+  w.age = 10;
+  w.severe = true;
+  assert.match(vehicleWeather(w), /Hail · Intensity 100%/);
+});

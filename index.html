@@ -374,6 +374,29 @@
       dialog button {position:static; padding:10px; margin:4px}
       dialog [hidden] {display:none}
       dialog img {width:100%; max-height:32vh; object-fit:contain}
+      #weather-lab {width:min(760px,96vw);padding:0;max-height:94dvh;font:13px/1.5 system-ui;font-variant-numeric:tabular-nums}
+      #weather-lab[open] {display:flex;flex-direction:column}
+      #weather-lab .tools,#weather-lab .tools *:not(input) {touch-action:pan-y}
+      #weather-lab .vehicle {background:#163946;padding:10px 16px;border-bottom:1px solid #70c7bc66}
+      #weather-lab .close {float:right}
+      #weather-lab strong {color:#92e7d5}
+      #weather-lab .tools {overflow:auto;display:grid;grid-template-columns:42% 1fr;gap:16px;padding:14px}
+      #weather-lab .layers,#weather-readout {white-space:pre-wrap;font:12px/1.6 monospace}
+      #weather-lab .inspect {background:#071f29;padding:8px;border-radius:6px;margin-bottom:6px}
+      #weather-lab .grid {display:grid;grid-template-columns:repeat(17,1fr);aspect-ratio:1;margin:8px auto;cursor:crosshair}
+      #weather-lab .center {box-shadow:inset 0 0 0 2px white}
+      #weather-lab .active {outline:2px solid #01202b;z-index:1}
+      #weather-lab .pinned {outline:2px solid #ffe16c;z-index:2}
+      #weather-lab .seasons button {padding:6px;margin:6px 2px;font-size:12px}
+      #weather-lab p {font-size:13px;line-height:1.4;margin:10px 0}
+      #weather-readout {position:fixed;left:8px;top:32%;pointer-events:none;background:#081e28ed;color:#cdf6ee;padding:8px;z-index:20;border-left:3px solid #70c7bc}
+      @media(max-width:710px){
+        #weather-lab .tools {display:block}
+        #weather-lab .grid {max-width:245px}
+        #weather-lab .inspect {position:sticky;bottom:0;z-index:3;margin-top:8px}
+        #weather-lab .vehicle {padding:6px}
+        #weather-lab .layers,#weather-readout {font:11px/1.4 system-ui}
+      }
       #stop {background:#942f1d}
       #driver { display:none }
       .driving > :not(#driver) {display:none!important}
