@@ -202,3 +202,26 @@ test("shared landing requires a side exit and failed placement leaves the plan i
   assert.throws(() => allLevels(blocked, 1, 0, 4), /exit/);
   assert.deepEqual(blocked, before);
 });
+
+test("shared platform opens to both flights and guards their far ends", async () => {
+  const { deck } = await import("../src/model.ts");
+  const { Matrix4 } = await import("three");
+  setLayout(allLevels({}, 1, -1, 0));
+  try {
+    const ends = [];
+    const matrix = new Matrix4();
+    deck(1).traverse(mesh => {
+      if (!mesh.isInstancedMesh) return;
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, matrix);
+        const e = matrix.elements;
+        if (e[12] === -1 && Math.abs(e[13] - 0.58) < 0.001 &&
+            Math.abs(e[0] - 0.85) < 0.001)
+          ends.push(Number(e[14].toFixed(2)));
+      }
+    });
+    assert.deepEqual(ends, [-1.46, 1.46]);
+  } finally {
+    setLayout({});
+  }
+});
