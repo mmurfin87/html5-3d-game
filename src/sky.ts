@@ -1,4 +1,5 @@
 import { elevation as solarElevation } from "./atmosphere.ts";
+import { fogBounds } from "./visibility.ts";
 import type { Weather } from "./weather.ts";
 import * as T from "three";
 export function daylightFactor(hour: number, hours = 12) {
@@ -31,6 +32,7 @@ export function atmosphere(scene: T.Scene) {
     depthWrite: false,
     uniforms: {
       storm: { value: 0 },
+      veil: { value: 0 },
       drift: { value: 0 },
       flash: { value: 0 },
       light: { value: 1 },
@@ -38,7 +40,7 @@ export function atmosphere(scene: T.Scene) {
       orange: { value: 0 },
     },
     vertexShader: `varying vec3 ray;void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying vec3 ray;uniform float light,orange,storm,drift,flash;uniform vec3 horizon;
+    fragmentShader: `varying vec3 ray;uniform float light,orange,storm,drift,flash,veil;uniform vec3 horizon;
    float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
    float noise(vec2 p){vec2 i=floor(p),u=fract(p);u=u*u*(3.-2.*u);return mix(mix(hash(i),hash(i+vec2(1,0)),u.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),u.x),u.y);}
    void main(){
@@ -56,6 +58,7 @@ export function atmosphere(scene: T.Scene) {
     sky+=vec3(.76,.88,1.)*(1.-light)*(1.-smoothstep(.026,.028,moon)+.15*exp(-moon*17.));
     sky+=orange*vec3(.56,.12,.025)*exp(-h*9.);
     sky=mix(sky, mix(horizon,vec3(.13,.19,.26)*(.25+light)*(.25+.6*n),smoothstep(.0,.22,h)),storm);
+    sky=mix(sky,horizon,veil);
     sky+=vec3(.29,.37,.52)*flash;
     gl_FragColor=vec4(sky,1.);
     #include <colorspace_fragment>
@@ -68,7 +71,7 @@ export function atmosphere(scene: T.Scene) {
     day = new T.Color(0xfbe2bb),
     dusk = new T.Color(0xf18d55);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  return (hour: number, camera: T.Camera, w: Weather) => {
+  return (hour: number, camera: T.Camera, w: Weather, focusDistance: number) => {
     const flash = reduced.matches ? 0 : w.flash;
     const shade = Math.max(w.strength,w.local.cloud*.82);
     material.uniforms.storm.value = shade;
@@ -81,9 +84,12 @@ export function atmosphere(scene: T.Scene) {
       .copy(night)
       .lerp(day, light)
       .lerp(dusk, 0.68 * orange);
-    fog.near = Math.max(10, camera.position.length() - 5);
-    fog.far = fog.near + 112 - 74 * Math.max(w.strength,w.local.fog);
-    fog.color.lerp(new T.Color(0x657c92), w.strength * (0.35 + 0.65 * light));
+    const { sight, type } = w.local;
+    Object.assign(fog, fogBounds(sight.metres, focusDistance));
+    material.uniforms.veil.value = sight.veil;
+    const tint = type === "Snow" ? 0xe2f1ff : w.local.fog > w.strength ? 0xbbc7cc : 0x394957;
+    fog.color.lerp(new T.Color(tint).multiplyScalar(.18+.82*light),
+      Math.max(sight.veil, .65*w.strength, w.local.fog));
     sky.position.copy(camera.position);
     material.uniforms.light.value = light;
     material.uniforms.orange.value = orange;

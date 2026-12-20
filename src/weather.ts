@@ -26,8 +26,8 @@ export class Weather {
   get wind() { return this.local.surface.east*this.local.gust/3.6; }
   get report() {
     const a = this.local;
-    return a.type + (a.mm ? " "+a.mm.toFixed(1)+" mm/h" : "") +
-      " · "+Math.round(Math.hypot(a.surface.east,a.surface.forward)*a.gust)+" km/h";
+    return (a.fog>.65 && !a.mm ? "Fog" : a.type) + (a.mm ? " "+a.mm.toFixed(1)+" mm/h" : "") +
+      " · "+Math.round(Math.hypot(a.surface.east,a.surface.forward)*a.gust)+" km/h · Vis "+Math.round(a.sight.metres)+" m";
   }
   // Developer scrubbing replaces the active population. Replay one maximum
   // lifetime at this location so previews don't inherit another season's cells.

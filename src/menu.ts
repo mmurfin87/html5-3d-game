@@ -34,6 +34,7 @@ export function menu(
   load: (s: Save) => void,
   apply: (plan: Layout) => void,
   pause: () => void,
+  openWeather: () => void,
 ) {
   const el = (id: string) => document.getElementById(id)!;
   const modal = el("manage") as HTMLDialogElement;
@@ -153,6 +154,11 @@ export function menu(
     run(refresh);
   }
   el("menu").onclick = el("driverMenu").onclick = open;
+  el("openWeather").onclick = () => {
+    if (busy) return;
+    modal.close();
+    openWeather();
+  };
   el("resume").onclick = () => {
     if (!busy) modal.close();
   };

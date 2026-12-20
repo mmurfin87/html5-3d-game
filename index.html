@@ -379,6 +379,16 @@
       #weather-lab .tools,#weather-lab .tools *:not(input) {touch-action:pan-y}
       #weather-lab .vehicle {background:#163946;padding:10px 16px;border-bottom:1px solid #70c7bc66}
       #weather-lab .close {float:right}
+      #manage #openWeather {background:#19555c;border-color:#70c7bc}
+      @media(pointer:coarse) {
+        #manage #openWeather,#weather-lab button,#weather-lab select,#weather-lab input[type=range] {min-height:44px}
+        #weather-lab input[type=checkbox] {width:20px;height:20px;vertical-align:middle}
+      }
+      @media(max-height:480px) {
+        #weather-lab[open] {overflow:auto;display:block}
+        #weather-lab .tools {overflow:visible}
+        #weather-lab .vehicle {position:sticky;top:0;z-index:4}
+      }
       #weather-lab strong {color:#92e7d5}
       #weather-lab .tools {overflow:auto;display:grid;grid-template-columns:42% 1fr;gap:16px;padding:14px}
       #weather-lab .layers,#weather-readout {white-space:pre-wrap;font:12px/1.6 monospace}
@@ -634,7 +644,7 @@
         <h2>Journey saves</h2>
         <p>Paused · Manual saves on this browser include your layout.</p>
         <div id="slots"></div>
-        <button id="edit">Edit layout</button><button id="resume">Resume</button>
+        <button id="openWeather">Weather console</button><button id="edit">Edit layout</button><button id="resume">Resume</button>
       </div>
       <div id="editor" hidden>
         <div id="editorBar">

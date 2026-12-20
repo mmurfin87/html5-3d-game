@@ -1,3 +1,4 @@
+import { visibility } from "./visibility.ts";
 import { atmosphere, elevation } from "./atmosphere.ts";
 
 const unit = (n: number) => Math.max(0, Math.min(1, n));
@@ -83,12 +84,14 @@ export function conditions(seed: number, time: number, hour: number, x: number, 
     : wet<=0 && a.upper.temperature<0 ? "Snow" : wet<2 ? "Sleet"
     : charge>.73 && a.upper.temperature < -6 && mm>28 ? "Hail"
     : mm<1 ? "Drizzle" : "Rain";
-  const gust = 1 + (.12+.85*core+.35*a.lift*unit(-a.tendency/2))*(.6+.4*Math.sin(time*1.6));
+  const gustScale = .12+.85*core+.35*a.lift*unit(-a.tendency/2);
+  const gust = 1 + gustScale*(.6+.4*Math.sin(time*1.6));
   const fog = unit((s.humidity-91)/9)*unit(1-Math.hypot(s.forward,s.east)/22);
   const hours = a.climate.hours;
   const transmission = (1-.75*cover*cover)*(1-.85*strength)*(1-.35*fog);
   const irradiance = 1000*Math.max(0,elevation(hour,hours))*Math.min(1,.25+hours/21)*transmission;
-  return {...a, dew:s.temperature-(100-s.humidity)/5, cloud:cover, fog, type, mm, strength,
+  const sight = visibility(mm, type==="Snow", Math.hypot(s.east,s.forward)*(1+.6*gustScale), fog, time);
+  return {...a, sight, dew:s.temperature-(100-s.humidity)/5, cloud:cover, fog, type, mm, strength,
     charge, gust, irradiance, hours, ground:a.climate.temperature*.55+s.temperature*.45};
 }
 export type Conditions = ReturnType<typeof conditions>;

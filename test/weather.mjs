@@ -128,3 +128,27 @@ import { vehicleWeather } from "../src/weatherLab.ts";
 test("console reports local precipitation and irradiance", () => {
   assert.match(vehicleWeather(spring().local),/Hail · .* mm\/h · Gust .* km\/h · .* W\/m²/);
 });
+
+import { visibility, fogBounds } from "../src/visibility.ts";
+
+test("visibility follows precipitation, wind and fog and keeps a clear foreground", () => {
+  const range = (mm,snow=false,wind=0,fog=0) => visibility(mm,snow,wind,fog,5).metres;
+  assert.ok(range(0)>1000);
+  assert.ok(range(2)>300 && range(2)<600);
+  assert.ok(range(15)>40 && range(15)<100);
+  assert.ok(range(0,false,0,1)>10 && range(0,false,0,1)<40);
+  assert.ok(range(14,true,50)<5 && range(14,true,0)>20);
+  assert.ok(range(50)<5);
+  const driver=fogBounds(range(50),1.25);
+  assert.ok(driver.near>=1.25 && driver.far<3);
+  assert.ok(fogBounds(range(50),20).near>=20);
+});
+
+test("storm cores reopen periodically and a saved field reproduces visibility", () => {
+  const ranges=Array.from({length:25},(_,t)=>visibility(55,false,45,0,t).metres);
+  const blackout = ranges.filter(m=>m<=5).length;
+  assert.ok(blackout>=5 && blackout<=20);
+  assert.ok(Math.max(...ranges)>15);
+  const w=spring();
+  assert.deepEqual(w.local.sight,w.sample(12,0,0).sight);
+});

@@ -5,7 +5,7 @@ import type { Journey } from "./power.ts";
 
 export function vehicleWeather(a: Conditions) {
   const wind = Math.hypot(a.surface.forward,a.surface.east)*a.gust;
-  return `${a.type} · ${a.mm.toFixed(1)} mm/h · Gust ${Math.round(wind)} km/h · ${Math.round(a.irradiance)} W/m²`;
+  return `${a.type} · ${a.mm.toFixed(1)} mm/h · Gust ${Math.round(wind)} km/h · ${Math.round(a.irradiance)} W/m² · Vis ${Math.round(a.sight.metres)} m`;
 }
 
 function layers(air: Conditions) {
@@ -17,17 +17,18 @@ function layers(air: Conditions) {
 export function weatherLab(w: Weather, j: Journey) {
   const panel = document.createElement("dialog");
   panel.id = "weather-lab";
+  panel.setAttribute("aria-label","Weather console");
   panel.innerHTML = `
     <div class="vehicle">
       <button class="close">Close</button>
-      <h2>Vehicle · F8</h2>
+      <h2>Vehicle weather · F8</h2>
       <strong class="storm"></strong>
       <div class="layers"></div>
       <label><input type="checkbox"> Keep vehicle readings on HUD</label>
     </div>
     <div class="tools">
       <div class="map">
-        <label>Map <select class="layer"><option>Surface pressure</option><option>Upper pressure</option><option selected>Precipitation</option></select></label>
+        <label>Map <select class="layer"><option>Surface pressure</option><option>Upper pressure</option><option selected>Precipitation</option><option>Visibility</option></select></label>
         · 500 m · forward ↑
         <div class="grid" tabindex="0" role="group" aria-label="Weather map. Move with arrows, Enter to pin."></div>
         <div class="legend"></div>
@@ -106,11 +107,16 @@ export function weatherLab(w: Weather, j: Journey) {
     panel.querySelector(".vehicle .layers")!.textContent = layers(air);
     panel.querySelector(".storm")!.textContent = storm;
     inspect(cursor);
-    panel.querySelector(".legend")!.textContent = layer.selectedIndex===2
+    panel.querySelector(".legend")!.textContent = layer.selectedIndex===3 ? "Visibility · red below 10 m, gold below 100 m, teal above." : layer.selectedIndex===2
       ? "Rain teal · snow white · sleet blue · hail gold. Brighter means heavier."
       : "Blue low → amber high · white center";
     cells.forEach((cell,i) => {
       const air = sample(...offset(i));
+      if (layer.selectedIndex===3) {
+        const m = air.sight.metres;
+        cell.style.background = m<10 ? "#ff6559" : m<100 ? "#f9bd58" : m<300 ? "#53bbac" : "#246065";
+        return;
+      }
       if (layer.selectedIndex===2) {
         const color = air.type==="Snow" ? "240,250,255" : air.type==="Hail" ? "255,178,50"
           : air.type==="Sleet" ? "90,150,255" : "55,240,193";

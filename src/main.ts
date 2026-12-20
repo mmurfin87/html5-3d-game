@@ -5,7 +5,7 @@ import {menu} from "./menu.ts";
 import {LocalStore,capture} from "./saves.ts";
 import {setLayout,type Layout} from "./ship.ts";
 import {Weather} from "./weather.ts";
-import {storm} from "./storm.ts";
+import {storm, windshield} from "./storm.ts";
 import { cabControls } from "./cabControls.ts";
 import { Journey } from "./power.ts";
 import { solar } from "./solar.ts";
@@ -57,6 +57,7 @@ const canopy = roof(),
 const vehicle = new T.Group();
 const rear = rearGangway();
 const cockpit = cab();
+const wetGlass = windshield(cockpit.root);
 vehicle.add(
   rear.base, rear.top,
   cockpit.root,
@@ -79,6 +80,7 @@ scene.add(vehicle);
 const lamps = new Parts();
 const lenses = new Parts();
 const headlights = new T.Group();
+const scattering = {value:0};
 const dome = new T.PointLight(0xffd798, 2.8, 3.2, 1.65);
 dome.position.set(-1.65,1.46,-8.36);
 const diffuser = new T.Mesh(new T.BoxGeometry(.64,.035,.18),new T.MeshBasicMaterial({color:0xffedc8}));
@@ -149,14 +151,14 @@ for (const s of [-1, 1]) {
   const beam = new T.Mesh(
     new T.ConeGeometry(2.9, 16, 24, 1, true),
     new T.ShaderMaterial({
-      transparent: true,
+      transparent: true, uniforms: {scattering},
       depthWrite: false,
       side: T.DoubleSide,
       blending: T.AdditiveBlending,
       vertexShader:
         "varying float v; void main(){v=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
       fragmentShader:
-        "varying float v;void main(){gl_FragColor=vec4(1.,.84,.54,.14*v*v);}",
+        "uniform float scattering;varying float v;void main(){gl_FragColor=vec4(1.,.84,.54,(.14+.23*scattering)*v*v*smoothstep(0.,.1+.8*scattering,v));}",
     }),
   );
   beam.position.set(s * 3.61, -2.5, -17.68);
@@ -542,10 +544,13 @@ function render() {
     camera.fov=fov;
     camera.updateProjectionMatrix();
   }
+  wetGlass(weather,blendSeat>.8,headlights.visible);
+  scattering.value = weather.local.sight.veil;
   precipitation(weather,frameSeconds,journey.distance,!outside);
   frameSeconds=0;
-  sky(journey.hour, camera,weather);
-  setText(el("forecast"),weather.strength?weather.report:"");
+  const focusDistance = overview ? camera.position.length() : guns.active || eyes ? 0 : camera.position.distanceTo(actor.position);
+  sky(journey.hour, camera, weather, T.MathUtils.lerp(focusDistance, 1.25, blendSeat));
+  setText(el("forecast"),weather.strength || weather.local.sight.metres<100 ? weather.report:"");
   cockpit.walls.update(walker.doors,details.visible);
   cockpit.update(journey, cabUI.update(compactControls.matches));
   renderer.render(scene, camera);
@@ -709,7 +714,7 @@ const management=menu(new LocalStore(),walker,
     keys.clear();
     guns.leave();
     cabUI.pause();
-  });
+  },()=>lab.open());
 management.onclose=()=>{keys.clear();viewportChanged=true;last=performance.now()};
 renderer.setAnimationLoop((now) => {
   if ((mouseLocked() || hoverLook) && !canLook()) releaseMouse();
