@@ -1,5 +1,5 @@
 export type Point = { x: number; z: number };
-export type Encounter = Point & { count: number; heading: number };
+export type Encounter = Point & { count: number; heading: number; skitter?: boolean };
 
 export function encounter(near = false, driving = false): Encounter {
   const angle = Math.random() * Math.PI * 2;
@@ -7,6 +7,7 @@ export function encounter(near = false, driving = false): Encounter {
   return {
     x: driving ? (Math.random() - 0.5) * 60 : Math.sin(angle) * radius,
     z: driving ? -radius : Math.cos(angle) * radius,
+    skitter: !near && Math.random() < 0.35,
     count: 30 + Math.floor(Math.random() * 61),
     heading: Math.random() * Math.PI * 2,
   };

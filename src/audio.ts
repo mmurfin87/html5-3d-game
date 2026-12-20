@@ -122,6 +122,13 @@ function createMixer() {
     const {pan, gain} = locate(ear, a, 14);
     const clear = a.aboard || openness > 0.5;
     const level = gain * (clear ? 1 : 0.38);
+    if (a.skitter) {
+      for (const delay of [0, 0.036, 0.13])
+        hit(clear ? 3400 : 1150, level*0.28, 0.055, true, delay, pan, 0.002);
+      if (a.attacking) hit(920, level*0.35, 0.32, true, 0.16, pan);
+      nextVoice = now + 0.6 + Math.random()*0.4;
+      return;
+    }
     const pitch = 82 + Math.random()*47;
     const length = 0.7 + Math.random()*0.8;
     hit(pitch, level*0.072, length, false, 0, pan, 0.19);

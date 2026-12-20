@@ -289,7 +289,7 @@ function togglePerspective(mouse: boolean) {
 el("perspective").onclick = (e) => togglePerspective(e.pointerType === "mouse");
 const healthy = journey.healthy;
 const panelSnow: number[] = [];
-const lab = weatherLab(weather, journey, () => zombies.spawnGroup(),healthy);
+const lab = weatherLab(weather, journey, (single) => single ? zombies.spawnSkitter() : zombies.spawnGroup(),healthy);
 function weatherAlert(){
   const {online,forecast}=station.rx;
   if(!online.receiver) return "Weather receiver offline";

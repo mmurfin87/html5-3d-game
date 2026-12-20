@@ -24,6 +24,7 @@ const vector = T.Vector3;
 
 const capacity = 420;
 function spawn(i: number, group: Encounter) {
+  const skitter = !!group.skitter && i === 0;
   const angle = i * 2.399963;
   const radius = 0.85 * Math.sqrt(i);
   return {
@@ -32,6 +33,8 @@ function spawn(i: number, group: Encounter) {
       group.z + Math.cos(angle) * radius,
       group.heading,
     ),
+    skitter,
+    cycle: 0,
     speed: 1.2 * (0.65 + rand() * 1.55),
     strike: 0,
     dx: 0,
@@ -45,7 +48,7 @@ function spawn(i: number, group: Encounter) {
 
     shirt: shirts[i % shirts.length],
     face: skin[i % skin.length],
-    centers: Array.from({ length: 6 }, () => new vector()),
+    centers: Array.from({ length: skitter ? 10 : 6 }, () => new vector()),
   };
 }
 type Zombie = ReturnType<typeof spawn>;
@@ -81,7 +84,7 @@ export function horde(
   const boxes = new T.InstancedMesh(
     new T.BoxGeometry(),
     new T.MeshLambertMaterial(),
-    capacity * 13 + 1200 + 64,
+    capacity * 32 + 1200 + 64,
   );
   boxes.frustumCulled = false;
   boxes.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -124,6 +127,66 @@ export function horde(
     timer = 0.6;
   }
 
+  function drawSkitter(a: Zombie, scroll: number) {
+    const sin = Math.sin(a.yaw), cos = Math.cos(a.yaw);
+    const shell = 0x292332, joint = 0x674339, ivory = 0xe0c398;
+    const live = 1 - a.fall;
+    const snap = a.strike * Math.max(0, Math.sin(a.cycle * 11)) ** 5;
+    const twitch = Math.sin(a.cycle * 64) * Math.max(0, Math.sin(a.cycle * 16)) ** 8;
+    const belly = 0.12 + live * (0.34 + 0.04 * Math.sin(a.phase * 2) + snap * 0.18);
+    function plate(x: number, y: number, z: number, w: number, h: number,
+      d: number, color: number, index = -1, turn = 0, pitch = 0) {
+      const px = a.x + x*cos + z*sin, pz = a.z - x*sin + z*cos;
+      box(px, a.y+y, pz, w, h, d, color, a.yaw+turn, pitch);
+      if (index < 0) return;
+      a.centers[index].set(px, a.y+y, pz);
+      if (scroll && !a.delay && underTire(pose.matrix.elements, scroll)) {
+        burst(a.centers[index], downward, 8);
+        if (index < 2) kill(a, "RUN OVER");
+        else a.missing |= 1 << index;
+      }
+    }
+    // Orient each segment along its local Z axis between the two joints.
+    function bone(x: number, y: number, z: number, u: number, v: number,
+      w: number, width: number, color: number, index = -1) {
+      const dx = u-x, dy = v-y, dz = w-z;
+      plate((x+u)/2, (y+v)/2, (z+w)/2, width, width, Math.hypot(dx,dy,dz),
+        color, index, Math.atan2(dx,dz), -Math.atan2(dy,Math.hypot(dx,dz)));
+    }
+    plate(0, 0.006, 0, 1.06, 0.01, 1.18, 0x332933);
+    plate(0, belly, -0.1, 0.71, 0.26+0.2*live, 0.81, a.wounded ? blood : shell, 0);
+    const neck = belly + live * (0.05 + twitch*0.085);
+    const reach = 0.43 + snap*0.32;
+    plate(0, neck, reach, 0.49, 0.34, 0.45, joint, 1);
+    for (const s of [-1, 1]) {
+      if (!a.delay) {
+        plate(s*0.09, neck+0.04, reach+0.23, 0.095, 0.085, 0.04, 0xff612b);
+        plate(s*0.185, neck+0.09, reach+0.23, 0.05, 0.05, 0.04, 0xffb344);
+      }
+      bone(s*0.17, neck, reach+0.16, s*(0.08+snap*0.14), neck-0.21,
+        reach+0.36, 0.085, ivory);
+      for (let i = 0; i < 4; i++) {
+        const index = 2+i*2+Number(s>0);
+        if (a.missing & (1 << index)) continue;
+        const beat = a.phase + i*2.8 + (s>0 ? Math.PI : 0);
+        const lift = live*Math.max(0, Math.sin(beat));
+        const spread = (i-1.5)*0.64;
+        const knee = s*(0.84-0.18*Math.abs(spread));
+        const high = belly + live*(0.37+lift*0.17+(i===3 ? twitch*0.12 : 0));
+        const swing = spread*0.69 + live*0.13*Math.cos(beat);
+        bone(s*0.23, belly, spread*0.28, knee, high, swing, 0.13, joint, index);
+        bone(knee, high, swing, knee*1.58, 0.04+lift*0.27,
+          spread+live*0.26*Math.cos(beat), 0.085, shell);
+      }
+    }
+    const hook = belly + live*(0.91 - snap*0.48);
+    const tip = 0.19 + snap*0.81;
+    bone(0, belly, -0.35, 0, belly+live*0.4, -0.83, 0.21, shell);
+    bone(0, belly+live*0.4, -0.83, 0, hook, -0.53, 0.17, joint);
+    bone(0, hook, -0.53, 0, hook+live*0.09, tip, 0.13, shell);
+    bone(0, hook+live*0.09, tip, 0, hook-live*0.23, tip+0.17, 0.095, ivory);
+  }
+
   function draw(a: Zombie, scroll: number) {
     const checkTires =
       scroll !== 0 &&
@@ -132,6 +195,10 @@ export function horde(
     const yaw = a.yaw,
       sin = Math.sin(yaw),
       cos = Math.cos(yaw);
+    if (a.skitter) {
+      drawSkitter(a, checkTires ? scroll : 0);
+      return;
+    }
     const stride = Math.sin(a.phase);
     const lunge = a.strike * Math.max(0, stride) ** 3;
     const tilt = a.flight ? a.flight.age * 4 : (a.fall * Math.PI) / 2;
@@ -360,9 +427,13 @@ export function horde(
         }
         a.z -= scroll;
       }
-      const crawling = !!(a.missing & 49);
+      const crawling = !a.skitter && !!(a.missing & 49);
+      if (a.skitter) a.cycle = (a.cycle + dt) % 2.3;
       if (crawling) a.fall = Math.min(1, a.fall + dt * 3);
-      const speed = a.speed * (crawling ? 0.32 : 1);
+      const rush = a.cycle < 0.58 || (a.cycle > 0.83 && a.cycle < 1.16);
+      const speed = a.skitter
+        ? (rush ? 6.8 : 0) * (a.missing ? 0.55 : 1)
+        : a.speed * (crawling ? 0.32 : 1);
       const x = a.x,
         z = a.z + (a.aboard ? 0 : scroll);
       nav.advance(
@@ -394,7 +465,9 @@ export function horde(
       a.strike += (Number(a.attacking) - a.strike) * (1 - Math.exp(-12 * dt));
       const pace = a.climbing || a.aboard ? 1 : Math.hypot(a.driftX, a.driftZ);
       const gait = Math.max(1, pace * (crawling ? 3 : 4 * speed));
-      a.phase += dt * (a.attacking ? 5 : gait);
+      a.phase += a.skitter
+        ? Math.hypot(a.dx, a.dz) * 6
+        : dt * (a.attacking ? 5 : gait);
     }
 
     if (
@@ -482,7 +555,7 @@ export function horde(
     ray.direction.subVectors(end, start).normalize();
     for (const a of crowd) {
       if (a.delay > 0 || ray.distanceSqToPoint(a.centers[0]) > 1.8) continue;
-      for (let j = 0; j < 6; j++) {
+      for (let j = 0; j < a.centers.length; j++) {
         if (a.missing & (1 << j)) continue;
         sphere.center.copy(a.centers[j]);
         sphere.radius = j === 0 ? 0.38 : j === 1 ? 0.28 : 0.235;
@@ -498,7 +571,12 @@ export function horde(
     if (!victim) return false;
     const a = victim;
     burst(a.centers[part], ray.direction, part === 1 ? 14 : 10);
-    if (part === 1) {
+    if (a.skitter && part >= 2) {
+      a.missing |= 1 << part;
+      feedback = "LEG OFF";
+    } else if (a.skitter && part === 0 && a.wounded) {
+      kill(a, "SKITTER DOWN");
+    } else if (part === 1) {
       kill(a, "HEADSHOT");
     } else if (part >= 2) {
       a.missing |= 1 << part;
@@ -521,6 +599,9 @@ export function horde(
   return {
     step,
     spawnGroup,
+    spawnSkitter() {
+      return spawnGroup({x: 0, z: -13, heading: 0, count: 1, skitter: true});
+    },
     get voices() { return crowd; },
     gunshot() {
       shotAge = 0;

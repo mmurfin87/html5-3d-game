@@ -17,7 +17,7 @@ function layers(air: Conditions) {
     `Dew ${air.dew.toFixed(1)}°C · Ground ${air.ground.toFixed(1)}°C · Δ ${air.tendency.toFixed(1)} hPa/15s\nCharge ${Math.round(air.charge*100)}% · Shear ${Math.round(air.shear)} km/h`;
 }
 
-export function weatherLab(w: Weather, j: Journey, spawnGroup: () => number, online:Record<Device,boolean>) {
+export function weatherLab(w: Weather, j: Journey, spawnGroup: (single?: boolean) => number, online:Record<Device,boolean>) {
   const panel = document.createElement("dialog");
   panel.id = "weather-lab";
   panel.setAttribute("aria-label","Weather console");
@@ -44,6 +44,7 @@ export function weatherLab(w: Weather, j: Journey, spawnGroup: () => number, onl
         </div>
         <div>
           <button class="spawn">Spawn zombie group</button>
+          <button class="skitter">Spawn Skitter</button>
           <span class="spawn-result" role="status"></span>
         </div>
         <details class="devices">
@@ -84,6 +85,10 @@ export function weatherLab(w: Weather, j: Journey, spawnGroup: () => number, onl
     for(const key of devices) online[key]=true;
     faults.querySelectorAll("input").forEach(input=>input.checked=true);
     status();
+  };
+  panel.querySelector<HTMLButtonElement>(".skitter")!.onclick = () => {
+    panel.querySelector(".spawn-result")!.textContent = spawnGroup(true)
+      ? "Skitter approaching" : "Enemy limit reached";
   };
   panel.querySelector<HTMLButtonElement>(".spawn")!.onclick = () => {
     const count = spawnGroup();

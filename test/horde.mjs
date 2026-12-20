@@ -144,3 +144,20 @@ test("Grenade blasts affect nearby zombies once and spare distant ones", (t) => 
   targets.blast(new Vector3(0, -4, 42.5), 4);
   assert.equal(targets.status, "KILLS 1 · GRENADE");
 });
+
+test("Skitter rushes, freezes, then dies to a shot at its low head", () => {
+  const targets = horde(new Scene(), []);
+  assert.equal(targets.spawnSkitter(), 1);
+  const a = targets.voices[0];
+  assert.ok(a.skitter);
+  for (let i = 0; i < 36; i++) targets.step(1/60, 0);
+  assert.ok(Math.hypot(a.x, a.z+13) > 1);
+  const stopped = [a.x, a.z];
+  targets.step(0.1, 0);
+  assert.deepEqual([a.x, a.z], stopped);
+  const head = a.centers[1];
+  assert.ok(head.y - a.y < 0.8);
+  const offset = new Vector3(0, 2, 0);
+  assert.ok(targets.hit(head.clone().add(offset), head.clone().sub(offset)));
+  assert.match(targets.status, /KILLS 1/);
+});
