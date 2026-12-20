@@ -76,9 +76,9 @@ In **Menu → Weather console**, choose **Seed a storm** and tap **Develop**. Tr
 
 To test snow, open **Menu → Weather console** or press **F8**, develop a **Blizzard** and select a greenhouse pane, solar section, deck or ground in the snow readout. Watch depth, load and temperature as the storm passes. Compare stacked and extended solar wings. Snow persists across saves. Precipitation in mm/h measures water equivalent. The depth readout in cm accounts for density, compaction and melting. At 1×, two real minutes of steady snowfall deliver one hour’s water equivalent on a fully exposed, freezing surface before losses. Jump to a warmer season to watch it melt.
 
-On the roof gangway, walk through snow to compact a path and push banks to either side. For a quick test, open **Menu → Weather console** and tap **Add 20 cm to roof gangway** twice. This adds powder directly and leaves the weather unchanged. Check the mean and peak depths, then close the console and walk out and back. The edges shed excess snow onto the greenhouse glass. The path persists in saves.
+On any exterior walkway or stair, walk through snow to compact a path and push banks to either side. For a quick test, open **Menu → Weather console** and tap **Add 20 cm to all walkways and stairs**. This adds powder directly and leaves the weather unchanged. Select a deck or flight to check mean and peak depth, then walk out and back. Snow can slide down stairs onto the landing. Roof edges shed snow onto greenhouse glass. Tracks persist in saves.
 
-Snow deeper than 5 cm slows you on the road and exterior walkways. At 1 m, the route closes. If snow builds up around you, wait for settling or thaw. The deck readout shows snow underfoot and the weather console shows the remaining movement speed for each walkable surface.
+Snow deeper than 5 cm slows you on the road and exterior walkways. At 1 m, the route closes. If snow builds up around you, wait for settling or thaw. The deck readout shows snow underfoot and the weather console shows mean and peak depths for mapped surfaces.
 
 ## Cab doors
 

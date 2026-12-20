@@ -24,7 +24,7 @@ export function roofDepth(d:Deposit,x:number,z:number) {
   return across(top)*(1-b+top)+across(Math.min(rows-1,top+1))*(b-top);
 }
 
-function transfer(g:RoofGrid,from:number,to:number,amount:number) {
+export function transfer(g:RoofGrid,from:number,to:number,amount:number) {
   const mass=g.mass[from]*(amount/g.depth[from]);
   g.depth[from]-=amount;
   g.mass[from]-=mass;
@@ -32,7 +32,7 @@ function transfer(g:RoofGrid,from:number,to:number,amount:number) {
   g.mass[to]+=mass;
 }
 
-function balance(g:RoofGrid,i:number,j:number,limit:number) {
+export function balance(g:RoofGrid,i:number,j:number,limit:number) {
   const excess=Math.abs(g.depth[i]-g.depth[j])-limit;
   if(excess<=0) return;
   if(g.depth[i]>g.depth[j]) transfer(g,i,j,excess*.5);
@@ -55,19 +55,8 @@ function spill(g:RoofGrid,i:number,pane:Deposit,limit:number) {
 export function roofStep(d:Deposit,snow:Deposit[],panes:number[],added:number,density:number,melt:number,scour:number) {
   if(!d.mass && !added) return;
   const g=gridFor(d);
-  const settle=d.temperature>-1 ? .003 : .0009;
   const slope=.72+.5*Math.min(1,Math.max(0,(d.temperature+8)/8));
-  for(let i=0;i<samples;i++){
-    const m=g.mass[i]+added;
-    if(m<=melt+.000001) {
-      g.mass[i]=g.depth[i]=0;
-      continue;
-    }
-    const h=g.depth[i]+added/density;
-    const retain=(1-melt/m)*(1-scour*Math.max(0,Math.min(1,(380-m/h)/240)));
-    g.mass[i]=m*retain;
-    g.depth[i]=(h+(m/380-h)*settle)*retain;
-  }
+  weatherColumns(g,d,added,density,melt,scour);
   for(let j=0;j<samples;j++){
     const i=g.revision%2 ? samples-1-j : j;
     if(i%width) balance(g,i,i-1,slope*dx);
@@ -109,4 +98,19 @@ export function tread(d:Deposit,x:number,z:number,distance:number) {
     }
   }
   g.revision++;
+}
+
+export function weatherColumns(g:RoofGrid,d:Deposit,added:number,density:number,melt:number,scour:number) {
+  const settle=d.temperature>-1 ? .003 : .0009;
+  for(let i=0;i<g.mass.length;i++){
+    const m=g.mass[i]+added;
+    if(m<=melt+.000001) {
+      g.mass[i]=g.depth[i]=0;
+      continue;
+    }
+    const h=g.depth[i]+added/density;
+    const retain=(1-melt/m)*(1-scour*Math.max(0,Math.min(1,(380-m/h)/240)));
+    g.mass[i]=m*retain;
+    g.depth[i]=(h+(m/380-h)*settle)*retain;
+  }
 }

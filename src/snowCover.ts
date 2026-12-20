@@ -1,3 +1,4 @@
+import {walkCover} from "./walkCover.ts";
 import {width,rows} from "./roofSnow.ts";
 import * as T from "three";
 import { roofIndex, surfaces, type Deposit } from "./snow.ts";
@@ -101,7 +102,7 @@ function gangway(scene:T.Scene) {
 }
 
 export function snowCover(scene:T.Scene) {
-  const updateRoof=gangway(scene);
+  const updateRoof=gangway(scene), updateWalks=walkCover(scene);
   const geometry=blanket();
   const capacity=surfaces.length+6;
   const coverage=new T.InstancedBufferAttribute(new Float32Array(capacity*2),2);
@@ -111,14 +112,15 @@ export function snowCover(scene:T.Scene) {
   mesh.receiveShadow=true;
   scene.add(mesh);
   const matrix=new T.Matrix4(), scale=new T.Vector3();
-  return (snow:Deposit[],extension:number,distance:number,roof:boolean,decks:boolean,rear:boolean)=>{
+  return (snow:Deposit[],extension:number,distance:number,roof:boolean,decks:boolean,rear:boolean,top=rear,scaleY=1)=>{
+    updateWalks(snow,decks,rear,top,scaleY);
     updateRoof(snow[roofIndex],roof);
     const pose=solarPose(extension);
     let n=0;
     for(let i=0;i<snow.length;i++){
       const {depth}=snow[i];
       if(depth<.0001) continue;
-      const {kind,side,index,name}=surfaces[i];
+      const {kind,side,index}=surfaces[i];
       function layer(x:number,y:number,z:number,width:number,length:number,tilt=0,limit=.16){
         // Walkable snow rises past the blocking threshold. Keep clearance
         // limits on glass and moving solar hardware.
@@ -139,12 +141,7 @@ export function snowCover(scene:T.Scene) {
         const sin=Math.sin(pose.tilt),cos=Math.cos(pose.tilt);
         layer(side*solarRail.x+x*cos-(y+.081)*sin,solarRail.y+x*sin+(y+.081)*cos,
           solarRail.z,2.05,11.67,pose.tilt,index>0 && pose.slide<1 ? .05 : .16);
-      } else if(name==="Rear gangway" && rear) layer(0,2*rise+.024,8,8.95,.91);
-      else if(name==="Patio" && decks) {
-        layer(2.5,.016,-8.5,3.98,1.98);
-        layer(3,.012,-10,2.98,.98);
-      } else if(name.endsWith("catwalk") && decks) layer(side*5,.023,0,.92,15);
-      else if(name.endsWith("wheel deck") && decks) layer(side*7,-rise+.022,0,.91,15);
+      }
     }
     mesh.count=n;
     mesh.visible=n>0;

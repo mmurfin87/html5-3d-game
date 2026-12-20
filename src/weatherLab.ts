@@ -1,4 +1,4 @@
-import { seedRoof, roofIndex, snowReport, surfaces, snowPace } from "./snow.ts";
+import { seedExterior, seedRoof, roofIndex, snowReport, surfaces, snowPace } from "./snow.ts";
 import { scenarios, type Scenario } from "./severe.ts";
 import { reading, seasons, spacing, year } from "./atmosphere.ts";
 import type { Conditions } from "./fronts.ts";
@@ -44,6 +44,7 @@ export function weatherLab(w: Weather, j: Journey) {
         <div class="loads">
           <label>Snow <select>${surfaces.map(s=>`<option>${s.name}</option>`).join("")}</select></label>
           <div></div>
+          <button class="allPowder">Add 20 cm to all walkways and stairs</button>
           <button class="powder">Add 20 cm to roof gangway</button>
         </div>
         <div class="inspect"><strong></strong><div class="layers"></div></div>
@@ -164,6 +165,12 @@ export function weatherLab(w: Weather, j: Journey) {
       cell.style.background = `rgb(${135+115*f},${145+35*f},${145-100*f})`;
     });
   }
+  panel.querySelector<HTMLButtonElement>(".allPowder")!.onclick = () => {
+    seedExterior(w.snow);
+    const select=panel.querySelector<HTMLSelectElement>(".loads select")!;
+    if(surfaces[select.selectedIndex].kind!=="deck") select.selectedIndex=roofIndex+1;
+    update();
+  };
   panel.querySelector<HTMLButtonElement>(".powder")!.onclick = () => {
     seedRoof(w.snow);
     panel.querySelector<HTMLSelectElement>(".loads select")!.selectedIndex=roofIndex;

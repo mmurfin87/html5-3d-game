@@ -199,3 +199,25 @@ test("roof tracks persist, invalid columns fail and a uniform older pack remains
   assert.equal(uniform.grid.depth[0],stored.depth);
   assert.ok(uniform.depth<stored.depth);
 });
+
+import {seedExterior} from "../src/snow.ts";
+import {localSnow,zones} from "../src/walkSnow.ts";
+test("stair and deck tracks survive saves and roof-only saves retain ground snow",()=>{
+  const w=new Weather();
+  seedExterior(w.snow);
+  localSnow(w.snow,{deck:-2,x:-1,z:-11},.11,1,0);
+  localSnow(w.snow,{deck:0,x:-5,z:1},.11,0,1);
+  const save=capture(new Journey(),new Walker({...spawn}),w,{...settings});
+  const loaded=decode(JSON.stringify(save));
+  assert.deepEqual(loaded.weather.snow,w.snow);
+  const stair=zones.find(s=>s.name==="Front flight 1");
+  save.weather.snow[stair.index].grid.depth.pop();
+  assert.throws(()=>decode(JSON.stringify(save)));
+  save.weather.snow.splice(35,save.weather.snow.length-36);
+  for(const d of save.weather.snow.slice(29,35)) delete d.grid;
+  Object.assign(save.weather.snow.at(-1),{mass:20,depth:.2});
+  const older=decode(JSON.stringify(save)).weather.snow;
+  assert.equal(older.at(-1).depth,.2);
+  assert.equal(older[stair.index].depth,0);
+  assert.deepEqual(older[roofIndex],w.snow[roofIndex]);
+});

@@ -1,3 +1,4 @@
+import {zones,walkStep,localSnow} from "./walkSnow.ts";
 import {roofDepth,roofStep,type RoofGrid} from "./roofSnow.ts";
 import type { Conditions } from "./fronts.ts";
 import { sectionCount, solarPose } from "./solarGeometry.ts";
@@ -16,8 +17,12 @@ for (const side of [-1,1]) {
   for (let i=0;i<sectionCount;i++)
     surfaces.push({name:wing+" solar "+(i+1),kind:"panel",side,index:i});
 }
-for (const name of ["Roof gangway","Patio","Rear gangway","Port catwalk","Starboard catwalk","Port wheel deck","Starboard wheel deck"])
+surfaces.push({name:"Roof gangway",kind:"deck",side:0,index:0});
+for(const zone of zones){
+  const {name}=zone;
+  if(zone.index!==surfaces.length) throw Error("Unexpected snow surface order");
   surfaces.push({name,kind:"deck",side:name.startsWith("Port")?-1:name.startsWith("Starboard")?1:0,index:0});
+}
 surfaces.push({name:"Ground",kind:"ground",side:0,index:0});
 
 // Water equivalent kg/m² and physical depth in metres. Together they
@@ -29,6 +34,10 @@ export function newSnow():Deposit[] {
 }
 
 export const roofIndex=surfaces.findIndex(s=>s.name==="Roof gangway");
+export function seedExterior(snow:Deposit[]) {
+  seedRoof(snow);
+  for(const zone of zones) walkStep(zone,snow,20,100,0,0);
+}
 const panes=surfaces.flatMap((s,i)=>s.kind==="glass" ? [i] : []);
 // Developer control. Add 20 cm of powder without changing the weather.
 export function seedRoof(snow:Deposit[]) {
@@ -66,6 +75,10 @@ export function snowStep(snow:Deposit[], air:Conditions, extension:number) {
       roofStep(d,snow,panes,added,density,melt,scour);
       continue;
     }
+    if(s.kind==="deck") {
+      walkStep(zones[i-roofIndex-1],snow,added,density,melt,scour);
+      continue;
+    }
     d.mass+=added;
     d.depth+=added/density;
     const loss=clamp(melt/d.mass);
@@ -82,7 +95,7 @@ export function snowStep(snow:Deposit[], air:Conditions, extension:number) {
   for(let j=0;j<snow.length;j++) {
     const i=crosswind>0 ? snow.length-1-j : j;
     const s=surfaces[i], d=snow[i];
-    if (!d.mass || i===roofIndex || s.kind==="ground") continue;
+    if (!d.mass || s.kind==="deck" || s.kind==="ground") continue;
     const loose=clamp((380-d.mass/d.depth)/240);
     const exposed=s.kind==="panel" && s.index>0 ? slide : 1;
     const fraction=scour*loose*exposed;
@@ -106,7 +119,6 @@ export function snowReport(snow:Deposit[]) {
   return "Peak snow · Glass "+load("glass")+" · Solar "+load("panel")+" kg/m²";
 }
 
-const byName = new Map(surfaces.map((surface,i)=>[surface.name,i]));
 export const snowLimit = 1;
 export function snowPace(depth:number) {
   if (depth>=snowLimit) return 0;
@@ -117,14 +129,6 @@ export function snowPace(depth:number) {
 // The service aisle is open to wind but under the hull.
 export function footing(snow:Deposit[] | undefined, p:{deck:number;x:number;z:number}) {
   if (!snow) return 0;
-  const side=p.x<0 ? "Port" : "Starboard";
-  let name:string;
-  if (p.deck===-2) name="Ground";
-  else if (p.deck===-1 && Math.abs(p.x)>=6.5) name=side+" wheel deck";
-  else if (p.deck===0 && Math.abs(p.x)>=4.5) name=side+" catwalk";
-  else if (p.deck===0 && p.z<=-7.5 && p.x>=.5) name="Patio";
-  else if (p.deck===2 && p.z>=7.5) name="Rear gangway";
-  else if (p.deck===3) return roofDepth(snow[roofIndex],p.x,p.z);
-  else return 0;
-  return snow[byName.get(name)!].depth;
+  if(p.deck===3 && p.z<7.5) return roofDepth(snow[roofIndex],p.x,p.z);
+  return localSnow(snow,p);
 }

@@ -271,7 +271,7 @@ For pacing, each climate second deposits 1/120 of the hourly water equivalent in
 
 Coverage builds from scattered patches to opaque glass. Stored depth and load continue to grow beyond the visual limits. Walkways and ground show up to 1.2 m of snow. Glass and sliding panels retain their clearance limits. Display peak glass and solar loads and allow individual inspection in the weather console. Damage, vehicle traction, charging penalties and water collection remain separate work.
 
-The player keeps full speed through 5 cm of settled snow. Walking, running and wind drift slow linearly toward 10% speed just below 1 m. At 1 m the surface becomes impassable until settling or melting brings it below the threshold. Test both the current zone and the destination so a player cannot enter a buried walkway from a clear room. On stairs, allow retreat toward an open landing. The covered service aisle stays clear. Outside the roof prototype, each deck zone shares one depth across its footprint.
+The player keeps full speed through 5 cm of settled snow. Walking, running and wind drift slow linearly toward 10% speed just below 1 m. At 1 m the surface becomes impassable until settling or melting brings it below the threshold. Test both the current zone and the destination so a player cannot enter a buried walkway from a clear room. On stairs, allow retreat toward an open landing. The covered service aisle stays clear. On the vehicle, sample the local height map for each exposed walkway, tread and landing. The road still uses one regional depth.
 
 ### Stage 5A · Physical snow on the roof gangway
 
@@ -281,7 +281,15 @@ The player keeps full speed through 5 cm of settled snow. Walking, running and w
 
 **Traversal.** Interpolate depth at the player’s position. Moving compresses snow and pushes some into banks beside a 68 cm wide path. Scale disturbance by distance travelled. Standing still leaves the pack alone. A path crosses tile boundaries continuously, makes later trips easier and fills during further snowfall or bank collapse. Keep tracks in saves. Expand older uniform deposits on first disturbance.
 
-**Cost.** Run one settling pass per climate second, alternating direction. Skip empty dry roofs. Apply contact only in a small neighbourhood and rebuild the shared mesh only after changes. The prototype still sweeps the full snowy strip each climate tick. Profile accelerated weather before extending this to more decks. Check snow physics and mesh preparation separately with `gamePerf()` and verify GPU cost on physical mobile hardware.
+**Cost.** Run one settling pass per climate second, alternating direction. Skip empty dry roofs. Apply contact only in a small neighbourhood and rebuild the shared mesh only after changes. The prototype still sweeps the full snowy strip each climate tick. Keep accelerated weather in the performance checks as coverage expands. Check snow physics and mesh preparation separately with `gamePerf()` and verify GPU cost on physical mobile hardware.
+
+### Stage 5B · Walkways and stairs
+
+Extend the roof model to the patio, both catwalks, both wheel decks, rear gangway and exterior stairs. Keep the underbody service aisle dry under the hull. Use 8 × 8 columns per added floor tile (22.5 cm pitch) and eight across each stair tread. The roof retains its 12 × 12 resolution. Together the walkable height maps contain 8,416 columns.
+
+Bake neighbouring edges once. Floor tiles within a zone exchange snow and share rendered seams. Hull walls retain snow and open rail edges shed excess out of the vehicle simulation. Each front, wheel and rear flight uses the same endpoints as movement. Snow above the retention depth of a tread slides to the next lower step and then onto the landing, accounting for the different sample areas. The front lower flight and road landing move with the retracting stair assembly. Overlapping rear platforms remain distinct by elevation.
+
+Walking compresses the path and shifts snow toward its sides. Check local resistance on the flight and prevent crossing a buried step. Keep a route back toward a clear landing. Store all tracks in saves. Older saves retain their existing surface amounts and start new stair deposits bare. Batch visible meshes by cutaway and stair transform. Reuse unchanged snow meshes. Heavy accelerated weather can exceed the mobile physics budget when multiple climate updates run together.
 
 ### Stage 6 · Physical weather station and forecasts
 

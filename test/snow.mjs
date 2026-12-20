@@ -82,7 +82,8 @@ test("deposits keep growing through the walking limit and thaw reopens the route
   const step=()=>w.step(0,1,.1,true,true,{east:0,forward:-110},snow);
   const heavy={...calm,mm:30};
   for(let i=0;i<500;i++) snowStep(snow,heavy,0);
-  assert.ok(patio.depth>1);
+  assert.ok(footing(snow,w.p)>1);
+  assert.ok(footing(snow,{deck:0,x:4,z:-9})<1);
   const before=patio.depth;
   snowStep(snow,heavy,0);
   assert.ok(patio.depth>before);
@@ -169,4 +170,58 @@ test("sustained powder spills before the roof closes, then thaws completely",()=
   for(let i=0;i<1200;i++) snowStep(snow,warm,1);
   assert.equal(roof.depth,0);
   assert.equal(roof.grid,undefined);
+});
+
+import {seedExterior} from "../src/snow.ts";
+import {zones,localSnow,walkStep} from "../src/walkSnow.ts";
+import {frontStairs,rearStairs} from "../src/exterior.ts";
+
+test("all nine exterior flights have local snow in both directions, with clear interiors",()=>{
+  const snow=newSnow();
+  seedExterior(snow);
+  const flights=zones.filter(s=>s.lower);
+  assert.equal(flights.length,9);
+  for(const s of flights){
+    const t=s.tiles[0];
+    const p={deck:t.deck,x:t.x,z:t.z};
+    const before=footing(snow,p);
+    assert.ok(before>.1,s.name);
+    assert.equal(footing(snow,{...p,deck:t.high}),before);
+    for(let i=0;i<6;i++) localSnow(snow,p,.08,t.dx,t.dz);
+    assert.ok(footing(snow,p)<before*.6,s.name);
+    assert.ok(footing(snow,{...p,deck:t.high})<before*.6);
+  }
+  for(const p of [...frontStairs.landings,...rearStairs.landings])
+    assert.ok(footing(snow,p)>0);
+  for(const deck of [-1,0,1,2]) assert.equal(footing(snow,{deck,x:0,z:0}),0);
+});
+
+test("exterior paths conserve mass underfoot and loose stair snow reaches the lower landing",()=>{
+  const snow=newSnow();
+  const flight=zones.find(s=>s.name==="Front flight 1");
+  const landing=zones.find(s=>s.name==="Stair landings");
+  snow[flight.index].temperature=-10;
+  walkStep(flight,snow,22,100,0,0);
+  assert.ok(snow[landing.index].mass>0);
+  assert.ok(footing(snow,frontStairs.landings[0])===0);
+  assert.ok(footing(snow,{deck:-2,x:-1.56,z:-11})>0);
+  seedExterior(snow);
+  for(const s of zones.filter(z=>!z.lower)){
+    const t=s.tiles[0],d=snow[s.index];
+    const initial=footing(snow,t);
+    assert.ok(initial>0);
+    for(let i=0;i<6;i++) localSnow(snow,t,.08,0,1);
+    assert.ok(footing(snow,t)<initial,s.name);
+    assert.ok(Math.abs(d.grid.mass.reduce((a,b)=>a+b)/s.count-d.mass)<1e-7);
+  }
+});
+
+test("a buried step stops ascent before the midpoint and allows a retreat",()=>{
+  const w=new Walker({...frontStairs.landings[0]});
+  const snow=newSnow();
+  snow[at("Front flight 1")].depth=1.2;
+  for(let i=0;i<60;i++) w.step(1,0,1/60,true,false,undefined,snow);
+  assert.ok(w.snowBlocked && w.p.x<=-1.5);
+  for(let i=0;i<30;i++) w.step(-1,0,1/60,true,false,undefined,snow);
+  assert.ok(!w.route && w.p.deck===-2);
 });

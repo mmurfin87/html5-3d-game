@@ -1,17 +1,13 @@
+import {rearStairs,switchback,roadDeck,frontStairs,ladderFoot,ladderTop,wheelStops} from "./exterior.ts";
 import { footing, snowPace, snowLimit, type Deposit } from "./snow.ts";
 import { exposed, windStep, type Wind } from "./exposure.ts";
-import { staircase, straight, connections, turns, occupies, type Landing } from "./staircase.ts";
+import { straight, connections, turns, occupies, type Landing } from "./staircase.ts";
 import { wallBlocked } from "./walls.ts";
 import { CabDoors } from "./doors.ts";
 import { blocked, consoleEdge } from "./furniture.ts";
 export const decks = ["Engineering", "Habitat", "Greenhouse", "Roof gangway"];
 export const roofDeck = 3;
-export const rearStairs = staircase({ x: -2, z: 8, deck: 2 }, [
-  ["S", 1],
-  ["E", 1],
-  ["N", 1],
-]);
-export const switchback = rearStairs.landings;
+export * from "./exterior.ts";
 export const links = [
   { x: -2, z: 2, from: 0, to: 1 },
   { x: 2, z: 0, from: 1, to: 2 },
@@ -35,14 +31,6 @@ export function destinations({ x, z, deck }: Position, list = activeLinks) {
 export function destination(p: Position, list = activeLinks) {
   return destinations(p, list)[0];
 }
-export const roadDeck = -2;
-export const frontStairs = staircase({ deck: roadDeck, x: -2, z: -11 }, [
-  ["E", 3],
-  ["E", 3],
-]);
-export const frontSteps = frontStairs.landings;
-export const [ladderFoot, midpoint, ladderTop] = frontSteps;
-export const roadHeight = -4.39;
 export type Layout = Record<string, string>;
 let layout: Layout = {};
 let activeLinks = links;
@@ -207,7 +195,6 @@ export function move(p: Position, dx: number, dz: number, doors?: CabDoors) {
   if (fits(p.x, p.z + dz)) p.z += dz;
 }
 
-export const wheelStops = [-3, 3];
 export type Passage = {
   start: Position;
   end: Position;
@@ -276,6 +263,11 @@ export class Walker {
   }
   get exposed() {
     return this.route ? exposed(this.route.start) && exposed(this.route.end) : exposed(this.p);
+  }
+  // The collision deck stays at the origin until the route releases.
+  // Sample the far half of a flight on its destination deck instead.
+  get snowPosition() {
+    return this.route && this.route.progress>.5 ? {...this.p,deck:this.route.end.deck} : this.p;
   }
   get height() {
     const r = this.route;
@@ -402,10 +394,17 @@ export class Walker {
       if (advance) {
         const landingPace = snowPace(footing(snow,advance>0 ? end : start));
         if (!landingPace) return stop();
-        advance *= landingPace;
+        // Sample ahead on the actual flight so a clear landing cannot
+        // bypass a buried tread. Backing away samples the opposite side.
+        const ahead={...this.snowPosition};
+        ahead[axis]+=advance*Math.sign(span);
+        const treadPace=snowPace(footing(snow,ahead));
+        if(!treadPace) return stop();
+        advance *= treadPace;
       }
       const distance = (p[axis] - start[axis]) * Math.sign(span) + advance;
-      const offset = p[cross] - start[cross] + inputAcross * scale;
+      const crossPace=snowPace(footing(snow,this.snowPosition));
+      const offset = p[cross] - start[cross] + inputAcross * scale * crossPace;
       p[cross] = start[cross] + Math.max(-clearance, Math.min(clearance, offset));
       r.progress = Math.min(1, Math.max(0, distance / length));
       p[axis] = start[axis] + Math.sign(span) * Math.min(length, distance);

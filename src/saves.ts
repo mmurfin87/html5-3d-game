@@ -1,4 +1,5 @@
-import {samples} from "./roofSnow.ts";
+import {zones} from "./walkSnow.ts";
+import {samples as roofSamples} from "./roofSnow.ts";
 import { roofIndex, newSnow, bare, surfaces } from "./snow.ts";
 import { strikeModel } from "./severe.ts";
 import { turretEntries, wallKey } from "./walls.ts";
@@ -134,9 +135,13 @@ export function decode(raw: string): Save {
   }
   if (s.weather && !Object.hasOwn(s.weather,"snow")) s.weather.snow=newSnow();
   fields(s.weather, new Weather());
+  // The original 36 surfaces ended with the regional ground pack.
+  if(Array.isArray(s.weather.snow) && s.weather.snow.length===36)
+    s.weather.snow.splice(35,0,...newSnow().slice(35,-1));
   check(Array.isArray(s.weather.snow) && s.weather.snow.length===surfaces.length);
-  for(const deposit of s.weather.snow) {
-    if(deposit?.grid && deposit===s.weather.snow[roofIndex]) {
+  for(const [index,deposit] of s.weather.snow.entries()) {
+    const samples=index===roofIndex ? roofSamples : zones[index-roofIndex-1]?.count;
+    if(deposit?.grid && samples) {
       fields(deposit,{...bare,grid:{}});
       const g=deposit.grid;
       fields(g,{depth:[],mass:[],revision:0});

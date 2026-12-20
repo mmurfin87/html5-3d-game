@@ -1,3 +1,4 @@
+import {localSnow} from "./walkSnow.ts";
 import {tread} from "./roofSnow.ts";
 import { FrameStats } from "./performance.ts";
 import { roofIndex, footing, snowPace, snowReport } from "./snow.ts";
@@ -414,9 +415,12 @@ function step(dt: number) {
     weather.snow,
   );
   const walking = x !== 0 || z !== 0;
-  if (walking && player.deck===roofDeck && !walker.route && weather.snow[roofIndex].mass) {
+  if (walking && walker.exposed) {
     const start=performance.now();
-    tread(weather.snow[roofIndex],player.x,player.z,Math.hypot(x,z)*1.8);
+    const travel=Math.hypot(x,z)*1.8;
+    if(player.deck===roofDeck && player.z<7.5)
+      tread(weather.snow[roofIndex],player.x,player.z,travel);
+    else localSnow(weather.snow,walker.snowPosition,travel,x,z);
     stats.snowPhysicsMs+=performance.now()-start;
   }
   if (walking || climbing) {
@@ -479,7 +483,7 @@ function render() {
     (eyes || outside || rearFlight || (d === 2 && Math.abs(x) > 1.25));
   road(journey.distance);
   const snowStart=performance.now();
-  deposits(weather.snow,journey.extension,journey.distance,canopy.visible,levels[0].visible,rear.base.visible);
+  deposits(weather.snow,journey.extension,journey.distance,canopy.visible,levels[0].visible,rear.base.visible,rear.top.visible,stairs.scale.y);
   stats.snowPrepMs=performance.now()-snowStart;
   wheels.forEach((w) => (w.rotation.x = -journey.distance / 2.09));
   const light = daylightFactor(journey.hour, weather.local.hours) * (1-.45*weather.local.cloud);
@@ -605,7 +609,7 @@ function render() {
               (decks[link.end.deck] ?? "Wheel gangway"),
     );
   if (eyes && link) setText(action, "Follow the stairs to climb");
-  const depth = footing(weather.snow,player);
+  const depth = footing(weather.snow,walker.snowPosition);
   const pace = snowPace(depth);
   const location = frontFlight ? "Front stairs"
     : insideFlight || (!Number.isInteger(d) && d < 2) ? "Switchback"
