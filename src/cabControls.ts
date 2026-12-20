@@ -358,7 +358,12 @@ export function cabControls(
   });
   const bank = keyBank(root);
   const hardware = doorHardware(walker.doors,walls.panels);
-  let boltDrag: {id:number; x:number; y:number; target:NonNullable<ReturnType<typeof hardware.target>>} | undefined;
+  let focusedBolt: ReturnType<typeof hardware.target>;
+  let boltDrag: {
+    id:number;
+    target:NonNullable<ReturnType<typeof hardware.target>>;
+    twist:ReturnType<typeof hardware.twist>;
+  } | undefined;
   function inReach(door: typeof walker.doors.leaves[number]) {
     const p = walker.p;
     return !seated && door.deck === p.deck && Math.hypot(door.x-p.x,door.z-p.z)<1.1;
@@ -439,16 +444,17 @@ export function cabControls(
     if (seated || current(key.station)) return key;
   }
   canvas.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || boltDrag) return;
     stickClick = lookedAround = false;
-    if (document.pointerLockElement === canvas) return;
     const hit = handsFree() && (seated || current("nav") || walker.doors.nearest(walker.p)) ? pick(e) : undefined;
     const target = hardware.target(hit,inReach);
-    if (target?.bolt && !overview() && !walker.route && !mouseAim()) {
-      boltDrag = {id:e.pointerId,x:e.clientX,y:e.clientY,target};
-      canvas.setPointerCapture(e.pointerId);
+    if (target?.bolt && !overview() && !walker.route) {
+      const twist=hardware.twist(target,camera,canvas,e,walkingLook() && mouseAim());
+      boltDrag = {id:e.pointerId,target,twist};
+      if (document.pointerLockElement !== canvas) canvas.setPointerCapture(e.pointerId);
       return;
     }
+    if (document.pointerLockElement === canvas) return;
     const onStick = hit?.object.parent?.parent === stick;
     if (!seated && !onStick) {
       if (!walkingLook() || pan || e.pointerType === "mouse") return;
@@ -482,10 +488,7 @@ export function cabControls(
   });
   canvas.addEventListener("pointermove", (e) => {
     if (boltDrag?.id === e.pointerId) {
-      if (Math.hypot(e.clientX-boltDrag.x,e.clientY-boltDrag.y)>4) lookedAround=true;
-      if (lookedAround) {
-        hardware.slide(boltDrag.target,aimRay(e),false);
-      }
+      lookedAround=boltDrag.twist.move(e);
       return;
     }
     if (pan?.id === e.pointerId) {
@@ -514,7 +517,7 @@ export function cabControls(
       if (boltDrag?.id === e.pointerId) {
         if (event==="pointerup" && lookedAround && handsFree() && !overview() && !walker.route &&
             inReach(boltDrag.target.item.door) && !document.querySelector("dialog[open]")) {
-          hardware.slide(boltDrag.target,aimRay(e),true);
+          boltDrag.twist.commit();
         }
         boltDrag=undefined;
       }
@@ -709,6 +712,15 @@ export function cabControls(
       facing.z = -1;
       syncCruise();
     },
+    get twisting(){return !!boltDrag;},
+    get focusedDoor(){return focusedBolt?.item.door;},
+    useDeadbolt() {
+      if (boltDrag) return true;
+      if (!focusedBolt || !inReach(focusedBolt.item.door) || !handsFree() || overview() ||
+          walker.route || document.querySelector("dialog[open]")) return false;
+      hardware.press(focusedBolt);
+      return true;
+    },
     get channel(){return channel;},
     get radarOpen() { return panel.open && active==="weather"; },
     get seated() {
@@ -722,7 +734,9 @@ export function cabControls(
       const aiming = walkingLook() && mouseAim();
       sight.hidden = !(ready && aiming);
       const hit = ready && !pan && drag === undefined && (aiming || cursor) ? pick(cursor) : undefined;
-      hardware.focus(boltDrag?.target ?? hardware.target(hit,inReach));
+      const target=boltDrag?.target ?? hardware.target(hit,inReach);
+      focusedBolt=target?.bolt ? target : undefined;
+      hardware.focus(target);
       bank.update(hit && reachableKey(hit.object) ? hit.object : undefined);
       const receiver = hit && receiverButton(hit);
       glow.visible = !!receiver;

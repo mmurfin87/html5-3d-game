@@ -390,7 +390,7 @@ for (const target of [canvas, el("mount"), el("station"), el("stand")]) {
   });
 }
 function mouseLook(e: MouseEvent) {
-  if (!canLook()) return;
+  if (cabUI.twisting || !canLook()) return;
   if (guns.active) guns.aim(e.movementX * 0.004, e.movementY * 0.004);
   else cabUI.view.move(e.movementX * 0.0025, e.movementY * 0.0025);
 }
@@ -476,7 +476,7 @@ addEventListener("keydown", (e) => {
     if (e.code === "KeyO") nearbyDoor()?.toggleManual();
     if (e.code === "KeyL") cycleDoor();
     if (e.code === "KeyE") {
-      if (useLever()) return;
+      if (cabUI.useDeadbolt() || useLever()) return;
       if (inEngineering()) return openCabinet();
       const handled = !overview && guns.use();
       if (!handled) cabUI.use();
@@ -862,11 +862,12 @@ function render() {
   setText(status, !pace ? "Blocked · "+Math.floor(depth*100)+" cm snow" :
     walker.snowBlocked ? "Snow blocks path" :
     location + (pace<1 ? " · "+Math.floor(depth*100)+" cm snow" : ""));
-  const nearby = nearbyDoor();
+  const nearby = cabUI.focusedDoor ?? nearbyDoor();
   localLock.hidden = !nearby;
   if (nearby) {
     const action = nearby.mode === "Manual" ? (nearby.manualOpen ? " · O Close" : " · O Open") : "";
-    setText(localLock,nearby.name+" · "+nearby.mode+" · L Mode"+action);
+    const hint = cabUI.focusedDoor ? " · E Turn or drag" : " · L Mode"+action;
+    setText(localLock,nearby.name+" · "+nearby.mode+hint);
   }
   const help = overview || cabUI.seated
     ? ""

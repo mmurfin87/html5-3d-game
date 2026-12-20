@@ -61,14 +61,14 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   const ui = cabControls(walker,j,cockpit,camera,canvas,()=>false,
     new Set(),()=>"",()=>aim,{canvas:element(),sound:{}},false,()=>aim,()=>true);
   const door = walker.doors.leaves[2];
-  function click(x,z=-9.046,y=.802,events=["pointerdown","pointerup","click"]) {
+  function click(x,z=-9.046,y=.802,events=["pointerdown","pointerup","click"],pointerType="mouse") {
     cockpit.root.updateMatrixWorld(true);
     const point = new T.Vector3(x,y,z);
     if (aim) camera.lookAt(point);
     camera.updateMatrixWorld();
     point.project(camera);
     for (const type of events) {
-      const event = Object.assign(new Event(type,{cancelable:true}),{button:0,pointerType:"mouse",
+      const event = Object.assign(new Event(type,{cancelable:true}),{button:0,pointerType,
         pointerId:1,clientX:aim ? 0 : (point.x+1)*500,clientY:aim ? 0 : (1-point.y)*350});
       canvas.dispatchEvent(event);
     }
@@ -78,40 +78,58 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   for (const unit of cockpit.overhead.children) unit.rotation.x=-1.05;
   ui.update(false);
   // The cockpit and patio doors are both in reach. Only the targeted
-  // rail should change, even when the other door is closer.
+  // deadbolt should change, even when the other door is closer.
   Object.assign(walker.p,{x:.12,z:-8.1});
   cockpit.walls.update(walker.doors,false);
   ui.update(false);
   const bolt = cockpit.root.getObjectByName("Cockpit deadbolt");
-  const slider = bolt.getObjectByName("slider");
-  const brass = slider.children[0].material;
+  const knob = bolt.getObjectByName("thumbturn");
+  const brass = knob.children[0].material;
   const pull = cockpit.root.getObjectByName("Cockpit pull");
-  assert.equal(slider.position.x,.21);
-  click(-.21,-7.55,.441,["pointermove"]);
+  const turn = Math.PI/3;
+  assert.equal(knob.rotation.y,-turn);
+  click(0,-7.5,.54,["pointermove"]);
   ui.update(false);
   assert.ok(brass.emissive.getHex());
+  assert.equal(ui.focusedDoor,door);
+  for (const mode of ["Locked","Manual","Auto"]) {
+    assert.ok(ui.useDeadbolt());
+    ui.update(false);
+    assert.equal(door.mode,mode);
+    assert.equal(walker.doors.leaves[1].mode,"Auto");
+  }
   canvas.dispatchEvent(new Event("pointerleave"));
   ui.update(false);
+  assert.equal(ui.useDeadbolt(),false);
   assert.equal(brass.emissive.getHex(),0);
-  click(-.21,-7.55,.441);
+  click(0,-7.5,.54);
   assert.equal(door.mode,"Locked");
   ui.update(false);
-  assert.equal(slider.position.x,-.21);
-  click(.32,-7.28,.52);
-  assert.equal(door.mode,"Locked");
+  assert.equal(knob.rotation.y,turn);
+  click(.32,-7.23,.52);
   assert.equal(door.manualOpen,false);
-  assert.equal(walker.doors.leaves[1].mode,"Auto");
-  click(-.21,-7.462,.595,["pointerdown"]);
-  click(.21,-7.462,.50,["pointermove","pointercancel"]);
+  // Begin at the left stop and trace a clockwise arc toward twelve o'clock.
+  function arc(a,events,type="mouse") {
+    click(.12*Math.sin(a),-7.5-.12*Math.cos(a),.541,events,type);
+  }
+  arc(-turn,["pointerdown"]);
+  arc(-turn/2,["pointermove"]);
   ui.update(false);
-  assert.equal(slider.position.x,-.21);
+  assert.ok(knob.rotation.y>0 && knob.rotation.y<turn);
   assert.equal(door.mode,"Locked");
-  // Drag the thumb to the center detent. The ensuing click must not fire twice.
-  click(-.21,-7.462,.595,["pointerdown"]);
-  click(0,-7.462,.50,["pointermove","pointerup","click"]);
-  assert.equal(door.mode,"Manual");
+  arc(0,["pointercancel"]);
   ui.update(false);
-  assert.equal(slider.position.x,0);
+  assert.equal(knob.rotation.y,turn);
+  for (const type of ["mouse","touch"]) {
+    door.setMode("Locked");
+    ui.update(false);
+    arc(-turn,["pointerdown"],type);
+    arc(-turn/2,["pointermove"],type);
+    arc(0,["pointermove","pointerup","click"],type);
+    assert.equal(door.mode,"Manual");
+    ui.update(false);
+    assert.equal(Math.abs(knob.rotation.y),0);
+  }
   click(.32,-7.28,.53);
   assert.ok(door.manualOpen);
   click(.32,-7.28,.53);
@@ -120,6 +138,17 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   camera.position.set(.12,1.35,-8.1);
   cockpit.walls.update(walker.doors,true);
   ui.update(false);
+  // Locked-cursor drags use relative motion and suppress the following click.
+  document.pointerLockElement=canvas;
+  click(0,-7.683,1.38,["pointerdown"]);
+  assert.equal(ui.twisting,true);
+  for (let i=0;i<11;i++)
+    canvas.dispatchEvent(Object.assign(new Event("pointermove"),{pointerId:1,movementX:3,movementY:0}));
+  click(0,-7.683,1.38,["pointerup","click"]);
+  assert.equal(ui.twisting,false);
+  assert.equal(door.mode,"Auto");
+  document.pointerLockElement=null;
+  door.setMode("Manual");
   camera.lookAt(0,.65,-7.5);
   ui.update(false);
   assert.ok(pull.getObjectByName("grip").material.emissive.getHex());
@@ -134,7 +163,7 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   click(-.40,-7.35,.64);
   assert.equal(door.manualOpen,false);
   assert.equal(door.mode,"Manual");
-  click(.21,-7.417,1.53);
+  click(0,-7.417,1.38);
   assert.equal(door.mode,"Auto");
   click(-.40,-7.35,.64);
   assert.equal(door.mode,"Auto");
@@ -145,9 +174,9 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
     Object.assign(walker.p,{deck:d.deck,x:d.x+dx,z:d.z+dz});
     camera.position.set(walker.p.x,elevation(d.deck)+1.35,walker.p.z);
     ui.update(false);
-    const x = d.x+(dx ? -.083 : -.21);
-    const z = d.z+(dz ? .083 : -.21);
-    click(x,z,elevation(d.deck)+1.53);
+    const x = d.x+(dx ? -.083 : 0);
+    const z = d.z+(dz ? .083 : 0);
+    click(x,z,elevation(d.deck)+1.38);
     assert.equal(d.mode,"Locked",d.name);
     d.setMode("Auto");
   }
@@ -158,7 +187,7 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   Object.assign(walker.p,{x:-3,z:-8.2});
   cockpit.walls.update(walker.doors,false);
   ui.update(false);
-  click(-.21,-7.55,.441);
+  click(0,-7.5,.54);
   assert.equal(door.mode,"Auto");
   click(-1.115);
   assert.equal(door.mode,"Auto");
