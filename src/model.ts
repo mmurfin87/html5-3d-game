@@ -12,7 +12,7 @@ import {
   ladderTop,
   ladderFoot, midpoint,
   roadHeight,
-  links,
+  stairsFor,
 
   upperZ,
 } from "./ship.ts";
@@ -68,7 +68,7 @@ export function deck(d: number) {
       const t = tile(d, x, z);
       if (t === "void") continue;
       if (t === "stairs") {
-        const l = links.find(
+        const l = stairsFor().find(
           (l) =>
             l.x === x && z < l.z && z > upperZ(l) && d >= l.from && d <= l.to,
         )!;
@@ -220,6 +220,13 @@ export function deck(d: number) {
       if (t === "door") {
         for (const s of [-1, 1]) b(x, 0.01, z + s * 0.41, 1, 0.025, 0.1, gold);
         b(x, 0.01, z, 0.8, 0.02, 0.62, 0x849693);
+      }
+      if (t === "platform") {
+        b(x, 0.015, z, 0.98, 0.03, 0.98, steel);
+        for (const side of [-1, 1])
+          b(x + side * 0.43, 0.04, z, 0.07, 0.025, 0.95, gold);
+        for (let i = -2; i <= 2; i++)
+          b(x, 0.04, z + i * 0.17, 0.73, 0.02, 0.055, trim);
       }
       if (t === "landing") {
         const sign = destination({ deck: d, x, z })! > d ? -1 : 1;

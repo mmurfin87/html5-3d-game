@@ -75,11 +75,11 @@ function position(p: Position) {
 function same(a: Position, b: Position) {
   return a.x === b.x && a.z === b.z && a.deck === b.deck;
 }
-function readRoute(p: Position, r: Passage) {
+function readRoute(p: Position, r: Passage, plan: Save["layout"]) {
   position(r.start);
   position(r.end);
   const link = [
-    passage(r.start),
+    passage(r.start, plan),
     ...frontPassages(r.start),
     ...rearPassages(r.start),
   ].find((l) => l && same(l.start, r.start) && same(l.end, r.end));
@@ -158,7 +158,7 @@ export function decode(raw: string): Save {
         p.x >= -3.5 &&
         p.x <= 0.5),
   );
-  if (s.route) s.route = readRoute(p, s.route);
   validateLayout(s.layout, s.route ? undefined : p);
+  if (s.route) s.route = readRoute(p, s.route, s.layout);
   return s;
 }

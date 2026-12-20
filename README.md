@@ -81,4 +81,18 @@ Each slot includes your deck edits, position and stair progress, stamina, day an
 3. Use **Undo**, **Redo** or **Reset all** (factory layout across all three decks). **Cancel** discards the draft. **Apply** updates the game and returns to the save slots. **Save** to keep the new layout after reload.
 4. **Export** downloads the draft as layout-only JSON. **Import** opens an exported layout for review before applying it. This replaces the whole layout, preserving your current journey.
 
-This editor changes existing one-cell deck tiles. It leaves the cab, main entrances, outer structure, roof, stairs, gangways and lower service deck intact. It checks floor connectivity and player clearance before applying an edit.
+The editor keeps the cab, main entrances, outer structure, roof, exterior stairs, gangways and lower service deck fixed. It checks floor connectivity and player clearance before applying an edit.
+
+### Stairs and platforms
+
+Choose **Menu → Edit layout → Stairs**. Select a direction and tap a **tread** cell. Teal marks placements with clearance. Tap a blocked editable cell for the deck and coordinates of the obstruction. The bow is at the top of the grid.
+
+| Direction | Where to start | Result |
+| --- | --- | --- |
+| ↑ Up | Engineering or Habitat | Connect to the deck above. |
+| ↓ Down | Habitat or Greenhouse | Connect to the deck below. |
+| ↕ Bidirectional | Habitat | Connect Engineering to Greenhouse through Habitat without a middle exit. Tap the aft of the two tread cells. |
+
+Every flight can be walked both ways. For an adjacent flight at row 8, the lower platform is at row 9 and the upper one at row 7. The two platforms and shaft are placed together. For a through flight at row 8, reserve rows 8 and 7 on all three decks and put the upper platform at row 6. All climbs run toward the bow.
+
+Use **Platform** for a standalone walkable pad or an extension beside a landing. A flight can use a preplaced platform at either end. **Clear** on a linked landing or tread removes the entire connection and preserves any separately placed pads. Undo and redo work across floors. Apply checks connectivity. Save to a slot or export the layout to keep it.

@@ -19,8 +19,8 @@ export type Position = { x: number; z: number; deck: number };
 export function upperZ(l: (typeof links)[number]) {
   return l.z - (l.to - l.from) - 1;
 }
-export function destination({ x, z, deck }: Position) {
-  for (const l of links) {
+export function destination({ x, z, deck }: Position, list = activeLinks) {
+  for (const l of list) {
     if (l.x !== Math.round(x)) continue;
     if (deck === l.from && Math.round(z) === l.z) return l.to;
     if (deck === l.to && Math.round(z) === upperZ(l)) return l.from;
@@ -32,12 +32,49 @@ export const ladderFoot = { deck: roadDeck, x: -2, z: -11 };
 export const midpoint = { deck: -1, x: 0, z: -11 };
 export const frontSteps = [ladderFoot, midpoint, ladderTop];
 export const roadHeight = -4.39;
-export type Layout=Record<string,string>;
-let layout:Layout={};
-export function setLayout(next:Layout){layout={...next}}
-export function getLayout(){return {...layout}}
-export function tile(d:number,x:number,z:number,plan=layout){
-  return plan[d+","+x+","+z] ?? original(d,x,z);
+export type Layout = Record<string, string>;
+let layout: Layout = {};
+let activeLinks = links;
+export function setLayout(next: Layout) {
+  const nextLinks = stairsFor(next);
+  layout = { ...next };
+  activeLinks = nextLinks;
+}
+export function getLayout() {
+  return { ...layout };
+}
+export type Flight = (typeof links)[number];
+export function stairKey(l: Flight) {
+  return ["stair", l.from, l.to, l.x, l.z].join(",");
+}
+export function stairsFor(plan: Layout = layout) {
+  if (plan === layout) return activeLinks;
+  const list = links.filter((l) => plan[stairKey(l)] !== "remove");
+  for (const [key, value] of Object.entries(plan)) {
+    if (!key.startsWith("stair,") || value !== "add") continue;
+    const [, from, to, x, z] = key.split(",").map(Number);
+    list.push({ from, to, x, z });
+  }
+  return list;
+}
+export function flightAt(d: number, x: number, z: number, list: Flight[]) {
+  return list.find(
+    (l) =>
+      l.x === x &&
+      d >= l.from &&
+      d <= l.to &&
+      ((z === l.z && d === l.from) ||
+        (z === upperZ(l) && d === l.to) ||
+        (z < l.z && z > upperZ(l))),
+  );
+}
+export function tile(d: number, x: number, z: number, plan = layout) {
+  const link = flightAt(d, x, z, stairsFor(plan));
+  if (link) return z === link.z || z === upperZ(link) ? "landing" : "stairs";
+  return baseTile(d, x, z, plan);
+}
+export function baseTile(d: number, x: number, z: number, plan: Layout) {
+  return plan[d + "," + x + "," + z] ?? original(d, x, z);
 }
 export function original(d: number, x: number, z: number) {
   if (d === roadDeck)
@@ -80,13 +117,8 @@ export function original(d: number, x: number, z: number) {
   if (a > 5 || b > 7) return "void";
   if (a === 5) return d === 0 ? "walk" : "void";
   if (a === 4) return d === 0 && (b === 0 || b === 5) ? "door" : "wall";
-  if (destination({ deck: d, x, z }) !== undefined) return "landing";
-  if (
-    links.some(
-      (l) => l.x === x && z < l.z && z > upperZ(l) && d >= l.from && d <= l.to,
-    )
-  )
-    return "stairs";
+  // Removing a factory stair leaves bare floor, including its shaft.
+  if(flightAt(d,x,z,links))return "floor";
   // Keep the bow planting aisle accessible around the express stairs.
   if (d === 2 && x === 2 && z === -6) return "floor";
   if (
@@ -105,7 +137,7 @@ export function original(d: number, x: number, z: number) {
   return "floor";
 }
 export function open(d: number, x: number, z: number, plan=layout) {
-  return ["walk", "door", "landing", "floor", "cab", "patio", "road"].includes(
+  return ["walk", "door", "landing", "platform", "floor", "cab", "patio", "road"].includes(
     tile(d, x, z,plan),
   );
 }
@@ -158,13 +190,13 @@ function flights(p: Position, points: Position[]) {
     return { start, end, direction, sign: i - j, progress: 0 };
   });
 }
-export function passage(p: Position): Passage | undefined {
+export function passage(p: Position, plan=layout): Passage | undefined {
   if (p.deck >= 2 && p.z >= 7.5) return rearPassages(p)[0];
   const x = Math.round(p.x),
     z = Math.round(p.z),
     deck = p.deck;
   if (z === ladderTop.z) return frontPassages(p)[0];
-  const next = destination(p);
+  const next = destination(p,stairsFor(plan));
   if (next !== undefined)
     return {
       start: { x, z, deck },

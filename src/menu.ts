@@ -1,12 +1,23 @@
 import {
   decks,
+  flightAt,
+  stairsFor,
+  upperZ,
+  passage,
   getLayout,
   original,
   tile,
   type Layout,
   type Walker,
 } from "./ship.ts";
-import { editable, tools, validateLayout } from "./layout.ts";
+import {
+  editable,
+  tools,
+  validateLayout,
+  proposed,
+  changeFlight,
+  type StairMode,
+} from "./layout.ts";
 import { decode, type capture, type SaveStore } from "./saves.ts";
 
 type Save = ReturnType<typeof capture>;
@@ -130,6 +141,38 @@ export function menu(
     deck.add(new Option(name, String(i)));
   for (const [id, name] of Object.entries(tools))
     brush.add(new Option(name, id));
+  brush.add(new Option("Stairs", "stairs"), 1);
+  const mode = el("stairMode") as HTMLSelectElement;
+  const help = el("stairHelp");
+  function describe() {
+    const d = Number(deck.value);
+    mode.hidden = help.hidden = brush.value !== "stairs";
+    mode.options[0].disabled = d === 2;
+    mode.options[1].disabled = d === 0;
+    mode.options[2].disabled = d !== 1;
+    if (mode.selectedOptions[0].disabled) mode.value = d === 2 ? "down" : "up";
+    const l = proposed(d, 0, 0, mode.value as StairMode);
+    help.textContent =
+      decks[l.from] +
+      " → " +
+      decks[l.to] +
+      ". " +
+      (mode.value === "through"
+        ? "Tap the aft tread. Two tread rows cross Habitat without a stop."
+        : "Tap a tread. Platforms appear one row aft below and one row forward above.");
+  }
+  function validateDraft() {
+    validateLayout(draft, walker.route ? undefined : walker.p);
+    const r = walker.route;
+    if (
+      r &&
+      !r.direction &&
+      r.start.deck >= 0 &&
+      r.end.deck >= 0 &&
+      passage(r.start, draft)?.end.deck !== r.end.deck
+    )
+      throw Error("Finish climbing before replacing this staircase.");
+  }
   function change(next: Layout) {
     undo.push(draft);
     redo = [];
@@ -137,13 +180,44 @@ export function menu(
     draw();
   }
   function draw() {
+    describe();
     grid.replaceChildren();
+    const flights = stairsFor(draft);
     const d = Number(deck.value);
     for (let z = -7; z <= 7; z++)
       for (let x = -5; x <= 5; x++) {
         const key = [d, x, z].join(),
           kind = tile(d, x, z, draft);
+        const flight = flightAt(d, x, z, flights);
         const cell = button("", () => {
+          if (flight) {
+            if (brush.value === "floor")
+              change(changeFlight(draft, flight, false));
+            else
+              message.textContent =
+                "Select Clear to remove this whole staircase.";
+            return;
+          }
+          if (brush.value === "stairs") {
+            const l = proposed(d, x, z, mode.value as StairMode);
+            try {
+              change(changeFlight(draft, l, true));
+              validateDraft();
+              message.textContent =
+                "Platforms · " +
+                decks[l.from] +
+                " row " +
+                (l.z + 8) +
+                " and " +
+                decks[l.to] +
+                " row " +
+                (upperZ(l) + 8) +
+                ".";
+            } catch (e) {
+              fail(e);
+            }
+            return;
+          }
           const next = { ...draft };
           if (brush.value === original(d, x, z)) delete next[key];
           else next[key] = brush.value;
@@ -157,6 +231,7 @@ export function menu(
           void: "",
           walk: "–",
           door: "↕",
+          platform: "◇",
           landing: "◆",
           stairs: "≋",
           wall: "▰",
@@ -168,7 +243,28 @@ export function menu(
           bed: "B",
           table: "T",
         };
-        cell.textContent = legend[kind] ?? kind;
+        const arrow = flight
+          ? d === flight.from
+            ? "↑"
+            : d === flight.to
+              ? "↓"
+              : "↕"
+          : "";
+        cell.textContent = flight
+          ? (kind === "landing" ? "◆" : "") + arrow
+          : (legend[kind] ?? kind);
+        if (brush.value === "stairs" && !fixed && !flight) {
+          try {
+            changeFlight(
+              draft,
+              proposed(d, x, z, mode.value as StairMode),
+              true,
+            );
+            cell.dataset.available = "yes";
+          } catch {
+            /* Tap an unavailable cell to see the obstruction. */
+          }
+        }
         const here =
           walker.p.deck === d &&
           Math.round(walker.p.x) === x &&
@@ -176,6 +272,9 @@ export function menu(
         if (here) cell.className = "here";
         cell.title =
           kind +
+          (flight
+            ? " " + arrow + " " + decks[flight.from] + " – " + decks[flight.to]
+            : "") +
           " · column " +
           (x + 6) +
           ", row " +
@@ -188,9 +287,11 @@ export function menu(
     (el("undo") as HTMLButtonElement).disabled = !undo.length;
     (el("redo") as HTMLButtonElement).disabled = !redo.length;
     message.textContent =
-      "Bow ↑ · Dim cells are fixed. Ring marks your position.";
+      brush.value === "stairs"
+        ? "Teal cells have clearance. Tap another cell to check the obstruction."
+        : "Bow ↑ · Clear a tread or landing to remove its flight.";
     try {
-      validateLayout(draft, walker.route ? undefined : walker.p);
+      validateDraft();
     } catch (e) {
       fail(e);
     }
@@ -205,7 +306,7 @@ export function menu(
     el("editor").hidden = false;
     draw();
   };
-  deck.onchange = draw;
+  deck.onchange = brush.onchange = mode.onchange = draw;
   el("undo").onclick = () => {
     if (undo.length) {
       redo.push(draft);
@@ -228,7 +329,7 @@ export function menu(
   };
   el("apply").onclick = () => {
     try {
-      validateLayout(draft, walker.route ? undefined : walker.p);
+      validateDraft();
       apply(draft);
       el("back").click();
       message.textContent = "Layout applied. Save to a slot to keep it.";

@@ -170,3 +170,9 @@ Keep food production independent of traction power in the first pass. Once both 
 The menu pauses simulation. Manual slots store independent versioned journey snapshots, each with its own layout. Loading validates the version, fields, player placement and routes before replacing active state. Keep transient input, rendering objects and DOM references out of saves. The asynchronous SaveStore interface in src/saves.ts reads and writes serialized data by slot. LocalStore is the current browser adapter. A server adapter can replace it at the menu construction in src/main.ts without changing the editor or simulation. Future schema changes should migrate older versions before validation.
 
 The first editor uses sparse overrides of the original deck tiles. The 3D renderer and walker read the same tile lookup. The editor holds edits in a draft across decks and validates connectivity from Habitat through stair links and walkways. Imported layout files describe only deck changes and can be applied to a different journey. The cab retains its separate furniture geometry and precise collision system.
+
+### Linked interior stairs
+
+Store each interior flight once, using the lower platform position and the lower and upper deck numbers. Layouts carry additions and removals relative to the original flights. Derive the tread openings, directional marks, landings, mesh and movement from that connection. Validate a saved climb against the saved layout before loading it.
+
+Up and Down describe the connection from the edited deck. Both allow return travel. On Habitat, Bidirectional places an express shaft with no middle exit. Keep each tread cell clear on every intersected floor and check both landing cells before placing a flight. Allow existing flat platforms at the ends. A standalone platform adds level walking space. Clear or undo a flight as one operation across all decks.

@@ -1,5 +1,12 @@
 import {
   decks,
+  links,
+  stairKey,
+  stairsFor,
+  flightAt,
+  upperZ,
+  baseTile,
+  type Flight,
   open,
   original,
   passage,
@@ -10,6 +17,7 @@ import { blocked } from "./furniture.ts";
 
 export const tools = {
   floor: "Clear",
+  platform: "Platform",
   wall: "Partition",
   bed: "Bed",
   table: "Table",
@@ -45,16 +53,84 @@ export function validPosition(p: Position, plan: Layout) {
   );
 }
 
+export type StairMode = "up" | "down" | "through";
+
+// The selected cell is a tread, not the platform. Through starts on
+// the aft tread in Habitat. Both tread columns stay clear on all decks.
+export function proposed(
+  d: number,
+  x: number,
+  z: number,
+  mode: StairMode,
+): Flight {
+  return {
+    x,
+    z: z + 1,
+    from: mode === "up" ? d : d - 1,
+    to: mode === "down" ? d : d + 1,
+  };
+}
+function clearance(plan: Layout, l: Flight, others: Flight[]) {
+  if (l.from < 0 || l.to > 2 || l.from >= l.to)
+    throw Error("Choose a direction within the three decks.");
+  for (let d = l.from; d <= l.to; d++) {
+    for (let z = l.z; z >= upperZ(l); z--) {
+      if (!flightAt(d, l.x, z, [l])) continue;
+      const where = decks[d] + " · column " + (l.x + 6) + ", row " + (z + 8);
+      if (!editable(d, l.x, z))
+        throw Error("Outside editable floor at " + where);
+      if (flightAt(d, l.x, z, others))
+        throw Error("Another staircase at " + where);
+      const kind = baseTile(d, l.x, z, plan);
+      const end = z === l.z || z === upperZ(l);
+      if (kind !== "floor" && !(end && kind === "platform"))
+        throw Error("Clear " + kind + " at " + where + " first.");
+    }
+  }
+}
+export function changeFlight(plan: Layout, l: Flight, add: boolean) {
+  const key = stairKey(l);
+  if (add) clearance(plan, l, stairsFor(plan));
+  const next = { ...plan };
+  const builtIn = links.some((a) => stairKey(a) === key);
+  if (add === builtIn) delete next[key];
+  else next[key] = add ? "add" : "remove";
+  return next;
+}
+function validateFlights(plan: Layout) {
+  for (const [key, value] of Object.entries(plan)) {
+    if (!key.startsWith("stair,")) continue;
+    const [, from, to, x, z] = key.split(",").map(Number);
+    const builtin = links.some((l) => stairKey(l) === key);
+    if (
+      ![from, to, x, z].every(Number.isSafeInteger) ||
+      key !== stairKey({ from, to, x, z }) ||
+      value !== (builtin ? "remove" : "add")
+    )
+      throw Error("Invalid staircase.");
+  }
+  const list = stairsFor(plan);
+  for (const l of list)
+    clearance(
+      plan,
+      l,
+      list.filter((a) => a !== l),
+    );
+}
+
 // Check the three interior decks together. Engineering also connects through
 // the side walkways, and stairs may be the only route between two rooms.
 export function validateLayout(plan: Layout, p?: Position) {
   if (!plan || typeof plan !== "object" || Array.isArray(plan))
     throw Error("Invalid layout.");
+  validateFlights(plan);
   for (const [key, value] of Object.entries(plan)) {
+    if (key.startsWith("stair,")) continue;
     const [d, x, z] = key.split(",").map(Number);
     if (
       key !== [d, x, z].join() ||
       !editable(d, x, z) ||
+      (value === "floor" && !!flightAt(d, x, z, links)) ||
       typeof value !== "string" ||
       !Object.hasOwn(tools, value)
     )
@@ -79,7 +155,7 @@ export function validateLayout(plan: Layout, p?: Position) {
     seen.add(key);
     for (const offset of [-1, 1])
       todo.push({ deck: d, x: x + offset, z }, { deck: d, x, z: z + offset });
-    const link = passage(point);
+    const link = passage(point, plan);
     if (link) todo.push(link.end);
   }
   for (let d = 0; d <= 2; d++)
