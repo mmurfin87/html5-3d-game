@@ -438,7 +438,7 @@
       #plan {display:grid;grid-template-columns:20px repeat(11,minmax(0,1fr));gap:2px;align-content:start}
       #plan span {display:grid;place-items:center;font:bold 11px monospace;color:#a3c6cf;height:100%}
       #plan span:nth-child(-n+12) {height:19px}
-      #plan button {padding:0;margin:0;border-radius:4px;height:clamp(21px,calc((94dvh - 200px) / 15),35px);font:bold 12px monospace;box-shadow:none}
+      #plan button {padding:0;margin:0;border-radius:4px;height:clamp(28px,calc((96dvh - 310px) / 15),36px);font:bold 12px monospace;box-shadow:none}
       #editor [data-kind] {background:#865d3f}
       #editor :is([data-kind=floor],[data-kind=walk]) {background:#264453}
       #editor :is([data-kind=crop],[data-kind=plant]) {background:#34644c}
@@ -469,10 +469,66 @@
         #palette button {padding:4px 2px;gap:3px;font-size:clamp(10px,2.95vw,12px);justify-content:center}
         #palette b {width:18px;font-size:10px}
         #plan {grid-template-columns:17px repeat(11,minmax(0,1fr))}
-        #plan button {height:clamp(22px,calc((94dvh - 350px) / 15),32px)}
         #plan button:is([data-kind=stairs],[data-kind=landing]) {font-size:11px}
         .editActions {justify-content:center}
         #editor .editActions button {font-size:12px;padding:7px}
+      }
+      /* Keep feedback and actions in view while the plan scrolls. */
+      #manage[open]:has(#editor:not([hidden])) {
+        display:flex; flex-direction:column; height:min(96dvh,820px);
+        width:min(98vw,690px); overflow:hidden;
+      }
+      #editor:not([hidden]) {display:flex;flex-direction:column;flex:1;min-height:0}
+      #editorBar,#wallPanel,#stairHelp,.editActions {flex:none}
+      #editor #workspace {flex:1;min-height:0;grid-template-rows:minmax(0,1fr);min-width:0}
+      #editor #plan,#editor #palette {
+        min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;
+        padding:2px;scrollbar-width:thin;
+      }
+      #manage #plan,#manage #plan *,#manage #palette,#manage #palette * {touch-action:pan-x pan-y}
+      #plan {grid-template-columns:20px repeat(11,minmax(32px,1fr));scroll-padding-top:23px}
+      #plan span:nth-child(12n+1) {position:sticky;left:0;background:#102934;z-index:1}
+      #plan span:first-child {z-index:2}
+      #plan {scroll-padding-left:23px}
+      #plan span:nth-child(-n+12) {position:sticky;top:0;background:#102934;z-index:1}
+      #plan button.preview {outline:2px solid #ffd078;outline-offset:-2px;background:#674519;color:white;opacity:1}
+      #manage #plan button[data-available=yes] {opacity:1}
+      #palette button,.editActions button {min-height:36px}
+      #editor:not([hidden]) + #notice {flex:none;min-height:2.8em;max-height:16dvh;overflow:auto}
+      #notice button,#stairHelp button {padding:4px 8px;margin:0 3px}
+      @media (pointer:coarse) {
+        #plan {grid-template-columns:20px repeat(11,minmax(38px,1fr))}
+        #plan button,#palette button,.editActions button {min-height:40px}
+        #editorBar button,#editorBar #editDeck {min-height:40px}
+        #editor #wallPanel select {min-height:38px}
+      }
+      @media (max-width:570px) {
+        #editor #workspace {grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+        #editor #palette {grid-template-columns:none;grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-auto-columns:105px}
+        #palette button {font-size:12px}
+        #wallPanel:not([hidden]) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+        #wallPanel select {width:100%;margin:0;min-height:34px}
+        #editor .editActions {gap:4px;display:grid;grid-template-columns:repeat(4,1fr)}
+        #editor .editActions button {padding:4px;white-space:nowrap}
+        #editor #apply {grid-column:span 2}
+      }
+      @media(max-height:550px) {
+        #manage[open]:has(#editor:not([hidden])) {padding:6px;width:99vw;height:98dvh;max-height:98dvh}
+        #editorBar {padding-bottom:2px}
+        #editor #workspace {margin:3px 0}
+        #wallPanel:not([hidden]) {display:flex;flex-wrap:nowrap;margin-top:2px}
+        #wallPanel label {min-width:0;flex:1}
+        #wallPanel select {width:100%;margin:0;min-height:32px}
+        #editor .editActions {padding-top:3px;gap:3px}
+        #editor .editActions button {padding:4px;font-size:12px}
+        #editor:not([hidden]) + #notice {font-size:12px;margin-top:3px;min-height:1.5em}
+        #stairHelp {margin-top:2px}
+      }
+      @media(max-width:570px) and (max-height:600px) {
+        #editor #palette {grid-template-rows:auto}
+        #editor .editActions button {flex:none;min-height:34px}
+        #editor #wallPanel label {font-size:10px}
+        #editor #wallPanel select {font-size:11px;padding:2px}
       }
       #menu {position:static;padding:5px 10px;margin-top:6px;font-size:12px}
 

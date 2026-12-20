@@ -79,7 +79,7 @@ Each slot includes your deck edits, position and stair progress, stamina, day an
 
 1. Open **Menu → Edit layout**. Use the ↑ and ↓ buttons or arrow keys to switch between Electronics, Level 1 Engineering, Level 2 Habitat and Level 3 Greenhouse. The bow is at the top. The cyan outline marks your position.
 2. Select a tool from the palette. Electronics automatically selects **Wall fittings**. Tap cells to place partitions, beds, tables, counters, lockers, machines, plants or crops. Use **Clear** to restore floor. Dim cells are fixed.
-3. Use **Undo**, **Redo** or **Reset all** (factory layout on every level). **Cancel** discards the draft. **Apply** updates the game and returns to the save slots. **Save** to keep the new layout after reload.
+3. Use **Undo**, **Redo** or **Reset all** (factory layout on every level). Escape and **Cancel** ask before discarding unapplied changes. Use Ctrl/Cmd+Z to undo and Ctrl/Cmd+Shift+Z to redo. **Apply** updates the game and returns to the save slots. **Save** to keep the new layout after reload.
 4. **Export** downloads the draft as layout-only JSON. **Import** opens an exported layout for review before applying it. This replaces the whole layout, preserving your current journey.
 
 Choose **Wall fittings** and tap a perimeter cell to edit its bottom, middle and top sections. At corners you can choose either face. Electronics has four editable side panels. The grille, equipment racks and service floor stay fixed.
@@ -88,7 +88,7 @@ The editor keeps the cab, main entrances, roof, exterior stairs and gangways fix
 
 ### Stairs and platforms
 
-To build a **Switchback**, start on Engineering or Habitat. Tap the lower platform, then choose three teal arrows. Each arrow places a landing two cells away and raises it by ⅓ of a level. Tap the current platform to go back one step. Each tread and intermediate platform needs clear space on both decks. **Clear** removes the entire staircase from either deck.
+To build a **Switchback**, start on Engineering or Habitat. Tap the lower platform, then choose three teal arrows. Each arrow places a landing two cells away and raises it by ⅓ of a level. Tap the current platform or use Undo to go back one step. Switch decks to inspect the gold preview, then choose **Continue** to return to the starting deck. Each tread and intermediate platform needs clear space on both decks. **Clear** removes the entire staircase from either deck.
 
 Try a U-turn on the factory layout. Choose **Habitat, column 5, row 9** and tap **↑ → ↓** (columns and rows 5/7, 7/7, 7/9). Apply the layout. From the lower platform walk toward the bow, turn right, then walk toward the stern to reach Greenhouse.
 

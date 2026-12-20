@@ -1,3 +1,4 @@
+import { EditorHistory, sameLayout, type Edit } from "./editorHistory.ts";
 import { directions, occupies, turn, turns, type Landing, type Heading } from "./staircase.ts";
 import { turretEntry, faces, fittings, slots as wallSlots, wallKey } from "./walls.ts";
 import {
@@ -42,9 +43,8 @@ export function menu(
   const palette = el("palette");
   const slots = el("slots"),
     grid = el("plan");
-  let draft: Layout = {},
-    undo: Layout[] = [],
-    redo: Layout[] = [];
+  let draft: Layout = {};
+  let history = new EditorHistory();
   let busy = false;
   function fail(e: unknown) {
     grid.querySelector(".problem")?.classList.remove("problem");
@@ -156,8 +156,12 @@ export function menu(
   el("resume").onclick = () => {
     if (!busy) modal.close();
   };
+  function canDiscard() {
+    return (!start && sameLayout(draft,getLayout())) ||
+      confirm("Discard unapplied layout changes and any unfinished switchback?");
+  }
   modal.oncancel = (e) => {
-    if (busy) e.preventDefault();
+    if (busy || (!el("editor").hidden && !canDiscard())) e.preventDefault();
   };
   window.addEventListener("keydown", (e) => {
     if (!e.repeat && e.code === "KeyM" && !e.ctrlKey && !e.metaKey) open();
@@ -189,7 +193,6 @@ export function menu(
   for (let d = -1; d < 3; d++) deck.add(new Option(levelName(d), String(d)));
   function switchDeck(d: number) {
     if (d < -1 || d > 2) return;
-    start = undefined;
     deck.value = String(d);
     draw();
   }
@@ -197,7 +200,8 @@ export function menu(
   down.onclick = () => switchDeck(Number(deck.value) - 1);
   window.addEventListener("keydown", (e) => {
     if (
-      panel.contains(e.target as Node) ||
+      e.target instanceof HTMLSelectElement ||
+      e.target instanceof HTMLInputElement ||
       !modal.open ||
       el("editor").hidden ||
       e.altKey ||
@@ -236,7 +240,11 @@ export function menu(
       field(["Bottom", "Middle", "Top"][i], options, options.indexOf(values[i]), j => {
         const next = [...values];
         next[i] = options[j] as typeof values[number];
-        change({ ...draft, [wallKey(selected)]: next.join() });
+        const updated = { ...draft };
+        const key = wallKey(selected);
+        if (next.join() === wallSlots(selected, {}).join()) delete updated[key];
+        else updated[key] = next.join();
+        change(updated);
       });
     }
   }
@@ -245,7 +253,7 @@ export function menu(
   choices.splice(1, 0, ["stairs", "Stairs"], ["turn","Switchback"]);
   for (const [id, name] of choices) {
     const item = button(name, () => {
-      start = undefined;
+      if (start) commit({ draft, path: "" });
       brush = id;
       draw();
     });
@@ -265,6 +273,12 @@ export function menu(
   const help = el("stairHelp");
   function describe() {
     help.hidden = brush !== "stairs" && brush !== "turn";
+    if (start && start.deck !== Number(deck.value)) {
+      help.hidden = false;
+      help.textContent = "Switchback preview · ";
+      help.append(button("Continue on " + levelName(start.deck), () => switchDeck(start!.deck)));
+      return;
+    }
     if (brush === "turn") {
       help.textContent = deck.value === "2" ? "Start on Engineering or Habitat to climb one level."
         : !start ? "Tap a clear starting platform. Each flight climbs ⅓ level over one tread."
@@ -294,26 +308,33 @@ export function menu(
     )
       throw Error("Finish climbing before replacing this staircase.");
   }
+  const editorState = (): Edit => ({ draft, start, path });
+  function commit(next: Edit) {
+    if (history.record(editorState(),next)) ({draft,start,path} = next);
+  }
   function change(next: Layout) {
-    start = undefined;
-    undo.push(draft);
-    redo = [];
-    draft = next;
+    commit({draft:next,path:""});
     draw();
   }
   function draw() {
+    const active = document.activeElement;
+    const field = Array.from(panel.querySelectorAll("select")).findIndex(s => s === active);
+    const focusedCell = active instanceof HTMLElement ? active.dataset.cell : undefined;
+    const scroll = [grid.scrollLeft,grid.scrollTop];
     grid.replaceChildren();
     const flights = stairsFor(draft);
     const built = turns(draft);
     const paths = interiorStairs(draft);
-    const preview = start && brush === "turn" ? turn(start,path) : undefined;
+    const d = Number(deck.value);
+    const inspecting = start && start.deck !== d;
+    const preview = start && (d === start.deck || d === start.deck+1) ? turn(start,path) : undefined;
     const current = preview?.landings.at(-1);
     const available = start ? turnOptions(draft,start,path) : [];
-    const d = Number(deck.value);
-    if (d === -1) brush = "mounts";
+    if (d === -1 && !start) brush = "mounts";
     describe();
     if (selected.deck !== d) selected = faces.find(f => f.deck === d)!;
     wallPanel();
+    if (field >= 0) panel.querySelectorAll("select")[field]?.focus({preventScroll:true});
     up.disabled = d === 2;
     down.disabled = d === -1;
     for (const item of palette.querySelectorAll("button")) {
@@ -338,6 +359,7 @@ export function menu(
           destinations({ deck: d, x, z }, flights).length === 2;
         const edge = faces.find(f => f.deck === d && f.x === x && f.z === z);
         const cell = button("", () => {
+          if (inspecting) return;
           if (brush === "mounts" && edge) {
             selected = edge;
             draw();
@@ -358,11 +380,10 @@ export function menu(
                 message.textContent = "Choose a clear floor or platform.";
                 return;
               }
-              start = { deck: d, x, z };
-              path = "";
+              commit({draft,start:{deck:d,x,z},path:""});
             } else if (selectedStep) {
-              if (path) path = path.slice(0, -1);
-              else start = undefined;
+              navigate("undo");
+              return;
             } else if (heading) {
               try {
                 const next = path + heading;
@@ -375,7 +396,7 @@ export function menu(
                     "No room to finish in that direction. Clear the path on both decks.";
                   return;
                 }
-                path = next;
+                commit({draft,start,path:next});
               } catch (e) {
                 fail(e);
                 return;
@@ -438,7 +459,7 @@ export function menu(
           z === 0 &&
           (brush === "stairs" || (brush === "floor" && kind === "landing"));
         const fixed = !editable(d, x, z) && !spawnLanding;
-        cell.disabled = brush === "mounts" ? !edge : fixed;
+        cell.disabled = !!inspecting || (brush === "mounts" ? !edge : fixed);
         cell.dataset.kind = kind;
         const arrow = shared
           ? "↕"
@@ -469,9 +490,9 @@ export function menu(
         if (preview) {
           const n = preview.landings.findIndex((p) => p.x === x && p.z === z);
           if (n >= 0 || preview.shaft.some((p) => p.x === x && p.z === z)) {
-            cell.classList.add("selectedWall");
+            cell.classList.add("preview");
             cell.textContent = n < 0 ? "↱" : ["◆", "⅓", "⅔"][n];
-          } else if (heading && available.includes(heading)) {
+          } else if (heading && available.includes(heading) && (!inspecting || path.length === 2)) {
             cell.dataset.available = "yes";
             cell.textContent = { N: "↑", E: "→", S: "↓", W: "←" }[heading];
           }
@@ -512,15 +533,20 @@ export function menu(
         grid.append(cell);
       }
     }
-    (el("undo") as HTMLButtonElement).disabled = !undo.length;
-    (el("redo") as HTMLButtonElement).disabled = !redo.length;
+    grid.scrollTo(scroll[0], scroll[1]);
+    if (focusedCell) grid.querySelector<HTMLElement>('[data-cell="'+focusedCell+'"]')?.focus({preventScroll:true});
+    (el("undo") as HTMLButtonElement).disabled = !history.undo.length;
+    (el("redo") as HTMLButtonElement).disabled = !history.redo.length;
     message.textContent =
       brush === "mounts" ? "Choose a perimeter cell. ▤ Furniture · □ Window · Solid clears a fitting."
         : brush === "turn" ? "Clear the treads and turns on both levels. Select Switchback again to restart."
         : brush === "stairs"
           ? "Teal cells have clearance. Tap another cell to check the obstruction."
           : "Bow ↑ · ◆ Landing · Cyan marks your position. Dim cells are fixed.";
-    if (start && !available.length) message.textContent = "No clear path from here. Tap the start to cancel or clear space on both decks.";
+    if (inspecting) message.textContent = preview
+      ? "Gold marks the planned route. Return to the starting deck to continue."
+      : "Switchback paused. Return to the starting deck to continue.";
+    else if (start && !available.length) message.textContent = "No clear path from here. Tap the start to cancel or clear space on both decks.";
     try {
       validateDraft();
     } catch (e) {
@@ -531,42 +557,47 @@ export function menu(
     if (busy) return;
     start = undefined;
     draft = getLayout();
-    undo = [];
-    redo = [];
+    history = new EditorHistory();
+    path = "";
+    grid.scrollTo(0,0);
     deck.value = String([-1, 0, 1, 2].includes(walker.p.deck) ? walker.p.deck : 1);
     el("saves").hidden = true;
     el("editor").hidden = false;
     draw();
   };
   deck.onchange = () => switchDeck(Number(deck.value));
-  el("undo").onclick = () => {
-    if (undo.length) {
-      redo.push(draft);
-      start = undefined;
-      draft = undo.pop()!;
-      draw();
+  function navigate(direction: "undo" | "redo") {
+    const next = history.move(editorState(),direction);
+    if (!next) return;
+    ({draft,start,path} = next);
+    if (start) {
+      brush = "turn";
+      deck.value = String(start.deck);
     }
-  };
-  el("redo").onclick = () => {
-    if (redo.length) {
-      undo.push(draft);
-      start = undefined;
-      draft = redo.pop()!;
-      draw();
+    draw();
+  }
+  el("undo").onclick = () => navigate("undo");
+  el("redo").onclick = () => navigate("redo");
+  modal.addEventListener("keydown", e => {
+    if (el("editor").hidden || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+    if (e.code === "KeyZ" || e.code === "KeyY") {
+      e.preventDefault();
+      navigate(e.shiftKey || e.code === "KeyY" ? "redo" : "undo");
     }
-  };
+  });
   el("resetPlan").onclick = () => change({});
-  el("back").onclick = () => {
+  function leaveEditor() {
     el("editor").hidden = true;
     el("saves").hidden = false;
     message.textContent = "";
-  };
+  }
+  el("back").onclick = () => { if (canDiscard()) leaveEditor(); };
   el("apply").onclick = () => {
     try {
       if (start) throw Error("Finish the switchback or select another tool to cancel it.");
       validateDraft();
       apply(draft);
-      el("back").click();
+      leaveEditor();
       message.textContent = "Layout applied. Save to a slot to keep it.";
     } catch (e) {
       fail(e);
