@@ -1,3 +1,4 @@
+import { modes } from "./doors.ts";
 import {defaultRadioSound,airtime,conversations,tune,channels,type radioReceiver} from "./radio.ts";
 import type { Settings } from "./saves.ts";
 import * as T from "three";
@@ -259,25 +260,33 @@ export function cabControls(
     };
   }
   el("security").onclick = () => use("solar");
-  const locks = walker.doors.leaves.map(door => {
-    const toggle = document.createElement("button");
-    toggle.onclick = () => { door.locked = !door.locked; };
-    el("lockList").append(toggle);
-    return {door, toggle};
-  });
-  for (const locked of [true, false]) {
-    el(locked ? "lockAll" : "unlockAll").onclick = () => {
-      for (const {door} of locks) door.locked = locked;
-    };
+  for (const mode of modes) {
+    const all = document.createElement("button");
+    all.textContent = mode;
+    all.onclick = () => walker.doors.setAll(mode);
+    el("allModes").append(all);
   }
+  const locks = walker.doors.leaves.map(door => {
+    const row = document.createElement("div");
+    const name = document.createElement("span");
+    name.textContent = door.name;
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", door.name + " mode");
+    for (const mode of modes) select.add(new Option(mode, mode));
+    select.onchange = () => door.setMode(modes[select.selectedIndex]);
+    const action = document.createElement("button");
+    action.onclick = () => door.toggleManual();
+    row.append(name, select, action);
+    el("lockList").append(row);
+    return {door, select, action};
+  });
   function updateLocks() {
-    for (const {door, toggle} of locks) {
-      const state = door.locked ? (door.open ? "Lock pending" : "Locked") : (door.open ? "Open" : "Unlocked");
-      const label = door.name + "\n" + state;
-      if (toggle.textContent !== label) {
-        toggle.textContent = label;
-        toggle.setAttribute("aria-pressed", String(door.locked));
-      }
+    for (const {door, select, action} of locks) {
+      if (select.value !== door.mode) select.value = door.mode;
+      action.disabled = door.mode !== "Manual";
+      const label = door.mode === "Manual" ? (door.manualOpen ? "Close" : "Open")
+        : door.mode === "Locked" && door.open ? "Pending" : door.open ? "Open" : "Closed";
+      if (action.textContent !== label) action.textContent = label;
     }
   }
   el("stand").onclick = () => {

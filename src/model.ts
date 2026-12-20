@@ -901,7 +901,8 @@ function cabWalls() {
       panels.forEach((panel, i) => {
         const door = doors.leaves[i];
         panel.position.x = door.slide * door.open;
-        indicators[i].color.setHex(door.locked ? (door.open ? 0xffb135 : 0xff3939) : 0x52fabc);
+        indicators[i].color.setHex(door.mode === "Locked" ? (door.open ? 0xffb135 : 0xff3939)
+          : door.mode === "Manual" ? 0x509aff : 0x52fabc);
       });
     },
   };

@@ -140,7 +140,7 @@ Clear stretches alternate with brief storm fronts. Gusts drive the clouds and pr
 
 Three sliding doors connect the cab to the port gangway, patio and Cockpit. Each opens on approach from either side, holds while someone occupies the threshold and closes after they clear it. Leave the floor free of door swings. Full-height walls and glass enclose the seated view. Lower the walls for overhead play. Doors work with an empty traction battery so the crew can always reach the solar controls.
 
-Press L or tap the nearby lock button on either side of a door. The Survivor solar panel in the cockpit and the seated Door locks button control individual locks or all doors together. Green means unlocked, amber means waiting for the doorway to clear and red means locked. Locks persist in journey saves.
+Press L or tap the nearby door name to cycle Auto (green), Manual (blue) and Locked (red). Auto responds to approach. Manual starts closed and stays open or closed as commanded with O or the nearby button. Closing waits for a clear threshold. Amber indicates a pending lock. Use Doors at the Survivor solar panel or driver’s seat to change one mode or set all doors at once. The latest selection wins for each door. Journey saves retain modes and manual open commands.
 
 ## Proposed systems for the next prototype
 

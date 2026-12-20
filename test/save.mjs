@@ -340,9 +340,22 @@ test("old saves inherit the active lightning bolt",()=>{
 
 test("lock selections persist and older saves start unlocked", () => {
   const walker = new Walker({...spawn});
-  walker.doors.leaves.find(d => d.name === "Greenhouse").locked = true;
+  walker.doors.leaves.find(d => d.name === "Greenhouse").setMode("Locked");
   const save = snapshot(walker);
   assert.deepEqual(decode(JSON.stringify(save)).locks, ["Greenhouse"]);
   delete save.locks;
   assert.deepEqual(decode(JSON.stringify(save)).locks, []);
+});
+
+test("manual door commands survive saves and older lock-only journeys decode", () => {
+  const walker = new Walker({...spawn});
+  const [a,b] = walker.doors.leaves;
+  a.setMode("Manual");
+  b.setMode("Manual");
+  b.toggleManual();
+  const save = snapshot(walker);
+  assert.deepEqual(decode(JSON.stringify(save)).manualDoors,
+    [{name:a.name,open:false},{name:b.name,open:true}]);
+  delete save.manualDoors;
+  assert.deepEqual(decode(JSON.stringify(save)).manualDoors, []);
 });

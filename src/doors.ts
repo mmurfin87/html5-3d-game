@@ -16,9 +16,27 @@ export const entrances = [
   }))),
 ] as const;
 
+export const modes = ["Auto", "Manual", "Locked"] as const;
+type Mode = typeof modes[number];
+
 export class CabDoors {
-  readonly leaves = entrances.map((door) => ({ ...door, open: 0, hold: 0, locked: false,
+  readonly leaves = entrances.map((door) => ({ ...door, open: 0, hold: 0, mode: "Auto" as Mode, manualOpen: false,
+    setMode(mode: Mode) {
+      if (this.mode === mode) return;
+      this.mode = mode;
+      this.hold = 0;
+      this.manualOpen = false;
+    },
+    toggleManual() {
+      if (this.mode !== "Manual") return;
+      this.manualOpen = !this.manualOpen;
+      this.hold = 0;
+    },
     slide: door.name === "Port bow" ? 1 : -1 }));
+
+  setAll(mode: Mode) {
+    for (const door of this.leaves) door.setMode(mode);
+  }
 
   nearest(p: Position) {
     let range = 1.1;
@@ -41,11 +59,11 @@ export class CabDoors {
       const approaching =
         distance * (side ? dx : dz) < 0 && Math.abs(distance) < 1.25;
       // A lock waits for an occupied threshold, but cannot trigger a closed leaf.
-      const occupied = door.locked ? door.open > 0 && Math.abs(distance) < 0.2 : Math.abs(distance) < 0.3;
+      const occupied = door.mode !== "Auto" ? door.open > 0 && Math.abs(distance) < 0.2 : Math.abs(distance) < 0.3;
       if (
         p.deck === door.deck &&
         Math.abs(across) < 0.72 &&
-        ((approaching && !door.locked) || occupied)
+        ((approaching && door.mode === "Auto") || occupied)
       ) {
         door.hold = 0.32;
       }
@@ -58,7 +76,7 @@ export class CabDoors {
     for (const door of this.leaves) {
       door.open = Math.max(
         0,
-        Math.min(1, door.open + dt * (door.hold ? 6 : -3)),
+        Math.min(1, door.open + dt * (door.hold || door.manualOpen ? 6 : -3)),
       );
     }
   }

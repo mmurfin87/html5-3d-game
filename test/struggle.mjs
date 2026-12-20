@@ -59,7 +59,7 @@ test("a locked side entrance prevents an overhead ambush until unlocked",async()
   const {CabDoors} = await import("../src/doors.ts");
   const doors = new CabDoors();
   const door = doors.leaves.find(d=>d.name==="Starboard fore");
-  door.locked = true;
+  door.setMode("Locked");
   const enemies = horde(new Scene(),[{x:6,z:-5,count:1,heading:0,skitter:true}]);
   const player = {deck:0,x:3,z:-5};
   const a = enemies.voices[0];
@@ -71,7 +71,7 @@ test("a locked side entrance prevents an overhead ambush until unlocked",async()
   }
   advance();
   assert.ok(a.climbing && a.x>4.5 && !a.attacking);
-  door.locked = false;
+  door.setMode("Auto");
   advance();
   assert.ok(a.attacking && a.surface===Math.PI);
 });

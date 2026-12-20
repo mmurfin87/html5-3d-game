@@ -1,3 +1,4 @@
+import { modes } from "./doors.ts";
 import { Struggle } from "./struggle.ts";
 import { grabView } from "./grabView.ts";
 import { beattyDrive } from "./beattyDrive.ts";
@@ -391,12 +392,14 @@ const footer = document.querySelector("footer")!;
 const status = document.querySelector("#deck")!,
   speed = document.querySelector("#speed")!;
 const localLock = el("localLock");
+const manualDoor = el("manualDoor");
+manualDoor.onclick = () => nearbyDoor()?.toggleManual();
 function nearbyDoor() {
   if (!overview && !guns.active && !cabUI.seated && !walker.route) return walker.doors.nearest(player);
 }
 localLock.onclick = () => {
   const door = nearbyDoor();
-  if (door) door.locked = !door.locked;
+  if (door) door.setMode(modes[(modes.indexOf(door.mode) + 1) % modes.length]);
 };
 addEventListener("keydown", (e) => {
   if (electrical.panel.open) {
@@ -424,6 +427,7 @@ addEventListener("keydown", (e) => {
   if (e.key.startsWith("Arrow")) e.preventDefault();
 
   if (!e.repeat && !e.metaKey && !e.ctrlKey) {
+    if (e.code === "KeyO") manualDoor.click();
     if (e.code === "KeyL") localLock.click();
     if (e.code === "KeyE") {
       if (inEngineering()) return openCabinet();
@@ -790,8 +794,10 @@ function render() {
     location + (pace<1 ? " · "+Math.floor(depth*100)+" cm snow" : ""));
   const nearby = nearbyDoor();
   localLock.hidden = !nearby;
+  manualDoor.hidden = nearby?.mode !== "Manual";
+  if (!manualDoor.hidden) setText(manualDoor, nearby?.manualOpen ? "O · Close" : "O · Open");
   if (nearby) {
-    const label = "L · " + (nearby.locked ? "Unlock " : "Lock ") + nearby.name;
+    const label = nearby.name + " · " + nearby.mode + " (L ↻)";
     if (localLock.textContent !== label) localLock.textContent = label;
   }
   const help = overview || cabUI.seated
@@ -896,7 +902,11 @@ const management=menu(new LocalStore(),walker,
     walker.stamina=save.stamina;
     walker.exhausted=save.exhausted;
     walker.recoveryDelay=save.recoveryDelay;
-    for (const door of walker.doors.leaves) door.locked = save.locks.includes(door.name);
+    for (const door of walker.doors.leaves) {
+      const manual = save.manualDoors.find(d => d.name === door.name);
+      door.setMode(manual ? "Manual" : save.locks.includes(door.name) ? "Locked" : "Auto");
+      door.manualOpen = manual?.open ?? false;
+    }
     walker.resetInput();
     side=walker.side;
     firstPerson = false;
