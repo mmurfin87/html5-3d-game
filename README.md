@@ -85,13 +85,13 @@ The editor keeps the cab, main entrances, outer structure, roof, exterior stairs
 
 ### Stairs and platforms
 
-Choose **Menu → Edit layout → Stairs**. Select a direction and tap a **tread** cell. Teal marks placements with clearance. Tap a blocked editable cell for the deck and coordinates of the obstruction. The bow is at the top of the grid.
+Choose **Menu → Edit layout → Stairs**. Tap a teal cell to place stairs. With Stairs selected, tap the same **tread** again to cycle through the available connections. Habitat cycles ↑ Up, ↓ Down, ↕ Through. Engineering and Greenhouse toggle between one floor and two (↑2 or ↓2). Blocked choices are skipped. Each tap is one undo step. Tap a blocked editable cell for the deck and coordinates of the obstruction. The bow is at the top of the grid.
 
 | Direction | Where to start | Result |
 | --- | --- | --- |
 | ↑ Up | Engineering or Habitat | Connect to the deck above. |
 | ↓ Down | Habitat or Greenhouse | Connect to the deck below. |
-| ↕ Bidirectional | Habitat | Connect Engineering to Greenhouse through Habitat without a middle exit. Tap the aft of the two tread cells. |
+| ↕ Bidirectional | Habitat | Connect Engineering to Greenhouse through Habitat without a middle exit. The second tread extends toward the bow when placed from Habitat. |
 
 Every flight can be walked both ways. For an adjacent flight at row 8, the lower platform is at row 9 and the upper one at row 7. The two platforms and shaft are placed together. For a through flight at row 8, reserve rows 8 and 7 on all three decks and put the upper platform at row 6. All climbs run toward the bow.
 

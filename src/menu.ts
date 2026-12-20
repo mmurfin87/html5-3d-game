@@ -14,9 +14,8 @@ import {
   editable,
   tools,
   validateLayout,
-  proposed,
+  cycleStair,
   changeFlight,
-  type StairMode,
 } from "./layout.ts";
 import { decode, type capture, type SaveStore } from "./saves.ts";
 
@@ -142,24 +141,15 @@ export function menu(
   for (const [id, name] of Object.entries(tools))
     brush.add(new Option(name, id));
   brush.add(new Option("Stairs", "stairs"), 1);
-  const mode = el("stairMode") as HTMLSelectElement;
   const help = el("stairHelp");
   function describe() {
-    const d = Number(deck.value);
-    mode.hidden = help.hidden = brush.value !== "stairs";
-    mode.options[0].disabled = d === 2;
-    mode.options[1].disabled = d === 0;
-    mode.options[2].disabled = d !== 1;
-    if (mode.selectedOptions[0].disabled) mode.value = d === 2 ? "down" : "up";
-    const l = proposed(d, 0, 0, mode.value as StairMode);
+    help.hidden = brush.value !== "stairs";
     help.textContent =
-      decks[l.from] +
-      " → " +
-      decks[l.to] +
-      ". " +
-      (mode.value === "through"
-        ? "Tap the aft tread. Two tread rows cross Habitat without a stop."
-        : "Tap a tread. Platforms appear one row aft below and one row forward above.");
+      "Tap to place. Tap the same tread again to cycle " +
+      (deck.value === "1"
+        ? "↑ Up → ↓ Down → ↕ Through."
+        : "one or two floors.") +
+      " Blocked choices are skipped.";
   }
   function validateDraft() {
     validateLayout(draft, walker.route ? undefined : walker.p);
@@ -190,7 +180,7 @@ export function menu(
           kind = tile(d, x, z, draft);
         const flight = flightAt(d, x, z, flights);
         const cell = button("", () => {
-          if (flight) {
+          if (flight && brush.value !== "stairs") {
             if (brush.value === "floor")
               change(changeFlight(draft, flight, false));
             else
@@ -199,9 +189,9 @@ export function menu(
             return;
           }
           if (brush.value === "stairs") {
-            const l = proposed(d, x, z, mode.value as StairMode);
             try {
-              change(changeFlight(draft, l, true));
+              const { flight: l, plan } = cycleStair(draft, d, x, z);
+              change(plan);
               validateDraft();
               message.textContent =
                 "Platforms · " +
@@ -251,15 +241,13 @@ export function menu(
               : "↕"
           : "";
         cell.textContent = flight
-          ? (kind === "landing" ? "◆" : "") + arrow
+          ? (kind === "landing" ? "◆" : "") +
+            arrow +
+            (flight.to - flight.from === 2 && d !== 1 ? "2" : "")
           : (legend[kind] ?? kind);
         if (brush.value === "stairs" && !fixed && !flight) {
           try {
-            changeFlight(
-              draft,
-              proposed(d, x, z, mode.value as StairMode),
-              true,
-            );
+            cycleStair(draft, d, x, z);
             cell.dataset.available = "yes";
           } catch {
             /* Tap an unavailable cell to see the obstruction. */
@@ -306,7 +294,7 @@ export function menu(
     el("editor").hidden = false;
     draw();
   };
-  deck.onchange = brush.onchange = mode.onchange = draw;
+  deck.onchange = brush.onchange = draw;
   el("undo").onclick = () => {
     if (undo.length) {
       redo.push(draft);

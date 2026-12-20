@@ -432,8 +432,8 @@
       #stairHelp {color:#afe5da;font-size:12px}
       #plan button[data-kind=platform] {background:#886028}
       #plan button:is([data-kind=stairs],[data-kind=landing]) {font: bold 14px system-ui; color:white;background:#995616}
-      #editor:has(#stairMode:not([hidden])) #plan button {height:clamp(21px,calc((92dvh - 315px) / 15),34px)}
-      #editor:has(#stairMode:not([hidden])) small {display:none}
+      #editor:has(#stairHelp:not([hidden])) #plan button {height:clamp(21px,calc((92dvh - 315px) / 15),34px)}
+      #editor:has(#stairHelp:not([hidden])) small {display:none}
       #notice {position:sticky;bottom:0;background:#102934}
       #plan .here {outline:2px solid #5bf6ff;outline-offset:-2px}
       #editor small {line-height:1.6;letter-spacing:0}
@@ -504,11 +504,6 @@
       <div id="editor" hidden>
         <h2>Deck editor</h2>
         <div><select id="editDeck" aria-label="Deck"></select><select id="brush" aria-label="Place object"></select></div>
-        <select id="stairMode" hidden aria-label="Stair direction">
-          <option value="up">↑ Up</option>
-          <option value="down">↓ Down</option>
-          <option value="through">↕ Bidirectional · skip Habitat</option>
-        </select>
         <div id="stairHelp" hidden></div>
         <div id="plan"></div>
         <small>▰ Partition · B Bed · T Table · L Locker · M Machine<br>Co Counter · P Plant · Cr Crop · ◇ Platform · ◆ Landing · ↑ ↓ ↕ Stairs</small>

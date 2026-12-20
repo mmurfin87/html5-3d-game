@@ -9,7 +9,12 @@ import {
   links,
   stairKey,
 } from "../src/ship.ts";
-import { proposed, changeFlight, validateLayout } from "../src/layout.ts";
+import {
+  proposed,
+  changeFlight,
+  validateLayout,
+  cycleStair,
+} from "../src/layout.ts";
 import { capture, decode } from "../src/saves.ts";
 import { Journey } from "../src/power.ts";
 import { Weather } from "../src/weather.ts";
@@ -97,4 +102,34 @@ test("factory stairs can be removed, restored and replaced without orphan tiles"
     () => validateLayout(links.reduce((p, f) => changeFlight(p, f, false), {})),
     /unreachable/,
   );
+});
+
+test("repeat taps cycle Habitat connections in place and restore the original plan", () => {
+  const first = cycleStair({}, 1, -1, 0);
+  const down = cycleStair(first.plan, 1, -1, 0);
+  const through = cycleStair(down.plan, 1, -1, 0);
+  assert.deepEqual(first.flight, proposed(1, -1, 0, "up"));
+  assert.deepEqual(down.flight, proposed(1, -1, 0, "down"));
+  assert.deepEqual(through.flight, proposed(1, -1, 0, "through"));
+  assert.deepEqual(cycleStair(through.plan, 1, -1, 0), first);
+  for (const edit of [first, down, through]) validateLayout(edit.plan);
+});
+test("outer decks switch between adjacent and express flights", () => {
+  for (const deck of [0, 2]) {
+    const first = cycleStair({}, deck, -1, 0);
+    const second = cycleStair(first.plan, deck, -1, 0);
+    assert.equal(second.flight.to - second.flight.from, 2);
+    assert.deepEqual(cycleStair(second.plan, deck, -1, 0), first);
+    validateLayout(second.plan);
+  }
+});
+test("blocked options are skipped without deleting stairs or furnishings", () => {
+  const base = { "2,-1,0": "locker" };
+  const down = cycleStair(base, 1, -1, 0);
+  const before = { ...down.plan };
+  assert.equal(down.flight.from, 0);
+  assert.throws(() => cycleStair(down.plan, 1, -1, 0), /locker/);
+  assert.deepEqual(down.plan, before);
+  assert.equal(down.plan["2,-1,0"], "locker");
+  assert.throws(() => cycleStair(down.plan, 1, -1, -1), /tread/);
 });

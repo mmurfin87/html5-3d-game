@@ -97,6 +97,38 @@ export function changeFlight(plan: Layout, l: Flight, add: boolean) {
   else next[key] = add ? "add" : "remove";
   return next;
 }
+// Keep the selected tread under the pointer. On the top deck it is the
+// forward tread of a through flight, keeping the upper platform in place.
+export function cycleStair(plan: Layout, d: number, x: number, z: number) {
+  const old = flightAt(d, x, z, stairsFor(plan));
+  if (old && (z === old.z || z === upperZ(old)))
+    throw Error("Tap a tread to change the connection.");
+  const modes: StairMode[] =
+    d === 1 ? ["up", "down", "through"] : [d === 0 ? "up" : "down", "through"];
+  const current = old
+    ? old.to - old.from === 2
+      ? "through"
+      : old.from === d
+        ? "up"
+        : "down"
+    : undefined;
+  const base = old ? changeFlight(plan, old, false) : plan;
+  const start = current ? modes.indexOf(current) + 1 : 0;
+  let obstruction: unknown;
+  for (let i = 0; i < modes.length - (old ? 1 : 0); i++) {
+    const mode = modes[(start + i) % modes.length];
+    const flight =
+      mode === "through"
+        ? proposed(1, x, z + (d === 2 ? 1 : 0), mode)
+        : proposed(d, x, z, mode);
+    try {
+      return { flight, plan: changeFlight(base, flight, true) };
+    } catch (error) {
+      obstruction ??= error;
+    }
+  }
+  throw obstruction;
+}
 function validateFlights(plan: Layout) {
   for (const [key, value] of Object.entries(plan)) {
     if (!key.startsWith("stair,")) continue;
