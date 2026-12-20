@@ -1,4 +1,5 @@
 import { priorities, validTrip } from "./protection.ts";
+import {roads} from "./route.ts";
 import { entrances } from "./doors.ts";
 import { initialAmmo, type Ammo } from "./weapons.ts";
 import {defaultRadioSound,type RadioSound} from "./radio.ts";
@@ -153,10 +154,12 @@ export function decode(raw: string): Save {
     if (j.circuits && typeof j.circuits === "object")
       Object.assign(j.circuits, {main: true, actuator: true});
   }
-  fields(j, defaults);
   fields(j.trips, defaults.trips);
   check(!Array.isArray(j.trips) && Object.entries(j.trips).every(([id, cause]) => validTrip(id, cause)));
   check(priorities.includes(j.firstShed) && j.peakFaultKW >= 0);
+  if (j && typeof j === "object" && !Object.hasOwn(j,"street")) j.street=0;
+  fields(j, defaults);
+  check(Number.isInteger(j.street) && (j.street===0 || (j.street>=2 && j.street<roads.length && !j.airportRoad)));
   fields(j.circuits, defaults.circuits);
   check(!Array.isArray(j.circuits));
   // Saves predating the atmosphere have only the storm timer.

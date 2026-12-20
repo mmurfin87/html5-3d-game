@@ -1,5 +1,5 @@
 import * as T from "three";
-import { us95, airportRoad } from "./beatty.ts";
+import { us95, airportRoad, streets, buildings } from "./beatty.ts";
 
 // Local east / south coordinates in the game's 1.8 metre units.
 type Point = [string, number, number];
@@ -15,6 +15,7 @@ function path(points: Point[]) {
 }
 export const mainRoad = path(us95.points);
 export const branch = path(airportRoad.points);
+export const blocks=buildings.map(ring=>ring.map(([x,y])=>project(["",x,y])));
 export const length = mainRoad.getLength();
 
 // Local -Z points along the highway. Use the same frame for pavement and driving.
@@ -25,7 +26,7 @@ export function frame(curve: T.Curve<T.Vector3>, t: number) {
 }
 export const repeat = frame(mainRoad,1).multiply(frame(mainRoad,0).invert());
 type Journey = import("./power.ts").Journey;
-export type Alignment = Partial<Pick<Journey,"turnStart"|"spurOrigin"|"lateral"|"longitudinal"|"yaw"|"reversed">>;
+export type Alignment = Partial<Pick<Journey,"street"|"turnStart"|"spurOrigin"|"lateral"|"longitudinal"|"yaw"|"reversed">>;
 const junctionIndex = us95.points.findIndex(([id]) => id === airportRoad.points[0][0]);
 // Invert Three's arc-length mapping at the shared OSM node.
 function junctionDistance() {
@@ -45,6 +46,7 @@ export function roadLabel(j:Journey,beatty:boolean) {
   if(j.blocked) return "Obstacle";
   if(!onRoad(j,beatty)) return "Off road";
   if(j.turnStart) return j.reversed ? "↱ Airport Rd" : "↰ Airport Rd";
+  if(j.street) return roads[j.street].name;
   if(j.airportRoad) return "Airport Rd";
   if(beatty) {
     const ahead=(junction-T.MathUtils.euclideanModulo(j.distance,length))*(j.reversed ? -1 : 1);
@@ -76,8 +78,9 @@ export function viewAt(distance:number, airportRoad=false, alignment:Alignment={
     const turn=connector(turnStart,lateral,yaw,sign);
     return frame(turn,T.MathUtils.clamp(sign*(local-turnStart)/turn.getLength(),0,1)).invert();
   }
-  const pose=airportRoad
-    ? frame(branch,T.MathUtils.clamp((local-spurOrigin)/branch.getLength(),0,1))
+  const side=alignment.street ? roads[alignment.street].curve : branch;
+  const pose=airportRoad || alignment.street
+    ? frame(side,T.MathUtils.clamp((local-spurOrigin)/side.getLength(),0,1))
     : frame(mainRoad,local/length);
   return pose.multiply(new T.Matrix4().makeTranslation(lateral,0,alignment.longitudinal??0))
     .multiply(new T.Matrix4().makeRotationY((alignment.reversed ? Math.PI : 0)-yaw)).invert();
@@ -85,9 +88,36 @@ export function viewAt(distance:number, airportRoad=false, alignment:Alignment={
 
 // Project onto a road only to identify pavement and provide a reference for
 // the map and autopilot. Retain both residual coordinates, including at ends.
-const roads=[mainRoad,branch].map(curve=>({
-  curve, samples:curve.getSpacedPoints(Math.ceil(curve.getLength()/3))
-}));
+export const roads=[us95,airportRoad,...streets].map((way,index)=>{
+  const curve=index===0 ? mainRoad : index===1 ? branch : path(way.points);
+  const kind=way.tags.highway;
+  const width=index===0 ? 21 : kind==="track" ? 10 : kind==="service" ? 11 : kind==="secondary" ? 17 : 15;
+  const name=index===0 ? "US 95" : way.tags.name || (kind==="track" ? "Dirt track" : "Service road");
+  const samples=curve.getSpacedPoints(Math.max(2,Math.ceil(curve.getLength()/3)));
+  return {curve,index,kind,width,name,samples,bounds:new T.Box3().setFromPoints(samples)};
+});
+export function closestRoad(p:T.Vector3, current=-1) {
+  let best=Infinity, index=0, t=0;
+  for(const road of roads) {
+    const bias=road.index===current ? .3 : 0;
+    if(road.bounds.distanceToPoint(p)>best+bias) continue;
+    const hit=nearest(p,road);
+    if(hit.gap-bias<best) {
+      best=hit.gap-bias;
+      t=hit.t;
+      index=road.index;
+    }
+  }
+  return {index,t,gap:best+(index===current ? .3 : 0)};
+}
+
+// Keep scenery clear of every street, including driveways through town.
+export function clearOfRoads(p:T.Vector3,radius:number) {
+  return roads.every(road=>{
+    const clearance=radius+Math.max(11.3,road.width/2+1);
+    return road.bounds.distanceToPoint(p)>clearance || nearest(p,road).gap>clearance;
+  });
+}
 function nearest(p:T.Vector3,road:typeof roads[number]) {
   const {curve,samples}=road;
   let best=Infinity, t=0;
@@ -115,16 +145,16 @@ function locate(j:Journey, previous:number, p:T.Vector3, heading:number) {
     heading-=Math.atan2(transform.elements[8],transform.elements[0]);
     lap+=seam;
   }
-  const main=nearest(p,roads[0]), side=nearest(p,roads[1]);
-  // Avoid changing the selected road due to tiny errors at the junction.
-  const spur=side.gap+(j.airportRoad ? -.3 : .3)<main.gap;
-  const curve=spur ? branch : mainRoad;
-  const t=spur ? side.t : Math.min(main.t,1-1e-10);
+  const current=j.street || (j.airportRoad ? 1 : 0);
+  const hit=closestRoad(p,current);
+  const curve=roads[hit.index].curve;
+  const t=hit.index ? hit.t : Math.min(hit.t,1-1e-10);
   const base=frame(curve,t);
   const relative=wrap(heading+Math.atan2(base.elements[8],base.elements[0]));
   const local=p.applyMatrix4(base.invert());
-  j.spurOrigin=spur ? (j.airportRoad ? j.spurOrigin : junction) : 0;
-  j.airportRoad=spur;
+  j.spurOrigin=hit.index===1 ? (j.airportRoad ? j.spurOrigin : junction) : 0;
+  j.airportRoad=hit.index===1;
+  j.street=hit.index>1 ? hit.index : 0;
   j.distance=lap*length+j.spurOrigin+t*curve.getLength();
   j.lateral=local.x;
   j.longitudinal=local.z;
@@ -137,7 +167,7 @@ function center(j:Journey,beatty:boolean) {
   return !beatty && j.lateral < -14 ? -28 : 0;
 }
 export function onRoad(j:Journey,beatty:boolean) {
-  return Math.abs(j.longitudinal)<.1 && Math.abs(j.lateral-center(j,beatty))<=(j.airportRoad ? 7.5 : 10.5);
+  return Math.abs(j.longitudinal)<.1 && Math.abs(j.lateral-center(j,beatty))<=roads[j.street || (j.airportRoad ? 1 : 0)].width/2;
 }
 
 function poseAt(j:Journey,distance:number,beatty:boolean) {
@@ -204,9 +234,9 @@ export function driveStep(j:Journey,previous:number,beatty:boolean,obstacles?:im
 
 // Airport Road is a finite spur within each repeated highway section.
 export function limitSpur(j: import("./power.ts").Journey, previous: number) {
-  if (!j.airportRoad) return;
+  if (!j.airportRoad && !j.street) return;
   const start = Math.floor(previous/length)*length+j.spurOrigin;
-  const end = start + branch.getLength();
+  const end = start + roads[j.street || 1].curve.getLength();
   const bounded = T.MathUtils.clamp(j.distance,start,end);
   if (bounded !== j.distance) {
     j.odometer -= Math.abs(j.distance-bounded);

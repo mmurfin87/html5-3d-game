@@ -34,7 +34,8 @@ test("dragging snaps to each road within the same repeated section",()=>{
     assert.ok(Math.abs(target.distance-(d-length))<.01);
   }
   assert.equal(snap(256,-200,0,false).distance,2500/1.8);
-  assert.ok(marker(snap(900,0,0,true).distance,true).x>471);
+  const end=marker(length-.001,true);
+  assert.ok(Math.abs(snap(end.x,end.y,0,true).distance-length)<.01);
 });
 test("Airport Road stops at its ends without counting overshoot",()=>{
   for(const direction of [-1,1]) {
@@ -67,7 +68,7 @@ test("a quick pull sets facing, slow corrections and jitter retain it",()=>{
 });
 
 test("flicking along Airport Road uses the branch tangent and the next drag retains facing",()=>{
-  const p=marker(200,true,true);
+  const p=marker(500,true,true);
   const pull=dragFacing({...p,time:0},false);
   const q=marker(50,true,true);
   assert.equal(pull({...q,time:60},q.heading),true);

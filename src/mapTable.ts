@@ -1,60 +1,45 @@
 import * as T from "three";
-import { branch, mainRoad, viewAt, length, type Alignment } from "./route.ts";
+import { blocks, roads, closestRoad, viewAt, length, type Alignment } from "./route.ts";
 import type { Journey } from "./power.ts";
 
 // North points right on the landscape paper. East points down.
-const scale = 432 / -mainRoad.getPointAt(1).z;
-function paper(p: T.Vector3) {
-  return { x: 40 - p.z * scale, y: 152 + p.x * scale };
+const region={scale:.039,x:139,y:155};
+export const town={scale:.218,x:-447,y:192};
+type Sheet=typeof region;
+function paper(p:T.Vector3,sheet:Sheet) {
+  return {x:sheet.x-p.z*sheet.scale,y:sheet.y+p.x*sheet.scale};
 }
 
-export function marker(distance: number, beatty: boolean, airportRoad = false, alignment:Alignment={}) {
+export function marker(distance: number, beatty: boolean, airportRoad = false, alignment:Alignment={},sheet=region) {
   if (!beatty) {
     const metres = T.MathUtils.euclideanModulo(distance * 1.8, 5000);
     return { x: 40 + 432 * metres / 5000, y: 152+(alignment.lateral??0)*432*1.8/5000, heading: (alignment.yaw??0)+(alignment.reversed ? Math.PI : 0) };
   }
   const pose = viewAt(distance,airportRoad,alignment).invert();
   return {
-    ...paper(new T.Vector3().setFromMatrixPosition(pose)),
+    ...paper(new T.Vector3().setFromMatrixPosition(pose),sheet),
     heading: Math.atan2(-pose.elements[8], pose.elements[10]),
   };
 }
 
 // Keep the token reachable for developer dragging beyond the paper edges.
-function tableMarker(position:Placement,beatty:boolean) {
-  const p=marker(position.distance,beatty,position.airportRoad,position);
+function tableMarker(position:Placement,beatty:boolean,sheet:Sheet) {
+  const p=marker(position.distance,beatty,position.airportRoad,position,sheet);
   return {...p,x:T.MathUtils.clamp(p.x,24,488),y:T.MathUtils.clamp(p.y,24,276)};
 }
 
 type Placement = Alignment & {distance:number; airportRoad:boolean};
-const roads = [mainRoad,branch].map(curve=>({
-  curve, points:curve.getSpacedPoints(500).map(paper)
-}));
-
-export function snap(x:number,y:number,current:number,beatty:boolean):Placement {
+export function snap(x:number,y:number,current:number,beatty:boolean,sheet=region):Placement {
   const period = beatty ? length : 5000/1.8;
   const start = Math.floor(current/period)*period;
-  // Keep the last point on this copy of the chart instead of wrapping.
   const end = start+period-.0001;
   if(!beatty) return {
     distance:T.MathUtils.clamp(start+(x-40)*period/432,start,end),airportRoad:false
   };
-  let best = Infinity;
-  let placement = {distance:start,airportRoad:false};
-  for(const {curve,points} of roads) {
-    for(let i=1;i<points.length;i++) {
-      const a=points[i-1], b=points[i];
-      const dx=b.x-a.x, dy=b.y-a.y;
-      const t=T.MathUtils.clamp(((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy),0,1);
-      const error=(x-a.x-t*dx)**2+(y-a.y-t*dy)**2;
-      if(error<best) {
-        best=error;
-        const offset=curve.getLength()*(i-1+t)/(points.length-1);
-        placement={distance:Math.min(end,start+offset),airportRoad:curve===branch};
-      }
-    }
-  }
-  return placement;
+  const point=new T.Vector3((y-sheet.y)/sheet.scale,0,(sheet.x-x)/sheet.scale);
+  const {index,t}=closestRoad(point);
+  return {distance:Math.min(end,start+t*roads[index].curve.getLength()),
+    airportRoad:index===1,street:index>1 ? index : 0};
 }
 
 // Chart-space units keep the gesture consistent across zoom and screen sizes.
@@ -73,7 +58,7 @@ export function dragFacing(first:Sample, reversed:boolean) {
   };
 }
 
-function editor(canvas:HTMLCanvasElement,beatty:boolean) {
+function editor(canvas:HTMLCanvasElement,beatty:boolean,getSheet:()=>Sheet) {
   const toggle=document.querySelector<HTMLInputElement>("#mapDev")!;
   const hint=document.getElementById("mapHint")!;
   const dialog=canvas.closest("dialog")!;
@@ -95,7 +80,7 @@ function editor(canvas:HTMLCanvasElement,beatty:boolean) {
   }
   canvas.onpointerdown=e=>{
     if(!toggle.checked || !journey || drag || e.button!==0 || !e.isPrimary) return;
-    const p=point(e), m=tableMarker(journey,beatty);
+    const p=point(e), m=tableMarker(journey,beatty,getSheet());
     if(Math.hypot(p.x-m.x,p.y-m.y+5)>30) return;
     canvas.setPointerCapture(e.pointerId);
     drag={id:e.pointerId,x:p.x-m.x,y:p.y-m.y,start:journey.distance,
@@ -104,10 +89,10 @@ function editor(canvas:HTMLCanvasElement,beatty:boolean) {
   canvas.onpointermove=e=>{
     if(!drag || drag.id!==e.pointerId) return;
     const p=point(e);
-    drag.target=snap(p.x-drag.x,p.y-drag.y,drag.start,beatty);
-    const road=marker(drag.target.distance,beatty,drag.target.airportRoad);
+    drag.target=snap(p.x-drag.x,p.y-drag.y,drag.start,beatty,getSheet());
+    const road=marker(drag.target.distance,beatty,drag.target.airportRoad,drag.target,getSheet());
     drag.target.reversed=drag.facing({...p,time:e.timeStamp},road.heading);
-    hint.textContent=(beatty ? drag.target.airportRoad ? "Airport Road" : "US 95" : "Highway")
+    hint.textContent=(beatty ? roads[drag.target.street || (drag.target.airportRoad ? 1 : 0)].name : "Highway")
       +" · Release to reposition and stop";
   };
   canvas.onpointerup=e=>{
@@ -124,7 +109,7 @@ function editor(canvas:HTMLCanvasElement,beatty:boolean) {
   return (j:Journey)=>{journey=j; return drag?.target ?? j;};
 }
 
-function chart(beatty: boolean) {
+function chart(beatty: boolean,sheet=region) {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
   canvas.height = 600;
@@ -145,32 +130,66 @@ function chart(beatty: boolean) {
   function label(text:string,x:number,y:number,size=14) {
     c.fillStyle = ink;
     c.font = "bold "+size+"px monospace";
+    c.strokeStyle="#efd8a6";
+    c.lineWidth=3;
+    c.strokeText(text,x,y);
     c.fillText(text,x,y);
   }
   function road(points: {x:number;y:number}[],color:string,width:number) {
     c.beginPath();
     for(const p of points) c.lineTo(p.x,p.y);
     c.strokeStyle = "#fff1cc";
-    c.lineWidth = width+4;
+    c.lineWidth = width+(beatty ? .9 : 4);
     c.stroke();
     c.strokeStyle = color;
     c.lineWidth = width;
     c.stroke();
   }
-  label(beatty?"US 95  /  BEATTY, NV":"HIGHWAY  /  5 KM",22,36,19);
+  const detail=sheet===town;
+  if(beatty) {
+    c.save();
+    c.beginPath();
+    c.rect(10,43,492,207);
+    // The overview also uses the margins north and south of the street grid.
+    if(!detail) c.rect(115,14,270,273);
+    c.clip();
+    if(detail) {
+      c.fillStyle="#b09063";
+      for(const ring of blocks) {
+        c.beginPath();
+        for(const point of ring) {
+          const p=paper(point,sheet);
+          c.lineTo(p.x,p.y);
+        }
+        c.fill();
+      }
+    }
+    c.lineCap="round";
+    c.lineJoin="round";
+    for(const r of [...roads].reverse()) {
+      const major=r.index<3 || r.kind==="secondary";
+      const color=r.index===0 ? "#a43721" : major ? ink : r.kind==="track" ? "#98754b" : "#486566";
+      const width=detail ? (major ? 4 : 1.7) : (major ? 2.6 : .85);
+      road(r.samples.map(p=>paper(p,sheet)),color,width);
+    }
+    c.restore();
+    if(detail) {
+      label("NV 374",112,65);
+      label("US 95",82,222);
+      label("Main St",302,183,12);
+      label("2nd St",165,237,12);
+    } else {
+      label("BEATTY",285,128,14);
+      label("NV 374",140,53,12);
+      label("Airport Rd",65,113,12);
+      label("US 95",66,162,14);
+    }
+  } else road([marker(0,false),{x:472,y:152}],"#a43721",8);
+  label(beatty?(detail?"BEATTY  /  STREETS":"BEATTY, NV"):"HIGHWAY  /  5 KM",22,36,19);
   label("N →",440,37,21);
-  if (beatty) {
-    road(branch.getSpacedPoints(60).map(paper),ink,4);
-    const junction = paper(branch.getPointAt(0));
-    label("Airport Rd",junction.x+10,junction.y-62);
-    road(mainRoad.getSpacedPoints(400).map(paper),"#a43721",8);
-  } else {
-    road([marker(0,false),{x:472,y:152}],"#a43721",8);
-  }
-  const km = beatty ? scale*1000/1.8 : 432/5;
   c.fillStyle=ink;
-  c.fillRect(24,268,km,4);
-  label("1 km",24,260);
+  c.fillRect(24,268,beatty ? sheet.scale*(detail?500:2000)/1.8 : 432/5,4);
+  label(beatty?(detail?"500 m":"2 km"):"1 km",24,260);
   label(beatty?"© OpenStreetMap contributors":"REPEATING SECTION",250,273,13);
   const texture = new T.CanvasTexture(canvas);
   texture.colorSpace = T.SRGBColorSpace;
@@ -226,9 +245,20 @@ export function mapTable(width:number,depth:number,beatty:boolean) {
   camera.position.set(0,-.55,1);
   camera.lookAt(0,0,0);
   let renderer:T.WebGLRenderer|undefined;
-  const preview = editor(canvas,beatty);
+  let sheet=region;
+  const zoom=document.querySelector<HTMLButtonElement>("#townMap")!;
+  zoom.hidden=!beatty;
+  const overview=face.material.map;
+  let detail:T.CanvasTexture|undefined;
+  zoom.onclick=()=>{
+    sheet=sheet===town ? region : town;
+    face.material.map=sheet===town ? (detail??=chart(true,town)) : overview;
+    zoom.textContent=sheet===town ? "Region" : "Town streets";
+  };
+  const preview = editor(canvas,beatty,()=>sheet);
   function place(model:T.Object3D,position:Placement,z:number) {
-    const p=tableMarker(position,beatty);
+    const p=tableMarker(position,beatty,sheet);
+    model.scale.setScalar(width/512*(beatty ? .62 : 1));
     model.position.set((p.x/512-.5)*width,(.5-p.y/300)*depth,z);
     model.rotation.z=-p.heading;
   }

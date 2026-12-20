@@ -115,7 +115,7 @@ export function cabControls(
         );
       case "map":
         return (
-          "Highway chart   ·   " +
+          roadLabel(j,beatty)+"   ·   " +
           (j.odometer * 0.0018).toFixed(2) +
           " km travelled"
         );
