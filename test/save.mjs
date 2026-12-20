@@ -111,8 +111,8 @@ test("stairs resume with their progress and direction", () => {
 
 test("legacy saves clear only the furniture and fittings in the turret entrances", () => {
   const save = snapshot();
-  const adjacent = { "1,4,1": "bed", "wall,1,-4,1,x": "desk,window,shelf" };
-  save.layout = { ...adjacent, "1,4,0": "locker", "wall,1,-4,0,x": "desk,window,shelf" };
+  const adjacent = { "1,4,0": "bed", "wall,1,-4,1,x": "desk,window,shelf" };
+  save.layout = { ...adjacent, "1,4,-7": "locker", "wall,1,-4,-7,x": "desk,window,shelf" };
   assert.deepEqual(decode(JSON.stringify(save)).layout, adjacent);
 });
 

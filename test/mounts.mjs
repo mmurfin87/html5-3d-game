@@ -1,3 +1,4 @@
+import { solar } from "../src/solar.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { deck, rise } from "../src/model.ts";
@@ -9,7 +10,7 @@ const access = [
   ...[-1, 1].flatMap((side) => [
     { deck: 0, x: side * 5, z: -5 },
     { deck: 0, x: side * 5, z: 5 },
-    { deck: 1, x: side * 4, z: 0 },
+    { deck: 1, x: side * 4, z: -7 },
   ]),
   switchback[1],
   { deck: 3, x: 0, z: 2 },
@@ -56,7 +57,7 @@ test("Both turret hatches are clear through the wall and rear glass, with solid 
   for (const side of [-1, 1]) {
     function blocked(z, height) {
       const ray = new T.Raycaster(
-        new T.Vector3(side * 4, rise + height, z),
+        new T.Vector3(side * 4, rise + height, -7 + z),
         new T.Vector3(side, 0, 0),
         0,
         0.96,
@@ -126,5 +127,26 @@ test("locked gun stops firing on mouse release or pointer lock loss", () => {
     }
     guns.step(0.2, 0, 0);
     assert.equal(weapon.rounds, before - 1);
+  }
+});
+
+test("both Habitat turrets stay forward of the solar wings throughout their aiming arcs", () => {
+  const { guns, walker } = fixture();
+  const panels = solar();
+  panels.update(1);
+  const bowEdge = new T.Box3().setFromObject(panels.root).min.z;
+  for (const side of [-1, 1]) {
+    Object.assign(walker.p, { deck: 1, x: side * 4, z: 0 });
+    assert.ok(!guns.use());
+    walker.p.z = -7;
+    assert.ok(guns.use());
+    const { root, aim } = guns.active;
+    for (const yaw of [-1.4, -0.7, 0, 0.7, 1.4]) {
+      for (const pitch of [-0.6, 0, 0.75]) {
+        aim.rotation.set(pitch, yaw, 0, "YXZ");
+        assert.ok(new T.Box3().setFromObject(root).max.z < bowEdge);
+      }
+    }
+    guns.leave();
   }
 });

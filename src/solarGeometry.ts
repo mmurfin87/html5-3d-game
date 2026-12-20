@@ -1,5 +1,5 @@
 // Vehicle coordinates. Keep the rail outboard of the outer wall trim at |x| = 4.60
-// and attach it at the greenhouse floor, above the Habitat turrets.
+// and attach it along the greenhouse floor, aft of the Habitat turrets.
 export const solarRail = { x: 4.72, y: 4.02, z: 0.65 };
 export const sectionCount = 4;
 const smooth = (t: number) => t * t * (3 - 2 * t);

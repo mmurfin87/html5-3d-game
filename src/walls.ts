@@ -3,7 +3,7 @@ import type { Layout, Position } from "./ship.ts";
 export const fittings = { solid: 0, window: 0, desk: 0.29, shelf: 0.2, bookcase: 0.26 };
 export type Fitting = keyof typeof fittings;
 export type Face = { deck: number; x: number; z: number; axis: "x" | "z" };
-export const turretEntries: Face[] = [-4, 4].map(x => ({ deck: 1, x, z: 0, axis: "x" }));
+export const turretEntries: Face[] = [-4, 4].map(x => ({ deck: 1, x, z: -7, axis: "x" }));
 export function turretEntry(d: number, x: number, z: number) {
   return d === 1 && turretEntries.some(f => f.x === x && f.z === z);
 }

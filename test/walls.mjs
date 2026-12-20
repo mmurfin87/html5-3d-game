@@ -6,7 +6,7 @@ import { deck } from "../src/model.ts";
 
 test("both Habitat aisles accept floor furniture and remain inside the hull", () => {
   for (const side of [-1, 1]) {
-    for (let z = -7; z <= 7; z++) assert.equal(editable(1, side * 4, z), z !== 0);
+    for (let z = -7; z <= 7; z++) assert.equal(editable(1, side * 4, z), z !== -7);
     validateLayout({ ["1," + side * 4 + ",1"]: "bed" });
     assert.ok(!validPosition({ deck: 1, x: side * 4.31, z: 0 }, {}));
   }
@@ -42,8 +42,8 @@ test("wall slots enforce height, face and player clearance", () => {
 
 test("Habitat turret entries cannot be covered by furniture or wall panels", () => {
   for (const x of [-4, 4]) {
-    assert.throws(() => validateLayout({ [`1,${x},0`]: "bed" }), /protected cell/);
-    assert.throws(() => validateLayout({ [`wall,1,${x},0,x`]: "solid,solid,solid" }), /Invalid Habitat wall/);
+    assert.throws(() => validateLayout({ [`1,${x},-7`]: "bed" }), /protected cell/);
+    assert.throws(() => validateLayout({ [`wall,1,${x},-7,x`]: "solid,solid,solid" }), /Invalid Habitat wall/);
   }
 });
 

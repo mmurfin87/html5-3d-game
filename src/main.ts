@@ -613,7 +613,7 @@ function render() {
       : "Click to capture mouse · Drag on touch · F for top down"
     : insideFlight || custom.length ? "Follow the arrows · Turn on the striped platforms"
     : d === roofDeck ? "↑ Rail MG at bow · Rail MG midway"
-    : d === 1 ? "Twin turrets · Midway along both side walls"
+    : d === 1 ? "Twin turrets · Both front corners"
     : d >= 2 && z >= 7.5
       ? "Roof  ↓ → ↑　·　Greenhouse  ↓ ← ↑"
     : d === -2 && !walker.route ? "↓ Return to stairs　·　→ Climb"

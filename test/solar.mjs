@@ -42,7 +42,7 @@ function boxAt(mesh, index) {
 
 test("both solar wings clear the greenhouse, turret domes and each other throughout deployment", () => {
   const { root, update } = solar();
-  const dome = new Box3(new Vector3(4.5, rise, -0.52), new Vector3(5.52, rise + 1.68, 0.52));
+  const dome = new Box3(new Vector3(4.5, rise, -7.52), new Vector3(5.52, rise + 1.68, -6.48));
   for (let percent = 0; percent <= 100; percent++) {
     update(percent / 100);
     root.updateMatrixWorld();
