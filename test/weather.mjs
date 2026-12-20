@@ -229,10 +229,37 @@ test("a moving observer keeps the lit funnel through touchdown and the rain core
       assert.ok(group.visible);
       assert.ok(cone.material.opacity>.3);
       assert.ok(cone.material.isMeshLambertMaterial);
-      assert.equal(cone.material.fog,false);
+      assert.equal(cone.material.fog,true);
       if (w.local.nearest > w.local.sight.metres*1.4) hiddenByOldCutoff=true;
     }
   }
   assert.ok(hiddenByOldCutoff);
   assert.equal(group.visible,false);
+});
+
+test("dust builds at touchdown, lingers briefly after lift-off and respects reduced motion",()=>{
+  const scene = new Scene();
+  const render = funnel(scene);
+  const [cone, debris, dust] = scene.children[0].children;
+  const w = new Weather();
+  w.seed=w.stormSeed=123;
+  w.trigger("Tornado",0,0);
+  const sample = (age,reduced=false)=>{
+    w.step(age-w.climateTime,1,1,12);
+    render(w,0,reduced);
+    return dust.material.uniforms.density.value;
+  };
+  assert.equal(sample(24),0);
+  assert.equal(dust.visible,false);
+  const rising=sample(28);
+  assert.ok(rising>0 && sample(30)>rising);
+  assert.ok(dust.visible && debris.visible && cone.position.y===0);
+  assert.ok([dust,cone,debris].every(o=>o.material.fog));
+  assert.ok(sample(40,true)>0);
+  assert.equal(dust.material.uniforms.clock.value,0);
+  assert.equal(debris.visible,false);
+  assert.ok(sample(106)>0);
+  assert.ok(cone.position.y>0 && !debris.visible);
+  assert.equal(sample(111),0);
+  assert.equal(dust.visible,false);
 });

@@ -25,7 +25,9 @@ export function vortex(c: Cell, fraction: number) {
   const depth = Math.max(0,Math.min(1,age/15,remaining/16));
   const stage = remaining<16 ? "Dissipating" : age<5 ? "Lowering" :
     age<15 ? "Funnel" : age<21 ? "Touchdown" : "Tornado";
-  return { x:c.x+c.vx*fraction, y:c.y+c.vy*fraction, depth, stage,
+  // Ground contact starts at age 15. Let suspended dust settle after lift-off.
+  const dust = Math.max(0,Math.min(1,(age-15)/3,(remaining-10)/6));
+  return { dust, x:c.x+c.vx*fraction, y:c.y+c.vy*fraction, depth, stage,
     power:depth*Math.min(1, Math.max(0,age/17)) };
 }
 

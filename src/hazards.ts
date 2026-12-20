@@ -1,3 +1,4 @@
+import { tornadoDust } from "./tornadoDust.ts";
 import * as T from "three";
 import type { Strike } from "./severe.ts";
 import type { Weather } from "./weather.ts";
@@ -29,11 +30,28 @@ function channel(event:Strike,road:number) {
 export function funnel(scene:T.Scene) {
   const group=new T.Group();
   scene.add(group);
-  // Blend the lit funnel into the already fogged sky once. Its vertical
-  // extent remains visible beyond the ground-level visibility range.
   const material=new T.MeshLambertMaterial({
-    transparent:true, depthWrite:false, vertexColors:true, fog:false,
+    transparent:true, depthWrite:false, vertexColors:true,
   });
+  // Apply the road's fog curve at ground level. Reduce extinction aloft
+  // so ground haze cannot erase the upper funnel as it approaches.
+  const depth={value:0};
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.funnelDepth=depth;
+    shader.vertexShader="varying float heightAboveRoad; uniform float funnelDepth;\n"+
+      shader.vertexShader.replace("#include <fog_vertex>",`
+        #include <fog_vertex>
+        heightAboveRoad=77.*(1.-funnelDepth)+position.y*funnelDepth;
+      `);
+    shader.fragmentShader="varying float heightAboveRoad;\n"+
+      shader.fragmentShader.replace("#include <fog_fragment>",`
+        #ifdef USE_FOG
+          float haze=smoothstep(fogNear,fogFar,vFogDepth);
+          float extinction=mix(1.,.12,smoothstep(0.,17.,heightAboveRoad));
+          gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,haze*extinction);
+        #endif
+      `);
+  };
   const geometry=new T.CylinderGeometry(1,1,1,32,28,true);
   const pos=geometry.attributes.position;
   const colors=[];
@@ -51,13 +69,22 @@ export function funnel(scene:T.Scene) {
   const cone=new T.Mesh(geometry,material);
   group.add(cone);
   const debris=new T.InstancedMesh(new T.BoxGeometry(.55,.32,.75),
-    new T.MeshLambertMaterial({color:0x574638}),100);
+    new T.MeshLambertMaterial({color:0x574638,transparent:true,depthWrite:false}),100);
+  // Fog-colored opaque flecks would stand out against the darker plume.
+  debris.material.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace("#include <fog_fragment>",`
+      #ifdef USE_FOG
+        gl_FragColor.a *= 1.-smoothstep(fogNear,fogFar,vFogDepth);
+      #endif
+    `);
+  };
   const matrix=new T.Matrix4();
   for(let i=0;i<100;i++){
     const angle=i*2.4, height=(i%19)**2/26, radius=6+i%11+height*.3;
     debris.setMatrixAt(i,matrix.makeRotationX(i).setPosition(Math.cos(angle)*radius,height,Math.sin(angle)*radius));
   }
-  group.add(debris);
+  const dust=tornadoDust();
+  group.add(debris,dust.mesh);
   return (w:Weather,road:number,reduced:boolean)=>{
     const {funnel:v, sight}=w.local;
     group.visible=false;
@@ -67,13 +94,20 @@ export function funnel(scene:T.Scene) {
     group.visible=true;
     group.position.copy(project(v.x,v.y,0,road));
     group.scale.setScalar(Math.min(1,240/Math.max(1,distance)));
+    depth.value=v.depth;
     cone.position.y=77*(1-v.depth);
     cone.scale.y=v.depth;
     cone.rotation.y=reduced?0:-w.climateTime*1.7;
     const range=80+2.5*sight.metres;
     material.opacity=.94*v.depth*(1-T.MathUtils.smoothstep(distance,2400,3000)) /
       (1+(distance/range)**2);
-    debris.visible=v.depth===1 && distance<220 && !reduced;
+    const plume=v.dust*(1-T.MathUtils.smoothstep(distance,160,360)) /
+      (1+(distance/(120+2*sight.metres))**2);
+    dust.mesh.visible=plume>0;
+    dust.uniforms.density.value=plume*.58;
+    dust.uniforms.clock.value=reduced?0:w.climateTime;
+    debris.visible=v.depth===1 && plume>0 && !reduced;
+    debris.material.opacity=plume;
     debris.rotation.y=-w.climateTime*3;
   };
 }
