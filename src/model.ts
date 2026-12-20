@@ -72,6 +72,13 @@ export function deck(d: number) {
           (l) =>
             l.x === x && z < l.z && z > upperZ(l) && d >= l.from && d <= l.to,
         )!;
+        // Close both ends of the shaft only on decks without a landing.
+        if (d > l.from && d < l.to && z === l.z - 1) {
+          for (const end of [l.z - 0.54, upperZ(l) + 0.54]) {
+            b(x, 0.29, end, 0.86, 0.58, 0.06, dark);
+            b(x, 0.58, end, 0.85, 0.06, 0.07, gold);
+          }
+        }
         const base = l.from + l.z - z - 1;
         if (d === base) {
           for (let j = 0; j < 9; j++) {

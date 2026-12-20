@@ -338,12 +338,14 @@ function render() {
 
     (Math.abs(side) > 0.93 && walker.side !== 0);
   canopy.visible = outside;
-  rear.top.visible = outside || (!!walker.route?.direction && z > 0) || (d === 2 && Math.abs(x) > 1.25);
   arrays.root.visible = outside;
   arrays.update(journey.extension);
   levels.forEach(
     (g, i) => (g.visible = outside || (!cutaway && i <= Math.floor(walker.height))),
   );
+  rear.base.visible = levels[2].visible;
+  rear.top.visible = rear.base.visible &&
+    (outside || (!!walker.route?.direction && z > 0) || (d === 2 && Math.abs(x) > 1.25));
   road(journey.distance);
   wheels.forEach((w) => (w.rotation.x = -journey.distance / 2.09));
   const light = daylightFactor(journey.hour);

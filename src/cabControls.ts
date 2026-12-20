@@ -35,6 +35,7 @@ export function cabControls(
   function refresh() {
     switch (active) {
       case "dash":
+        command.textContent = "Headlights · " + view.headlights;
         return (
           (j.speed * 6.48).toFixed(1) +
           " km/h   ·   Battery " +
@@ -104,7 +105,7 @@ export function cabControls(
     el("navCruise").hidden = id !== "nav";
     active = id;
     title.textContent = targets[id].prompt;
-    command.hidden = targets[id].action !== "configure";
+    command.hidden = id !== "dash" && targets[id].action !== "configure";
     stop.hidden = id !== "nav";
     chart.hidden = id !== "map";
     readout.textContent = refresh();
@@ -115,6 +116,10 @@ export function cabControls(
     keys.clear();
   };
   command.onclick = () => {
+    if (active === "dash") {
+      cycleHeadlights();
+      return;
+    }
     if (active === "radio") {
       channel = (channel % 12) + 1;
       return;
@@ -189,14 +194,15 @@ export function cabControls(
     view.pitch = -0.19;
   }
   el("center").onclick = center;
-  el("headlights").onclick = () => {
+  function cycleHeadlights() {
     view.headlights =
       view.headlights === "Auto"
         ? "On"
         : view.headlights === "On"
           ? "Off"
           : "Auto";
-  };
+  }
+  el("headlights").onclick = cycleHeadlights;
   el("cabLight").onclick = () => {
     view.cabLight = !view.cabLight;
   };
