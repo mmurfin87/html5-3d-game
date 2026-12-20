@@ -333,9 +333,9 @@ export function mounts(
     const r = active.aim.rotation;
     r.order = "YXZ";
     const oldX = r.x, oldY = r.y;
-    const arc = 1.4;
+    const arc = Math.PI / 2;
     r.y = T.MathUtils.clamp(r.y - dx, -arc, arc);
-    r.x = T.MathUtils.clamp(r.x - dy, -0.6, 0.75);
+    r.x = T.MathUtils.clamp(r.x - dy, -0.75, 0.9);
     if (r.x !== oldX || r.y !== oldY) mixer?.turn();
   }
   canvas.addEventListener("pointermove", (e) => {

@@ -143,9 +143,12 @@ test("both Habitat turrets stay forward of the solar wings throughout their aimi
     walker.p.z = -7;
     assert.ok(guns.use());
     const { root, aim } = guns.active;
-    for (const yaw of [-1.4, -0.7, 0, 0.7, 1.4]) {
-      for (const pitch of [-0.6, 0, 0.75]) {
-        aim.rotation.set(pitch, yaw, 0, "YXZ");
+    for (const [input, yaw] of [[-2, -Math.PI / 2], [-0.7, -0.7], [0, 0], [0.7, 0.7], [2, Math.PI / 2]]) {
+      for (const pitch of [-0.75, 0, 0.9]) {
+        aim.rotation.set(0, 0, 0);
+        guns.aim(-input, -2 * pitch);
+        assert.equal(aim.rotation.y, yaw);
+        assert.equal(aim.rotation.x, pitch);
         assert.ok(new T.Box3().setFromObject(root).max.z < bowEdge);
       }
     }
