@@ -1,14 +1,24 @@
-import { connectedCircuits, solarFraction } from "./electrical.ts";
+import { instruments } from "./devices.ts";
+import { sectionCount } from "./solarGeometry.ts";
+import { balance, capacityKWh, connectedCircuits, kwPerPercentPerSecond, secondsPerHour, solarFraction } from "./electrical.ts";
 import { select, type Target } from "./furniture.ts";
 import type { Walker } from "./ship.ts";
 // A game hour lasts ten seconds at normal simulation speed.
 export class Journey {
   #sun?: {hours:number; irradiance:number};
+  #healthy = instruments();
+  get healthy() { return this.#healthy; }
+  #cover = Array<number>(2 * sectionCount).fill(0);
   #snowCover=0;
   get snowCover(){ return this.#snowCover; }
-  setSun(sun: {hours:number; irradiance:number},snowCover=0) {
+  setSun(sun: {hours:number; irradiance:number},snowCover: number | readonly number[]=0) {
     this.#sun=sun;
-    this.#snowCover=snowCover;
+    let total = 0;
+    for (let i = 0; i < this.#cover.length; i++) {
+      this.#cover[i] = typeof snowCover === "number" ? snowCover : snowCover[i];
+      total += this.#cover[i];
+    }
+    this.#snowCover = total / this.#cover.length;
   }
   get sunrise() { return 12-(this.#sun?.hours ?? 12)/2; }
   get sunset() { return 24-this.sunrise; }
@@ -16,6 +26,8 @@ export class Journey {
   hour = 14;
   day = 1;
   charge = 52;
+  reserve = false;
+  #accelerationKW = 0;
   distance = 0;
   extension = 1;
   requested = true;
@@ -63,6 +75,7 @@ export class Journey {
     if (control === "stop") {
       this.autopilot = false;
       this.speed = 0;
+      this.#accelerationKW = 0;
     }
     if (control === "solar") this.requested = !this.requested;
     if (control === "nav" && this.circuits.traction && this.stepsUp) this.autopilot = !this.autopilot;
@@ -72,8 +85,15 @@ export class Journey {
   }
   get solar() {
     return this.extension === 1 && this.daylight
-      ? (this.#sun ? this.#sun.irradiance / 1000 : Math.sin(((this.hour - 6) * Math.PI) / 12)) * 1.6 * solarFraction(this.circuits) * (1-this.#snowCover)
+      ? (this.#sun ? this.#sun.irradiance / 1000 : Math.sin(((this.hour - 6) * Math.PI) / 12)) * 1.6 * solarFraction(this.circuits, this.#cover)
       : 0;
+  }
+  get storedKWh() { return capacityKWh * this.charge / 100; }
+  get generationKW() { return this.solar * kwPerPercentPerSecond; }
+  get driveKW() { return this.draw * kwPerPercentPerSecond + this.#accelerationKW; }
+  get bus() {
+    return balance(this.circuits, this.healthy, this.storedKWh, this.generationKW,
+      this.driveKW, this.extension !== Number(this.requested), this.reserve);
   }
   get state() {
     if (!this.circuits.traction) return "Traction isolated";
@@ -85,10 +105,10 @@ export class Journey {
     if (this.autopilot) return "Cruising";
     if (this.throttle) return this.throttle > 0 ? "Forward" : "Reverse";
     if (this.speed) return "Braking";
-    return this.solar && this.charge < 100 ? "Charging" : "Parked";
+    return this.bus.battery > 0 ? "Charging" : "Parked";
   }
   step(dt: number) {
-    this.hour += dt / 10;
+    this.hour += dt / secondsPerHour;
     if (this.hour >= 24) {
       this.hour -= 24;
       this.day++;
@@ -100,21 +120,28 @@ export class Journey {
     const braking =
       this.speed * target < 0 || Math.abs(target) < Math.abs(this.speed);
     const delta = (braking ? 3 : 1.5) * dt;
+    const previousSpeed = this.speed;
     this.speed += Math.max(-delta, Math.min(delta, target - this.speed));
+    // Cost follows the increase in kinetic energy, with no regenerative braking.
+    this.#accelerationKW = dt > 0 ? Math.max(0, this.speed ** 2 - previousSpeed ** 2) / dt : 0;
     this.stairLift = Math.min(
       1,
       Math.max(0, this.stairLift + (this.stepsRequestedUp ? 1 : -1) * dt * 1.5),
     );
+    const bus = this.bus;
+    // Manual backup prevents stranding an empty truck with its wings folded.
+    this.reserve = !bus.auxiliary;
+    const travel = bus.powered ? 3 : 15;
     this.extension = Math.max(
       0,
-      Math.min(1, this.extension + ((this.requested ? 1 : -1) * dt) / 3),
+      Math.min(1, this.extension + ((this.requested ? 1 : -1) * dt) / travel),
     );
     // Limit the last stride to the energy remaining in this tick.
-    const net = this.draw - this.solar;
-    const poweredTime = net > 0 ? Math.min(dt, this.charge / net) : dt;
+    const poweredTime = Math.min(dt, bus.runtime * secondsPerHour);
     this.distance += this.speed * poweredTime;
     this.odometer += Math.abs(this.speed) * poweredTime;
-    this.charge = Math.min(100, Math.max(0, this.charge - net * dt));
+    const energy = this.storedKWh + bus.battery * dt / secondsPerHour;
+    this.charge = 100 * Math.min(capacityKWh, Math.max(0, energy)) / capacityKWh;
     if (!this.charge) this.command("stop");
   }
 }

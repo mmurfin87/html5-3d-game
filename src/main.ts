@@ -1,7 +1,6 @@
 import { combat } from "./combat.ts";
 import { cabinet } from "./cabinet.ts";
 import { supply } from "./electrical.ts";
-import { instruments } from "./devices.ts";
 import {WarningLamp} from "./warningLamp.ts";
 import { mixer, installAudio } from "./audio.ts";
 import {radioReceiver} from "./radio.ts";
@@ -12,7 +11,7 @@ import {weatherStation} from "./weatherStation.ts";
 import {localSnow,spillDoors} from "./walkSnow.ts";
 import {tread} from "./roofSnow.ts";
 import { FrameStats } from "./performance.ts";
-import { solarCover, roofIndex, footing, snowPace, snowReport } from "./snow.ts";
+import { sectionCover, solarCover, roofIndex, footing, snowPace, snowReport } from "./snow.ts";
 import { snowCover } from "./snowCover.ts";
 import { shelterFog } from "./shelterFog.ts";
 import { reading } from "./atmosphere.ts";
@@ -288,7 +287,8 @@ function togglePerspective(mouse: boolean) {
   }
 }
 el("perspective").onclick = (e) => togglePerspective(e.pointerType === "mouse");
-const healthy = instruments();
+const healthy = journey.healthy;
+const panelSnow: number[] = [];
 const lab = weatherLab(weather, journey, () => zombies.spawnGroup(),healthy);
 function weatherAlert(){
   const {online,forecast}=station.rx;
@@ -459,7 +459,7 @@ function step(dt: number) {
     const weatherStart=performance.now();
     weather.step(dt/steps,steps,lab.rate(),journey.hour,journey.distance*1.8,journey.extension,stats);
     stats.weatherMs+=performance.now()-weatherStart;
-    journey.setSun(weather.local,solarCover(weather.snow));
+    journey.setSun(weather.local,sectionCover(weather.snow, panelSnow));
     const extension=journey.extension;
     journey.step(dt);
     if(journey.extension<extension){
@@ -813,14 +813,14 @@ function render() {
     el("time").setAttribute("aria-pressed", String(fast));
   setText(
     el("hint"),
-    "Solar +"+journey.solar.toFixed(2)+" %/s"+(journey.snowCover>=.005 ? " · Snow "+Math.round(journey.snowCover*100)+"%" : ""),
+    "Solar +"+journey.generationKW.toFixed(1)+" kW"+(journey.snowCover>=.005 ? " · Snow "+Math.round(journey.snowCover*100)+"%" : ""),
   );
   setText(
     speed,
     (journey.speed * 6.48).toFixed(1) +
       " km/h  ·  " +
       (journey.odometer * 0.0018).toFixed(2) +
-      " km · "+journey.draw.toFixed(2)+" %/s",
+      " km · "+journey.driveKW.toFixed(1)+" kW",
   );
 }
 let renderedOverview: boolean | undefined;
@@ -856,7 +856,7 @@ const management=menu(new LocalStore(),walker,
     weather.flushSnow();
     Object.assign(weather,save.weather);
     weather.refresh(journey.hour,journey.distance*1.8);
-    journey.setSun(weather.local,solarCover(weather.snow));
+    journey.setSun(weather.local,sectionCover(weather.snow, panelSnow));
     Object.assign(player,save.player);
     walker.route=save.route??undefined;
     walker.stamina=save.stamina;
@@ -906,7 +906,7 @@ renderer.setAnimationLoop((now) => {
     step(1 / 60);
     carry -= 1 / 60;
   }
-  supply(journey.circuits, healthy, station.rx.online);
+  supply(journey.circuits, healthy, station.rx.online, journey.bus.auxiliary);
   station.update(journey.distance*1.8);
   if(radio.update(cabUI.channel,journey.distance*1.8,station.rx.online.radio,journey.hour,broadcastTime)) cockpit.radioMap.needsUpdate=true;
   const tornado=!!station.rx.rotation;

@@ -62,6 +62,8 @@ Walk right out of the cab and follow the STEPS marker toward the bow. Hold **Lef
 
 At the middle landing, walk **Down** through the automatic grille door into the five-cell-wide Engineering room. Press **E** or tap **Electrical** here to open the breaker cabinet. The port rack controls factory traction. Switching it off stops the truck and disengages autopilot. The starboard rack controls survivor solar charging, weather radar, instruments and radio. Expand **Solar sections** to disconnect individual panels without stopping deployment. Switch settings persist across saves.
 
+Engineering shows stored energy, solar generation, live demand and estimated game hours at current net draw. When a load is blocked, its two readings show delivered and requested kW. The 500 kWh bank reserves its last 0.5 kWh for propulsion and solar movement. Radar, instruments and radio reconnect at 2 kWh if their switches are on. At zero charge, deploying the wings takes 15 seconds at normal speed using the manual backup.
+
 Follow the open-sided gangway to the rear motors. Walk Up to return to the landing. This route stays open while driving.
 
 While parked, continue left from the landing to the road. Walk Up onto the pavement and Down to return to the foot of the stairs.

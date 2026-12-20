@@ -185,6 +185,11 @@ export function panelCover(d:Deposit){
   coverCache.set(g,{revision:g.revision,fraction});
   return fraction;
 }
+// Same port-to-starboard, inboard-to-outboard order as the solar assemblies.
+export function sectionCover(snow: Deposit[], out: number[]) {
+  for (let i = 0; i < panels.length; i++) out[i] = panelCover(snow[panels[i]]);
+  return out;
+}
 export function solarCover(snow:Deposit[]){
   let sum=0;
   for(const i of panels) sum+=panelCover(snow[i]);

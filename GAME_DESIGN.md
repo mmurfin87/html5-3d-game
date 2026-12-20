@@ -348,7 +348,7 @@ The Cockpit occupies level 01. Engineering sits below the cab behind the grille.
 | Port · Factory | Battery management, traction motors, dashboard, navigation and autopilot, retractable front steps |
 | Starboard · Survivor retrofit | Solar charging and wing drives, radar, weather sensors, receiver and display, radio, Habitat and Greenhouse systems |
 
-The first cabinet uses the existing battery percentage model. Traction, charging, individual photovoltaic sections, radar, weather instruments and radio have saved switches. Habitat and Greenhouse loads will come with the thermal simulation. A section disconnect removes its share of generation without disabling the wing drive.
+The main bus uses a provisional 500 kWh bank and 80 kW peak solar output. Saves retain percentage charge. Ten simulation seconds represent an hour. Acceleration adds to rolling and aerodynamic demand. Healthy radar, weather instruments and radio draw 1.5, 0.25 and 0.25 kW respectively. Wing motion draws 2 kW. A low reserve disconnects auxiliary instruments below 0.5 kWh until the bank recovers to 2 kWh. Traction, charging, individual photovoltaic sections, radar, weather instruments and radio have saved switches. Habitat and Greenhouse loads will come with the thermal simulation. A section disconnect removes its share of generation without disabling the wing drive.
 
 ### Stage 7A · Component foundation
 

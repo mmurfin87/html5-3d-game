@@ -50,3 +50,48 @@ test("radar isolation leaves local sensors powered and preserves faults", () => 
   assert.equal(online.scanner, false);
   assert.equal(online.radio, false);
 });
+
+test("a game hour debits metered energy and isolated loads stay requested", () => {
+  const j = new Journey();
+  j.hour = 21;
+  const start = j.storedKWh;
+  assert.equal(j.bus.runtime, start / 2);
+  j.step(10);
+  assert.equal(j.storedKWh, start - 2);
+  j.circuits.radar = false;
+  assert.equal(j.bus.requested.radar, 1.5);
+  assert.equal(j.bus.delivered.radar, 0);
+  assert.equal(j.bus.load, .5);
+  j.healthy.radio = false;
+  assert.equal(j.bus.load, .25);
+});
+
+test("disconnecting a fully covered section leaves generation unchanged", () => {
+  const j = new Journey();
+  j.setSun({hours:12, irradiance:1000}, [1,0,0,0,0,0,0,0]);
+  assert.equal(j.generationKW, 70);
+  j.circuits[wings[0].sections[0]] = false;
+  assert.equal(j.generationKW, 70);
+  j.circuits[wings[1].sections[0]] = false;
+  assert.ok(Math.abs(j.generationKW - 60) < 1e-9);
+});
+
+test("reserve prevents repeated restarts and empty trucks can unfold manually", () => {
+  const j = new Journey();
+  j.hour = 10;
+  j.charge = j.extension = 0;
+  j.setSun({hours:12, irradiance:1000});
+  j.step(3);
+  assert.equal(j.extension, .2);
+  assert.equal(j.bus.auxiliary, false);
+  j.step(12);
+  j.step(.1);
+  assert.ok(j.storedKWh > .5 && j.storedKWh < 2);
+  assert.equal(j.bus.auxiliary, false);
+  j.step(.2);
+  assert.equal(j.bus.auxiliary, true);
+  j.charge = 100;
+  assert.equal(j.bus.battery, 0);
+  j.command("solar");
+  assert.equal(j.bus.delivered.actuator, 2);
+});

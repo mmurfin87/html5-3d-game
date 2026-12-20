@@ -66,7 +66,7 @@ export function instruments(id: string, width: number, depth: number) {
       id === "dash"
         ? [j.speed, j.batteryLabel].join()
         : id === "solar"
-          ? j.solar.toFixed(2)
+          ? j.generationKW.toFixed(1)
           : id === "nav"
             ? String(j.autopilot)
             : id;
@@ -95,7 +95,7 @@ export function instruments(id: string, width: number, depth: number) {
       c.fillRect(0, 0, 512, 300);
       c.fillStyle = ink;
       c.fillRect(32, 22, 448, 114);
-      label("+" + key + " %/s", 256, 104, 63, "#afff79");
+      label("+" + key + " kW", 256, 104, 63, "#afff79");
       c.save();
       c.rotate(-0.045);
       c.font = "italic bold 45px cursive";

@@ -26,18 +26,55 @@ export function connectedCircuits(): Record<string, boolean> {
   return Object.fromEntries([...ids, ...wings.flatMap(w => w.sections)].map(id => [id, true]));
 }
 
-export function solarFraction(power: Record<string, boolean>) {
+export function solarFraction(power: Record<string, boolean>, cover: readonly number[]) {
   if (!power.solar) return 0;
-  let count = 0;
+  let count = 0, index = 0;
   for (const wing of wings)
-    for (const id of wing.sections) if (power[id]) count++;
+    for (const id of wing.sections) {
+      if (power[id]) count += 1 - cover[index];
+      index++;
+    }
   return count / (wings.length * sectionCount);
 }
 
 // A restored feed must never clear a local instrument fault.
-export function supply(power: Record<string, boolean>, healthy: Record<Device, boolean>, online: Record<Device, boolean>) {
+export function supply(power: Record<string, boolean>, healthy: Record<Device, boolean>, online: Record<Device, boolean>, powered = true) {
   for (const id of devices) {
-    const circuit = id === "radio" ? "radio" : id === "scanner" ? "radar" : "weather";
-    online[id] = healthy[id] && power[circuit];
+    online[id] = powered && healthy[id] && power[feed(id)];
   }
+}
+
+// Prototype ratings. Ten real seconds advance the vehicle clock one hour.
+export const capacityKWh = 500;
+export const secondsPerHour = 10;
+export const kwPerPercentPerSecond = capacityKWh * secondsPerHour / 100;
+export const deviceKW: Record<Device, number> = {
+  scanner: 1.5, speed: .01, vane: .01, pressure: .01, probe: .02,
+  receiver: .1, display: .1, radio: .25,
+};
+
+export function feed(id: Device) {
+  return id === "radio" ? "radio" : id === "scanner" ? "radar" : "weather";
+}
+
+export function balance(circuits: Record<string, boolean>, healthy: Record<Device, boolean>,
+  stored: number, solar: number, traction: number, moving: boolean, reserve: boolean) {
+  const requested = { traction, radar: 0, weather: 0, radio: 0, actuator: moving ? 2 : 0 };
+  for (const id of devices) if (healthy[id]) requested[feed(id)] += deviceKW[id];
+  const delivered = { ...requested };
+  for (const id of ["traction", "radar", "weather", "radio"] as const)
+    if (!circuits[id]) delivered[id] = 0;
+  // Reserve the last 0.5 kWh for propulsion and wing travel.
+  const demand = delivered.traction + delivered.radar + delivered.weather + delivered.radio + delivered.actuator;
+  const auxiliary = stored >= (reserve ? 2 : .5);
+  const powered = stored > 0 || solar >= (auxiliary ? demand : delivered.traction + delivered.actuator);
+  if (!auxiliary) delivered.radar = delivered.weather = delivered.radio = 0;
+  if (!powered) {
+    delivered.traction = delivered.radar = delivered.weather = delivered.radio = delivered.actuator = 0;
+  }
+  const load = delivered.traction + delivered.radar + delivered.weather + delivered.radio + delivered.actuator;
+  const net = solar - load;
+  const battery = stored >= capacityKWh && net > 0 ? 0 : net;
+  return { requested, delivered, load, solar, powered, auxiliary, battery,
+    runtime: battery < 0 ? stored / -battery : Infinity };
 }

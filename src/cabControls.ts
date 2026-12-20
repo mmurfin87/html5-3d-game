@@ -73,8 +73,8 @@ export function cabControls(
           " RPM   ·   " +
           Math.round(28 + Math.abs(j.speed) * 9) +
           " °C\nDrive draw " +
-          j.draw.toFixed(2) +
-          " %/s\n" +
+          j.driveKW.toFixed(1) +
+          " kW\n" +
           j.state
         );
       case "nav":
@@ -92,8 +92,8 @@ export function cabControls(
         command.textContent = j.requested ? "Retract arrays" : "Deploy arrays";
         return (
           "Generation   +" +
-          j.solar.toFixed(2) +
-          " %/s\nExtension   " +
+          j.generationKW.toFixed(1) +
+          " kW\nExtension   " +
           Math.round(j.extension * 100) +
           "%   ·   Battery " +
           j.batteryLabel +
@@ -461,7 +461,7 @@ export function cabControls(
     show("conditions", el("clock").textContent + " · " + weather());
     show("rate", el("time").textContent!);
     show("driveSpeed", (j.speed * 6.48).toFixed(1) + " km/h");
-    show("draw", "Draw " + j.draw.toFixed(2) + " %/s");
+    show("draw", "Draw " + j.driveKW.toFixed(1) + " kW");
     show("economy", j.speed ? j.efficiency.toFixed(1) + " m / 1%" : "— m / 1%");
     (el("load") as HTMLMeterElement).value = j.draw;
     show(
@@ -485,8 +485,8 @@ export function cabControls(
     show(
       "generation",
       "+" +
-        j.solar.toFixed(2) +
-        " %/s\n" +
+        j.generationKW.toFixed(1) +
+        " kW\n" +
         Math.round(j.extension * 100) +
         "% extended",
     );
