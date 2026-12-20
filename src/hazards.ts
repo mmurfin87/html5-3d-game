@@ -1,5 +1,6 @@
 import { lightning } from "./lightning.ts";
-import { thunderBus } from "./thunder.ts";
+import type { Listener } from "./acoustics.ts";
+import { thunderBus, strikePan, type ThunderVoice } from "./thunder.ts";
 import { mixer } from "./audio.ts";
 import { tornadoShadow } from "./tornadoShadow.ts";
 import { tornadoDust, rainCurtain } from "./tornadoDust.ts";
@@ -131,7 +132,8 @@ function stormAudio() {
   let nextThunder=0;
   let thunder: ReturnType<typeof thunderBus> | undefined;
   let roar: GainNode | undefined;
-  return (distance:number,strike?:Strike,road=0)=>{
+  const active = new Map<Strike, ThunderVoice>();
+  return (distance:number,ear:Listener,road:number,strike?:Strike)=>{
     if (!mixer) return;
     const {ctx, output, noise} = mixer;
     if (!roar) {
@@ -145,11 +147,15 @@ function stormAudio() {
       loop.start();
     }
     roar.gain.setTargetAtTime(.36*Math.max(0,1-distance/500),ctx.currentTime,.15);
+    for (const [source, voice] of active) {
+      if (ctx.currentTime >= voice.end) active.delete(source);
+      else voice.turn(strikePan(ear, source, road));
+    }
     if(!strike || ctx.currentTime<nextThunder) return;
     nextThunder=ctx.currentTime+1.5;
     const d=Math.hypot(strike.x,strike.y-road,strike.altitude);
     thunder ??= thunderBus(ctx, output, noise);
-    thunder(d, strike.intensity);
+    active.set(strike, thunder(d, strike.intensity, strikePan(ear, strike, road)));
   };
 }
 
@@ -157,11 +163,11 @@ export function hazards(scene:T.Scene) {
   const wind=funnel(scene), sound=stormAudio();
   const bolt=lightning(scene);
   let last:Strike|undefined;
-  return (w:Weather,road:number,reduced:boolean)=>{
+  return (w:Weather,road:number,reduced:boolean,ear:Listener)=>{
     wind(w,road,reduced);
     const e=w.visibleStrike;
     const fresh=e!==last && w.boltPower>0;
-    sound(w.local.nearest,fresh?e:undefined,road);
+    sound(w.local.nearest,ear,road,fresh?e:undefined);
     last=e;
     if(fresh) bolt.strike(project(e.originX,e.originY,175,road),project(e.x,e.y,e.altitude,road),e.time,e.intensity,road);
     bolt.update(w.boltPower,road,reduced);

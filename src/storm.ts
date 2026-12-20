@@ -1,3 +1,4 @@
+import type { Listener } from "./acoustics.ts";
 import { hazards } from "./hazards.ts";
 import * as T from "three";
 import type { Weather } from "./weather.ts";
@@ -23,9 +24,9 @@ export function storm(scene: T.Scene) {
   scene.add(drops);
   const m = new T.Matrix4();
   let fall = 0;
-  return (w: Weather, dt: number, travel: number, cutaway: boolean) => {
+  return (w: Weather, dt: number, travel: number, cutaway: boolean, ear: Listener) => {
     drops.visible = w.strength > 0;
-    severe(w,travel*1.8,reduced.matches);
+    severe(w,travel*1.8,reduced.matches,ear);
     if (!drops.visible) return;
     const snow = w.local.type === "Snow", sleet = w.local.type === "Sleet";
     fall += dt * (snow ? 2 : w.hail ? 20 : sleet ? 9 : 14);

@@ -693,7 +693,12 @@ function render() {
   wetGlass(weather,blendSeat>.8,headlights.visible);
   scattering.value = weather.local.sight.veil;
   shelter.indoors.value = !overview && !guns.active && !walker.exposed;
-  precipitation(weather,frameSeconds,journey.distance,shelter.indoors.value && !eyes && !cabUI.seated);
+  camera.updateMatrixWorld();
+  const listener = {
+    x: overview ? 0 : actor.position.x, y: overview ? 2 : actor.position.y, z: overview ? 0 : actor.position.z,
+    rightX: camera.matrixWorld.elements[0], rightZ: camera.matrixWorld.elements[2],
+  };
+  precipitation(weather,frameSeconds,journey.distance,shelter.indoors.value && !eyes && !cabUI.seated, listener);
   frameSeconds=0;
   // Leave enough room for the treads and both landings in overhead view.
   const focusDistance = overview ? camera.position.length() : guns.active || eyes ? 0 :
@@ -709,10 +714,7 @@ function render() {
     x:actor.position.x, y:cabUI.seated ? 1.24 : y+1.35, z:actor.position.z,
     rightX:camera.matrixWorld.elements[0], rightZ:camera.matrixWorld.elements[2],
   },cockpit.speaker,inCab,walker.doors.leaves);
-  mixer?.update(journey, weather, walker, !shelter.indoors.value, inCab, {
-    x: overview ? 0 : actor.position.x, y: overview ? 2 : actor.position.y, z: overview ? 0 : actor.position.z,
-    rightX: camera.matrixWorld.elements[0], rightZ: camera.matrixWorld.elements[2],
-  }, zombies.voices);
+  mixer?.update(journey, weather, walker, !shelter.indoors.value, inCab, listener, zombies.voices);
   breakers.hidden = !inEngineering();
   if (electrical.panel.open) electrical.update();
   const link = walker.route ?? passage(player);

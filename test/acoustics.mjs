@@ -50,3 +50,16 @@ test("rustling has quiet intervals and peak storm wind retains its gain", () => 
   assert.equal(outside(6).rustle, 0);
   assert.equal(outside(6).wind, 0.47 * 1.09);
 });
+
+import { strikePan } from "../src/thunder.ts";
+
+test("thunder follows the camera and moving truck in road coordinates", () => {
+  const bolt = {x: 180, y: 500, altitude: 0};
+  const view = {...ear, x: 0, z: 0};
+  assert.ok(strikePan(view, bolt, 500) > .99);
+  assert.ok(strikePan({...view, rightX: -1}, bolt, 500) < -.99);
+  const rotated = {...view, rightX: 0, rightZ: 1};
+  assert.ok(strikePan(rotated, bolt, 300) < 0);
+  assert.equal(strikePan(rotated, bolt, 500), 0);
+  assert.ok(strikePan(rotated, bolt, 700) > 0);
+});
