@@ -146,6 +146,7 @@ export function decode(raw: string): Save {
   if (j && typeof j === "object" && !Object.hasOwn(j,"steering"))
     Object.assign(j,{steering:0,lateral:0,yaw:0,turnStart:0,spurOrigin:0});
   if (j && typeof j === "object" && !Object.hasOwn(j,"reversed")) j.reversed = false;
+  if (j && typeof j === "object" && !Object.hasOwn(j,"longitudinal")) Object.assign(j,{longitudinal:0,blocked:false});
   fields(j, defaults);
   fields(j.circuits, defaults.circuits);
   check(!Array.isArray(j.circuits));
@@ -273,7 +274,7 @@ export function decode(raw: string): Save {
       j.day >= 1 &&
       within(j.speed, -5, 5) &&
       j.throttle === 0 && j.steering === 0 &&
-      within(j.lateral,-7,7) && within(j.yaw,-.5,.5) &&
+      within(j.yaw,-Math.PI,Math.PI) &&
       within(j.turnStart,0,1000) && within(j.spurOrigin,0,1000) &&
       within(j.cruise, 0.5, 5) &&
       within(j.extension, 0, 1) &&

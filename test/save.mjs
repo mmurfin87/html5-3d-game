@@ -377,3 +377,12 @@ test("map facing survives saves and earlier saves default to forward",()=>{
   delete save.journey.reversed;
   assert.equal(decode(JSON.stringify(save)).journey.reversed,false);
 });
+
+test("off-road position and heading round trip and old road saves still load",()=>{
+  const save=snapshot();
+  Object.assign(save.journey,{lateral:-58,yaw:1.4,longitudinal:-28});
+  assert.deepEqual(decode(JSON.stringify(save)).journey,save.journey);
+  delete save.journey.longitudinal;
+  delete save.journey.blocked;
+  assert.equal(decode(JSON.stringify(save)).journey.longitudinal,0);
+});

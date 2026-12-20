@@ -12,9 +12,9 @@ function fixture(j,beatty) {
   function move(amount) {
     const before=roadFrame(j,beatty);
     j.distance+=amount;
-    driveStep(j,before.distance,beatty);
+    const travel=driveStep(j,before.distance,beatty);
     // Freeze gait to isolate vehicle motion.
-    group.step(0,j.distance-before.distance,false,undefined,undefined,undefined,
+    group.step(0,travel,false,undefined,undefined,undefined,
       undefined,0,undefined,undefined,undefined,roadMotion(before,j,beatty));
     assert.deepEqual([rider.x,rider.z],[1,-3]);
   }
@@ -23,14 +23,14 @@ function fixture(j,beatty) {
 
 test("a roadside walker stays fixed through the entire Airport Road turn",()=>{
   const j=new Journey();
-  j.distance=junction-22;
+  j.distance=junction-15;
   j.steering=-1;
   const {walker,move}=fixture(j,true);
   const worldPoint=()=>new Vector3(walker.x,0,walker.z).applyMatrix4(viewAt(j.distance,j.airportRoad,j).invert());
   const post=worldPoint();
   for(let i=0;i<220;i++) {
     move(.25);
-    j.steering=0;
+    if(i===83) j.steering=0;
     assert.ok(worldPoint().distanceTo(post)<1e-7);
   }
   assert.ok(j.airportRoad);

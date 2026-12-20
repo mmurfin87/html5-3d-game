@@ -20,6 +20,12 @@ export function marker(distance: number, beatty: boolean, airportRoad = false, a
   };
 }
 
+// Keep the token reachable for developer dragging beyond the paper edges.
+function tableMarker(position:Placement,beatty:boolean) {
+  const p=marker(position.distance,beatty,position.airportRoad,position);
+  return {...p,x:T.MathUtils.clamp(p.x,24,488),y:T.MathUtils.clamp(p.y,24,276)};
+}
+
 type Placement = Alignment & {distance:number; airportRoad:boolean};
 const roads = [mainRoad,branch].map(curve=>({
   curve, points:curve.getSpacedPoints(500).map(paper)
@@ -89,7 +95,7 @@ function editor(canvas:HTMLCanvasElement,beatty:boolean) {
   }
   canvas.onpointerdown=e=>{
     if(!toggle.checked || !journey || drag || e.button!==0 || !e.isPrimary) return;
-    const p=point(e), m=marker(journey.distance,beatty,journey.airportRoad,journey);
+    const p=point(e), m=tableMarker(journey,beatty);
     if(Math.hypot(p.x-m.x,p.y-m.y+5)>30) return;
     canvas.setPointerCapture(e.pointerId);
     drag={id:e.pointerId,x:p.x-m.x,y:p.y-m.y,start:journey.distance,
@@ -108,7 +114,7 @@ function editor(canvas:HTMLCanvasElement,beatty:boolean) {
     if(!drag || drag.id!==e.pointerId) return;
     if(drag.target && journey && toggle.checked && dialog.open) {
       journey.command("stop");
-      Object.assign(journey,drag.target,{turnStart:0,spurOrigin:0,lateral:0,yaw:0});
+      Object.assign(journey,drag.target,{turnStart:0,spurOrigin:0,lateral:0,longitudinal:0,blocked:false,yaw:0});
     }
     reset();
   };
@@ -222,7 +228,7 @@ export function mapTable(width:number,depth:number,beatty:boolean) {
   let renderer:T.WebGLRenderer|undefined;
   const preview = editor(canvas,beatty);
   function place(model:T.Object3D,position:Placement,z:number) {
-    const p=marker(position.distance,beatty,position.airportRoad,position);
+    const p=tableMarker(position,beatty);
     model.position.set((p.x/512-.5)*width,(.5-p.y/300)*depth,z);
     model.rotation.z=-p.heading;
   }

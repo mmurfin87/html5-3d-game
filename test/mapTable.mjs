@@ -83,11 +83,12 @@ test("flipped forward travel follows the marker and right steering stays cab-rel
     j.distance+=2;
     driveStep(j,150,beatty);
     const q=marker(j.distance,beatty,airportRoad,j);
-    assert.equal(j.distance,148);
+    assert.ok(Math.abs(j.distance-148)<.01);
     assert.ok((q.x-p.x)*Math.cos(p.heading)+(q.y-p.y)*Math.sin(p.heading)>0);
     j.steering=1;
+    const before=j.distance;
     j.distance++;
-    driveStep(j,148,beatty);
+    driveStep(j,before,beatty);
     assert.ok(j.lateral<0);
   }
 });

@@ -1,3 +1,5 @@
+import {Obstacles} from "./obstacles.ts";
+import {highwayTileLength} from "./exterior.ts";
 import { modes } from "./doors.ts";
 import {driveStep,roadFrame,roadMotion} from "./route.ts";
 import { Struggle } from "./struggle.ts";
@@ -65,8 +67,9 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.BasicShadowMap;
 const cars:CarSurface[]=[], footprints:CarFootprint[]=[];
 const beatty = new URLSearchParams(location.search).get("route") === "beatty";
+const obstacles=new Obstacles(beatty ? 0 : highwayTileLength);
 const sky = atmosphere(scene),
-  road = beatty ? beattyDrive(scene) : highway(scene,cars,footprints);
+  road = beatty ? beattyDrive(scene,obstacles) : highway(scene,cars,footprints,obstacles);
 const tracks=new GroundTracks(footprints);
 const deposits=snowCover(scene,tracks,cars);
 const journey = new Journey();
@@ -486,7 +489,7 @@ function step(dt: number) {
     const extension=journey.extension;
     const beforeStep = journey.distance;
     journey.step(dt);
-    cabTravel+=driveStep(journey,beforeStep,beatty);
+    cabTravel+=driveStep(journey,beforeStep,beatty,obstacles);
     if(journey.extension<extension){
       const start=performance.now();
       weather.retract(extension,journey.extension);
@@ -900,7 +903,7 @@ const management=menu(new LocalStore(),walker,
   save=>{
     applyLayout(save.layout);
     Object.assign(journey,save.journey);
-    if (!beatty) Object.assign(journey,{airportRoad:false,turnStart:0,spurOrigin:0});
+    if (!beatty) Object.assign(journey,{airportRoad:false,turnStart:0,spurOrigin:0,longitudinal:0});
     weather.flushSnow();
     Object.assign(weather,save.weather);
     weather.refresh(journey.hour,journey.distance*1.8);

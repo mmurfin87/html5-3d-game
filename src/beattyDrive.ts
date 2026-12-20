@@ -1,3 +1,4 @@
+import {Obstacles,sceneryRandom} from "./obstacles.ts";
 import * as T from "three";
 import { Parts } from "./model.ts";
 import { branch, frame, mainRoad, repeat, viewAt } from "./route.ts";
@@ -23,7 +24,8 @@ function strip(curve: T.Curve<T.Vector3>, offset: number, width: number, y: numb
   return mesh;
 }
 
-export function beattyDrive(scene: T.Scene) {
+export function beattyDrive(scene: T.Scene, obstacles:Obstacles) {
+  const random=sceneryRandom();
   const credit = document.createElement("a");
   credit.href = "https://www.openstreetmap.org/copyright";
   credit.target = "_blank";
@@ -44,13 +46,15 @@ export function beattyDrive(scene: T.Scene) {
     for (let i=0; i<140; i++) {
       const pose = frame(mainRoad,i/140);
       const post = new T.Vector3(side*14,0,0).applyMatrix4(pose);
-      if (side<0 && Math.abs(post.z-junction.z)<27) continue;
+      if (i%8<3 || (side<0 && Math.abs(post.z-junction.z)<27)) continue;
+      obstacles.add(post.x,post.z,.13);
       parts.box(post.x,.5,post.z,.13,1,.13,0xe3dcca);
       parts.box(post.x,.86,post.z,.15,.16,.15,0xe19c39);
       for (let j=0; j<9; j++) {
-        const size = .3+Math.random()**4*9;
-        const p = new T.Vector3(side*(22+Math.random()*155),0,-Math.random()*14).applyMatrix4(pose);
+        const size = .3+random()**4*9;
+        const p = new T.Vector3(side*(22+random()*155),0,-random()*14).applyMatrix4(pose);
         if (side<0 && Math.abs(p.z-junction.z)<28) continue;
+        if(size>=1) obstacles.add(p.x,p.z,size);
         parts.box(p.x,0,p.z,size,size*.65,size,j%3?0x987052:0x85734e,0,rock);
       }
     }
@@ -60,6 +64,9 @@ export function beattyDrive(scene: T.Scene) {
   const before = tile.clone(), after = tile.clone();
   before.applyMatrix4(repeat.clone().invert());
   after.applyMatrix4(repeat);
+  const count=obstacles.size;
+  obstacles.repeat(repeat,count);
+  obstacles.repeat(repeat.clone().invert(),count);
   world.add(before,tile,after);
   const ground = new T.Mesh(new T.PlaneGeometry(800,800),new T.MeshLambertMaterial({color:0xc0985f}));
   ground.rotation.x = -Math.PI/2;

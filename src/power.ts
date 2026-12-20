@@ -51,6 +51,8 @@ export class Journey {
   throttle = 0;
   steering = 0;
   lateral = 0;
+  longitudinal = 0;
+  blocked = false;
   yaw = 0;
   turnStart = 0;
   spurOrigin = 0;

@@ -1,5 +1,5 @@
 import { doorPlan } from "./doorPlan.ts";
-import {roadLabel} from "./route.ts";
+import {roadLabel,onRoad} from "./route.ts";
 import {defaultRadioSound,airtime,conversations,tune,channels,type radioReceiver} from "./radio.ts";
 import type { Settings } from "./saves.ts";
 import * as T from "three";
@@ -81,7 +81,8 @@ export function cabControls(
         );
       case "nav":
         updateSteps(panelSteps);
-        command.disabled = steer.disabled = throttle.disabled = !j.stepsUp;
+        steer.disabled = throttle.disabled = !j.stepsUp;
+        command.disabled = !j.stepsUp || !onRoad(j,beatty);
         command.textContent = j.autopilot
           ? "Disengage autopilot"
           : "Engage autopilot";
@@ -491,7 +492,7 @@ export function cabControls(
       roadLabel(j,beatty)+" · " + (j.odometer * 0.0018).toFixed(2) + " km\n" + j.state,
     );
     updateSteps(driverSteps);
-    (el("auto") as HTMLButtonElement).disabled = !j.stepsUp;
+    (el("auto") as HTMLButtonElement).disabled = !j.stepsUp || !onRoad(j,beatty);
     show("auto", "Autopilot " + (j.autopilot ? "on" : "off"));
     el("auto").setAttribute("aria-pressed", String(j.autopilot));
     show(
