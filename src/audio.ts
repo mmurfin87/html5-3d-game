@@ -1,3 +1,4 @@
+import { wildlife } from "./wildlife.ts";
 import {radioAudio} from "./radioAudio.ts";
 import { locate, nearbyVoice, type Listener, type Threat } from "./acoustics.ts";
 import { tires, axleHeight } from "./tires.ts";
@@ -105,6 +106,62 @@ function createMixer() {
 
   function turn() { turningUntil = ctx.currentTime + 0.09; }
 
+  const rustle = layer(true, 1.3);
+  let nextBird = 0, nextOwl = 0, nextCricket = 0, nextSnow = 0;
+
+  // Shape each syllable separately, keeping a whole phrase on one side.
+  function call(start: number, peak: number, end: number, length: number, volume: number, delay: number, side: number) {
+    const {source, frequency, gain, pan} = voice(false);
+    const t = ctx.currentTime + delay;
+    pan.value = side;
+    frequency.setValueAtTime(start, t);
+    frequency.exponentialRampToValueAtTime(peak, t + length * 0.36);
+    frequency.exponentialRampToValueAtTime(end, t + length);
+    gain.setValueAtTime(0, t);
+    gain.linearRampToValueAtTime(volume, t + length * 0.18);
+    gain.linearRampToValueAtTime(volume * 0.65, t + length * 0.54);
+    gain.linearRampToValueAtTime(0, t + length);
+    source.stop(t + length);
+  }
+
+  function outdoors(j: Journey, w: Weather, openness: number, breeze: number) {
+    const now = ctx.currentTime;
+    const {hours, surface, type} = w.local;
+    const {birds, chorus, crickets, owls} = wildlife(j.hour, hours, surface.temperature, w.strength, breeze);
+    const exposure = 0.12 + 0.88 * openness;
+    const swell = 0.55 + 0.25 * Math.sin(now * 0.73) + 0.2 * Math.sin(now * 1.91);
+    rustle(1050 + 1500 * openness, exposure * breeze * swell * (0.11 + w.strength * 0.08), 0.6 * Math.sin(now * 0.32));
+    if (type === "Snow" && w.strength && now >= nextSnow) {
+      hit(2100 + openness * 1900, w.strength * (0.035 + openness * 0.04), 0.31, true, 0, Math.random()*2-1, 0.045);
+      nextSnow = now + 0.16 + Math.random() * 0.65;
+    }
+    if (birds > 0.05 && now >= nextBird) {
+      const side = Math.random()*1.8 - 0.9;
+      const f = 1550 + Math.random()*1050;
+      const level = birds * exposure * (0.011 + chorus * 0.006);
+      call(f, f*1.38, f*1.17, 0.14, level, 0, side);
+      call(f*1.25, f*1.1, f*0.86, 0.18, level*0.8, 0.18, side);
+      if (Math.random() < 0.45 + chorus*0.4) call(f, f*1.22, f, 0.11, level*0.7, 0.41, side);
+      nextBird = now + (4 + Math.random()*9) / (1 + 2*chorus);
+    }
+    if (crickets > 0.06 && now >= nextCricket) {
+      const side = Math.random()*2 - 1;
+      const f = 3800 + 480 * side;
+      const count = Math.random() < 0.5 ? 3 : 4;
+      for (let i = 0; i < count; i++)
+        call(f, f*1.02, f*0.99, 0.038, crickets * exposure * 0.004, i*0.062, side);
+      nextCricket = now + 0.46 + Math.random()*0.85;
+    }
+    if (owls > 0.3 && now >= nextOwl) {
+      const side = Math.random()*1.6 - 0.8;
+      const f = 330 + Math.random()*95;
+      const level = owls * exposure * 0.024;
+      call(f, f*1.12, f*0.98, 0.24, level, 0, side);
+      call(f, f*1.06, f*0.89, 0.68, level*0.8, 0.36, side);
+      nextOwl = now + 24 + Math.random()*40;
+    }
+  }
+
   function update(j: Journey, w: Weather, walker: Walker, outside: boolean, cab: boolean, ear: Listener, crowd: readonly Threat[]) {
     const now = ctx.currentTime;
     const speed = Math.abs(j.speed) / 5;
@@ -143,6 +200,7 @@ function createMixer() {
     hum(engineering ? 60 : 120, outside ? 0 : engineering ? 0.029 : 0.009);
     const {surface, gust, type} = w.local;
     const breeze = Math.min(1, Math.hypot(surface.east, surface.forward) * gust / 90 + speed * 0.38);
+    outdoors(j, w, openness, breeze);
     wind(240 + breeze * 490, (0.05 + breeze * 0.42) * (0.09 + openness), doorway);
     const wet = type === "Snow" ? 0 : w.strength;
     rain(660 + openness * 3100 + (glass ? 1140 : 0), wet * (0.14 + openness * 0.1));

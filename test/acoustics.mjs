@@ -17,3 +17,23 @@ test("zombie voices exclude casualties and distant agents", () => {
   assert.equal(nearbyVoice(ear, ignored).count, 0);
   assert.deepEqual(nearbyVoice(ear, [...ignored, live]), {selected: live, count: 1});
 });
+
+import { wildlife } from "../src/wildlife.ts";
+
+test("birds follow seasonal sunrise with a smaller evening chorus", () => {
+  const at = (hour, hours) => wildlife(hour, hours, 20, 0, 0);
+  assert.equal(at(5, 10).birds, 0);
+  assert.ok(at(5, 14).birds > 0);
+  assert.ok(at(5, 14).chorus > at(19, 14).chorus);
+  assert.equal(at(12, 14).owls, 0);
+  assert.equal(at(12, 14).crickets, 0);
+});
+
+test("cold nights retain owls, storms silence wildlife", () => {
+  const winter = wildlife(0, 12, -5, 0, 0);
+  assert.equal(winter.crickets, 0);
+  assert.ok(winter.owls > 0);
+  assert.ok(wildlife(0, 12, 20, 0, 0).crickets > 0);
+  assert.equal(wildlife(0, 12, 20, 1, 0).owls, 0);
+  assert.equal(wildlife(12, 12, 20, 0, 1).birds, 0);
+});
