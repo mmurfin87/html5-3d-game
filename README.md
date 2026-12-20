@@ -64,6 +64,8 @@ Face the driver's chair and press **E** or tap **Sit**. The first-person windshi
 
 The two twin turrets are at the front corners of Habitat, forward of the solar wings. Walk to either corner and press **E** to enter.
 
+The highway fills with 420 zombies. Aim down from a gun and lead moving targets. Headshots kill instantly. Two other hits finish a zombie. Shoot off a leg to slow it down. The gun display tracks kills for the session. The horde replenishes and cannot damage the truck.
+
 Mouse look stays active when you sit down or mount a gun. Press Esc to free the cursor for the joystick or dashboard controls. Click the scenery to resume mouse look. On touchscreens, drag away from the joystick to look around. Use I/K to look up/down and J/L to look left/right. Tap **Center** or press C to face forward.
 
 Use **Headlights** (H) to cycle Auto, On and Off. Auto follows daylight. **Cab** (B) toggles the warm interior light independently. Both settings stay in effect when you stand.

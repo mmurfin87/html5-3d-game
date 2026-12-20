@@ -196,6 +196,10 @@ export function mounts(
   walker: Walker,
   canvas: HTMLCanvasElement,
   keys: Set<string>,
+  targets?: {
+    hit(start: T.Vector3, end: T.Vector3): boolean;
+    readonly status: string;
+  },
 ) {
   const stations = placements.map(mount);
   for (const station of stations) vehicle.add(station.root);
@@ -218,6 +222,8 @@ export function mounts(
     vehicle.add(frame);
     const muzzle = new T.Vector3(),
       head = new T.Vector3();
+    const previous = new T.Vector3(),
+      tip = new T.Vector3();
     let travel = 0;
     return {
       launch(s: (typeof stations)[number]) {
@@ -225,6 +231,10 @@ export function mounts(
         frame.quaternion.copy(s.root.quaternion).multiply(s.aim.quaternion);
         muzzle.copy(s.flashes[s.weapon.barrel].position).add(s.gun.position);
         frame.visible = true;
+        previous
+          .copy(muzzle)
+          .applyQuaternion(frame.quaternion)
+          .add(frame.position);
         travel = 0;
         this.advance(0);
       },
@@ -237,6 +247,12 @@ export function mounts(
         }
         const tail = tracerPoint(tracer.position, muzzle, travel);
         tracerPoint(head, muzzle, travel + 2);
+        tip.copy(head).applyQuaternion(frame.quaternion).add(frame.position);
+        if (targets?.hit(previous, tip)) {
+          frame.visible = false;
+          return;
+        }
+        previous.copy(tip);
         tracer.scale.z = head.distanceTo(tail);
         head.sub(tail);
         tail.addScaledVector(head, 0.5);
@@ -288,14 +304,19 @@ export function mounts(
     lastY = 0;
   canvas.addEventListener("pointerdown", (e) => {
     if (!active || e.button !== 0) return;
-    if (document.pointerLockElement !== canvas) canvas.setPointerCapture(e.pointerId);
+    if (document.pointerLockElement !== canvas)
+      canvas.setPointerCapture(e.pointerId);
     drag = e.pointerId;
     lastX = e.clientX;
     lastY = e.clientY;
     if (e.pointerType === "mouse") trigger = true;
   });
   // Pointer lock disables pointer capture, so button-up must stop fire directly.
-  for (const event of ["pointerup", "pointercancel", "lostpointercapture"] as const)
+  for (const event of [
+    "pointerup",
+    "pointercancel",
+    "lostpointercapture",
+  ] as const)
     canvas.addEventListener(event, (e) => {
       if (drag === e.pointerId) release();
     });
@@ -346,6 +367,7 @@ export function mounts(
     active.aim.getWorldPosition(camera.position);
     active.aim.getWorldQuaternion(camera.quaternion);
     const w = active.weapon;
+    if (targets) element("kills").textContent = targets.status;
     meter.value = w.twin
       ? w.heat
       : w.reload

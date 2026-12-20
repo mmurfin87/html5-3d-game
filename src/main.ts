@@ -1,3 +1,4 @@
+import { horde } from "./horde.ts";
 import {localSnow,spillDoors} from "./walkSnow.ts";
 import {tread} from "./roofSnow.ts";
 import { FrameStats } from "./performance.ts";
@@ -242,7 +243,8 @@ el("time").onclick = () => (fast = !fast);
 const player = { x: 0, z: 0, deck: 1 };
 const walker = new Walker(player);
 const keys = new Set<string>();
-const guns = mounts(vehicle, levels, walker, canvas, keys);
+const zombies = horde(scene);
+const guns = mounts(vehicle, levels, walker, canvas, keys, zombies);
 let firstPerson = false;
 const walkingLook = () => firstPerson && !overview && !guns.active;
 function togglePerspective(mouse: boolean) {
@@ -372,6 +374,7 @@ function step(dt: number) {
   frameSeconds+=dt;
 
   seatBlend=T.MathUtils.clamp(seatBlend+(cabUI.seated?1:-1)*dt*2,0,1);
+  const previousDistance = journey.distance;
   const steps = fast ? 8 : 1;
   for (let i = 0; i < steps; i++) {
     const weatherStart=performance.now();
@@ -395,6 +398,7 @@ function step(dt: number) {
     overview = false;
   let horizontal = cabUI.seated ? 0 : held("d", "right") - held("a", "left");
   let vertical = cabUI.seated ? 0 : held("s", "down") - held("w", "up");
+  zombies.step(dt, journey.distance - previousDistance);
   guns.step(dt, horizontal, vertical);
   if (guns.active) return;
   if (walkingLook() && !cabUI.seated) {
