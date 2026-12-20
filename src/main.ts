@@ -635,7 +635,10 @@ function render() {
   renderer.render(scene, camera);
   const patio = d === 0 && z <= -7.5 && x >= 0.5;
   const inCab = d === 0 && z <= -7.5 && x >= -3.5 && !patio;
-  mixer?.update(journey, weather, walker, !shelter.indoors.value, inCab);
+  mixer?.update(journey, weather, walker, !shelter.indoors.value, inCab, {
+    x: overview ? 0 : actor.position.x, y: overview ? 2 : actor.position.y, z: overview ? 0 : actor.position.z,
+    rightX: camera.matrixWorld.elements[0], rightZ: camera.matrixWorld.elements[2],
+  }, zombies.voices);
   const link = walker.route ?? passage(player);
   if (action.hidden !== (overview || !link)) action.hidden = overview || !link;
   const custom = customPassages(player);

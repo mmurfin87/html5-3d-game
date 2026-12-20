@@ -10,7 +10,9 @@ Use Node.js 24. Run `npm ci`, then `npm run dev`. Run `npm test` for traversal c
 
 ## Sound
 
-Press a key or tap to start audio. Adjust **Menu → Sound volume** or set it to zero to mute. The setting persists in this browser. The engine, road, ventilation, footsteps, weather and mechanisms use synthesized Web Audio. Try walking from Habitat through Engineering onto the gangway in a downpour.
+Press a key or tap to start audio. Adjust **Menu → Sound volume** or set it to zero to mute. The setting persists in this browser. The engine, road, ventilation, footsteps, weather and mechanisms use synthesized Web Audio. Try stepping through the port door into the cab in a downpour.
+
+Stereo follows the camera orientation and your position on the truck. Listen for individual tyres along the wheel gangways, doorways admitting wind, hail on glass, runoff and lingering drips. Nearby zombies groan, shuffle and strike. Mounted guns have powered aiming, distinct reports, casing sounds, reload and heat cues. Use F8 to spawn a group or seed a storm.
 
 ## Cruising and charging
 

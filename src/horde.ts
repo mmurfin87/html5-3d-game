@@ -443,6 +443,7 @@ export function horde(
   return {
     step,
     spawnGroup,
+    get voices() { return crowd; },
     gunshot() {
       shotAge = 0;
     },

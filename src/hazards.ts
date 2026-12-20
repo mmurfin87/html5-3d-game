@@ -164,6 +164,8 @@ function stormAudio() {
     nextThunder=ctx.currentTime+1.5;
     const d=Math.hypot(strike.x,strike.y-road,strike.altitude);
     const start=ctx.currentTime+d/343;
+    if (d < 300) mixer.hit(2450, 0.44 * strike.intensity * (1-d/300), 0.19, true, d/343);
+    mixer.hit(130, 0.42 * strike.intensity / (1+d/300), 2.6, true, d/343+0.28, 0, 0.3);
     const source=ctx.createBufferSource(), filter=ctx.createBiquadFilter(), amp=ctx.createGain();
     source.buffer=noise;
     filter.frequency.setValueAtTime(230+2400/(1+d/60),start);

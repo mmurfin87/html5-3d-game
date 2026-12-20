@@ -1,3 +1,4 @@
+import { mixer } from "./audio.ts";
 import { turretEntries } from "./walls.ts";
 import * as T from "three";
 import { Parts, rise, ridgeRise } from "./model.ts";
@@ -275,8 +276,10 @@ export function mounts(
     drag = undefined;
   }
   function leave() {
+    if (active) mixer?.hit(132, 0.12, 0.24);
     release();
     keys.clear();
+    wasFiring = false;
     active = undefined;
     panel.hidden = true;
     document.body.classList.remove("mounted");
@@ -289,6 +292,8 @@ export function mounts(
     active = nearby();
     if (!active) return false;
     keys.clear();
+    mixer?.hit(176, 0.14, 0.19);
+    mixer?.hit(825, 0.21, 0.17, true, 0.07);
     panel.hidden = false;
     document.body.classList.add("mounted");
     reload.hidden = active.weapon.twin;
@@ -327,9 +332,11 @@ export function mounts(
     if (!active) return;
     const r = active.aim.rotation;
     r.order = "YXZ";
+    const oldX = r.x, oldY = r.y;
     const arc = 1.4;
     r.y = T.MathUtils.clamp(r.y - dx, -arc, arc);
     r.x = T.MathUtils.clamp(r.x - dy, -0.6, 0.75);
+    if (r.x !== oldX || r.y !== oldY) mixer?.turn();
   }
   canvas.addEventListener("pointermove", (e) => {
     if (e.pointerType !== "mouse" && drag === e.pointerId) {
@@ -339,14 +346,27 @@ export function mounts(
     }
   });
   window.addEventListener("blur", release);
+  let wasFiring = false;
   function step(dt: number, dx: number, dy: number) {
     aim(dx * dt * 1.6, dy * dt * 1.6);
     for (const shot of shots) shot.advance(dt);
     for (const s of stations) {
       const w = s.weapon;
-      if (w.step(dt, s === active && (trigger || keys.has(" ")))) {
+      const firing = s === active && (trigger || keys.has(" "));
+      const hot = w.overheated, reload = w.reload;
+      if (w.step(dt, firing)) {
+        mixer?.shot(w.twin, w.barrel);
         targets?.gunshot();
         shots[next++ % shots.length].launch(s);
+      }
+      if (s === active) {
+        if (reload === reloadSeconds) mixer?.hit(245, 0.14, 0.25);
+        if (reload > 0.45 && w.reload <= 0.45) mixer?.hit(680, 0.34, 0.34, true);
+        if (reload && !w.reload) mixer?.hit(174, 0.16, 0.19);
+        if (!hot && w.overheated) mixer?.hit(3200, 0.23, 1.9, true);
+        if (hot && !w.overheated) mixer?.hit(780, 0.06, 0.15);
+        if (firing && !wasFiring && !w.rounds && !reload) mixer?.hit(960, 0.085, 0.09);
+        wasFiring = firing;
       }
       s.flashes.forEach(
         (f, i) =>
