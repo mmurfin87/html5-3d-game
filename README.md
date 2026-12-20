@@ -76,7 +76,7 @@ Zombie groups of 30–90 appear at random intervals along the highway, up to 420
 
 Aim down from a gun and lead moving targets. Headshots and crushed heads kill instantly. Moving tires stamp snow and crush individual body parts in either direction. A crushed torso forces a crawl. Arm loss leaves speed unchanged. Losing either leg forces a crawl. Zombies strike the truck and sometimes climb the lowered front steps while parked. Once aboard, they cross the patio and pursue you on the engineering deck, heading for the cab entrance when you leave that deck. The gun display tracks kills for the session. Attacks do not deal damage.
 
-Mouse look stays active when you sit down or mount a gun. Press Esc to free the cursor for the joystick or dashboard controls. Click the scenery to resume mouse look. On touchscreens, drag away from the joystick to look around. Use I/K to look up/down and J/L to look left/right. Tap **Center** or press C to face forward.
+Sitting in the cockpit frees the cursor for the joystick and dashboard controls. Drag away from the joystick to look around. Standing up restores mouse look if you return to first person. Mounted guns keep mouse look active. Press Esc to free the cursor and click the scenery to resume aiming. Use I/K to look up/down and J/L to look left/right. Tap **Center** or press C to face forward.
 
 Use **Headlights** (H) to cycle Auto, On and Off. Auto follows daylight. **Cab** (B) toggles the warm interior light independently. Both settings stay in effect when you stand. In first person or top-down view, open the dashboard to control both lights. Open Navigation to drag the throttle toward reverse or forward. Release to return to neutral.
 

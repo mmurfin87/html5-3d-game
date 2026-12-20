@@ -310,7 +310,7 @@ let broadcastTime=0;
 const cabUI = cabControls(walker, journey, cockpit.root, cockpit.stick, cockpit.chart, camera, canvas, () => overview, keys,weatherReport, walkingLook,radio);
 
 const mouseLocked = () => document.pointerLockElement === canvas;
-const canLook = () => (walkingLook() || cabUI.seated || guns.active) && !document.querySelector("dialog[open]");
+const canLook = () => !cabUI.seated && (walkingLook() || guns.active) && !document.querySelector("dialog[open]");
 let hoverLook = false;
 function captureMouse() {
   if (!canLook() || mouseLocked()) return;
@@ -329,7 +329,7 @@ document.addEventListener("pointerlockchange", () => {
   if (!canLook()) releaseMouse();
 });
 window.addEventListener("blur", releaseMouse);
-for (const target of [canvas, el("mount"), el("station")]) {
+for (const target of [canvas, el("mount"), el("station"), el("stand")]) {
   target.addEventListener("click", (e) => {
     if (e.pointerType === "mouse" && !e.defaultPrevented) captureMouse();
   });
@@ -707,7 +707,7 @@ function render() {
   setText(status, !pace ? "Blocked · "+Math.floor(depth*100)+" cm snow" :
     walker.snowBlocked ? "Snow blocks path" :
     location + (pace<1 ? " · "+Math.floor(depth*100)+" cm snow" : ""));
-  const help = overview
+  const help = overview || cabUI.seated
     ? ""
     : eyes ? mouseLocked() ? "Esc to release mouse · F for top down"
       : hoverLook ? "Move mouse to look · F for top down"
