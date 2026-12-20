@@ -11,6 +11,9 @@ function createMixer() {
   const output = ctx.createGain();
   output.gain.value = 0;
   output.connect(ctx.destination);
+  const storm = ctx.createBiquadFilter(), shelter = ctx.createGain();
+  storm.Q.value = -3;
+  storm.connect(shelter).connect(output);
   const noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
   const samples = noise.getChannelData(0);
   for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
@@ -93,6 +96,7 @@ function createMixer() {
   }
 
   const motor = layer(false), harmonic = layer(false), road = layer(), fan = layer();
+  const distant = layer(true, 1.4);
   const wind = layer(), rain = layer(), actuator = layer(true, 9), hum = layer(false);
   const doors = new Map<string, number>();
   let moving = false, nextDrop = 0, nextJoint = 0, nextStep = 0;
@@ -222,6 +226,16 @@ function createMixer() {
       }
     }
 
+    storm.frequency.setTargetAtTime((glass ? 960 : 430) + openness * 15000, now, 0.09);
+    shelter.gain.setTargetAtTime(0.68 + openness * 0.32, now, 0.09);
+    let charge = 0;
+    for (const cell of w.cells) {
+      if (cell.age < 14 || cell.life - cell.age <= 8 || cell.peak <= 0 || cell.charge <= 0.55) continue;
+      const range = Math.hypot(cell.x, cell.y - j.distance * 1.8);
+      charge = Math.max(charge, cell.charge * (1 - range / 4200));
+    }
+    const swell = 0.65 + 0.22 * Math.sin(now * 1.3) + 0.13 * Math.sin(now * 2.7);
+    distant(52 + 25 * swell, charge * swell * (0.68 + openness * 0.38));
     threats(ear, crowd, openness);
     servo(660, now < turningUntil ? 0.32 : 0);
     for (const wheel of wheels) {
@@ -284,7 +298,7 @@ function createMixer() {
     hit(snow > 0.01 ? 2850 : metal ? 1600 : deck === -2 ? 2100 : 690, 0.19, snow > 0.01 ? 0.29 : 0.13, true);
     if (metal && snow < 0.01) hit(493, 0.026, 0.23, false, 0.015);
   }
-  return {tornadoAlarm,radio:radioAudio(ctx,output,noise), ctx, output, noise, update, step, hit, shot, turn};
+  return {storm,tornadoAlarm,radio:radioAudio(ctx,output,noise), ctx, output, noise, update, step, hit, shot, turn};
 }
 
 export let mixer: ReturnType<typeof createMixer> | undefined;

@@ -6,6 +6,14 @@ export function strikePan(ear: Listener, strike: Pick<Strike, "x" | "y" | "altit
   return locate(ear, { x: strike.x / 1.8, y: strike.altitude / 1.8 - 4.4, z: (road - strike.y) / 1.8 }).pan;
 }
 
+export function propagation(metres: number) {
+  return {
+    cutoff: 145 + 11500 / (1 + (metres / 280) ** 2),
+    extraRoll: 5 * Math.min(1, metres / 1600),
+    shake: Math.max(0, 1 - metres / 175) ** 2,
+  };
+}
+
 export type ThunderVoice = { end: number; turn: (pan: number) => void };
 
 // Share a soft peak ceiling across strikes whose delayed arrivals overlap.
@@ -28,6 +36,11 @@ export function thunderBus(ctx: BaseAudioContext, output: AudioNode, noise: Audi
       param.value = offset + weight * direction;
       layers.push({param, offset, weight, until});
     }
+    const {cutoff, extraRoll} = propagation(distance);
+    const air = ctx.createBiquadFilter();
+    air.frequency.value = cutoff;
+    air.Q.value = -3;
+    air.connect(bus);
     const arrival = ctx.currentTime + distance / 343;
     const level = intensity / (1 + distance / 850);
     const near = 1 / (1 + distance / 180);
@@ -49,7 +62,7 @@ export function thunderBus(ctx: BaseAudioContext, output: AudioNode, noise: Audi
       amp.gain.exponentialRampToValueAtTime(peak * 0.05, t + duration * 0.92);
       amp.gain.linearRampToValueAtTime(0, t + duration);
       steer(stereo.pan, pan * 0.55, 0.86 - Math.abs(pan) * 0.65, t + duration);
-      source.connect(band).connect(amp).connect(stereo).connect(bus);
+      source.connect(band).connect(amp).connect(stereo).connect(air);
       source.start(t, Math.random() * noise.duration);
       source.stop(t + duration);
     }
@@ -118,7 +131,7 @@ export function thunderBus(ctx: BaseAudioContext, output: AudioNode, noise: Audi
       volume.gain.linearRampToValueAtTime(level * gain, t + attack);
       volume.gain.exponentialRampToValueAtTime(level * gain * 0.15, t + duration * 0.65);
       volume.gain.linearRampToValueAtTime(0, t + duration);
-      source.connect(filter).connect(volume).connect(stereo).connect(bus);
+      source.connect(filter).connect(volume).connect(stereo).connect(air);
       source.start(t, Math.random() * noise.duration);
       source.stop(t + duration);
     }
@@ -129,10 +142,10 @@ export function thunderBus(ctx: BaseAudioContext, output: AudioNode, noise: Audi
     roll(0.025, 0.075, 1.55, 49, 8.5);
     const side = Math.random() > 0.5 ? 1 : -1;
     roll(0.86 + Math.random() * 0.12, 0.06, 2.8, 65, 5.6, side * 0.48);
-    roll(1.9 + Math.random() * 0.3, 0.3, 4.6, 46, 6.5, -side * 0.35);
+    roll(1.9 + Math.random() * 0.3, 0.3, 4.6 + extraRoll, 46, 6.5, -side * 0.35);
 
     return {
-      end: arrival + 6.8,
+      end: arrival + 6.8 + extraRoll,
       turn(pan) {
         if (Math.abs(pan - direction) < 0.003) return;
         direction = pan;

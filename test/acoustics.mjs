@@ -63,3 +63,11 @@ test("thunder follows the camera and moving truck in road coordinates", () => {
   assert.equal(strikePan(rotated, bolt, 500), 0);
   assert.ok(strikePan(rotated, bolt, 700) > 0);
 });
+
+import { propagation } from "../src/thunder.ts";
+test("air softens distant cracks, extends rolls and limits shake to close strikes", () => {
+  const near = propagation(25), far = propagation(1400);
+  assert.ok(near.cutoff > 6000 && far.cutoff < 700);
+  assert.ok(far.extraRoll > near.extraRoll + 3);
+  assert.ok(near.shake > 0 && propagation(175).shake === 0);
+});

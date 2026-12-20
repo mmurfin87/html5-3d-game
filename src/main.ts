@@ -731,7 +731,7 @@ function render() {
     x: overview ? 0 : actor.position.x, y: overview ? 2 : actor.position.y, z: overview ? 0 : actor.position.z,
     rightX: camera.matrixWorld.elements[0], rightZ: camera.matrixWorld.elements[2],
   };
-  precipitation(weather,frameSeconds,journey.distance,shelter.indoors.value && !eyes && !cabUI.seated, listener);
+  precipitation(weather,frameSeconds,journey.distance,shelter.indoors.value && !eyes && !cabUI.seated, listener, camera);
   frameSeconds=0;
   // Leave enough room for the treads and both landings in overhead view.
   const focusDistance = overview ? camera.position.length() : guns.active || eyes ? 0 :

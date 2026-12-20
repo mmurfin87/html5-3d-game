@@ -1,6 +1,6 @@
 import { lightning } from "./lightning.ts";
 import type { Listener } from "./acoustics.ts";
-import { thunderBus, strikePan, type ThunderVoice } from "./thunder.ts";
+import { thunderBus, propagation, strikePan, type ThunderVoice } from "./thunder.ts";
 import { mixer } from "./audio.ts";
 import { tornadoShadow } from "./tornadoShadow.ts";
 import { tornadoDust, rainCurtain } from "./tornadoDust.ts";
@@ -135,7 +135,7 @@ function stormAudio() {
   const active = new Map<Strike, ThunderVoice>();
   return (distance:number,ear:Listener,road:number,strike?:Strike)=>{
     if (!mixer) return;
-    const {ctx, output, noise} = mixer;
+    const {ctx, storm: output, noise} = mixer;
     if (!roar) {
       const loop=ctx.createBufferSource(), filter=ctx.createBiquadFilter();
       loop.buffer=noise;
@@ -162,12 +162,24 @@ function stormAudio() {
 export function hazards(scene:T.Scene) {
   const wind=funnel(scene), sound=stormAudio();
   const bolt=lightning(scene);
+  let age = Infinity, impulse = 0;
   let last:Strike|undefined;
-  return (w:Weather,road:number,reduced:boolean,ear:Listener)=>{
+  return (w:Weather,road:number,reduced:boolean,ear:Listener,dt:number,camera:T.Camera)=>{
     wind(w,road,reduced);
     const e=w.visibleStrike;
     const fresh=e!==last && w.boltPower>0;
     sound(w.local.nearest,ear,road,fresh?e:undefined);
+    age += dt;
+    if (fresh) {
+      const metres = Math.hypot(e.x, e.y - road, e.altitude);
+      age = -metres / 343;
+      impulse = propagation(metres).shake * e.intensity;
+    }
+    if (!reduced && age >= 0 && age < 0.55 && impulse) {
+      const kick = impulse * Math.exp(-age * 8);
+      camera.translateY(0.045 * kick * Math.sin(age * 89));
+      camera.translateX(0.023 * kick * Math.sin(age * 67));
+    }
     last=e;
     if(fresh) bolt.strike(project(e.originX,e.originY,175,road),project(e.x,e.y,e.altitude,road),e.time,e.intensity,road);
     bolt.update(w.boltPower,road,reduced);
