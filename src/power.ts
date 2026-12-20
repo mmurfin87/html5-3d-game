@@ -15,6 +15,13 @@ export class Journey {
   operate(walker: Walker, overview: boolean, target?: Target) {
     if (overview || walker.route) return;
     const control = select(walker.p, undefined, target);
+    if (control === "solar" || control === "nav") this.command(control);
+  }
+  command(control: "nav" | "solar" | "stop") {
+    if (control === "stop") {
+      this.autopilot = false;
+      this.speed = 0;
+    }
     if (control === "solar") this.requested = !this.requested;
     if (control === "nav") this.autopilot = !this.autopilot;
   }
@@ -60,7 +67,8 @@ export class Journey {
     this.waitingForCrew = canDrive && offboard;
     const depart = canDrive && !offboard;
     if (depart) this.stairLift = Math.min(1, this.stairLift + dt * 1.5);
-    else if (!this.speed) this.stairLift = Math.max(0, this.stairLift - dt * 1.5);
+    else if (!this.speed)
+      this.stairLift = Math.max(0, this.stairLift - dt * 1.5);
     this.speed =
       depart && this.stairLift === 1
         ? Math.min(5, this.speed + dt * 1.5)

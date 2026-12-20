@@ -375,6 +375,22 @@
       dialog [hidden] {display:none}
       dialog img {width:100%; max-height:32vh; object-fit:contain}
       #stop {background:#942f1d}
+      #driver { display:none }
+      .driving > :not(#driver) {display:none!important}
+      .driving #driver {display:block; font:600 clamp(11px,1.4vw,15px) system-ui; font-variant-numeric:tabular-nums}
+      #driver div {display:flex; align-items:center; gap:6px; padding:6px; background:#0b1b28ec}
+      #driver div span {flex:1; color:#c4e9ed}
+      #driver button {position:static; padding:8px 5px; border-radius:5px; background:#204357; min-height:34px}
+      #driver #brake {background:#992e24}
+      #driver article {position:absolute; bottom:0; left:50%; transform:translateX(-50%); width:min(100%,940px); display:grid; grid-template-columns:repeat(3,1fr); gap:3px; padding:4px}
+      #driver fieldset {min-width:0; margin:0; padding:clamp(4px,1vw,12px); background:#0b1c29f5; border:1px solid #496679; border-top:3px solid #75e6da; border-radius:6px; display:flex; flex-direction:column; gap:4px}
+      #driver fieldset:last-child {border-color:#efb349; background:#2a2419f5}
+      #driver b {color:#81e9db; letter-spacing:.08em; text-transform:uppercase}
+      #driver fieldset:last-child b {color:#ffca61}
+      #driver output {white-space:pre-line; line-height:1.52}
+      #driver fieldset button:first-of-type {margin-top:auto}
+      #driver #driveSpeed {font-size:clamp(15px,2.3vw,28px)}
+      @media(max-height:450px){#driver output {line-height:1.15} #driver fieldset {padding:4px} #driver button {padding:4px}}
     </style>
   </head>
   <body>
@@ -382,6 +398,14 @@
       <canvas aria-label="Homeship"></canvas>
       <div id="hud">
         <div id="controls">
+          <div id="driver">
+            <div><span id="conditions"></span><button id="rate">Time ×1</button><button id="stand">E · Stand</button></div>
+            <article>
+              <fieldset><b>Dashboard</b><strong id="driveSpeed"></strong><output id="gauges"></output></fieldset>
+              <fieldset><b>Navigation</b><output id="heading"></output><button id="auto"></button><button id="brake">Emergency stop</button></fieldset>
+              <fieldset><b>Solar</b><output id="generation"></output><button id="arrays"></button></fieldset>
+            </article>
+          </div>
           <header>
             <small>SANCTUARY IN TRANSIT</small><strong id="deck"></strong>
             <div id="battery">
@@ -395,7 +419,7 @@
           </header>
           <aside>
             <small id="clock"></small><span id="state"></span
-            ><span id="hint"></span>
+            ><span id="hint"></span><span id="forecast"></span>
           </aside>
           <section>
             <button id="station" hidden>Use station</button

@@ -1,3 +1,4 @@
+import type { Weather } from "./weather.ts";
 import * as T from "three";
 export function daylightFactor(hour: number) {
   return T.MathUtils.smoothstep(
@@ -28,12 +29,15 @@ export function atmosphere(scene: T.Scene) {
     side: T.BackSide,
     depthWrite: false,
     uniforms: {
+      storm: { value: 0 },
+      drift: { value: 0 },
+      flash: { value: 0 },
       light: { value: 1 },
       horizon: { value: fog.color },
       orange: { value: 0 },
     },
     vertexShader: `varying vec3 ray;void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying vec3 ray;uniform float light,orange;uniform vec3 horizon;
+    fragmentShader: `varying vec3 ray;uniform float light,orange,storm,drift,flash;uniform vec3 horizon;
    float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
    float noise(vec2 p){vec2 i=floor(p),u=fract(p);u=u*u*(3.-2.*u);return mix(mix(hash(i),hash(i+vec2(1,0)),u.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),u.x),u.y);}
    void main(){
@@ -41,6 +45,7 @@ export function atmosphere(scene: T.Scene) {
     float h=max(d.y,0.);
     vec3 sky=mix(horizon,mix(vec3(.004,.009,.052),vec3(.055,.32,.86),light),smoothstep(0.,.22,h));
     vec2 uv=d.xz/(h+.06)*1.5;
+    uv.x-=drift*.015;
     float n=noise(uv)+.42*noise(uv*2.8)+.19*noise(uv*7.);
     sky=mix(sky,mix(vec3(.04,.055,.12),vec3(1.,.85,.71),light),smoothstep(.88,1.24,n)*smoothstep(.0,.15,h)*.85);
     vec2 p=d.xy*315.;
@@ -49,6 +54,8 @@ export function atmosphere(scene: T.Scene) {
     float moon=distance(d,normalize(vec3(.45,.18,.94)));
     sky+=vec3(.76,.88,1.)*(1.-light)*(1.-smoothstep(.026,.028,moon)+.15*exp(-moon*17.));
     sky+=orange*vec3(.56,.12,.025)*exp(-h*9.);
+    sky=mix(sky, mix(horizon,vec3(.13,.19,.26)*(.25+light)*(.25+.6*n),smoothstep(.0,.22,h)),storm);
+    sky+=vec3(.29,.37,.52)*flash;
     gl_FragColor=vec4(sky,1.);
     #include <colorspace_fragment>
    }`,
@@ -59,7 +66,12 @@ export function atmosphere(scene: T.Scene) {
   const night = new T.Color(0x203465),
     day = new T.Color(0xfbe2bb),
     dusk = new T.Color(0xf18d55);
-  return (hour: number, camera: T.Camera) => {
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  return (hour: number, camera: T.Camera, w: Weather) => {
+    const flash = reduced.matches ? 0 : w.flash;
+    material.uniforms.storm.value = w.strength;
+    material.uniforms.drift.value = w.drift;
+    material.uniforms.flash.value = flash;
     const elevation = Math.sin(((hour - 6) * Math.PI) / 12);
     const light = daylightFactor(hour),
       orange = Math.max(0, 1 - Math.abs(elevation) * 4);
@@ -68,7 +80,8 @@ export function atmosphere(scene: T.Scene) {
       .lerp(day, light)
       .lerp(dusk, 0.68 * orange);
     fog.near = Math.max(10, camera.position.length() - 5);
-    fog.far = fog.near + 112;
+    fog.far = fog.near + 112 - 74 * w.strength;
+    fog.color.lerp(new T.Color(0x657c92), w.strength * (0.35 + 0.65 * light));
     sky.position.copy(camera.position);
     material.uniforms.light.value = light;
     material.uniforms.orange.value = orange;
@@ -81,6 +94,8 @@ export function atmosphere(scene: T.Scene) {
     ambient.color.set(0xa4bfff).lerp(new T.Color(0xfff6ed), light);
     ambient.groundColor.set(0x856389).lerp(new T.Color(0xc69775), light);
     ambient.intensity = 1.02 + light * 0.7;
+    key.intensity *= 1 - 0.8 * w.strength;
+    ambient.intensity += flash * 1.6 - 0.28 * w.strength;
     return light;
   };
 }

@@ -12,6 +12,7 @@ export function cabControls(
   canvas: HTMLCanvasElement,
   overview: () => boolean,
   keys: Set<string>,
+  weather: () => string,
 ) {
   const panel = document.querySelector("dialog")!;
   const button = document.getElementById("station")!;
@@ -69,7 +70,8 @@ export function cabControls(
       case "weather":
         return (
           (j.daylight ? "Daylight" : "Night") +
-          "   ·   Sunrise 06:00   ·   Sunset 18:00\nForecast unavailable"
+          "   ·   Sunrise 06:00   ·   Sunset 18:00\n" +
+          weather()
         );
       case "map":
         return (
@@ -114,15 +116,61 @@ export function cabControls(
   };
   stop.onclick = () => {
     if (active === "nav" && current("nav")) {
-      j.autopilot = false;
-      j.speed = 0;
+      j.command("stop");
     }
   };
+  const el = (id: string) => document.getElementById(id)!;
+  for (const [id, action] of [
+    ["auto", "nav"],
+    ["brake", "stop"],
+    ["arrays", "solar"],
+  ] as const) {
+    el(id).onclick = () => {
+      if (seated && !overview()) j.command(action);
+    };
+  }
+  el("stand").onclick = () => {
+    if (seated) use();
+  };
+  function updateDriver() {
+    function show(id: string, text: string) {
+      const node = el(id);
+      if (node.textContent !== text) node.textContent = text;
+    }
+    show("conditions", el("clock").textContent + " · " + weather());
+    show("rate", el("time").textContent!);
+    show("driveSpeed", (j.speed * 6.48).toFixed(1) + " km/h");
+    show(
+      "gauges",
+      "Battery " +
+        Math.round(j.charge) +
+        "%\n" +
+        Math.round(j.speed * 600) +
+        " RPM\nMotor " +
+        Math.round(28 + j.speed * 9) +
+        " °C",
+    );
+    show(
+      "heading",
+      "N · " + (j.distance * 0.0018).toFixed(2) + " km\n" + j.state,
+    );
+    show("auto", "Autopilot " + (j.autopilot ? "on" : "off"));
+    el("auto").setAttribute("aria-pressed", String(j.autopilot));
+    show(
+      "generation",
+      "+" +
+        j.solar.toFixed(2) +
+        " %/s\n" +
+        Math.round(j.extension * 100) +
+        "% extended",
+    );
+    show("arrays", j.requested ? "Retract arrays" : "Deploy arrays");
+  }
   chart.src = chartUrl;
   button.onclick = () => use();
   const ray = new T.Raycaster();
   canvas.addEventListener("click", (e) => {
-    if (overview() || panel.open) return;
+    if (seated || overview() || panel.open) return;
     const rect = canvas.getBoundingClientRect();
     ray.setFromCamera(
       new T.Vector2(
@@ -136,8 +184,7 @@ export function cabControls(
       .find((h) => h.object instanceof T.Mesh);
     let node: T.Object3D | null = hit?.object ?? null;
     while (node && !node.userData.target) node = node.parent;
-    if (node && (!seated || node.userData.target === "seat"))
-      use(node.userData.target);
+    if (node) use(node.userData.target);
   });
   return {
     use,
@@ -147,6 +194,11 @@ export function cabControls(
     },
     seat: cabItems.seat,
     update(compact: boolean) {
+      el("controls").classList.toggle("driving", seated);
+      if (seated) {
+        updateDriver();
+        return;
+      }
       const id = current();
       button.hidden = !id;
       if (id) {

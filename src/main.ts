@@ -1,3 +1,5 @@
+import {Weather} from "./weather.ts";
+import {storm} from "./storm.ts";
 import { cabControls } from "./cabControls.ts";
 import { Journey } from "./power.ts";
 import { solar } from "./solar.ts";
@@ -36,6 +38,9 @@ renderer.shadowMap.type = T.BasicShadowMap;
 const sky = atmosphere(scene),
   road = highway(scene);
 const journey = new Journey();
+const weather=new Weather(), precipitation=storm(scene);
+let seatBlend=0, frameSeconds=0;
+
 const arrays = solar();
 const { body, wheels, stairs, shell, service } = chassis();
 const levels = decks.map((_, i) => deck(i));
@@ -206,7 +211,8 @@ el("time").onclick = () => (fast = !fast);
 const player = { x: 0, z: 0, deck: 1 };
 const walker = new Walker(player);
 const keys = new Set<string>();
-const cabUI = cabControls(walker, journey, cockpit.root, cockpit.chart, camera, canvas, () => overview, keys);
+const cabUI = cabControls(walker, journey, cockpit.root, cockpit.chart, camera, canvas, () => overview, keys,()=>weather.report);
+el("rate").onclick=()=>fast=!fast;
 const runButton = el("run");
 const stamina = el("stamina") as HTMLProgressElement;
 let runEnabled = false;
@@ -227,7 +233,7 @@ addEventListener("keydown", (e) => {
 
   if (!e.repeat && !e.metaKey && !e.ctrlKey) {
     if (e.code === "KeyE") cabUI.use();
-    if (e.code === "KeyV") overview = !overview;
+    if (e.code === "KeyV" && !cabUI.seated) overview = !overview;
     if (e.code === "KeyT") fast = !fast;
   }
   keys.add(e.key.toLowerCase());
@@ -247,6 +253,9 @@ function held(key: string, arrow: string) {
 let phase = 0,
   side = 0;
 function step(dt: number) {
+  frameSeconds+=dt;
+  weather.step(dt,fast?8:1);
+  seatBlend=T.MathUtils.clamp(seatBlend+(cabUI.seated?1:-1)*dt*2,0,1);
   for (let i = 0; i < (fast ? 8 : 1); i++) journey.step(dt, walker.offboard);
   if (
     held("d", "right") ||
@@ -315,7 +324,7 @@ function render() {
     d === roofDeck ||
 
     (Math.abs(side) > 0.93 && walker.side !== 0);
-  details.visible = canopy.visible = outside;
+  canopy.visible = outside;
   rear.top.visible = outside || (!!walker.route?.direction && z > 0) || (d === 2 && Math.abs(x) > 1.25);
   arrays.root.visible = outside;
   arrays.update(journey.extension);
@@ -386,7 +395,22 @@ function render() {
       .add(focus);
     camera.lookAt(focus);
   }
-  sky(journey.hour, camera);
+  const blendSeat=overview?0:T.MathUtils.smoothstep(seatBlend,0,1);
+  details.visible=outside || blendSeat>0.97;
+  actor.visible=blendSeat<0.35;
+  if(blendSeat){
+    camera.position.lerp(new T.Vector3(cabUI.seat.x,1.24,cabUI.seat.z-0.17),blendSeat);
+    camera.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(-0.09,0,0)),blendSeat);
+  }
+  const fov=44+blendSeat*20;
+  if(camera.fov!==fov){
+    camera.fov=fov;
+    camera.updateProjectionMatrix();
+  }
+  precipitation(weather,frameSeconds,journey.distance,!outside);
+  frameSeconds=0;
+  sky(journey.hour, camera,weather);
+  setText(el("forecast"),weather.strength?weather.report:"");
   cockpit.update(journey, cabUI.update(compactControls.matches));
   renderer.render(scene, camera);
   const patio = d === 0 && z <= -7.5 && x >= 0.5;

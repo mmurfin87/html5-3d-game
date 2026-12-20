@@ -54,3 +54,9 @@ Walk right out of the cab and follow the STEPS marker toward the bow. The radio 
 At the middle landing, walk **Down** through the grille into Electronics. Follow the center corridor to the rear motors. Walk Up to return to the landing. This route stays open while driving.
 
 While parked, continue left from the landing to the road. Walk Up onto the pavement and Down to return to the foot of the stairs. Autopilot waits until you are clear of the lower flight.
+
+## Driving and weather
+
+Face the driver's chair and press **E** or tap **Sit**. The first-person windshield view combines the dashboard, navigation and solar controls. Retract the panels and engage autopilot for night travel. Emergency stop cuts speed and disengages autopilot. Press **E** or tap **Stand** to leave the chair.
+
+Storms bring crosswinds, rain, lightning and sometimes hail. The weather readout shows wind direction and speed. Reduced motion disables lightning flashes and bolts.

@@ -111,3 +111,9 @@ These are starting points for prototyping. Exact dimensions, timing, weapon beha
 ### Open design questions
 
 How much steering should combat allow? Can the player order a voluntary stop? What happens to the homeship during a scavenging trip? Which destination story fits the families? Set the vehicle dimensions, camera pitch and walking speed together after testing the first room and walkway.
+
+### Driver view and storms
+
+Sitting moves the camera to the driver's eyes and keeps instruments, navigation and solar controls visible together. Standing returns the player to the original approach position. Seated commands share the station logic. The joystick remains decorative while autopilot handles travel.
+
+Clear stretches alternate with brief storm fronts. Gusts drive the clouds and precipitation, and severe storms have a hail core. Lightning cooldowns use real time even at accelerated simulation speed. Respect reduced motion by suppressing bolts and flashes. Weather affects visibility and the weather monitor. It currently causes no damage, steering changes or charging penalty.
