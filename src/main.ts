@@ -314,6 +314,10 @@ const radio=radioReceiver(weather);
 let broadcastTime=0;
 const cabUI = cabControls(walker, journey, cockpit.root, cockpit.stick, cockpit.chart, camera, canvas, () => overview, keys,weatherReport, walkingLook,radio);
 
+const controlPanel = document.querySelector<HTMLDialogElement>('dialog[aria-labelledby="panel-title"]')!;
+controlPanel.addEventListener("close", () => {
+  if (walkingLook()) captureMouse();
+});
 const mouseLocked = () => document.pointerLockElement === canvas;
 const canLook = () => !cabUI.seated && (walkingLook() || guns.active) && !document.querySelector("dialog[open]");
 let hoverLook = false;
@@ -398,7 +402,7 @@ addEventListener("keydown", (e) => {
     return;
   }
   if (lab.panel.open) return;
-  if (document.querySelector("dialog")!.open) {
+  if (controlPanel.open) {
     if (e.code === "KeyE" && !e.repeat) cabUI.use();
     return;
   }
