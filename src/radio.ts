@@ -6,26 +6,66 @@ export const channels=10;
 type Station = readonly [string,number,number,number];
 type Turn = {source:Station, clip:number, duration:number};
 
-function exchange(a:Station,b:Station,call:number,reply:number,close:number,
-                  durations:[number,number,number]):Turn[]{
-  return [
-    {source:a,clip:call,duration:durations[0]},
-    {source:b,clip:reply,duration:durations[1]},
-    {source:a,clip:close,duration:durations[2]},
-  ];
+const turnaround=1.2;
+
+export function airtime(turns:Turn[]){
+  return turns.reduce((total,t)=>total+t.duration,0)+(turns.length-1)*turnaround;
+}
+
+// Alternating transmitters. Each recording has a clip ID and duration in seconds.
+function exchange(a:Station,b:Station,clips:[number,number][]):Turn[]{
+  return clips.map(([clip,duration],i)=>({source:i%2 ? b : a,clip,duration}));
 }
 
 export const conversations=[
-  exchange(["Pine Ridge",-32,75,1],["Cedar",-40,82,0.75],1,11,21,[4.586, 4.087, 3.959]),
-  exchange(["Quarry",85,120,1],["Convoy Two",77,128,0.27],2,12,22,[4.063, 4.122, 3.506]),
-  exchange(["Beacon Hill",-160,95,1],["Orchard",-275,330,0.8],3,13,23,[3.367, 4.493, 3.425]),
-  exchange(["Delta Ferry",52,240,1],["Red Six",47,235,0.6],4,14,24,[4.005, 3.738, 4.098]),
-  exchange(["Relay Four",-230,190,1],["Base",180,940,0.57],5,15,25,[4.052, 3.936, 3.587]),
-  exchange(["Copper Pass",180,310,0.32],["Mason",142,287,1],6,16,26,[3.831, 3.553, 3.437]),
-  exchange(["Lake Tower",-92,420,1],["Search Team",-106,389,0.45],7,17,27,[4.133, 4.029, 3.344]),
-  exchange(["Airfield",310,390,1],["Clinic One",23,70,1],8,18,28,[4.331, 3.831, 3.727]),
-  exchange(["North Point",-240,530,1],["Survey Team",-253,560,0.3],9,19,29,[3.75, 4.087, 3.17]),
-  exchange(["Summit",110,690,1],["Valley Watch",-32,45,1],10,20,30,[3.576, 4.04, 3.808]),
+  exchange(["Pine Ridge",-32,75,1],["Cedar",-40,82,0.75],[
+    [1,4.586],[11,4.087],[21,3.959],[100,3.332],[101,4.969],[102,3.402],
+    [103,4.458],
+  ]),
+  exchange(["Quarry",85,120,1],["Convoy Two",77,128,0.27],[
+    [2,4.063],[12,4.122],[22,3.506],[200,4.272],[201,3.437],[202,5.410],
+    [203,5.422],[204,4.226],[205,4.516],
+  ]),
+  exchange(["Beacon Hill",-160,95,1],["Orchard",-275,330,0.8],[
+    [3,3.367],[13,4.493],[23,3.425],[300,4.470],[301,4.075],[302,4.470],
+    [303,5.317],[304,4.621],[305,5.631],
+  ]),
+  exchange(["Delta Ferry",52,240,1],["Red Six",47,235,0.6],[
+    [4,4.005],[14,3.738],[24,4.098],[400,4.180],[401,5.875],[402,4.238],
+    [403,4.690],[404,3.715],[405,4.644],[406,5.492],[407,4.714],
+  ]),
+  exchange(["Relay Four",-230,190,1],["Base",180,940,0.57],[
+    [5,4.052],[15,3.936],[25,3.587],[500,4.783],[501,6.165],[502,3.866],
+    [503,4.923],[504,5.573],[505,4.481],[506,4.029],[507,5.538],[508,5.085],
+    [509,4.667],
+  ]),
+  exchange(["Copper Pass",180,310,0.32],["Mason",142,287,1],[
+    [6,3.831],[16,3.553],[26,3.437],[600,4.296],[601,5.642],[602,3.402],
+    [603,5.294],[604,4.133],[605,5.968],[606,4.795],[607,5.608],[608,5.166],
+    [609,4.795],
+  ]),
+  exchange(["Lake Tower",-92,420,1],["Search Team",-106,389,0.45],[
+    [7,4.133],[17,4.029],[27,3.344],[700,5.886],[701,5.770],[702,4.714],
+    [703,5.863],[704,4.667],[705,5.619],[706,6.594],[707,6.072],[708,4.841],
+    [709,6.989],[710,5.271],[711,5.561],[712,4.551],[713,5.642],[714,5.573],
+    [715,5.968],[716,5.004],[717,6.502],[718,5.770],[719,6.223],[720,5.375],
+    [721,6.467],[722,5.515],[723,5.956],[724,5.921],[725,5.724],[726,4.342],
+    [727,6.954],[728,5.817],[729,5.642],[730,4.365],[731,5.224],[732,4.516],
+    [733,6.861],[734,4.783],[735,4.748],
+  ]),
+  exchange(["Airfield",310,390,1],["Clinic One",23,70,1],[
+    [8,4.331],[18,3.831],[28,3.727],[800,4.679],[801,4.934],[802,4.667],
+    [803,5.120],[804,5.654],[805,5.817],[806,4.888],[807,4.899],
+  ]),
+  exchange(["North Point",-240,530,1],["Survey Team",-253,560,0.3],[
+    [9,3.750],[19,4.087],[29,3.170],[900,5.039],[901,5.550],[902,4.481],
+    [903,5.422],[904,5.213],[905,5.004],[906,4.957],[907,5.422],
+  ]),
+  exchange(["Summit",110,690,1],["Valley Watch",-32,45,1],[
+    [10,3.576],[1000,4.540],[1001,5.039],[1002,4.783],[1003,5.294],[1004,3.855],
+    [1005,5.399],[1006,4.551],[1007,6.002],[1008,3.390],[1009,5.050],[20,4.040],
+    [30,3.808],
+  ]),
 ];
 
 // One schedule for the whole band. Retuning and mast outages never restart a call.
@@ -35,11 +75,13 @@ export function schedule(random=Math.random){
       turns:conversations[Math.floor(random()*conversations.length)]};
   }
   let event=pick(6);
-  let next=event.start+50+20*random();
+  // Keep the usual cadence when possible, with at least five seconds of clear air.
+  const interval=()=>Math.max(50+20*random(),airtime(event.turns)+5);
+  let next=event.start+interval();
   return (time:number)=>{
     while(time>=next){
       event=pick(next);
-      next+=50+20*random();
+      next+=interval();
     }
     return event;
   };
@@ -72,9 +114,12 @@ export function spectrum(time:number,seed:number,road:number,charge:Charge,event
   let phase=time-event.start;
   const turn=event.turns.find(({duration})=>{
     if(phase<duration) return true;
-    phase-=duration+1.2;
+    phase-=duration+turnaround;
     return false;
   });
+  // Only preload the current and following turn, even for multi-minute calls.
+  const index=turn ? event.turns.indexOf(turn) : event.turns.length;
+  const upcoming=event.turns.slice(index,index+2);
   const idle={distance:0,path:charge(0,road),strength:0};
   return Array.from({length:channels},(_,i)=>{
     const tx=i+1===event.channel && phase>=0 ? turn : undefined;
@@ -84,7 +129,7 @@ export function spectrum(time:number,seed:number,road:number,charge:Charge,event
     const noise=.035+.055*ripple+(1-link.path)**2*(.16+.18*Math.sin(time*1.7+i)**2);
     const carrier=power*link.strength*(.92+.08*Math.cos(phase*4+i));
     const received=carrier>noise+.09;
-    return {...link,name,phase,clip:tx?.clip,turns:event.turns,noise,level:received?carrier:noise,received};
+    return {...link,name,phase,clip:tx?.clip,upcoming,noise,level:received?carrier:noise,received};
   });
 }
 

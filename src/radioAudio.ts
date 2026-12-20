@@ -23,6 +23,7 @@ export function radioAudio(ctx:AudioContext, output:GainNode, noise:AudioBuffer)
       const response=await fetch(`./radio/${id}.wav`);
       if(!response.ok) throw Error(response.statusText);
       clips.set(id,await ctx.decodeAudioData(await response.arrayBuffer()));
+      if(clips.size>6) clips.delete(clips.keys().next().value!);
       pending.delete(id);
     } catch(error) {
       console.warn("Radio clip unavailable",id,error);
@@ -33,8 +34,8 @@ export function radioAudio(ctx:AudioContext, output:GainNode, noise:AudioBuffer)
   let source:AudioBufferSourceNode|undefined, playing=0, start=0;
   return (band:ReturnType<typeof spectrum>[number]|undefined)=>{
     const now=ctx.currentTime;
-    // Buffer both voices before the first call, including while scanning.
-    if(band) for(const {clip} of band.turns){
+    // Keep a small rolling cache while scanning.
+    if(band) for(const {clip} of band.upcoming){
       if(!pending.has(clip) && !clips.has(clip)) void load(clip);
     }
     const id=band?.clip ?? 0;

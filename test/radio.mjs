@@ -9,7 +9,7 @@ test("ten channels wrap and remap legacy channel saves",()=>{
   assert.equal(tune(0),10);
 });
 
-test("one random channel per exchange, with 50 to 70 seconds between starts",()=>{
+test("short exchanges pick a random channel, with 50 to 70 seconds between starts",()=>{
   const draws=[0,0,0,.999,0,.999,0,.1,.5];
   const at=schedule(()=>draws.shift());
   assert.equal(at(6).channel,1);
@@ -23,7 +23,7 @@ test("one random channel per exchange, with 50 to 70 seconds between starts",()=
 test("a call, reply and sign-off share one channel with silence between turns",()=>{
   const event={start:6,channel:8,turns:conversations[0]};
   const listen=t=>spectrum(t,1,0,()=>.75,event).filter(b=>b.received);
-  for(const t of [5,11,16.3,22,55]) assert.equal(listen(t).length,0);
+  for(const t of [5,11,16.3,55]) assert.equal(listen(t).length,0);
   assert.deepEqual([7,12,18].map(t=>listen(t).map(b=>b.clip)),[[1],[11],[21]]);
   assert.equal(spectrum(12,1,0,()=>.75,event)[7].name,"Cedar");
   assert.notEqual(listen(7)[0].distance,listen(12)[0].distance);
@@ -36,7 +36,7 @@ test("the survey team can fall below the noise floor while North Point gets thro
 });
 
 import {ionosphere} from "../src/atmosphere.ts";
-import {propagation,conversations,schedule} from "../src/radio.ts";
+import {propagation,conversations,schedule,airtime} from "../src/radio.ts";
 import {readFileSync} from "node:fs";
 
 test("distance attenuates a carrier and depleted mid-path charge can erase it",()=>{
@@ -64,4 +64,23 @@ test("each transmission matches a mono PCM recording",()=>{
     assert.equal(data.readUInt16LE(22),1);
     assert.ok(Math.abs(data.readUInt32LE(40)/data.readUInt32LE(28)-duration)<.01);
   });
+});
+
+test("every conversation lasts 30 seconds to five minutes with alternating speakers",()=>{
+  for(const turns of conversations){
+    assert.ok(airtime(turns)>=30 && airtime(turns)<=300);
+    turns.forEach((turn,i)=>assert.equal(turn.source,turns[i%2].source));
+  }
+});
+
+test("long calls keep the channel through the final word and release it after a break",()=>{
+  const at=schedule(()=>.65);
+  const event=at(6);
+  const end=event.start+airtime(event.turns);
+  assert.ok(end>240);
+  assert.equal(at(end+4),event);
+  const band=spectrum(end-.1,0,0,()=>1,event)[event.channel-1];
+  assert.equal(band.clip,event.turns.at(-1).clip);
+  assert.ok(band.received);
+  assert.equal(at(end+5).start,end+5);
 });
