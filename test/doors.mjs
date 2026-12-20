@@ -59,3 +59,45 @@ test("the latest individual or group command wins, including after manual operat
   doors.step(p,-1,0,1);
   assert.equal(door.open, 0);
 });
+
+test("Skitter proximity cannot reverse a manual close or a lock", () => {
+  const doors = new CabDoors();
+  const away = {deck:1,x:0,z:0};
+  for (const door of doors.leaves) {
+    assert.equal(door.mode,"Auto");
+    const p = {deck:door.deck,x:door.x,z:door.z};
+    p[door.axis] += .17;
+    const approach = () => {
+      doors.sense(p,-1,-1,true);
+      doors.step(away,0,0,1/60);
+    };
+    for (const mode of ["Manual","Locked"]) {
+      door.setMode("Auto");
+      for(let i=0;i<20;i++) approach();
+      assert.equal(door.open,1);
+      door.setMode(mode);
+      if (mode === "Manual") {
+        door.toggleManual();
+        doors.step(away,0,0,2);
+        assert.equal(door.open,1);
+        door.toggleManual();
+      }
+      for(let i=0;i<60;i++) approach();
+      assert.equal(door.open,0,door.name);
+    }
+  }
+});
+
+test("a closing cockpit door immediately prevents a Skitter strike from either side",()=>{
+  const doors = new CabDoors();
+  const door = doors.leaves.find(d=>d.name==="Cockpit");
+  const a = {x:0,z:-7.31}, b = {x:0,z:-7.77};
+  door.setMode("Manual");
+  door.toggleManual();
+  doors.step({deck:1,x:0,z:0},0,0,1);
+  assert.ok(!doors.blocksSkitter(a,b,.12));
+  door.toggleManual();
+  assert.ok(doors.blocksSkitter(a,b,.12));
+  door.setMode("Locked");
+  assert.ok(doors.blocksSkitter(b,a,.12));
+});

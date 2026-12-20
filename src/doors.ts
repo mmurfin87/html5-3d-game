@@ -51,8 +51,11 @@ export class CabDoors {
     return nearest;
   }
 
-  sense(p: Position, dx: number, dz: number) {
+  sense(p: Position, dx: number, dz: number, skitter = false) {
     for (const door of this.leaves) {
+      // Only Auto responds to a Skitter. The player safety hold must never
+      // reverse a manual close or a lock for an approaching creature.
+      if (skitter && door.mode !== "Auto") continue;
       const side = door.axis === "x";
       const distance = p[door.axis] - door[door.axis];
       const across = side ? p.z - door.z : p.x - door.x;
@@ -79,6 +82,23 @@ export class CabDoors {
         Math.min(1, door.open + dt * (door.hold || door.manualOpen ? 6 : -3)),
       );
     }
+  }
+
+  // Test the full movement or bite, including commands issued while a leaf
+  // is still sliding. A creature already past the plane can move away.
+  blocksSkitter(from: Pick<Position,"x"|"z">, to: Pick<Position,"x"|"z">, radius: number) {
+    return this.leaves.some(d => {
+      if (d.deck !== 0) return false;
+      const axis = d.axis, cross = axis === "x" ? "z" : "x";
+      const start = from[axis] - d[axis], end = to[axis] - d[axis];
+      if (start * end >= 0 && (Math.abs(end) >= radius || Math.abs(end) >= Math.abs(start)))
+        return false;
+      const t = Math.min(1, start / (start - end));
+      const across = from[cross] + (to[cross] - from[cross])*t - d[cross];
+      if (Math.abs(across) >= 0.5 + radius) return false;
+      return d.mode === "Locked" || (d.mode === "Manual" && !d.manualOpen) ||
+        Math.abs(across - d.slide*d.open) < 0.5 + radius - 1e-8;
+    });
   }
 
   blocks(x: number, z: number, radius: number, deck = 0) {

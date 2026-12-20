@@ -75,3 +75,29 @@ test("a locked side entrance prevents an overhead ambush until unlocked",async()
   advance();
   assert.ok(a.attacking && a.surface===Math.PI);
 });
+
+test("a Skitter waits at a manual entrance until opened and leaves it open",async()=>{
+  const {CabDoors} = await import("../src/doors.ts");
+  const doors = new CabDoors();
+  const door = doors.leaves.find(d=>d.name==="Port fore");
+  door.setMode("Manual");
+  const enemies = horde(new Scene(),[{x:-6,z:-5,count:1,heading:0,skitter:true}]);
+  const player = {deck:0,x:-3,z:-5};
+  const a = enemies.voices[0];
+  function advance(){
+    for(let i=0;i<300;i++){
+      doors.step(player,0,0,1/60);
+      enemies.step(1/60,0,false,undefined,undefined,undefined,undefined,0,player,doors);
+    }
+  }
+  advance();
+  assert.ok(a.climbing && a.x < -4.5 && !a.attacking);
+  assert.equal(door.open,0);
+  door.toggleManual();
+  advance();
+  assert.ok(a.attacking && a.surface===Math.PI);
+  assert.equal(door.open,1);
+  door.toggleManual();
+  advance();
+  assert.equal(door.open,0);
+});

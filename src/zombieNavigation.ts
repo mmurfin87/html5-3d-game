@@ -33,7 +33,7 @@ export function approach(x: number, z: number, heading = Math.atan2(-x, -z)) {
     waypoint: ladderTop,
   };
 }
-type Agent = ReturnType<typeof approach>;
+type Agent = ReturnType<typeof approach> & { skitter?: boolean };
 const clamp = (x: number, min: number, max: number) =>
   Math.max(min, Math.min(max, x));
 
@@ -120,7 +120,7 @@ export function navigation() {
   const boarders: Agent[] = [];
   let climber: Agent | undefined;
   // Accumulate both sides of each pair before anyone moves.
-  function begin(crowd: (Agent & { flight?: unknown; skitter?: boolean })[]) {
+  function begin(crowd: (Agent & { flight?: unknown })[]) {
     cells.clear();
     boarders.length = 0;
     const radius = 4;
@@ -200,11 +200,12 @@ export function navigation() {
         { deck: 0, x: a.x, z: a.z },
         a.waypoint.x - a.x,
         a.waypoint.z - a.z,
+        a.skitter,
       );
       if (a.x === a.waypoint.x && a.z === a.waypoint.z) {
         const dest = route(a.waypoint, deckPlayer);
         if (!dest || (dest.x === a.x && dest.z === a.z)) {
-          a.attacking = true;
+          a.attacking = !a.skitter || (!!deckPlayer && !doors?.blocksSkitter(a,deckPlayer,0.2));
           return;
         }
         a.waypoint = dest;
@@ -223,6 +224,7 @@ export function navigation() {
         return;
       if (
         deckPlayer &&
+        (!a.skitter || !doors?.blocksSkitter(a,deckPlayer,0.2)) &&
         Math.hypot(deckPlayer.x - a.x, deckPlayer.z - a.z) < 0.85 &&
         (deckPlayer.x - a.x) * dx + (deckPlayer.z - a.z) * dz > 0
       ) {
@@ -230,13 +232,9 @@ export function navigation() {
         a.attacking = true;
         return;
       }
-      if (
-        !doors?.blocks(
-          a.x + Math.sign(dx) * step,
-          a.z + Math.sign(dz) * step,
-          0.2,
-        )
-      )
+      const x = a.x + Math.sign(dx) * step, z = a.z + Math.sign(dz) * step;
+      const blocked = a.skitter ? doors?.blocksSkitter(a,{x,z},0.2) : doors?.blocks(x,z,0.2);
+      if (!blocked)
         walk(a, a.waypoint.x, a.waypoint.z, step);
       return;
     }

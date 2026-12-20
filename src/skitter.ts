@@ -51,8 +51,8 @@ export function climb(a: Crawler, step: number, scroll: number, player: Point | 
       a.surface = Math.min(1,(a.y-roadHeight)/0.6)*Math.PI/2;
       a.tuck = Math.max(0,Math.min(1,a.y+0.28));
     } else {
-      doors?.sense({deck:0,x:a.x,z:a.z},-side,0);
-      if (doors?.blocks(a.x-side*step,a.z,0.18)) return true;
+      doors?.sense({deck:0,x:a.x,z:a.z},-side,0,true);
+      if (doors?.blocksSkitter(a,{x:a.x-side*step,z:a.z},0.18)) return true;
       const arrived = toward(side*4,ceiling,-5);
       a.surface = Math.PI/2 * (1+(a.y-0.72)/(ceiling-0.72));
       if (arrived) {
@@ -67,14 +67,14 @@ export function climb(a: Crawler, step: number, scroll: number, player: Point | 
   if (a.x === a.waypoint.x && a.z === a.waypoint.z)
     a.waypoint = route(a.waypoint,target) ?? a.waypoint;
   const dx = a.waypoint.x-a.x, dz = a.waypoint.z-a.z;
-  doors?.sense({deck:0,x:a.x,z:a.z},dx,dz);
+  doors?.sense({deck:0,x:a.x,z:a.z},dx,dz,true);
   if (target && Math.hypot(target.x-a.x,target.z-a.z) < 0.53 &&
-      !doors?.blocks((target.x+a.x)/2,(target.z+a.z)/2,0.12)) {
+      !doors?.blocksSkitter(a,target,0.12)) {
     a.attacking = true;
     a.yaw = Math.atan2(target.x-a.x,target.z-a.z);
   } else if (dx || dz) {
     a.yaw = Math.atan2(dx,dz);
-    if (!doors?.blocks(a.x+Math.sign(dx)*step,a.z+Math.sign(dz)*step,0.16))
+    if (!doors?.blocksSkitter(a,{x:a.x+Math.sign(dx)*step,z:a.z+Math.sign(dz)*step},0.16))
       toward(a.waypoint.x,ceiling,a.waypoint.z);
   }
   return true;
