@@ -1,6 +1,6 @@
 import { wildlife } from "./wildlife.ts";
 import {radioAudio} from "./radioAudio.ts";
-import { locate, nearbyVoice, type Listener, type Threat } from "./acoustics.ts";
+import { airLevels, locate, nearbyVoice, type Listener, type Threat } from "./acoustics.ts";
 import { tires, axleHeight } from "./tires.ts";
 import type { Journey } from "./power.ts";
 import type { Weather } from "./weather.ts";
@@ -161,8 +161,6 @@ function createMixer() {
     const {hours, surface, type} = w.local;
     const {birds, chorus, crickets, owls} = wildlife(j.hour, hours, surface.temperature, w.strength, breeze);
     const exposure = 0.12 + 0.88 * openness;
-    const swell = 0.55 + 0.25 * Math.sin(now * 0.73) + 0.2 * Math.sin(now * 1.91);
-    rustle(1050 + 1500 * openness, exposure * breeze * swell * (0.11 + w.strength * 0.08), 0.6 * Math.sin(now * 0.32));
     if (type === "Snow" && w.strength && now >= nextSnow) {
       hit(2100 + openness * 1900, w.strength * (0.035 + openness * 0.04), 0.31, true, 0, Math.random()*2-1, 0.045);
       nextSnow = now + 0.16 + Math.random() * 0.65;
@@ -228,12 +226,14 @@ function createMixer() {
     motor(52 + 72 * speed, drive * 0.054);
     harmonic(104 + 144 * speed, drive * 0.032 * rear.gain, rear.pan);
     road(95 + 290 * openness, Math.sqrt(speed) * (0.32 + openness * 0.18));
-    fan(deck === -1 ? 960 : engineering ? 360 : 510, outside ? 0 : engineering ? 0.18 : 0.06);
     hum(engineering ? 60 : 120, outside ? 0 : engineering ? 0.029 : 0.009);
     const {surface, gust, type} = w.local;
     const breeze = Math.min(1, Math.hypot(surface.east, surface.forward) * gust / 90 + speed * 0.38);
     outdoors(j, w, openness, breeze);
-    wind(240 + breeze * 490, (0.05 + breeze * 0.42) * (0.09 + openness), doorway);
+    const air = airLevels(breeze, now, openness, outside, engineering);
+    fan(deck === -1 ? 960 : engineering ? 360 : 510, air.fan);
+    wind(240 + breeze * 490, air.wind, doorway);
+    rustle(1050 + 1500 * openness, air.rustle * (0.11 + w.strength * 0.08), 0.6 * Math.sin(now * 0.32));
     const wet = type === "Snow" ? 0 : w.strength;
     rain(660 + openness * 3100 + (glass ? 1140 : 0), wet * (0.14 + openness * 0.1));
     if (wet) wetUntil = now + 12;

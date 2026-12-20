@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { locate, nearbyVoice } from "../src/acoustics.ts";
+import { airLevels, locate, nearbyVoice } from "../src/acoustics.ts";
 
 const ear = { x: 3, y: 1, z: 2, rightX: 1, rightZ: 0 };
 test("stereo follows the view and distance includes vertical separation", () => {
@@ -36,4 +36,17 @@ test("cold nights retain owls, storms silence wildlife", () => {
   assert.ok(wildlife(0, 12, 20, 0, 0).crickets > 0);
   assert.equal(wildlife(0, 12, 20, 1, 0).owls, 0);
   assert.equal(wildlife(12, 12, 20, 0, 1).birds, 0);
+});
+
+test("calm air is silent outside and leaves only reduced ventilation indoors", () => {
+  assert.deepEqual(airLevels(0, 1, 1, true, false), {wind: 0, rustle: 0, fan: 0});
+  assert.deepEqual(airLevels(0, 1, 0, false, false), {wind: 0, rustle: 0, fan: 0.015});
+  assert.equal(airLevels(0, 1, 0, false, true).fan, 0.045);
+});
+
+test("rustling has quiet intervals and peak storm wind retains its gain", () => {
+  const outside = (time) => airLevels(1, time, 1, true, false);
+  assert.ok(outside(1).rustle > 0);
+  assert.equal(outside(6).rustle, 0);
+  assert.equal(outside(6).wind, 0.47 * 1.09);
 });
