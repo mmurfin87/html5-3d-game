@@ -134,7 +134,7 @@ export function conditions(seed: number, time: number, hour: number, x: number, 
   const sight = visibility(mm, type==="Snow", Math.hypot(s.east,s.forward)*(1+.6*gustScale), fog, time);
   sight.metres = Math.min(sight.metres,1200/(1+95*rotation));
   sight.veil = Math.max(sight.veil,rotation);
-  return {...a, sight, funnel, nearest, stage, rotation, dew:s.temperature-(100-s.humidity)/5, cloud:cover, fog, type, mm, strength,
+  return {...a, hour, sight, funnel, nearest, stage, rotation, dew:s.temperature-(100-s.humidity)/5, cloud:cover, fog, type, mm, strength,
     charge, gust, irradiance, hours, ground:a.climate.temperature*.55+s.temperature*.45};
 }
 export type Conditions = ReturnType<typeof conditions>;

@@ -236,6 +236,8 @@ Keep instruments readable as the world disappears. Target 300–600 m in light r
 
 **Simulation.** Evaluate rotation at age 12 using shear, moisture, charge and buoyancy. A vortex follows its parent cell and contributes a tangential wind field, pressure deficit and visibility loss. Render the nearest funnel and debris, with a wind roar inside 500 m. The severe map displays electrical charge in violet, rotating cells in gold and the latest strike in white for 30 climate seconds.
 
+Sample precipitation at the vortex so a driver outside the rain can see curtains around the funnel. At touchdown, a soft shadow anchors a skirt of dust on dry ground. Rain suppresses dust and shifts its color toward spray. Regional snow cover turns the plume pale and reduces visible debris. Stronger shear lifts more fragments higher in two spirals. Solid fragments disappear in ground fog before the suspended plume. Reduced motion freezes the curtains and plume and hides fragments.
+
 Resolve the nearest active charged cell within 1.2 km on climate ticks, with at least nine climate seconds between strikes. A ground leader within 72 m can attach to greenhouse framing or an exposed solar section. Record the component and world coordinates without applying damage. Thunder travels at 343 m/s. At accelerated time throttle sound and flashes independently from the recorded discharge. Reduced motion hides bolts, flashes, funnel rotation and debris.
 
 Spring and summer favor charged storms, hail and rare rotating cells. Track lightning origin, endpoint, time, intensity and exposed component hit. Include cloud flashes, ground strikes, vehicle strikes and distance-delayed thunder. Keep real-time flash limits and reduced-motion suppression even at 8×.

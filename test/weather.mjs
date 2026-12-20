@@ -263,3 +263,37 @@ test("dust builds at touchdown, lingers briefly after lift-off and respects redu
   assert.equal(sample(111),0);
   assert.equal(dust.visible,false);
 });
+
+test("the touchdown blends dust, rain and rising debris with core conditions",()=>{
+  const scene=new Scene();
+  const render=funnel(scene);
+  const [,debris,dust,curtain,shadow]=scene.children[0].children;
+  const w=new Weather();
+  w.seed=w.stormSeed=123;
+  w.trigger("Tornado",0,0);
+  w.step(35,1,1,12);
+  const cell=w.cells[0];
+
+  // Keep the observer's weather fixed while varying the vortex's cell.
+  cell.peak=0;
+  render(w,0,false);
+  const dry=dust.material.uniforms.density.value;
+  const strong=debris.count;
+  assert.ok(dry>0 && shadow.visible && !curtain.visible);
+  cell.peak=30;
+  cell.shearBoost=0;
+  render(w,0,false);
+  assert.ok(curtain.visible && curtain.material.uniforms.density.value>0);
+  assert.ok(dust.material.uniforms.density.value<dry);
+  assert.ok(debris.count<strong);
+  const bare=debris.material.opacity;
+  const y=debris.instanceMatrix.array[13];
+  w.snow.at(-1).depth=.05;
+  w.step(.1,1,1,12);
+  render(w,0,false);
+  assert.equal(dust.material.uniforms.snow.value,1);
+  assert.ok(debris.material.opacity<bare && debris.instanceMatrix.array[13]>y);
+  render(w,0,true);
+  assert.equal(curtain.material.uniforms.clock.value,0);
+  assert.equal(debris.visible,false);
+});

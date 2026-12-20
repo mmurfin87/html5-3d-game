@@ -1,4 +1,5 @@
-import { tornadoDust } from "./tornadoDust.ts";
+import { tornadoShadow } from "./tornadoShadow.ts";
+import { tornadoDust, rainCurtain } from "./tornadoDust.ts";
 import * as T from "three";
 import type { Strike } from "./severe.ts";
 import type { Weather } from "./weather.ts";
@@ -72,19 +73,21 @@ export function funnel(scene:T.Scene) {
     new T.MeshLambertMaterial({color:0x574638,transparent:true,depthWrite:false}),100);
   // Fog-colored opaque flecks would stand out against the darker plume.
   debris.material.onBeforeCompile=shader=>{
-    shader.fragmentShader=shader.fragmentShader.replace("#include <fog_fragment>",`
+    shader.vertexShader="varying float lift;\n"+shader.vertexShader.replace("#include <begin_vertex>",`
+      #include <begin_vertex>
+      lift=smoothstep(1.,12.,instanceMatrix[3].y);
+    `);
+    shader.fragmentShader="varying float lift;\n"+shader.fragmentShader.replace("#include <fog_fragment>",`
       #ifdef USE_FOG
-        gl_FragColor.a *= 1.-smoothstep(fogNear,fogFar,vFogDepth);
+        gl_FragColor.a *= 1.-(1.-.38*lift)*smoothstep(fogNear,fogFar,vFogDepth);
       #endif
     `);
   };
-  const matrix=new T.Matrix4();
-  for(let i=0;i<100;i++){
-    const angle=i*2.4, height=(i%19)**2/26, radius=6+i%11+height*.3;
-    debris.setMatrixAt(i,matrix.makeRotationX(i).setPosition(Math.cos(angle)*radius,height,Math.sin(angle)*radius));
-  }
-  const dust=tornadoDust();
-  group.add(debris,dust.mesh);
+  debris.frustumCulled=false;
+  const matrix=new T.Matrix4(), scale=new T.Vector3();
+  const dust=tornadoDust(), curtain=rainCurtain();
+  group.add(debris,dust.mesh,curtain.mesh);
+  const shadow=tornadoShadow(group);
   return (w:Weather,road:number,reduced:boolean)=>{
     const {funnel:v, sight}=w.local;
     group.visible=false;
@@ -101,14 +104,41 @@ export function funnel(scene:T.Scene) {
     const range=80+2.5*sight.metres;
     material.opacity=.94*v.depth*(1-T.MathUtils.smoothstep(distance,2400,3000)) /
       (1+(distance/range)**2);
-    const plume=v.dust*(1-T.MathUtils.smoothstep(distance,160,360)) /
+    // Sample the storm's core even when the observer is in clear air.
+    const core=w.sample(w.local.hour,v.x,v.y);
+    const wet=core.type==="Snow" ? 0 : Math.min(1,Math.sqrt(core.mm/24));
+    const snow=T.MathUtils.smoothstep(w.snow.at(-1)!.depth,0,.04);
+    const strength=v.power*(.45+.55*T.MathUtils.smoothstep(core.shear,40,110));
+    const clock=reduced ? 0 : w.climateTime;
+    const plume=v.dust*(1-T.MathUtils.smoothstep(distance,240,600)) /
       (1+(distance/(120+2*sight.metres))**2);
+    shadow(plume);
     dust.mesh.visible=plume>0;
-    dust.uniforms.density.value=plume*.58;
-    dust.uniforms.clock.value=reduced?0:w.climateTime;
+    dust.uniforms.density.value=plume*(.88-.56*wet)*(1+.25*snow);
+    dust.uniforms.clock.value=clock;
+    dust.uniforms.wet.value=wet;
+    dust.uniforms.snow.value=snow;
+    curtain.uniforms.clock.value=clock;
+    curtain.uniforms.density.value=wet*material.opacity*.43;
+    curtain.mesh.visible=curtain.uniforms.density.value>0;
+
+    // Fragments spiral up in two loose streams. Taper their size at
+    // launch and release so the periodic animation has no visible reset.
     debris.visible=v.depth===1 && plume>0 && !reduced;
-    debris.material.opacity=plume;
-    debris.rotation.y=-w.climateTime*3;
+    if(!debris.visible) return;
+    debris.material.opacity=plume*strength*(1-.55*snow);
+    debris.count=Math.round(28+72*strength);
+    for(let i=0;i<debris.count;i++){
+      const seed=(i*.75487766)%1;
+      const age=(i*.618034+clock*.28)%1;
+      const angle=clock*3.2+(i%2)*Math.PI-age*6+seed*1.35;
+      const height=age*(6+strength*24)*(1-.38*seed);
+      const radius=5+seed*5+height*.19;
+      const size=(.36+seed)*Math.min(1,age*12,(1-age)*5);
+      matrix.makeRotationX(i+age*21).scale(scale.setScalar(size));
+      debris.setMatrixAt(i,matrix.setPosition(Math.cos(angle)*radius,height,Math.sin(angle)*radius));
+    }
+    debris.instanceMatrix.needsUpdate=true;
   };
 }
 
