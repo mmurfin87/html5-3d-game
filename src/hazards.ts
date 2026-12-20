@@ -1,0 +1,141 @@
+import * as T from "three";
+import { vortex, type Strike } from "./severe.ts";
+import type { Weather } from "./weather.ts";
+
+// Distances beyond the terrain draw radius are projected onto the horizon.
+function project(x:number,y:number,height:number,road:number) {
+  const scale = Math.min(1,240/Math.max(1,Math.hypot(x,y-road)));
+  return new T.Vector3(x*scale/1.8,height*scale/1.8-4.4,(road-y)*scale/1.8);
+}
+
+function channel(event:Strike,road:number) {
+  const start=project(event.originX,event.originY,175,road);
+  const end=project(event.x,event.y,event.altitude,road);
+  const points:T.Vector3[]=[];
+  let previous=start;
+  for(let i=1;i<=26;i++) {
+    const p=start.clone().lerp(end,i/26);
+    if(i<26) {
+      p.x+=Math.sin(event.time+i*13.7)*2.4;
+      p.z+=Math.cos(event.time+i*9.2)*2;
+    }
+    points.push(previous,p);
+    if(i%5===0) points.push(p,p.clone().add(new T.Vector3(i%2?5:-6,-5,3)));
+    previous=p;
+  }
+  return new T.BufferGeometry().setFromPoints(points);
+}
+
+function funnel(scene:T.Scene) {
+  const group=new T.Group();
+  scene.add(group);
+  const material=new T.MeshBasicMaterial({transparent:true,depthWrite:false,fog:false,
+    side:T.DoubleSide,vertexColors:true});
+  const geometry=new T.CylinderGeometry(1,1,1,32,28,true);
+  const pos=geometry.attributes.position;
+  const colors=[];
+  for(let i=0;i<pos.count;i++){
+    const h=pos.getY(i)+.5, angle=Math.atan2(pos.getZ(i),pos.getX(i));
+    const band=Math.sin(5*angle+31*h);
+    const radius=(4+7*h+21*h**5)*(1+.08*band);
+    pos.setXYZ(i,radius*Math.cos(angle)+5*Math.sin(h*5),h*77,radius*Math.sin(angle));
+    const shade=.095+.048*band+.08*h;
+    colors.push(shade,shade*1.1,shade*1.2);
+  }
+  geometry.setAttribute("color",new T.Float32BufferAttribute(colors,3));
+  const cone=new T.Mesh(geometry,material);
+  group.add(cone);
+  const debris=new T.InstancedMesh(new T.BoxGeometry(.55,.32,.75),
+    new T.MeshBasicMaterial({color:0x574638}),100);
+  const matrix=new T.Matrix4();
+  for(let i=0;i<100;i++){
+    const angle=i*2.4, height=(i%19)**2/26, radius=6+i%11+height*.3;
+    debris.setMatrixAt(i,matrix.makeRotationX(i).setPosition(Math.cos(angle)*radius,height,Math.sin(angle)*radius));
+  }
+  group.add(debris);
+  return (w:Weather,road:number,reduced:boolean)=>{
+    const a=w.local;
+    group.visible=false;
+    if(a.nearest>3000) return;
+    for(const c of w.cells) {
+      if(!c.spin) continue;
+      const v=vortex(c,w.climateTime%1);
+      if(Math.abs(Math.hypot(v.x,v.y-road)-a.nearest)>.01 || !v.depth) continue;
+      group.visible=true;
+      group.position.copy(project(v.x,v.y,0,road));
+      group.scale.setScalar(Math.min(1,240/Math.max(1,a.nearest)));
+      cone.position.y=77*(1-v.depth);
+      cone.scale.y=v.depth;
+      cone.rotation.y=reduced?0:-w.climateTime*1.7;
+      material.opacity=.88*Math.min(1,a.sight.metres*2/Math.max(1,a.nearest))*v.depth;
+      debris.visible=v.depth===1 && a.nearest<220 && !reduced;
+      debris.rotation.y=-w.climateTime*3;
+      break;
+    }
+  };
+}
+
+function stormAudio() {
+  let nextThunder=0;
+  let context:AudioContext|undefined, noise:AudioBuffer, roar:GainNode;
+  function enable() {
+    if(!window.AudioContext || context) return;
+    const ctx=context=new AudioContext();
+    noise=ctx.createBuffer(1,ctx.sampleRate*3,ctx.sampleRate);
+    const data=noise.getChannelData(0);
+    for(let i=0;i<data.length;i++) data[i]=Math.random()*2-1;
+    const loop=ctx.createBufferSource(), filter=ctx.createBiquadFilter();
+    loop.buffer=noise;
+    loop.loop=true;
+    filter.frequency.value=230;
+    roar=ctx.createGain();
+    roar.gain.value=0;
+    loop.connect(filter).connect(roar).connect(ctx.destination);
+    loop.start();
+  }
+  // A paused game stops rendering, so explicitly silence the looping wind.
+  const menu=document.getElementById("manage");
+  if (menu) new MutationObserver(()=>{
+    if (context && menu.hasAttribute("open"))
+      roar.gain.setTargetAtTime(0,context.currentTime,.1);
+  }).observe(menu,{attributeFilter:["open"]});
+  window.addEventListener("pointerdown",enable,{once:true});
+  window.addEventListener("keydown",enable,{once:true});
+  return (distance:number,strike?:Strike,road=0)=>{
+    const ctx=context;
+    if(!ctx) return;
+    roar.gain.setTargetAtTime(.36*Math.max(0,1-distance/500),ctx.currentTime,.15);
+    if(!strike || ctx.currentTime<nextThunder) return;
+    nextThunder=ctx.currentTime+1.5;
+    const d=Math.hypot(strike.x,strike.y-road,strike.altitude);
+    const start=ctx.currentTime+d/343;
+    const source=ctx.createBufferSource(), filter=ctx.createBiquadFilter(), amp=ctx.createGain();
+    source.buffer=noise;
+    filter.frequency.setValueAtTime(230+2400/(1+d/60),start);
+    filter.frequency.exponentialRampToValueAtTime(95,start+.7);
+    amp.gain.setValueAtTime(.6*strike.intensity/(1+d/300),start);
+    amp.gain.exponentialRampToValueAtTime(.001,start+2.8);
+    source.connect(filter).connect(amp).connect(ctx.destination);
+    source.start(start);
+  };
+}
+
+export function hazards(scene:T.Scene) {
+  const wind=funnel(scene), sound=stormAudio();
+  const bolt=new T.LineSegments(new T.BufferGeometry(),
+    new T.LineBasicMaterial({color:0xe2f5ff,fog:false,transparent:true}));
+  scene.add(bolt);
+  let last:Strike|undefined;
+  return (w:Weather,road:number,reduced:boolean)=>{
+    wind(w,road,reduced);
+    const fresh=last!==w.strike && w.strike.time>=0 && w.climateTime-w.strike.time<2;
+    sound(w.local.nearest,fresh?w.strike:undefined,road);
+    last=w.strike;
+    bolt.visible=w.flash>0 && !reduced && w.strike.time>=0;
+    if(bolt.visible && fresh){
+      bolt.geometry.dispose();
+      bolt.geometry=channel(w.strike,road);
+    }
+    bolt.material.opacity=w.flash;
+  };
+}

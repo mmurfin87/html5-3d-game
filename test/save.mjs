@@ -149,3 +149,18 @@ test("cell snapshots are independent, validated and resume without rerolling", (
   Object.assign(save.weather,{clearFor:2,duration:0,age:0,severe:false,direction:1});
   assert.deepEqual(decode(JSON.stringify(save)).weather.cells,[]);
 });
+
+test("rotation and strikes survive reload, older cells migrate without rotation",()=>{
+  const save=snapshot();
+  const w=new Weather();
+  w.trigger("Tornado",0,0);
+  w.step(36,1,1,12);
+  save.weather=structuredClone({...w});
+  const loaded=decode(JSON.stringify(save));
+  assert.equal(loaded.weather.cells[0].spin,true);
+  assert.deepEqual(loaded.weather.strike,w.strike);
+  delete save.weather.strike;
+  for(const cell of save.weather.cells)
+    for(const key of ["spin","airMass","windTarget","shearBoost"]) delete cell[key];
+  assert.equal(decode(JSON.stringify(save)).weather.cells[0].spin,false);
+});

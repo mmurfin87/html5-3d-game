@@ -1,3 +1,4 @@
+import { discharge, disturbance, strikeModel, type Scenario } from "./severe.ts";
 import { conditions, evolve, type Cell } from "./fronts.ts";
 
 export class Weather {
@@ -7,7 +8,19 @@ export class Weather {
   stormSeed = this.seed;
   cells: Cell[] = [];
   drift = 0;
+  strike = {...strikeModel};
   flash = 0;
+  trigger(kind: Scenario, x: number, y: number) {
+    if (this.cells.length>=96) return false;
+    this.cells.push(disturbance(kind,x,y));
+    return true;
+  }
+  get warning() {
+    const a=this.local;
+    if (this.strike.time>=0 && this.climateTime-this.strike.time<6 &&
+        !["Cloud","Ground"].includes(this.strike.target)) return "Lightning hit · "+this.strike.target;
+    return a.nearest<1500 ? a.stage+" · "+Math.round(a.nearest)+" m" : "";
+  }
   nextStrike = 0;
   #local = this.sample(14,0,0);
   get local() { return this.#local; }
@@ -35,25 +48,41 @@ export class Weather {
     this.climateTime = time;
     this.stormSeed = this.seed;
     this.cells = [];
+    this.strike = {...strikeModel};
     for (let t=Math.floor(time)-179;t<=time;t++)
       evolve(this.cells,this.seed,t,(hour+24+(t-time)/10)%24,road,this.#random);
     this.flash = this.nextStrike = 0;
     this.refresh(hour,road);
   }
-  step(dt: number, rate: number, climateRate = 1, hour = 14, road = 0) {
+  step(dt: number, rate: number, climateRate = 1, hour = 14, road = 0, extension = 0) {
     const sim = dt*rate;
     this.elapsed += sim;
     const start = Math.floor(this.climateTime);
     this.climateTime += sim*climateRate;
-    for (let t=start+1;t<=this.climateTime;t++)
-      evolve(this.cells,this.seed,t,hour,road,this.#random);
-    this.refresh(hour,road);
-    this.drift += this.wind*dt;
     this.flash = Math.max(0,this.flash-dt*4);
     this.nextStrike -= dt;
-    if (this.local.charge>.4 && this.strength>.45 && this.nextStrike<=0) {
-      this.flash = 1;
-      this.nextStrike = 6+(this.seed%801)/100;
+    for (let t=start+1;t<=this.climateTime;t++) {
+      evolve(this.cells,this.seed,t,hour,road,this.#random);
+      // Physical strikes use climate time. Flash limits use real seconds.
+      if (this.strike.time>=0 && t-this.strike.time<9) continue;
+      let source: Cell | undefined, range=1200;
+      for (const c of this.cells) {
+        const distance=Math.hypot(c.x,c.y-road);
+        if (distance<range && c.age>=14 && c.life-c.age>8 && c.charge>.55 && c.peak>0) {
+          range=distance;
+          source=c;
+        }
+      }
+      if (source) {
+        this.strike=discharge(source,t,road,extension,this.#random);
+        source.charge *= .91;
+        if (this.nextStrike<=0) {
+          this.flash=1;
+          this.nextStrike=6+(this.seed%801)/100;
+        }
+      }
     }
+    this.refresh(hour,road);
+    this.drift += this.wind*dt;
   }
 }

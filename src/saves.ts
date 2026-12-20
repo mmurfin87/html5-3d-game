@@ -1,3 +1,4 @@
+import { strikeModel } from "./severe.ts";
 import { turretEntries, wallKey } from "./walls.ts";
 import { Journey } from "./power.ts";
 import { cellModel } from "./fronts.ts";
@@ -50,7 +51,7 @@ export function capture(
     savedAt: Date.now(),
     layout: getLayout(),
     journey: { ...j, throttle: 0 },
-    weather: { ...weather, cells: structuredClone(weather.cells) },
+    weather: { ...weather, strike: {...weather.strike}, cells: structuredClone(weather.cells) },
     settings,
     player: { ...w.p },
     route: w.route ? structuredClone(w.route) : null,
@@ -123,10 +124,19 @@ export function decode(raw: string): Save {
     for (const key of ["clearFor","duration","age","severe","direction"]) Reflect.deleteProperty(s.weather,key);
     s.weather.cells = [];
   }
+  if (s.weather && !Object.hasOwn(s.weather,"strike")) {
+    s.weather.strike = {...strikeModel};
+    check(Array.isArray(s.weather.cells));
+    for (const c of s.weather.cells)
+      Object.assign(c,{airMass:0,windTarget:0,shearBoost:0,spin:false});
+  }
   fields(s.weather, new Weather());
+  fields(s.weather.strike,strikeModel);
+  check(within(s.weather.strike.intensity,0,1) && s.weather.strike.target.length<40);
   check(Array.isArray(s.weather.cells) && s.weather.cells.length <= 96);
   for (const c of s.weather.cells) {
     fields(c,cellModel);
+    check(within(c.airMass,-50,50) && within(c.windTarget,0,100) && within(c.shearBoost,0,110));
     check(within(c.life,1,180) && within(c.age,0,c.life) && within(c.radius,1,3000)
       && within(c.moisture,0,1) && within(c.charge,0,1) && within(c.peak,0,200));
   }

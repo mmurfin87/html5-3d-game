@@ -1,8 +1,10 @@
+import { vortex } from "./severe.ts";
 import { visibility } from "./visibility.ts";
 import { atmosphere, elevation } from "./atmosphere.ts";
 
 const unit = (n: number) => Math.max(0, Math.min(1, n));
 export const cellModel = {
+  airMass:0, windTarget:0, shearBoost:0, spin:false,
   x: 0, y: 0, vx: 0, vy: 0, radius: 1200, age: 0, life: 120, moisture: 1, charge: 0, peak: 20,
 };
 export type Cell = typeof cellModel;
@@ -33,13 +35,22 @@ export function evolve(cells: Cell[], seed: number, time: number, hour: number, 
     const c = cells[i];
     c.x += c.vx;
     c.y += c.vy;
-    const {upper, moisture, instability} = environment(seed,time,hour,c.x,c.y);
-    c.vx = upper.east/3.6;
-    c.vy = upper.forward/3.6;
+    const {upper, moisture, instability, shear} = environment(seed,time,hour,c.x,c.y);
+    const mixing = c.airMass ? .008 : 1;
+    c.vx += (upper.east/3.6-c.vx)*mixing;
+    c.vy += (upper.forward/3.6-c.vy)*mixing;
     c.age++;
     const loss = .45 + c.peak/140 - .35*moisture;
     c.moisture = unit(c.moisture - loss/c.life);
-    c.charge = unit(c.charge + (instability*c.moisture - .18)/40);
+    // The injected column has a 43°C lapse, but cold surface air still
+    // suppresses convection. Evaluate rotation only after the updraft builds.
+    const buoyancy = c.airMass ? unit((c.airMass+2)/18) : instability;
+    c.charge = unit(c.charge + (buoyancy*c.moisture - .18)/40);
+    if (c.age===152) c.spin=false;
+    if (c.age===12 && c.life>=65 && c.charge>.48 && c.moisture>.55 &&
+        shear+c.shearBoost>48 && buoyancy>.39) {
+      c.spin = random() < unit(.58+c.shearBoost/100);
+    }
     if (c.age >= c.life || Math.abs(c.y-road)>9000 || Math.abs(c.x)>9000) cells.splice(i,1);
   }
   if (time % 12 !== 0) return;
@@ -50,7 +61,7 @@ export function evolve(cells: Cell[], seed: number, time: number, hour: number, 
     const potential = a.moisture * a.lift;
     if (potential < .09 || random() > .23*potential || cells.length >= 96 ||
         cells.some(c => Math.hypot(c.x-x,c.y-y)<1500)) continue;
-    cells.push({x,y,vx:a.upper.east/3.6,vy:a.upper.forward/3.6,age:0,radius:950+random()*1050,life:65+Math.floor(random()*116),
+    cells.push({...cellModel,x,y,vx:a.upper.east/3.6,vy:a.upper.forward/3.6,age:0,radius:950+random()*1050,life:65+Math.floor(random()*116),
       moisture:.65+.35*a.moisture,charge:a.instability,
       peak: (8+random()*34+48*a.instability)*(.5+potential)});
   }
@@ -60,14 +71,40 @@ export function conditions(seed: number, time: number, hour: number, x: number, 
   const a = environment(seed,time,hour,x,y);
   const s = a.surface;
   const fraction = time-Math.floor(time);
+  let east=0, forward=0;
+  let nearest = Infinity, stage = "", rotation = 0;
   let water = unit((a.cloud-.55)*2)*a.lift*3;
   let charge = 0, cover = a.cloud, core = 0;
   for (const c of cells) {
     const d = Math.hypot(x-c.x-fraction*c.vx,y-c.y-fraction*c.vy)/c.radius;
+    if (c.spin) {
+      const v = vortex(c,fraction);
+      const dx=x-v.x, dy=y-v.y, distance=Math.hypot(dx,dy);
+      if (v.depth>0 && distance<nearest) {
+        nearest=distance;
+        stage=v.stage;
+      }
+      const force = v.power/(1+(distance/85)**2);
+      rotation = Math.max(rotation,force);
+      s.pressure -= 46*force;
+      const angular = 142*force/Math.max(18,distance);
+      east -= dy*angular;
+      forward += dx*angular;
+    }
     if (d>=1.4) continue;
     const age = c.age+fraction;
     const envelope = unit(Math.min(age/18,(c.life-age)/28));
     const weight = envelope*unit(1-d*d);
+    if (c.airMass) {
+      const mix = envelope*unit((1-d)*2);
+      s.temperature += (c.airMass-s.temperature)*mix;
+      s.humidity += (100-s.humidity)*mix;
+      s.east += (c.windTarget-s.east)*mix;
+      s.forward *= 1-mix;
+      a.upper.temperature += (c.airMass-43-a.upper.temperature)*mix;
+      a.shear += c.shearBoost*mix;
+      if (!c.peak) water *= 1-mix;
+    }
     const pulse = .78+.22*Math.sin(age*.29+c.life);
     const rain = c.peak*c.moisture*weight*weight*pulse;
     water += rain;
@@ -75,6 +112,8 @@ export function conditions(seed: number, time: number, hour: number, x: number, 
     cover = Math.max(cover, envelope*unit(1.4-d));
     core = Math.max(core,weight);
   }
+  s.east += east;
+  s.forward += forward;
   const mm = water < .1 ? 0 : Math.min(120,water);
   const strength = unit(Math.sqrt(mm/40));
   s.temperature -= 4*strength;
@@ -91,7 +130,9 @@ export function conditions(seed: number, time: number, hour: number, x: number, 
   const transmission = (1-.75*cover*cover)*(1-.85*strength)*(1-.35*fog);
   const irradiance = 1000*Math.max(0,elevation(hour,hours))*Math.min(1,.25+hours/21)*transmission;
   const sight = visibility(mm, type==="Snow", Math.hypot(s.east,s.forward)*(1+.6*gustScale), fog, time);
-  return {...a, sight, dew:s.temperature-(100-s.humidity)/5, cloud:cover, fog, type, mm, strength,
+  sight.metres = Math.min(sight.metres,1200/(1+95*rotation));
+  sight.veil = Math.max(sight.veil,rotation);
+  return {...a, sight, nearest, stage, rotation, dew:s.temperature-(100-s.humidity)/5, cloud:cover, fog, type, mm, strength,
     charge, gust, irradiance, hours, ground:a.climate.temperature*.55+s.temperature*.45};
 }
 export type Conditions = ReturnType<typeof conditions>;

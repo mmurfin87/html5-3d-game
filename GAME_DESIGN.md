@@ -232,6 +232,12 @@ Keep instruments readable as the world disappears. Target 300–600 m in light r
 
 ### Stage 4 · Severe weather
 
+**Development controls.** Develop seeds a 120-second cell 210 m ahead of the selected world position. A pin is converted to world coordinates once. The cell starts at age zero and mixes with the surrounding upper winds. The presets introduce local air masses, moisture, wind, charge, shear and precipitation potential. They can temporarily produce out-of-season weather without changing the clock. Existing cells keep evolving. Repeated seeds can interact. Saves preserve these cells and the last strike.
+
+**Simulation.** Evaluate rotation at age 12 using shear, moisture, charge and buoyancy. A vortex follows its parent cell and contributes a tangential wind field, pressure deficit and visibility loss. Render the nearest funnel and debris, with a wind roar inside 500 m. The severe map displays electrical charge in violet, rotating cells in gold and the latest strike in white for 30 climate seconds.
+
+Resolve the nearest active charged cell within 1.2 km on climate ticks, with at least nine climate seconds between strikes. A ground leader within 72 m can attach to greenhouse framing or an exposed solar section. Record the component and world coordinates without applying damage. Thunder travels at 343 m/s. At accelerated time throttle sound and flashes independently from the recorded discharge. Reduced motion hides bolts, flashes, funnel rotation and debris.
+
 Spring and summer favor charged storms, hail and rare rotating cells. Track lightning origin, endpoint, time, intensity and exposed component hit. Include cloud flashes, ground strikes, vehicle strikes and distance-delayed thunder. Keep real-time flash limits and reduced-motion suppression even at 8×.
 
 Strong shear and instability can produce a lowering, funnel, touchdown, mature vortex and dissipation over 45–150 seconds. The parent storm steers its path. Local pressure, rotating wind, debris, roar and visibility give warning. Start with one close encounter every one to three years and more distant sightings.

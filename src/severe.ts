@@ -1,0 +1,63 @@
+import type { Cell } from "./fronts.ts";
+
+export const scenarios = ["Downpour", "Blizzard", "Dense fog", "Hail", "Thunderstorm", "Tornado"] as const;
+export type Scenario = typeof scenarios[number];
+
+// A local air mass approaches from ahead. It loses its initial steering
+// gradually as it mixes with the background upper wind.
+export function disturbance(kind: Scenario, x: number, y: number) {
+  const snow = kind === "Blizzard", fog = kind === "Dense fog";
+  const rotating = kind === "Tornado";
+  const electric = rotating || kind === "Thunderstorm" || kind === "Hail";
+  return {
+    x:x+(rotating ? 28 : 0), y:y+210, vx:0, vy:-5, radius:700, age:0, life:120,
+    moisture:1, charge:electric ? .98 : 0,
+    peak:fog ? 0 : rotating ? 7 : kind==="Thunderstorm" ? 18 : snow ? 44 : 105,
+    airMass:snow ? -15 : fog ? 9 : 25, windTarget:snow ? 57 : fog ? 0 : 15,
+    shearBoost:rotating ? 110 : 0, spin:false,
+  };
+}
+
+export function vortex(c: Cell, fraction: number) {
+  const age = c.age + fraction - 12;
+  const remaining = Math.min(140-age,c.life-c.age-fraction);
+  const depth = Math.max(0,Math.min(1,age/15,remaining/16));
+  const stage = remaining<16 ? "Dissipating" : age<5 ? "Lowering" :
+    age<15 ? "Funnel" : age<21 ? "Touchdown" : "Tornado";
+  return { x:c.x+c.vx*fraction, y:c.y+c.vy*fraction, depth, stage,
+    power:depth*Math.min(1, Math.max(0,age/17)) };
+}
+
+export const strikeModel = {
+  time:-1, originX:0, originY:0, x:0, y:0, altitude:0, intensity:0, target:"",
+};
+export type Strike = typeof strikeModel;
+
+// Coordinates are world metres. Altitude is measured from the road.
+export function discharge(c: Cell, time: number, road: number, extension: number, random: ()=>number): Strike {
+  const intensity = c.charge;
+  const angle = random()*Math.PI*2;
+  const cloud = random()<.28;
+  const radius = cloud ? 190 : Math.min(440,c.radius*.23)*Math.sqrt(random());
+  let x = c.x+radius*Math.cos(angle), y = c.y+radius*Math.sin(angle);
+  let target = cloud ? "Cloud" : "Ground", altitude = cloud ? 90 : 0;
+  if (!cloud && Math.hypot(x,y-road)<72) {
+    // Snap nearby leaders to exposed structure. Folded wings are sheltered.
+    const side = x<0 ? -1 : 1;
+    const panel = extension>.05 && Math.abs(x)>7;
+    y = road + Math.max(-8,Math.min(8,y-road));
+    if (panel) {
+      const section = Math.min(3,Math.floor(Math.abs(x)/11));
+      const slide = extension*extension*(3-2*extension);
+      const reach = 1.08+section*2.18*slide;
+      x = side*(3.34+reach*Math.cos(slide*.085))*1.8;
+      altitude = (4.4+5.18+side*reach*Math.sin(slide*.085)+.15*(3-section)*(1-slide))*1.8;
+      target = (side<0 ? "Port" : "Starboard")+" solar "+(section+1);
+    } else {
+      x = side*3.6;
+      altitude = 19;
+      target = "Greenhouse frame";
+    }
+  }
+  return {time,originX:c.x,originY:c.y,x,y,altitude,intensity,target};
+}

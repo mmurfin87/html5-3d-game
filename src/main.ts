@@ -251,7 +251,7 @@ function togglePerspective(mouse: boolean) {
 el("perspective").onclick = (e) => togglePerspective(e.pointerType === "mouse");
 const lab = weatherLab(weather, journey);
 function weatherReport(detail = false) {
-  if (!detail) return weather.report;
+  if (!detail) return weather.warning || weather.report;
   const air = weather.local;
   return weather.report + " · " + air.climate.season + " · " + Math.round(air.irradiance) + " W/m²" + "\nSurface · " + reading(air.surface)
     + "\nUpper · " + reading(air.upper);
@@ -365,7 +365,7 @@ function step(dt: number) {
   seatBlend=T.MathUtils.clamp(seatBlend+(cabUI.seated?1:-1)*dt*2,0,1);
   const steps = fast ? 8 : 1;
   for (let i = 0; i < steps; i++) {
-    weather.step(dt/steps,steps,lab.rate(),journey.hour,journey.distance*1.8);
+    weather.step(dt/steps,steps,lab.rate(),journey.hour,journey.distance*1.8,journey.extension);
     journey.setSun(weather.local);
     journey.step(dt);
   }
@@ -550,7 +550,7 @@ function render() {
   frameSeconds=0;
   const focusDistance = overview ? camera.position.length() : guns.active || eyes ? 0 : camera.position.distanceTo(actor.position);
   sky(journey.hour, camera, weather, T.MathUtils.lerp(focusDistance, 1.25, blendSeat));
-  setText(el("forecast"),weather.strength || weather.local.sight.metres<100 ? weather.report:"");
+  setText(el("forecast"),weather.warning || (weather.strength || weather.local.sight.metres<100 ? weather.report:""));
   cockpit.walls.update(walker.doors,details.visible);
   cockpit.update(journey, cabUI.update(compactControls.matches));
   renderer.render(scene, camera);

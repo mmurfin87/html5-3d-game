@@ -1,3 +1,4 @@
+import { scenarios, type Scenario } from "./severe.ts";
 import { reading, seasons, spacing, year } from "./atmosphere.ts";
 import type { Conditions } from "./fronts.ts";
 import type { Weather } from "./weather.ts";
@@ -5,13 +6,13 @@ import type { Journey } from "./power.ts";
 
 export function vehicleWeather(a: Conditions) {
   const wind = Math.hypot(a.surface.forward,a.surface.east)*a.gust;
-  return `${a.type} · ${a.mm.toFixed(1)} mm/h · Gust ${Math.round(wind)} km/h · ${Math.round(a.irradiance)} W/m² · Vis ${Math.round(a.sight.metres)} m`;
+  return (a.nearest<1500 ? a.stage+" "+Math.round(a.nearest)+" m · " : "")+`${a.fog>.65 && !a.mm ? "Fog" : a.type} · ${a.mm.toFixed(1)} mm/h · Gust ${Math.round(wind)} km/h · ${Math.round(a.irradiance)} W/m² · Vis ${Math.round(a.sight.metres)} m`;
 }
 
 function layers(air: Conditions) {
   return `Surface  ${reading(air.surface)}\nUpper    ${reading(air.upper)}\n`+
     `${air.front} · Cloud ${Math.round(air.cloud*100)}% · Fog ${Math.round(air.fog*100)}%\n`+
-    `Dew ${air.dew.toFixed(1)}°C · Ground ${air.ground.toFixed(1)}°C · Δ ${air.tendency.toFixed(1)} hPa/15s`;
+    `Dew ${air.dew.toFixed(1)}°C · Ground ${air.ground.toFixed(1)}°C · Δ ${air.tendency.toFixed(1)} hPa/15s\nCharge ${Math.round(air.charge*100)}% · Shear ${Math.round(air.shear)} km/h`;
 }
 
 export function weatherLab(w: Weather, j: Journey) {
@@ -28,12 +29,17 @@ export function weatherLab(w: Weather, j: Journey) {
     </div>
     <div class="tools">
       <div class="map">
-        <label>Map <select class="layer"><option>Surface pressure</option><option>Upper pressure</option><option selected>Precipitation</option><option>Visibility</option></select></label>
+        <label>Map <select class="layer"><option>Surface pressure</option><option>Upper pressure</option><option selected>Precipitation</option><option>Visibility</option><option>Severe weather</option></select></label>
         · 500 m · forward ↑
         <div class="grid" tabindex="0" role="group" aria-label="Weather map. Move with arrows, Enter to pin."></div>
         <div class="legend"></div>
       </div>
       <div>
+        <div class="seed">
+          <label>Seed a storm <select>${scenarios.map(s=>`<option>${s}</option>`).join("")}</select></label>
+          <button>Develop</button>
+          <div role="status">Aims at the pin or vehicle position. Allow 15–45 climate seconds.</div>
+        </div>
         <div class="inspect"><strong></strong><div class="layers"></div></div>
         Hover or use arrows to inspect. Click, tap or press Enter to pin an offset. Repeat to release.
         <p class="summary"></p>
@@ -56,6 +62,7 @@ export function weatherLab(w: Weather, j: Journey) {
   let pinned: number | undefined;
   let cursor = center;
   const offset = (i: number) => [(i%17-8)*spacing,(8-Math.floor(i/17))*spacing];
+  let seeded: Weather["cells"][number] | undefined;
   const sample = (x=0,y=0) => w.sample(j.hour,x,j.distance*1.8+y);
   const cells = Array.from({length:289}, (_,i) => {
     const cell = document.createElement("span");
@@ -95,10 +102,16 @@ export function weatherLab(w: Weather, j: Journey) {
   function update() {
     const air = sample();
     const c = air.climate;
-    const storm = vehicleWeather(air);
+    const recent = w.strike.time>=0 && w.climateTime-w.strike.time<30
+      ? " · Strike: "+w.strike.target+" ("+Math.round(w.climateTime-w.strike.time)+"s ago)" : "";
+    const storm = vehicleWeather(air)+recent;
     if (!panel.open) {
       hud.textContent = `${c.season} · ${storm}\n${layers(air)}`;
       return;
+    }
+    if (seeded && !w.cells.includes(seeded)) {
+      panel.querySelector(".seed [role=status]")!.textContent="Seeded cell no longer active.";
+      seeded=undefined;
     }
     slider.value = String(Math.floor(w.climateTime % year));
     panel.querySelector(".summary")!.textContent =
@@ -107,11 +120,18 @@ export function weatherLab(w: Weather, j: Journey) {
     panel.querySelector(".vehicle .layers")!.textContent = layers(air);
     panel.querySelector(".storm")!.textContent = storm;
     inspect(cursor);
-    panel.querySelector(".legend")!.textContent = layer.selectedIndex===3 ? "Visibility · red below 10 m, gold below 100 m, teal above." : layer.selectedIndex===2
+    panel.querySelector(".legend")!.textContent = layer.selectedIndex===4 ? "Violet shows charge. Gold marks rotation. White marks the latest strike." : layer.selectedIndex===3 ? "Visibility · red below 10 m, gold below 100 m, teal above." : layer.selectedIndex===2
       ? "Rain teal · snow white · sleet blue · hail gold. Brighter means heavier."
       : "Blue low → amber high · white center";
     cells.forEach((cell,i) => {
       const air = sample(...offset(i));
+      if (layer.selectedIndex===4) {
+        const [x,y]=offset(i);
+        const hit=recent && Math.abs(w.strike.x-x)<spacing/2 && Math.abs(w.strike.y-j.distance*1.8-y)<spacing/2;
+        cell.style.background=hit ? "#fff" : air.nearest<355 ? "#ffc552" :
+          `rgb(${12+184*air.charge},32,${55+198*air.charge})`;
+        return;
+      }
       if (layer.selectedIndex===3) {
         const m = air.sight.metres;
         cell.style.background = m<10 ? "#ff6559" : m<100 ? "#f9bd58" : m<300 ? "#53bbac" : "#246065";
@@ -128,6 +148,19 @@ export function weatherLab(w: Weather, j: Journey) {
       cell.style.background = `rgb(${135+115*f},${145+35*f},${145-100*f})`;
     });
   }
+  const scenario = panel.querySelector<HTMLSelectElement>(".seed select")!;
+  panel.querySelector<HTMLButtonElement>(".seed button")!.onclick = () => {
+    const [x,y] = offset(pinned ?? center);
+    const kind = scenario.value as Scenario;
+    const ok = w.trigger(kind,x,j.distance*1.8+y);
+    if (ok) seeded=w.cells.at(-1);
+    if (ok && rate.value==="0") rate.value="1";
+    layer.selectedIndex = ["Thunderstorm","Tornado","Hail"].includes(kind) ? 4 : kind==="Dense fog" ? 3 : 2;
+    panel.querySelector(".seed [role=status]")!.textContent = ok
+      ? kind+" developing toward "+(pinned===undefined?"your current location":"the pin")+". Allow 15–45 climate seconds."
+      : "Storm limit reached. Wait for a cell to dissipate.";
+    update();
+  };
   layer.onchange = update;
   function seek(t: number) {
     w.seek(Math.floor(w.climateTime/year)*year+t,j.hour,j.distance*1.8);

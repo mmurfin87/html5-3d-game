@@ -152,3 +152,60 @@ test("storm cores reopen periodically and a saved field reproduces visibility", 
   const w=spring();
   assert.deepEqual(w.local.sight,w.sample(12,0,0).sight);
 });
+
+import { discharge, scenarios } from "../src/severe.ts";
+
+test("seeded disturbances grow in place, move, then expire without changing seasons", () => {
+  for (const kind of scenarios) {
+    const w=new Weather();
+    w.seed=w.stormSeed=123;
+    const before=w.sample(12,0,0);
+    assert.ok(w.trigger(kind,0,0));
+    const cell=w.cells[0];
+    assert.equal(cell.age,0);
+    assert.deepEqual(w.sample(12,0,0),before);
+    const samples=[];
+    for(let i=0;i<120;i++){
+      w.step(1,1,1,12);
+      samples.push(w.local);
+    }
+    assert.equal(w.climateTime,120);
+    assert.ok(!w.cells.includes(cell));
+    assert.notEqual(cell.y,210);
+    if(kind==="Blizzard" || kind==="Downpour")
+      assert.ok(samples.some(a=>a.sight.metres<5 && a.type===(kind==="Blizzard"?"Snow":"Rain")));
+    if(kind==="Dense fog") assert.ok(samples.some(a=>a.fog>.95));
+    if(kind==="Hail") assert.ok(samples.some(a=>a.type==="Hail"));
+    if(kind==="Thunderstorm") assert.ok(w.strike.time>0);
+    if(kind==="Tornado"){
+      for(const stage of ["Lowering","Funnel","Touchdown","Tornado","Dissipating"])
+        assert.ok(samples.some(a=>a.stage===stage),stage);
+      assert.ok(samples.some(a=>a.rotation>.5));
+    }
+  }
+});
+
+test("vortex circulates around a world position and reduces pressure",()=>{
+  const w=new Weather();
+  w.trigger("Tornado",2000,0);
+  w.step(35,1,1,12);
+  const c=w.cells[0];
+  const left=w.sample(12,c.x-30,c.y),right=w.sample(12,c.x+30,c.y);
+  assert.ok(left.surface.forward<0 && right.surface.forward>0);
+  assert.ok(w.sample(12,0,0).nearest>1500);
+  c.spin=false;
+  assert.ok(w.sample(12,c.x-30,c.y).surface.pressure>left.surface.pressure+30);
+});
+
+test("lightning distinguishes exposed panels, folded wings, clouds and terrain",()=>{
+  const c={...cellModel,x:20,charge:1};
+  function hit(extension,cloud=.9){
+    const values=[0,cloud,0];
+    return discharge(c,42,0,extension,()=>values.shift());
+  }
+  assert.equal(hit(1).target,"Starboard solar 2");
+  assert.equal(hit(0).target,"Greenhouse frame");
+  assert.equal(hit(1,.1).target,"Cloud");
+  c.x=500;
+  assert.equal(hit(1).target,"Ground");
+});
