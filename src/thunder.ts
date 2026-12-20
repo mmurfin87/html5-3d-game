@@ -5,25 +5,35 @@ export function thunderBus(ctx: BaseAudioContext, output: AudioNode, noise: Audi
   // Soften the hiss above the impact while retaining a short, audible edge.
   const tone = ctx.createBiquadFilter();
   tone.type = "lowpass";
-  tone.frequency.value = 650;
+  tone.frequency.value = 250;
+  tone.Q.value = -3;
   bus.connect(tone).connect(output);
 
   return (distance: number, intensity: number) => {
     const arrival = ctx.currentTime + distance / 343;
-    const level = intensity / (1 + distance / 550);
+    const level = intensity / (1 + distance / 850);
     const near = 1 / (1 + distance / 180);
 
-    // A brief pressure pulse under the crack. Keep deep bass centered.
-    const pulse = ctx.createOscillator(), amp = ctx.createGain();
-    pulse.frequency.setValueAtTime(61, arrival);
-    pulse.frequency.exponentialRampToValueAtTime(39, arrival + 0.1);
-    pulse.frequency.exponentialRampToValueAtTime(31, arrival + 0.65);
-    amp.gain.setValueAtTime(0, arrival);
-    amp.gain.linearRampToValueAtTime(0.53 * level * near, arrival + 0.009);
-    amp.gain.exponentialRampToValueAtTime(0.0001, arrival + 1.2);
-    pulse.connect(amp).connect(bus);
-    pulse.start(arrival);
-    pulse.stop(arrival + 1.2);
+    // Hold the first pressure wave, then let a second, slower surge overtake it.
+    // Both stay centered so the deepest frequencies survive mono playback.
+    function blast(delay: number, attack: number, from: number, to: number, strength: number) {
+      const t = arrival + delay;
+      const pulse = ctx.createOscillator(), amp = ctx.createGain();
+      const peak = level * strength * (0.55 + 0.45 * near);
+      pulse.frequency.setValueAtTime(from, t);
+      pulse.frequency.exponentialRampToValueAtTime(to, t + attack + 0.13);
+      pulse.frequency.exponentialRampToValueAtTime(26, t + 1.15);
+      amp.gain.setValueAtTime(0, t);
+      amp.gain.linearRampToValueAtTime(peak, t + attack);
+      amp.gain.exponentialRampToValueAtTime(peak * 0.63, t + attack + 0.18);
+      amp.gain.exponentialRampToValueAtTime(peak * 0.09, t + 0.85);
+      amp.gain.linearRampToValueAtTime(0, t + 1.45);
+      pulse.connect(amp).connect(bus);
+      pulse.start(t);
+      pulse.stop(t + 1.45);
+    }
+    blast(0, 0.006, 47, 33, 0.88);
+    blast(0.29, 0.075, 37, 29, 0.46);
 
     function roll(delay: number, attack: number, duration: number, hz: number, gain: number, pan = 0) {
       const t = arrival + delay;
@@ -45,11 +55,12 @@ export function thunderBus(ctx: BaseAudioContext, output: AudioNode, noise: Audi
       source.stop(t + duration);
     }
 
-    roll(0, 0.003, 0.12, 520, 0.95 * near);
-    roll(0.006, 0.012, 0.49, 146, 2.6);
-    roll(0.015, 0.046, 0.93, 66, 6.4);
+    // Short edges keep the blast legible on speakers with limited bass.
+    roll(0, 0.002, 0.13, 245, 1.7 * near);
+    roll(0.008, 0.016, 0.58, 106, 3.6);
+    roll(0.025, 0.075, 1.55, 49, 8.5);
     const side = Math.random() > 0.5 ? 1 : -1;
-    roll(0.63 + Math.random() * 0.12, 0.08, 2.5, 88, 3.5, side * 0.48);
-    roll(1.65 + Math.random() * 0.35, 0.23, 4.4, 59, 3.9, -side * 0.35);
+    roll(0.86 + Math.random() * 0.12, 0.06, 2.8, 65, 5.6, side * 0.48);
+    roll(1.9 + Math.random() * 0.3, 0.3, 4.6, 46, 6.5, -side * 0.35);
   };
 }
