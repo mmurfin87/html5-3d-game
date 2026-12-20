@@ -19,11 +19,22 @@ export class Journey {
   requested = true;
   speed = 0;
   stairLift = 0;
+  stepsRequestedUp = false;
+  get stepsUp() {
+    return this.stepsRequestedUp && this.stairLift === 1;
+  }
+  get canToggleSteps() {
+    return !this.speed && !this.autopilot && !this.throttle;
+  }
+  toggleSteps() {
+    if (this.canToggleSteps) this.stepsRequestedUp = !this.stepsRequestedUp;
+  }
   autopilot = false;
   odometer = 0;
   cruise = 5;
   throttle = 0;
   manual(value: number) {
+    if (!this.stepsUp) return;
     this.throttle = Math.max(-1, Math.min(1, value));
     if (this.throttle) this.autopilot = false;
   }
@@ -52,7 +63,7 @@ export class Journey {
       this.speed = 0;
     }
     if (control === "solar") this.requested = !this.requested;
-    if (control === "nav") this.autopilot = !this.autopilot;
+    if (control === "nav" && this.stepsUp) this.autopilot = !this.autopilot;
   }
   get daylight() {
     return this.hour >= this.sunrise && this.hour < this.sunset;
@@ -64,6 +75,10 @@ export class Journey {
   }
   get state() {
     if (!this.charge) return "Battery empty";
+    if (!this.stepsUp) {
+      if (this.stepsRequestedUp) return "Raising steps";
+      return this.stairLift ? "Lowering steps" : "Raise steps to drive";
+    }
     if (this.autopilot) return "Cruising";
     if (this.throttle) return this.throttle > 0 ? "Forward" : "Reverse";
     if (this.speed) return "Braking";
@@ -75,7 +90,7 @@ export class Journey {
       this.hour -= 24;
       this.day++;
     }
-    if (!this.charge) this.command("stop");
+    if (!this.charge || !this.stepsUp) this.command("stop");
     const target = this.autopilot
       ? Math.max(0.5, Math.min(5, this.cruise))
       : this.throttle * 5;
@@ -85,7 +100,7 @@ export class Journey {
     this.speed += Math.max(-delta, Math.min(delta, target - this.speed));
     this.stairLift = Math.min(
       1,
-      Math.max(0, this.stairLift + (this.speed ? 1 : -1) * dt * 1.5),
+      Math.max(0, this.stairLift + (this.stepsRequestedUp ? 1 : -1) * dt * 1.5),
     );
     this.extension = Math.max(
       0,

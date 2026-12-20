@@ -70,7 +70,7 @@ Give each direction one meaning at a landing. On interior stairs, Up climbs towa
 
 ### Front stairs and electric drive
 
-Keep the same camera orientation on the patio, stairs, service deck and road. At Z −11, travel left from X 2 to the service landing at X 0 and left again to the road at X −2. Each flight follows the two-cell rule. Only the lower flight retracts. Road access closes while the truck moves.
+Keep the same camera orientation on the patio, stairs, service deck and road. At Z −11, travel left from X 2 to the service landing at X 0 and left again to the road at X −2. Each flight follows the two-cell rule. Only the lower flight retracts. Use a separate front step control at the navigation console and driver’s seat. Driving requires fully raised steps. Changing step position requires a stationary truck with drive disengaged. Road access requires fully lowered steps.
 
 From the middle landing, Down leads through an automatic sliding door flush with the grille into a 5 × 2 electronics room. The battery management and motor control boards flank a one-cell open-sided gangway to the 5 × 5 rear bay. Leave a clear path between the two rear traction motors. The electronics, motors and roof gangway control boxes have no player controls yet.
 

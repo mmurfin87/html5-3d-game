@@ -118,6 +118,11 @@ export function decode(raw: string): Save {
   const s: Save = JSON.parse(raw);
   check(s?.version === 1 && within(s.savedAt, 0, 8.64e15));
   const { journey: j, settings: v, player: p } = s;
+  // Older saves lifted the steps automatically while driving.
+  if (j && typeof j === "object" && !Object.hasOwn(j, "stepsRequestedUp")) {
+    j.stepsRequestedUp = Boolean(j.speed || j.autopilot);
+    if (j.stepsRequestedUp) j.stairLift = 1;
+  }
   fields(j, new Journey());
   // Saves predating the atmosphere have only the storm timer.
   if (s.weather && typeof s.weather === "object" && !("seed" in s.weather) && !("stormSeed" in s.weather)) {

@@ -8,8 +8,48 @@ function run(j, seconds) {
     if (!j.charge) assert.equal(j.speed, 0);
   }
 }
-test("cruise starts immediately and continues across sunset, midnight and dawn with panels out", () => {
+function readyTruck() {
   const j = new Journey();
+  j.toggleSteps();
+  run(j, 1);
+  return j;
+}
+test("drive inputs cannot move the truck or queue a start until steps are up", () => {
+  const j = new Journey();
+  function tryDrive() {
+    j.command("nav");
+    assert.equal(j.autopilot, false);
+    for (const value of [1, -1]) {
+      j.manual(value);
+      assert.equal(j.throttle, 0);
+    }
+    assert.equal(j.odometer, 0);
+  }
+  tryDrive();
+  run(j, 1);
+  assert.equal(j.stairLift, 0);
+  j.toggleSteps();
+  run(j, 0.25);
+  tryDrive();
+  run(j, 1);
+  assert.equal(j.odometer, 0);
+  j.command("nav");
+  run(j, 1);
+  j.toggleSteps();
+  run(j, 1);
+  assert.equal(j.stairLift, 1);
+  j.command("stop");
+  run(j, 1);
+  assert.equal(j.stairLift, 1);
+  j.toggleSteps();
+  j.manual(-1);
+  j.command("nav");
+  run(j, 1);
+  assert.equal(j.speed, 0);
+  assert.equal(j.stairLift, 0);
+});
+test("cruise starts immediately and continues across sunset, midnight and dawn with panels out", () => {
+  const j = readyTruck();
   j.cruise = 2;
   j.command("nav");
   j.step(1 / 60);
@@ -21,7 +61,7 @@ test("cruise starts immediately and continues across sunset, midnight and dawn w
   assert.equal(j.extension, 1);
 });
 test("panels can change direction while driving without braking", () => {
-  const j = new Journey();
+  const j = readyTruck();
   j.command("nav");
   run(j, 4);
   assert.ok(j.solar > 0);
@@ -36,7 +76,7 @@ test("panels can change direction while driving without braking", () => {
   assert.equal(j.speed, 5);
 });
 test("higher speeds cost more energy per metre in either direction", () => {
-  const j = new Journey();
+  const j = readyTruck();
   j.hour = 22;
   j.manual(0.5);
   run(j, 3);
@@ -59,7 +99,7 @@ test("higher speeds cost more energy per metre in either direction", () => {
   );
 });
 test("manual takes over, brakes on release and preserves cruise setting", () => {
-  const j = new Journey();
+  const j = readyTruck();
   j.cruise = 1;
   j.command("nav");
   run(j, 2);
@@ -71,14 +111,14 @@ test("manual takes over, brakes on release and preserves cruise setting", () => 
   j.manual(0);
   run(j, 3);
   assert.equal(j.speed, 0);
-  assert.equal(j.stairLift, 0);
+  assert.equal(j.stairLift, 1);
   j.command("nav");
   run(j, 1);
   assert.equal(j.speed, 1);
 });
 for (const mode of ["auto", 1, -1]) {
   test("depletion stops " + mode + " and prevents empty restarts", () => {
-    const j = new Journey();
+    const j = readyTruck();
     j.hour = 22;
     j.charge = 0.1;
     function start() {
@@ -107,7 +147,7 @@ for (const mode of ["auto", 1, -1]) {
 }
 import { Walker } from "../src/ship.ts";
 test("vehicle commands require the corresponding cab station in walk view", () => {
-  const j = new Journey();
+  const j = readyTruck();
   const w = new Walker({ x: 0, z: 0, deck: 1 });
   j.operate(w, false);
   assert.equal(j.requested, true);

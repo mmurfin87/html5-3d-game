@@ -46,6 +46,18 @@ export function cabControls(
     }
     return select(walker.p, facing, direct);
   }
+  const panelSteps = panel.querySelector<HTMLButtonElement>("#panelSteps")!;
+  const driverSteps = document.querySelector<HTMLButtonElement>("#steps")!;
+  function updateSteps(button: HTMLButtonElement) {
+    show(button.id, j.stepsRequestedUp ? "Lower front steps" : "Raise front steps");
+    button.disabled = !j.canToggleSteps;
+  }
+  panelSteps.onclick = () => {
+    if (active === "nav" && current("nav")) j.toggleSteps();
+  };
+  driverSteps.onclick = () => {
+    if (seated && !overview()) j.toggleSteps();
+  };
   function refresh() {
     switch (active) {
       case "dash":
@@ -66,6 +78,8 @@ export function cabControls(
           j.state
         );
       case "nav":
+        updateSteps(panelSteps);
+        command.disabled = throttle.disabled = !j.stepsUp;
         command.textContent = j.autopilot
           ? "Disengage autopilot"
           : "Engage autopilot";
@@ -130,7 +144,8 @@ export function cabControls(
     active = id;
     title.textContent = targets[id].prompt;
     command.hidden = id !== "dash" && targets[id].action !== "configure";
-    stop.hidden = id !== "nav";
+    command.disabled = false;
+    panelSteps.hidden = stop.hidden = id !== "nav";
     el("radar").hidden = id !== "weather";
     chart.hidden = id !== "map";
     readout.textContent = refresh();
@@ -399,6 +414,8 @@ export function cabControls(
       "heading",
       "N · " + (j.odometer * 0.0018).toFixed(2) + " km\n" + j.state,
     );
+    updateSteps(driverSteps);
+    (el("auto") as HTMLButtonElement).disabled = !j.stepsUp;
     show("auto", "Autopilot " + (j.autopilot ? "on" : "off"));
     el("auto").setAttribute("aria-pressed", String(j.autopilot));
     show(

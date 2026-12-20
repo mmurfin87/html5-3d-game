@@ -27,6 +27,8 @@ const settings = {
 const spawn = { deck: 1, x: 0, z: 0 };
 function snapshot(w = new Walker({ ...spawn })) {
   const j = new Journey();
+  j.toggleSteps();
+  j.step(1);
   j.command("nav");
   j.step(0.25);
   const weather = new Weather();
@@ -272,4 +274,14 @@ test("mid-snowfall saves include falling powder, pane and panel grids",()=>{
   assert.equal(decode(JSON.stringify(save)).weather.powderTicks,0);
   save.weather.snow[10].grid.depth.pop();
   assert.throws(()=>decode(JSON.stringify(save)));
+});
+
+test("legacy driving saves resume with the front steps fully raised", () => {
+  const save = snapshot();
+  delete save.journey.stepsRequestedUp;
+  save.journey.stairLift = 0.25;
+  const { journey } = decode(JSON.stringify(save));
+  assert.equal(journey.stepsRequestedUp, true);
+  assert.equal(journey.stairLift, 1);
+  assert.ok(journey.speed > 0);
 });

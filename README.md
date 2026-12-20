@@ -46,7 +46,7 @@ For the greenhouse, start two cells right of the center of Habitat and walk up t
 
 For roof access, walk down the Greenhouse center aisle through the rear door. Turn left on the gangway and walk two cells to the striped landing. Follow **↓ → ↑** to the ridge, turning anywhere on each platform. Return with **↓ ← ↑**, then walk right to the door.
 
-The lower front stairs lift as you depart and lower after the vehicle stops. Wait for the road prompt before descending.
+Select **Raise front steps** at the cyan navigation console or in the driver’s seat before engaging autopilot or using manual drive. Once stopped with drive disengaged, select **Lower front steps** to reach the road. Wait for the road prompt before descending.
 
 For wheel access, take either Engineering catwalk and walk three cells toward the bow or stern from the center doorway. Hold down at a striped opening. Left and right follow the wheel gangway. Hold up at either striped landing to return to Engineering.
 

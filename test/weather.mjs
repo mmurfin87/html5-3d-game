@@ -73,6 +73,8 @@ test("seeding and fixed weather ticks reproduce a moving field", () => {
 test("driver commands work with arrays deployed and emergency stop", () => {
   const j = new Journey();
   j.hour = 21;
+  j.toggleSteps();
+  j.step(1);
   j.command("nav");
   j.step(1);
   assert.ok(j.speed>0);
