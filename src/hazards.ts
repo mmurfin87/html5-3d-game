@@ -29,8 +29,17 @@ function channel(event:Strike,road:number) {
 function funnel(scene:T.Scene) {
   const group=new T.Group();
   scene.add(group);
-  const material=new T.MeshBasicMaterial({transparent:true,depthWrite:false,fog:false,
-    side:T.DoubleSide,vertexColors:true});
+  const material=new T.MeshLambertMaterial({transparent:true,depthWrite:false,vertexColors:true});
+  // The funnel is projected inside the far clip plane. Use the real
+  // range for extinction, retaining some silhouette against the sky.
+  material.onBeforeCompile = shader=>{
+    shader.vertexShader=shader.vertexShader.replace("#include <fog_vertex>",`
+      #include <fog_vertex>
+      #ifdef USE_FOG
+        vFogDepth *= .56;
+      #endif
+    `);
+  };
   const geometry=new T.CylinderGeometry(1,1,1,32,28,true);
   const pos=geometry.attributes.position;
   const colors=[];
@@ -39,14 +48,16 @@ function funnel(scene:T.Scene) {
     const band=Math.sin(5*angle+31*h);
     const radius=(4+7*h+21*h**5)*(1+.08*band);
     pos.setXYZ(i,radius*Math.cos(angle)+5*Math.sin(h*5),h*77,radius*Math.sin(angle));
-    const shade=.095+.048*band+.08*h;
-    colors.push(shade,shade*1.1,shade*1.2);
+    const shade=.22+.04*band+.08*h;
+    // Feather the wide end into the cloud base.
+    colors.push(shade,shade*1.05,shade*1.12,1-T.MathUtils.smoothstep(h,.72,1));
   }
-  geometry.setAttribute("color",new T.Float32BufferAttribute(colors,3));
+  geometry.setAttribute("color",new T.Float32BufferAttribute(colors,4));
+  geometry.computeVertexNormals();
   const cone=new T.Mesh(geometry,material);
   group.add(cone);
   const debris=new T.InstancedMesh(new T.BoxGeometry(.55,.32,.75),
-    new T.MeshBasicMaterial({color:0x574638}),100);
+    new T.MeshLambertMaterial({color:0x574638}),100);
   const matrix=new T.Matrix4();
   for(let i=0;i<100;i++){
     const angle=i*2.4, height=(i%19)**2/26, radius=6+i%11+height*.3;
@@ -67,7 +78,9 @@ function funnel(scene:T.Scene) {
       cone.position.y=77*(1-v.depth);
       cone.scale.y=v.depth;
       cone.rotation.y=reduced?0:-w.climateTime*1.7;
-      material.opacity=.88*Math.min(1,a.sight.metres*2/Math.max(1,a.nearest))*v.depth;
+      // Terrain fog ends at the draw limit. Fade projected distant
+      // funnels against the actual meteorological range as well.
+      material.opacity=.94*v.depth*(1-T.MathUtils.smoothstep(a.nearest/a.sight.metres,.65,1.4));
       debris.visible=v.depth===1 && a.nearest<220 && !reduced;
       debris.rotation.y=-w.climateTime*3;
       break;

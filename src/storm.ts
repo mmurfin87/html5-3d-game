@@ -23,7 +23,7 @@ export function storm(scene: T.Scene) {
   scene.add(drops);
   const m = new T.Matrix4();
   let fall = 0;
-  return (w: Weather, dt: number, travel: number, interior: boolean) => {
+  return (w: Weather, dt: number, travel: number, cutaway: boolean) => {
     drops.visible = w.strength > 0;
     severe(w,travel*1.8,reduced.matches);
     if (!drops.visible) return;
@@ -44,7 +44,7 @@ export function storm(scene: T.Scene) {
         Math.abs(x) < 4.6 &&
         z > -9.8 &&
         z < 8 &&
-        (interior || y < (z < -7.5 ? 1.8 : 6.9))
+        (cutaway || y < (z < -7.5 ? 2.15 : 7.2))
       )
         continue;
       m.makeRotationZ(snow ? Math.atan(w.wind/2) : w.hail ? fall : Math.atan(w.wind / 14));

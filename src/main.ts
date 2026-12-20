@@ -1,3 +1,4 @@
+import { shelterFog } from "./shelterFog.ts";
 import { reading } from "./atmosphere.ts";
 import { weatherLab } from "./weatherLab.ts";
 import { mounts } from "./mounts.ts";
@@ -76,6 +77,8 @@ vehicle.traverse((obj) => {
     obj.receiveShadow = true;
   }
 });
+const shelter = shelterFog();
+shelter.install(vehicle);
 scene.add(vehicle);
 const lamps = new Parts();
 const lenses = new Parts();
@@ -394,11 +397,13 @@ function step(dt: number) {
     cabUI.facing.x = horizontal;
     cabUI.facing.z = vertical;
   }
+  const {surface,gust} = weather.local;
   const { x, z, climbing } = walker.step(
     horizontal, vertical,
     dt,
     journey.stairLift === 0 && journey.speed === 0,
     runEnabled || keys.has("shift"),
+    cabUI.seated ? undefined : {east:surface.east*gust,forward:surface.forward*gust},
   );
   const walking = x !== 0 || z !== 0;
   if (walking || climbing) {
@@ -546,9 +551,12 @@ function render() {
   }
   wetGlass(weather,blendSeat>.8,headlights.visible);
   scattering.value = weather.local.sight.veil;
-  precipitation(weather,frameSeconds,journey.distance,!outside);
+  shelter.indoors.value = !overview && !guns.active && !walker.exposed;
+  precipitation(weather,frameSeconds,journey.distance,shelter.indoors.value && !eyes && !cabUI.seated);
   frameSeconds=0;
-  const focusDistance = overview ? camera.position.length() : guns.active || eyes ? 0 : camera.position.distanceTo(actor.position);
+  // Leave enough room for the treads and both landings in overhead view.
+  const focusDistance = overview ? camera.position.length() : guns.active || eyes ? 0 :
+    camera.position.distanceTo(actor.position) + (walker.route ? 2 : 0);
   sky(journey.hour, camera, weather, T.MathUtils.lerp(focusDistance, 1.25, blendSeat));
   setText(el("forecast"),weather.warning || (weather.strength || weather.local.sight.metres<100 ? weather.report:""));
   cockpit.walls.update(walker.doors,details.visible);
@@ -682,6 +690,7 @@ function applyLayout(plan:Layout){
     });
     if (i === -1) truck.electronics = next;
     else levels[i] = next;
+    shelter.install(next);
     parent.add(next);
   }
 }

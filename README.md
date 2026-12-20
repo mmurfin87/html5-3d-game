@@ -28,7 +28,9 @@ On a phone, use portrait or landscape. The lower-left pad controls movement. The
 
 Start on deck 2, Habitat. Use WASD, the arrow keys or the touch pad. In the overhead view, up moves toward the bow. On Engineering, walk sideways through an open doorway to reach the catwalk. After the camera turns, release the direction key. Left and right now follow the rail, and up walks through an open doorway into the ship. A held key keeps its direction through the turn.
 
-Hold **Shift** while moving or tap **Run** to toggle running. The amber stamina meter lasts four seconds at 1.7× walking speed. Walk or rest to refill it automatically. When exhausted, you walk until the meter reaches 30%. Stairs and ladders keep their usual speed.
+Hold **Shift** while moving or tap **Run** to toggle running. The amber stamina meter lasts four seconds at 1.7× walking speed. Walk or rest to refill it automatically. When exhausted, you walk until the meter reaches 30%. Running does not speed up climbing.
+
+On exposed walkways, the patio and road, gusts above 45 km/h push you downwind, even while standing still. At 100 km/h walking directly upwind slows to 6% of normal speed. Rails and walls still block movement. On exterior stairs wind affects climbing speed, and releasing the controls lets you hold on. Indoor routes stay sheltered.
 
 From the Habitat spawn, move two cells left to the Engineering landing and hold down. At the bottom, go right two cells to the center aisle. Hold up until you pass the CAB marker, then move left along the consoles. The amber solar station is one cell left of the door and the cyan navigation station is two cells left. Face the highlighted target and press E or tap the prompt. Click or tap a nearby component to choose it directly. Use E again to close the panel or stand up.
 

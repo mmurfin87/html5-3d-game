@@ -242,6 +242,12 @@ Spring and summer favor charged storms, hail and rare rotating cells. Track ligh
 
 Strong shear and instability can produce a lowering, funnel, touchdown, mature vortex and dissipation over 45–150 seconds. The parent storm steers its path. Local pressure, rotating wind, debris, roar and visibility give warning. Start with one close encounter every one to three years and more distant sightings.
 
+### Exposure and wind
+
+Shelter the main hull, interior stairs, greenhouse, cab, electronics room and motor bay from atmospheric fog and wind. Use the same room boundaries for movement and rendering, with a small rendering margin for wall thickness. Exclude the open service aisle between bays. Keep the exterior visible through glass subject to fog. Overhead cameras allow extra clearance around stair flights. The funnel takes the scene lighting and fog, with softer distance falloff to retain a silhouette against the sky.
+
+Use the world wind vector including gusts for exposed movement. Above 45 km/h progressively increase the effect until 100 km/h. At that point a direct headwind leaves 6% of normal stride and a tailwind adds 2.3 cells per second. Idle drift respects collision and costs no stamina. On exposed flights, constrain wind to the climb axis and allow a stationary grip. Wind cannot initiate a climb.
+
 ### Stage 5 · Persistent snow
 
 Register exposed upward surfaces including greenhouse panes, all eight solar sections, roofs, decks and ground. Track depth and kg/m² separately. Slope, temperature, shelter, compaction, wind redistribution and solar melt control coverage. Progress from flecks to opaque glass and rounded drifts. Preserve deposits through saves and spring thaw. Report local gusts, hail impacts, strike targets and snow loads to future component systems. Damage, traction, repairs and water collection are separate work.

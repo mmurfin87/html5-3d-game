@@ -1,3 +1,4 @@
+import { exposed, windStep, type Wind } from "./exposure.ts";
 import { staircase, straight, connections, turns, occupies, type Landing } from "./staircase.ts";
 import { wallBlocked } from "./walls.ts";
 import { CabDoors } from "./doors.ts";
@@ -272,6 +273,9 @@ export class Walker {
     if (this.offboard) return 0;
     return Math.abs(this.p.x) >= 4.5 ? Math.sign(this.p.x) : 0;
   }
+  get exposed() {
+    return this.route ? exposed(this.route.start) && exposed(this.route.end) : exposed(this.p);
+  }
   get height() {
     const r = this.route;
     if (!r) return this.p.deck;
@@ -293,9 +297,9 @@ export class Walker {
     this.doors.step(this.p,0,0,1);
   }
 
-  step(horizontal: number, vertical: number, dt: number, parked = true, run = false) {
+  step(horizontal: number, vertical: number, dt: number, parked = true, run = false, wind?: Wind) {
     const canRun = run && !this.exhausted && !!(horizontal || vertical);
-    const result = this.travel(horizontal, vertical, dt, parked, canRun);
+    const result = this.travel(horizontal, vertical, dt, parked, canRun, this.exposed ? wind : undefined);
     // Only actual strides on flat ground cost stamina.
     this.running = canRun && result.stride;
     if (this.running) {
@@ -314,7 +318,7 @@ export class Walker {
     return result;
   }
 
-  private travel(horizontal: number, vertical: number, dt: number, parked: boolean, run: boolean) {
+  private travel(horizontal: number, vertical: number, dt: number, parked: boolean, run: boolean, wind?: Wind) {
     const p = this.p;
     const input = horizontal + "," + vertical;
     if (input !== this.previous) {
@@ -373,7 +377,14 @@ export class Walker {
       if (direction && alongX) inputAcross = vertical;
       else if (alongX) inputAcross = -horizontal * this.side;
       const run = length - 1;
-      const advance = inputAlong * scale * length / (2 * run);
+      // Keep a firm grip on stair rails. Wind changes the climb speed
+      // along the flight, but cannot initiate a climb or knock us sideways.
+      let advance = inputAlong * scale * length / (2 * run);
+      if (wind && advance) {
+        const delta = advance*Math.sign(span);
+        const step = windStep(alongX ? delta : 0, alongX ? 0 : delta, dt, wind);
+        advance = (alongX ? step.dx : step.dz)*Math.sign(span);
+      }
       const distance = (p[axis] - start[axis]) * Math.sign(span) + advance;
       const offset = p[cross] - start[cross] + inputAcross * scale;
       p[cross] = start[cross] + Math.max(-clearance, Math.min(clearance, offset));
@@ -392,7 +403,8 @@ export class Walker {
       return { x: p.x - before.x, z: p.z - before.z, climbing: advance !== 0, stride: false };
     }
     const before = { ...p };
-    move(p, x * distance, z * distance, this.doors);
+    const motion = wind ? windStep(x*distance,z*distance,dt,wind) : {dx:x*distance,dz:z*distance};
+    move(p, motion.dx, motion.dz, this.doors);
     // Center a doorway crossing on the narrow gangway.
     if (p.deck === -1 && this.side) p.x = Math.sign(p.x) * 7;
     if (p.deck >= 0) {
