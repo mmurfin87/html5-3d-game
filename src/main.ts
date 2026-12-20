@@ -2,7 +2,7 @@ import { switchboard } from "./switchboard.ts";
 import {Obstacles} from "./obstacles.ts";
 import {highwayTileLength} from "./exterior.ts";
 import { modes } from "./doors.ts";
-import {driveStep,roadFrame,roadMotion} from "./route.ts";
+import {driveStep,routeSpeed,clearRoute,roadFrame,roadMotion} from "./route.ts";
 import { Struggle } from "./struggle.ts";
 import { grabView } from "./grabView.ts";
 import { beattyDrive } from "./beattyDrive.ts";
@@ -539,7 +539,7 @@ function step(dt: number) {
     journey.setSun(weather.local,sectionCover(weather.snow, panelSnow));
     const extension=journey.extension;
     const beforeStep = journey.distance;
-    journey.step(dt);
+    journey.step(dt,routeSpeed(journey,beatty));
     cabTravel+=driveStep(journey,beforeStep,beatty,obstacles);
     if(journey.extension<extension){
       const start=performance.now();
@@ -962,7 +962,12 @@ const management=menu(new LocalStore(),walker,
   ()=>capture(journey,walker,weather,{overview,fast,run:runEnabled,ammo:arsenal.save(),...cabUI.settings()}),
   save=>{
     applyLayout(save.layout);
+    clearRoute(journey);
     Object.assign(journey,save.journey);
+    if(journey.destinationRoad>=0 && journey.destinationBeatty!==beatty) {
+      clearRoute(journey);
+      journey.command("stop");
+    }
     if (!beatty) Object.assign(journey,{airportRoad:false,street:0,turnStart:0,spurOrigin:0,longitudinal:0});
     weather.flushSnow();
     Object.assign(weather,save.weather);

@@ -440,8 +440,13 @@
       #chart {width:min(100%,90dvh); height:auto; margin:auto}
       #chart.editing {touch-action:none; cursor:grab}
       #chart.editing:active {cursor:grabbing}
+      #routeStatus {display:block; min-height:2.6em; font-weight:600; color:#aaf6e2}
+      #routeStatus[hidden] {display:none}
+      #routeStart {background:#ffcc7a;color:#132d36;font-weight:700}
+      #routeStart:disabled {opacity:.55}
       #mapTools {margin:10px 0; color:#ffda92}
       #mapTools small {display:block; min-height:3lh; margin-top:5px; color:#c8e3dc}
+      #mapHint:empty {display:none}
       dialog:has(#chart:not([hidden])) {width:min(620px,94vw)}
       #weather-lab {width:min(760px,96vw);padding:0;max-height:94dvh;font:13px/1.5 system-ui;font-variant-numeric:tabular-nums}
       #weather-lab[open] {display:flex;flex-direction:column}
@@ -824,6 +829,9 @@
       <canvas id="chart" hidden aria-label="Live highway map with a miniature dump truck"></canvas>
       <div id="mapTools" hidden>
         <button type="button" hidden id="townMap" style="float:right">Town streets</button>
+        <output id="routeStatus" aria-live="polite"></output>
+        <button type="button" id="routeStart" hidden>Start autopilot</button>
+        <button type="button" id="routeClear" hidden>Clear route</button>
         <label><input type="checkbox" id="mapDev"> Developer mode</label>
         <small id="mapHint"></small>
       </div>

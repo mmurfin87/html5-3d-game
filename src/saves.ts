@@ -158,7 +158,13 @@ export function decode(raw: string): Save {
   check(!Array.isArray(j.trips) && Object.entries(j.trips).every(([id, cause]) => validTrip(id, cause)));
   check(priorities.includes(j.firstShed) && j.peakFaultKW >= 0);
   if (j && typeof j === "object" && !Object.hasOwn(j,"street")) j.street=0;
+  if(j && typeof j==="object" && !Object.hasOwn(j,"destinationRoad"))
+    Object.assign(j,{destinationRoad:-1,destinationAt:0,destinationBeatty:false,arrived:false});
   fields(j, defaults);
+  check(Number.isInteger(j.destinationRoad) && j.destinationRoad>=-1 && j.destinationRoad<roads.length &&
+    (j.destinationRoad<0 || (j.destinationBeatty
+      ? within(j.destinationAt,0,roads[j.destinationRoad].curve.getLength()+1e-6)
+      : j.destinationRoad===0 && within(j.destinationAt,0,5000/1.8))));
   check(Number.isInteger(j.street) && (j.street===0 || (j.street>=2 && j.street<roads.length && !j.airportRoad)));
   fields(j.circuits, defaults.circuits);
   check(!Array.isArray(j.circuits));

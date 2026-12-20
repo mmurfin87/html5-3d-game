@@ -1,5 +1,5 @@
 import * as T from "three";
-import { blocks, roads, closestRoad, viewAt, length, type Alignment } from "./route.ts";
+import { activeRoute,clearRoute,selectDestination,onRoad,blocks, roads, closestRoad, viewAt, length, type Alignment } from "./route.ts";
 import type { Journey } from "./power.ts";
 
 // North points right on the landscape paper. East points down.
@@ -65,7 +65,62 @@ function editor(canvas:HTMLCanvasElement,beatty:boolean,getSheet:()=>Sheet) {
   let journey:Journey|undefined;
   let drag:{id:number; x:number; y:number; start:number; facing:ReturnType<typeof dragFacing>; target?:Placement}|undefined;
   const instructions="Drag quickly along a road to face that way. Drag slowly to fine-tune. Release to stop.";
+  const status=document.getElementById("routeStatus")!;
+  const start=document.querySelector<HTMLButtonElement>("#routeStart")!;
+  const clear=document.querySelector<HTMLButtonElement>("#routeClear")!;
+  let message="";
+  const distanceText=(units:number)=>units>=555.56 ? (units*.0018).toFixed(2)+" km" : Math.round(units*1.8)+" m";
+  function controls(j:Journey) {
+    if(!dialog.open || canvas.hidden) return;
+    const state=activeRoute(j,beatty);
+    const ready=j.stepsUp && j.driveOnline && j.charge>0 && onRoad(j,beatty);
+    start.hidden=!state || j.arrived || toggle.checked;
+    clear.hidden=j.destinationRoad<0 || toggle.checked;
+    start.textContent=j.autopilot ? "Stop" : !j.stepsUp ? (j.stepsRequestedUp?"Raising steps…":"Raise steps") : "Start autopilot";
+    start.disabled=!j.autopilot && (!j.stepsUp ? !j.canToggleSteps || j.stepsRequestedUp : !ready);
+    let text="Tap a road to choose a destination.";
+    if(state) {
+      const name=beatty ? roads[state.goal.road].name : "Highway";
+      const left=Math.max(0,state.plan.total-state.progress);
+      const next=state.plan.turns.find(t=>t.at>=state.progress);
+      text=j.arrived ? "Arrived · "+name : name+" · "+distanceText(left)+" remaining";
+      if(!j.arrived) {
+        if(j.blocked) text+=" · Obstacle";
+        else if(!onRoad(j,beatty)) text+=" · Return to pavement";
+        else if(!j.driveOnline || !j.charge) text+=" · Drive unavailable";
+        else if(next) text+=" · "+next.symbol+" "+roads[next.road].name+" in "+distanceText(next.at-state.progress);
+      }
+    } else if(j.destinationRoad>=0) text="No connected route. Choose another road.";
+    status.hidden=toggle.checked;
+    if(status.textContent!==(message||text)) status.textContent=message||text;
+  }
+  start.onclick=()=>{
+    if(!journey) return;
+    if(journey.autopilot) journey.command("stop");
+    else if(!journey.stepsUp) journey.toggleSteps();
+    else if(activeRoute(journey,beatty)) journey.command("nav");
+  };
+  clear.onclick=()=>{
+    if(!journey) return;
+    if(journey.autopilot) journey.command("stop");
+    clearRoute(journey);
+    message="";
+  };
+  canvas.onclick=e=>{
+    if(toggle.checked || !journey || drag) return;
+    const p=point(e);
+    const target=snap(p.x,p.y,journey.distance,beatty,getSheet());
+    const road=target.street || (target.airportRoad ? 1 : 0);
+    const at=T.MathUtils.euclideanModulo(target.distance,beatty ? length : 5000/1.8);
+    if(!onRoad(journey,beatty)) {
+      message="Drive onto a road before planning a route.";
+      return;
+    }
+    const plan=selectDestination(journey,beatty,{road,at});
+    message=plan ? "" : "No connected route. Previous selection unchanged.";
+  };
   function reset() {
+    message="";
     drag=undefined;
     canvas.classList.toggle("editing",toggle.checked);
     hint.textContent=toggle.checked ? instructions : "";
@@ -73,7 +128,7 @@ function editor(canvas:HTMLCanvasElement,beatty:boolean,getSheet:()=>Sheet) {
   toggle.onchange=reset;
   dialog.addEventListener("close",()=>{toggle.checked=false; reset();});
   // Undo the orthographic camera's tilt to intersect the paper plane.
-  function point(e:PointerEvent) {
+  function point(e:MouseEvent) {
     const r=canvas.getBoundingClientRect();
     return {x:512*(e.clientX-r.left)/r.width,
       y:150+300*.92*Math.hypot(1,.55)*((e.clientY-r.top)/r.height-.5)};
@@ -99,6 +154,7 @@ function editor(canvas:HTMLCanvasElement,beatty:boolean,getSheet:()=>Sheet) {
     if(!drag || drag.id!==e.pointerId) return;
     if(drag.target && journey && toggle.checked && dialog.open) {
       journey.command("stop");
+      clearRoute(journey);
       Object.assign(journey,drag.target,{turnStart:0,spurOrigin:0,lateral:0,longitudinal:0,blocked:false,yaw:0});
     }
     reset();
@@ -106,7 +162,7 @@ function editor(canvas:HTMLCanvasElement,beatty:boolean,getSheet:()=>Sheet) {
   canvas.onpointercancel=canvas.onlostpointercapture=e=>{
     if(drag?.id===e.pointerId) reset();
   };
-  return (j:Journey)=>{journey=j; return drag?.target ?? j;};
+  return (j:Journey)=>{journey=j; controls(j); return drag?.target ?? j;};
 }
 
 function chart(beatty: boolean,sheet=region) {
@@ -252,9 +308,54 @@ export function mapTable(width:number,depth:number,beatty:boolean) {
   let detail:T.CanvasTexture|undefined;
   zoom.onclick=()=>{
     sheet=sheet===town ? region : town;
-    face.material.map=sheet===town ? (detail??=chart(true,town)) : overview;
+
     zoom.textContent=sheet===town ? "Region" : "Town streets";
   };
+  let previousPlan:ReturnType<typeof activeRoute>;
+  let previousSheet:Sheet|undefined;
+  function trace(j:Journey) {
+    const state=j.destinationRoad>=0 ? activeRoute(j,beatty) : undefined;
+    if(state===previousPlan && previousSheet===sheet) return;
+    previousPlan=state;
+    previousSheet=sheet;
+    const base=sheet===town ? (detail??=chart(true,town)) : overview;
+    if(face.material.map!==overview && face.material.map!==detail) face.material.map?.dispose();
+    face.material.map=base;
+    if(!state || !base) return;
+    const drawing=document.createElement("canvas");
+    drawing.width=1024;
+    drawing.height=600;
+    const c=drawing.getContext("2d")!;
+    c.drawImage(base.image as HTMLCanvasElement,0,0);
+    c.scale(2,2);
+    c.beginPath();
+    c.rect(10,43,492,207);
+    if(sheet===region) c.rect(115,14,270,273);
+    c.clip();
+    c.beginPath();
+    let end={x:0,y:0};
+    for(const point of state.plan.points) {
+      end=beatty ? paper(point,sheet) : {x:40-point.z*432*1.8/5000,y:152+point.x*432*1.8/5000};
+      c.lineTo(end.x,end.y);
+    }
+    c.lineCap=c.lineJoin="round";
+    c.strokeStyle="#fff6ce";
+    c.lineWidth=6;
+    c.stroke();
+    c.strokeStyle="#007367";
+    c.lineWidth=3.5;
+    c.stroke();
+    c.beginPath();
+    c.arc(end.x,end.y,6,0,2*Math.PI);
+    c.fillStyle="#b32f12";
+    c.fill();
+    c.strokeStyle="#fff6ce";
+    c.lineWidth=2;
+    c.stroke();
+    const texture=new T.CanvasTexture(drawing);
+    texture.colorSpace=T.SRGBColorSpace;
+    face.material.map=texture;
+  }
   const preview = editor(canvas,beatty,()=>sheet);
   function place(model:T.Object3D,position:Placement,z:number) {
     const p=tableMarker(position,beatty,sheet);
@@ -263,6 +364,7 @@ export function mapTable(width:number,depth:number,beatty:boolean) {
     model.rotation.z=-p.heading;
   }
   function update(j:Journey) {
+    trace(j);
     place(truck,j,.021);
     const target=preview(j);
     if(canvas.hidden || !canvas.closest("dialog")?.open) return;

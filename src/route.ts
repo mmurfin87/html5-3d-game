@@ -1,3 +1,4 @@
+import {network,straightPlan,type Itinerary,type Stop} from "./planner.ts";
 import * as T from "three";
 import { us95, airportRoad, streets, buildings } from "./beatty.ts";
 
@@ -44,6 +45,13 @@ export const turnLead=26;
 export const turnCutoff=2;
 export function roadLabel(j:Journey,beatty:boolean) {
   if(j.blocked) return "Obstacle";
+  if(j.arrived) return "Arrived";
+  const state=guidance.get(j);
+  if(j.autopilot && j.destinationRoad>=0 && state) {
+    const turn=state.plan.turns.find(t=>t.at>state.progress-2);
+    if(turn) return turn.symbol+" "+roads[turn.road].name+" "+Math.round(Math.max(0,turn.at-state.progress)*1.8)+" m";
+    return Math.round((state.plan.total-state.progress)*1.8)+" m to go";
+  }
   if(!onRoad(j,beatty)) return "Off road";
   if(j.turnStart) return j.reversed ? "↱ Airport Rd" : "↰ Airport Rd";
   if(j.street) return roads[j.street].name;
@@ -167,13 +175,122 @@ function center(j:Journey,beatty:boolean) {
   return !beatty && j.lateral < -14 ? -28 : 0;
 }
 export function onRoad(j:Journey,beatty:boolean) {
-  return Math.abs(j.longitudinal)<.1 && Math.abs(j.lateral-center(j,beatty))<=roads[j.street || (j.airportRoad ? 1 : 0)].width/2;
+  return Math.hypot(j.longitudinal,j.lateral-center(j,beatty))<=roads[j.street || (j.airportRoad ? 1 : 0)].width/2;
 }
 
 function poseAt(j:Journey,distance:number,beatty:boolean) {
   if(!beatty) return {p:new T.Vector3(j.lateral,0,-distance),heading:j.yaw+(j.reversed ? Math.PI : 0)};
   const pose=viewAt(distance,j.airportRoad,j).invert();
   return {p:new T.Vector3().setFromMatrixPosition(pose),heading:Math.atan2(-pose.elements[8],pose.elements[10])};
+}
+
+export const planRoute=network([us95,airportRoad,...streets],roads);
+const straightLength=5000/1.8;
+type Guidance={
+  plan:Itinerary;
+  progress:number;
+  goal:Stop;
+  distance:number;
+  road:number;
+  origin:T.Vector3;
+  initialHeading:number;
+};
+const guidance=new WeakMap<Journey,Guidance>();
+
+function routeStart(j:Journey,beatty:boolean) {
+  const road=beatty ? j.street || (j.airportRoad ? 1 : 0) : 0;
+  const at=T.MathUtils.euclideanModulo(j.distance,beatty ? length : straightLength)-(beatty ? j.spurOrigin : 0);
+  return {road,at:T.MathUtils.clamp(at,0,roads[road].curve.getLength())};
+}
+
+export function clearRoute(j:Journey) {
+  guidance.delete(j);
+  j.destinationRoad=-1;
+  j.destinationAt=0;
+  j.arrived=false;
+}
+
+export function selectDestination(j:Journey,beatty:boolean,goal:Stop) {
+  const start=routeStart(j,beatty);
+  const plan=beatty ? planRoute(start,goal) : straightPlan(start.at,goal.at,j.lateral);
+  if(!plan) return;
+  const pose=poseAt(j,j.distance,beatty);
+  if(!beatty) pose.p.z=-start.at;
+  j.destinationBeatty=beatty;
+  j.destinationRoad=goal.road;
+  j.destinationAt=goal.at;
+  j.arrived=false;
+  const state={plan,goal,progress:0,distance:j.distance,road:start.road,
+    origin:pose.p,initialHeading:pose.heading};
+  guidance.set(j,state);
+  return state;
+}
+
+export function activeRoute(j:Journey,beatty:boolean) {
+  if(j.destinationRoad<0) return;
+  const state=guidance.get(j);
+  if(state && state.goal.road===j.destinationRoad && state.goal.at===j.destinationAt &&
+     state.distance===j.distance && state.road===(j.street || (j.airportRoad ? 1 : 0))) return state;
+  const arrived=j.arrived;
+  const rebuilt=selectDestination(j,beatty,{road:j.destinationRoad,at:j.destinationAt});
+  j.arrived=arrived;
+  return rebuilt;
+}
+
+export function routeSpeed(j:Journey,beatty:boolean) {
+  if(!j.autopilot || j.destinationRoad<0) return Infinity;
+  const state=activeRoute(j,beatty);
+  if(!state) {j.command("stop"); return 0;}
+  const left=state.plan.total-state.progress;
+  const turning=state.plan.turns.some(t=>t.at-state.progress<6 && t.at-state.progress>-14);
+  return Math.min(turning ? 2 : 5, Math.max(.25,Math.sqrt(5*Math.max(0,left))));
+}
+
+function follow(j:Journey, beatty:boolean, travel:number, blocked:(p:T.Vector3,h:number)=>boolean) {
+  const state=activeRoute(j,beatty);
+  if(!state) {
+    j.odometer=Math.max(0,j.odometer-travel);
+    j.command("stop");
+    return 0;
+  }
+  const {plan,progress,goal}=state;
+  const next=Math.min(progress+travel,plan.total);
+  const t=plan.total ? next/plan.total : 1;
+  const p=plan.curve?.getPointAt(t) ?? plan.points[0].clone();
+  const forward=plan.curve?.getTangentAt(t);
+  let heading=forward ? Math.atan2(forward.x,-forward.z) : state.initialHeading;
+  // Blend from the actual start pose when resuming on a shoulder or facing back.
+  const blend=Math.min(1,next/Math.min(12,plan.total || 1));
+  p.addScaledVector(state.origin.clone().sub(plan.points[0]),1-blend);
+  heading+=wrap(state.initialHeading-heading)*(1-blend);
+  const previous=j.distance;
+  const lap=Math.floor(previous/(beatty ? length : straightLength));
+  if(!beatty) p.z-=lap*straightLength;
+  if(blocked(p,heading)) return 0;
+  if(beatty) locate(j,previous,p,heading);
+  else {
+    j.distance=-p.z;
+    j.lateral=p.x;
+    j.reversed=Math.cos(heading)<0;
+    j.yaw=wrap(heading-(j.reversed ? Math.PI : 0));
+  }
+  state.progress=next;
+  if(next===plan.total) {
+    if(beatty) {
+      j.street=goal.road>1 ? goal.road : 0;
+      j.airportRoad=goal.road===1;
+      j.distance=lap*length+Math.min(length-.0001,goal.at);
+      j.spurOrigin=j.lateral=j.longitudinal=j.yaw=0;
+      const tangent=roads[goal.road].curve.getTangentAt(goal.at/roads[goal.road].curve.getLength());
+      j.reversed=tangent.x*Math.sin(heading)-tangent.z*Math.cos(heading)<0;
+    }
+    j.odometer=Math.max(0,j.odometer-(travel-(next-progress)));
+    j.command("stop");
+    j.arrived=true;
+  }
+  state.distance=j.distance;
+  state.road=j.street || (j.airportRoad ? 1 : 0);
+  return next-progress;
 }
 
 export function driveStep(j:Journey,previous:number,beatty:boolean,obstacles?:import("./obstacles.ts").Obstacles) {
@@ -194,6 +311,7 @@ export function driveStep(j:Journey,previous:number,beatty:boolean,obstacles?:im
     return true;
   };
   j.blocked=false;
+  if(j.autopilot && j.destinationRoad>=0 && travel>0) return follow(j,beatty,travel,blocked);
   if(j.autopilot && !j.turnStart) {
     // Ease onto the selected centerline, then follow its exact tangent.
     const {lateral,longitudinal,yaw}=j;

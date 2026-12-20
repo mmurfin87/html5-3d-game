@@ -1,0 +1,134 @@
+import * as T from "three";
+import type { Way } from "./beatty.ts";
+
+export type Stop = {road:number; at:number};
+type Edge = {to:string; road:number; from:number; end:number};
+type Link = {id:string; at:number};
+type Road = {curve:T.CatmullRomCurve3; name:string};
+type Graph = Map<string,Edge[]>;
+
+// OSM points are equally spaced in spline parameter, not in arc length.
+function stations(way:Way,road:Road) {
+  const lengths=road.curve.getLengths();
+  return way.points.map(([id],i)=>{
+    const k=i*(lengths.length-1)/(way.points.length-1);
+    const lo=Math.floor(k);
+    return {id,at:T.MathUtils.lerp(lengths[lo],lengths[Math.ceil(k)],k-lo)};
+  });
+}
+
+function add(graph:Graph,a:Link,b:Link,road:number) {
+  const edge={to:b.id,road,from:a.at,end:b.at};
+  const edges=graph.get(a.id);
+  if(edges) edges.push(edge);
+  else graph.set(a.id,[edge]);
+}
+
+export function network(ways:Way[], roads:Road[]) {
+  const nodes=ways.map((way,i)=>stations(way,roads[i]));
+  return (start:Stop,goal:Stop)=>{
+    // Insert the two exact road positions as temporary nodes. Shared OSM
+    // node IDs are the only places the search can switch streets.
+    const graph:Graph=new Map();
+    nodes.forEach((list,road)=>{
+      let links=list;
+      if(road===start.road || road===goal.road) {
+        links=list.slice();
+        if(road===start.road) links.push({id:"start",at:start.at});
+        if(road===goal.road) links.push({id:"goal",at:goal.at});
+        links.sort((a,b)=>a.at-b.at);
+      }
+      const direction=ways[road].tags.oneway;
+      for(let i=1;i<links.length;i++) {
+        const a=links[i-1], b=links[i];
+        const same=b.at-a.at<1e-7;
+        if(same || direction!=="-1") add(graph,a,b,road);
+        if(same || !["yes","1","true"].includes(direction)) add(graph,b,a,road);
+      }
+    });
+    const costs=new Map([["start",0]]);
+    const via=new Map<string,{id:string;edge:Edge}>();
+    const open=new Set(["start"]);
+    while(open.size) {
+      let next="", cost=Infinity;
+      for(const id of open) {
+        const value=costs.get(id)!;
+        if(value<cost) { next=id; cost=value; }
+      }
+      if(next==="goal") break;
+      open.delete(next);
+      for(const edge of graph.get(next)??[]) {
+        const value=cost+Math.abs(edge.end-edge.from);
+        if(value >= (costs.get(edge.to)??Infinity)) continue;
+        costs.set(edge.to,value);
+        via.set(edge.to,{id:next,edge});
+        open.add(edge.to);
+      }
+    }
+    if(!via.has("goal")) return;
+    const path:Edge[]=[];
+    for(let at="goal";at!=="start";) {
+      const {id,edge}=via.get(at)!;
+      if(Math.abs(edge.end-edge.from)>1e-7) path.push(edge);
+      at=id;
+    }
+    const legs:Edge[]=[];
+    for(const edge of path.reverse()) {
+      const last=legs.at(-1);
+      if(last && last.road===edge.road && Math.abs(last.end-edge.from)<1e-6)
+        last.end=edge.end;
+      else legs.push({...edge});
+    }
+    return itinerary(legs,roads,goal);
+  };
+}
+
+function itinerary(legs:Edge[],roads:Road[],goal:Stop) {
+  const points:T.Vector3[]=[];
+  const turns:{at:number;road:number;symbol:string}[]=[];
+  let total=0;
+  function append(p:T.Vector3) {
+    const last=points.at(-1);
+    if(last && last.distanceTo(p)<1e-6) return;
+    if(last) total+=last.distanceTo(p);
+    points.push(p);
+  }
+  function point(road:number,at:number) {
+    const c=roads[road].curve;
+    return c.getPointAt(T.MathUtils.clamp(at/c.getLength(),0,1));
+  }
+  const trim=legs.map(l=>Math.min(9,Math.abs(l.end-l.from)*.35));
+  for(const [i,leg] of legs.entries()) {
+    const sign=Math.sign(leg.end-leg.from), next=legs[i+1];
+    const a=leg.from+(i ? sign*trim[i] : 0);
+    const b=leg.end-(next ? sign*trim[i] : 0);
+    const count=Math.max(1,Math.ceil(Math.abs(b-a)/1.5));
+    for(let k=0;k<=count;k++) append(point(leg.road,T.MathUtils.lerp(a,b,k/count)));
+    if(!next) continue;
+    // Round each junction within the width of the two pavement strips.
+    const entry=points.at(-1)!;
+    const corner=point(leg.road,leg.end);
+    const exit=point(next.road,next.from+Math.sign(next.end-next.from)*trim[i+1]);
+    const incoming=corner.clone().sub(entry).normalize();
+    const outgoing=exit.clone().sub(corner).normalize();
+    const cross=incoming.cross(outgoing).y;
+    turns.push({at:total,road:next.road,symbol:Math.abs(cross)<.25?"↑":cross>0?"←":"→"});
+    const bend=new T.QuadraticBezierCurve3(entry,corner,exit);
+    for(let k=1;k<=16;k++) append(bend.getPoint(k/16));
+  }
+  if(!points.length) append(point(goal.road,goal.at));
+  const curve=points.length>1 ? new T.CatmullRomCurve3(points) : undefined;
+  if(curve) {
+    curve.arcLengthDivisions=points.length*6;
+    total=curve.getLength();
+  }
+  return {points,turns,total,curve,legs};
+}
+export type Itinerary=ReturnType<typeof itinerary>;
+
+export function straightPlan(from:number,to:number,x:number):Itinerary {
+  const lane=x < -14 ? -28 : 0;
+  const points=[new T.Vector3(lane,0,-from),new T.Vector3(lane,0,-to)];
+  return {points,curve:from===to ? undefined : new T.CatmullRomCurve3(points),
+    total:Math.abs(from-to),turns:[],legs:[]};
+}

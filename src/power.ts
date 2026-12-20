@@ -86,6 +86,10 @@ export class Journey {
   distance = 0;
   airportRoad = false;
   street = 0;
+  destinationRoad = -1;
+  destinationAt = 0;
+  destinationBeatty = false;
+  arrived = false;
   reversed = false;
   extension = 1;
   requested = true;
@@ -116,7 +120,10 @@ export class Journey {
     if (!this.stepsUp || !this.driveOnline) return;
     this.throttle = Math.max(-1, Math.min(1, value));
     this.steering = Math.max(-1, Math.min(1, steering));
-    if (this.throttle || this.steering) this.autopilot = false;
+    if (this.throttle || this.steering) {
+      this.autopilot = this.arrived = false;
+      this.destinationRoad = -1;
+    }
   }
   get batteryLabel() {
     return this.charge > 0 && this.charge < 1
@@ -144,7 +151,13 @@ export class Journey {
       this.#accelerationKW = 0;
     }
     if (control === "solar") this.requested = !this.requested;
-    if (control === "nav" && this.driveOnline && this.stepsUp) this.autopilot = !this.autopilot;
+    if (control === "nav" && this.driveOnline && this.stepsUp) {
+      if(this.arrived) {
+        this.destinationRoad=-1;
+        this.arrived=false;
+      }
+      this.autopilot = !this.autopilot;
+    }
   }
   get daylight() {
     return this.hour >= this.sunrise && this.hour < this.sunset;
@@ -174,7 +187,7 @@ export class Journey {
     if (this.speed) return "Braking";
     return this.bus.battery > 0 ? "Charging" : "Parked";
   }
-  step(dt: number) {
+  step(dt: number, routeLimit=Infinity) {
     this.hour += dt / secondsPerHour;
     if (this.hour >= 24) {
       this.hour -= 24;
@@ -182,7 +195,7 @@ export class Journey {
     }
     if (!this.driveOnline || !this.charge || !this.stepsUp) this.command("stop");
     const target = this.autopilot
-      ? Math.max(0.5, Math.min(5, this.cruise))
+      ? Math.min(routeLimit,Math.max(0.5, Math.min(5, this.cruise)))
       : this.throttle * 5;
     const braking =
       this.speed * target < 0 || Math.abs(target) < Math.abs(this.speed);

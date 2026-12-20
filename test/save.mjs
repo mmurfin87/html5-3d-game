@@ -405,3 +405,13 @@ test("breaker latches and priorities persist, migrate and reject impossible faul
   assert.equal(legacy.circuits.radio, false);
   assert.equal(legacy.trips.radio, "");
 });
+
+test("map destination is validated and survives a journey save",()=>{
+  const save=snapshot();
+  Object.assign(save.journey,{destinationRoad:10,destinationBeatty:true,destinationAt:51});
+  assert.equal(decode(JSON.stringify(save)).journey.destinationAt,51);
+  save.journey.destinationRoad=5000;
+  assert.throws(()=>decode(JSON.stringify(save)));
+  for(const key of ["destinationRoad","destinationBeatty","destinationAt","arrived"]) delete save.journey[key];
+  assert.equal(decode(JSON.stringify(save)).journey.destinationRoad,-1);
+});
