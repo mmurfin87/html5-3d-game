@@ -67,6 +67,7 @@ export class Loadout {
     if (source === "port" || source === "starboard") {
       if (!this.ammo[source]) return false;
       this.ammo[source]--;
+      if (!this.ammo[source]) this.reload(source);
       return true; // One shot per press, no single-shot launcher delay.
     }
     if (this.cooldown) return false;
@@ -84,11 +85,11 @@ export class Loadout {
   step(dt: number, source: Launcher | undefined) {
     this.pump = Math.max(0, this.pump - dt);
     this.cooldown = Math.max(0, this.cooldown - dt);
-    if (!this.loading) return;
-    if (source !== this.loadingFor || !source) {
-      this.loading = 0;
-      return;
-    }
+    if (source !== this.loadingFor) this.loading = 0;
+    // Restart an interrupted reload when returning to an empty turret.
+    if ((source === "port" || source === "starboard") && !this.ammo[source] && !this.loading)
+      this.reload(source);
+    if (!this.loading || !source) return;
     this.loading = Math.max(0, this.loading - dt);
     if (this.loading) return;
     if (source === "hand") this.ammo.shells = 6;

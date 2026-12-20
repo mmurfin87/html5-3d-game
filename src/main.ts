@@ -419,6 +419,7 @@ addEventListener("keydown", (e) => {
       guns.active?.weapon.replaceCan();
       arsenal.reload();
     }
+    if (e.code === "KeyX") arsenal.toggleWeapon();
     if (e.code === "KeyQ") arsenal.launch();
     if (e.code === "Space") arsenal.shoot();
     if (e.code === "KeyF") togglePerspective(true);

@@ -16,11 +16,25 @@ export function combat(scene: T.Scene, camera: T.Camera, canvas: HTMLCanvasEleme
   const el = (id: string) => document.getElementById(id)!;
   let kit = new Loadout();
   let alternate = false;
+  let armed = true;
+  const holster = el("holster");
+  function toggleWeapon() {
+    if (walking() && !guns.active) armed = !armed;
+  }
+  holster.onclick = toggleWeapon;
+  // Group trackpad momentum events into a single switch.
+  let lastScroll = -Infinity;
+  canvas.addEventListener("wheel", e => {
+    if (!walking() || guns.active || e.ctrlKey || e.metaKey || !e.deltaY) return;
+    e.preventDefault();
+    if (e.timeStamp - lastScroll > 160) toggleWeapon();
+    lastScroll = e.timeStamp;
+  }, { passive: false });
   const hands = el("hands"), mode = el("mode"), fire = el("fire");
   function source(): Launcher | undefined {
     const station = guns.active;
     if (station) return station.weapon.twin ? station.site.x < 0 ? "port" : "starboard" : "rail";
-    if (walking()) return "hand";
+    if (armed && walking()) return "hand";
   }
 
   // Keep the pump and sight in camera space as the player looks around.
@@ -142,7 +156,9 @@ export function combat(scene: T.Scene, camera: T.Camera, canvas: HTMLCanvasEleme
   function render() {
     const from = source(), ammo = kit.ammo;
     gun.visible = from === "hand";
-    hands.hidden = !gun.visible;
+    hands.hidden = !!guns.active || !walking();
+    const label = armed ? "Holster" : "Draw shotgun";
+    if (holster.textContent !== label) holster.textContent = label;
     document.body.classList.toggle("armed",gun.visible);
     if (!from) return;
     const loading = kit.loading ? "Loading " + kit.loading.toFixed(1) + "s" : "";
@@ -159,7 +175,7 @@ export function combat(scene: T.Scene, camera: T.Camera, canvas: HTMLCanvasEleme
       el("grenades").textContent = "Grenades · "+supply+(state ? " · "+state : "");
     }
   }
-  return { step, render, shoot, launch, reload,
+  return { step, render, shoot, launch, reload, toggleWeapon,
     save: () => ({...kit.ammo}),
     restore(ammo?: Ammo) {
       kit = new Loadout();

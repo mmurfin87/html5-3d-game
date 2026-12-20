@@ -220,8 +220,29 @@ test("Right click and touch Launch spend one grenade without firing the MG", () 
   assert.equal(arsenal.save().port, 4);
   for (let i=0; i<4; i++) press();
   assert.equal(arsenal.save().port, 0);
-  button("reload").dispatchEvent(new Event("click"));
+  arsenal.render();
+  assert.match(button("grenades").textContent, /Loading/);
   for (let i=0; i<125; i++) tick();
   assert.equal(arsenal.save().port, 5);
   assert.equal(arsenal.save().starboard, 5);
+});
+
+test("Wheel and touch switch to empty hands without changing ammo", () => {
+  const { guns, canvas, camera } = fixture();
+  let shots = 0;
+  const targets = { gunshot() { shots++; }, hit() {}, status: "" };
+  const arsenal = combat(new T.Scene(), camera, canvas, guns, targets, () => true, () => true);
+  const button = document.getElementById("holster");
+  for (let i=0; i<3; i++)
+    canvas.dispatchEvent(Object.assign(new Event("wheel"), {deltaY: 5}));
+  arsenal.render();
+  assert.equal(button.textContent, "Draw shotgun");
+  arsenal.shoot();
+  arsenal.launch();
+  assert.equal(shots, 0);
+  button.onclick();
+  arsenal.render();
+  assert.equal(button.textContent, "Holster");
+  arsenal.shoot();
+  assert.equal(shots, 1);
 });

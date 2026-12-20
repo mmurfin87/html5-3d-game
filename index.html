@@ -625,12 +625,16 @@
         #gunnery div {font-size:12px;padding:8px}
       }
       #hands {position:absolute;right:12px;top:47%;display:grid;gap:4px;text-align:center;font:600 12px system-ui}
+      body:not(.armed) #hands > :not(#holster) {display:none}
+      #holster {color:#ffda89;grid-column:1/-1}
       #hands[hidden] {display:none}
       #hands button {position:static;padding:10px 8px;min-height:40px}
       #shoot {background:#983b20}
       #personalKills {color:#ffda89;text-shadow:0 1px 3px black}
       @container (max-height:500px) {
         #hands {top:auto;bottom:112px;grid-template-columns:repeat(2,auto);align-items:center}
+        #hands #personalKills {display:none}
+        #hands #holster {grid-column:auto}
         #gunnery div {padding:4px 8px;gap:2px;margin-top:4px}
         #gunnery span {display:none}
       }
@@ -656,6 +660,7 @@
         <div id="controls">
           <button id="mount" hidden></button>
           <div id="hands" hidden>
+            <button id="holster" title="Switch weapon · X or mouse wheel">Holster</button>
             <output id="personalKills"></output>
             <button id="shoot" title="Left click or Space">Shotgun</button>
             <button id="throw" title="Right click or Q">Throw</button>

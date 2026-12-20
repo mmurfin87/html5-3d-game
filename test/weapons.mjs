@@ -68,7 +68,7 @@ test("Turrets fire once per press and reload indefinitely, independently of the 
   for (let magazine = 0; magazine < 10; magazine++) {
     for (let i = 0; i < 5; i++) assert.ok(kit.launch("port"));
     assert.ok(!kit.launch("port"));
-    kit.reload("port");
+    assert.equal(kit.loading, 2);
     kit.step(1, "port");
     assert.ok(!kit.launch("port"));
     kit.step(1, "port");
@@ -79,4 +79,20 @@ test("Turrets fire once per press and reload indefinitely, independently of the 
   kit.reload("starboard");
   kit.step(2, "hand");
   assert.equal(kit.ammo.starboard, 4);
+});
+
+test("Manual top-ups work and empty magazines resume loading on remount", () => {
+  const kit = new Loadout();
+  kit.launch("starboard");
+  kit.reload("starboard");
+  kit.step(2, "starboard");
+  assert.equal(kit.ammo.starboard, 5);
+  for (let i=0; i<5; i++) kit.launch("starboard");
+  kit.step(1, "starboard");
+  kit.reload("starboard");
+  assert.equal(kit.loading, 1);
+  kit.step(1, "hand");
+  assert.equal(kit.ammo.starboard, 0);
+  kit.step(2, "starboard");
+  assert.equal(kit.ammo.starboard, 5);
 });
