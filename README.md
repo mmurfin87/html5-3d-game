@@ -117,3 +117,9 @@ Choose **Menu → Edit layout → Stairs**. Tap a teal cell to place stairs. Wit
 Every flight can be walked both ways. For an adjacent flight at row 8, the lower platform is at row 9 and the upper one at row 7. The two platforms and shaft are placed together. For a through flight at row 8, reserve rows 8 and 7 on all three decks and put the upper platform at row 6. All climbs run toward the bow.
 
 Use **Platform** for a standalone walkable pad or an extension beside a landing. A flight can use a preplaced platform at either end. **Clear** on a linked landing or tread removes the entire connection and preserves any separately placed pads. Undo and redo work across floors. Apply checks connectivity. Save to a slot or export the layout to keep it.
+
+### Checking performance
+
+Run `gamePerf()` in the browser console to get the mobile and desktop targets, recent rendered FPS, frame time, CPU timings, draw calls and triangles. The window holds up to 180 rendered intervals. For a clean comparison switch views or weather, run `gamePerf(true)` to clear history, play for a few seconds, then run `gamePerf()` again. The menu and tab visibility changes break the timing interval. View, weather and speed describe the moment of inspection.
+
+Each per-frame value includes mean, 95th percentile and peak. Simulation includes weather, which includes snow physics. Rendering CPU time includes snow mesh preparation. Avoid adding nested timings. Check snowTicks and peak cost because most frames have no snow update. Browser timing precision can round short work to zero. Snow GPU time and total snow memory are unavailable (null). Measure those budgets separately with a profiler.

@@ -1,3 +1,4 @@
+import { FrameStats } from "./performance.ts";
 import { footing, snowPace, snowReport } from "./snow.ts";
 import { snowCover } from "./snowCover.ts";
 import { shelterFog } from "./shelterFog.ts";
@@ -371,7 +372,9 @@ function step(dt: number) {
   seatBlend=T.MathUtils.clamp(seatBlend+(cabUI.seated?1:-1)*dt*2,0,1);
   const steps = fast ? 8 : 1;
   for (let i = 0; i < steps; i++) {
-    weather.step(dt/steps,steps,lab.rate(),journey.hour,journey.distance*1.8,journey.extension);
+    const weatherStart=performance.now();
+    weather.step(dt/steps,steps,lab.rate(),journey.hour,journey.distance*1.8,journey.extension,stats);
+    stats.weatherMs+=performance.now()-weatherStart;
     journey.setSun(weather.local);
     journey.step(dt);
   }
@@ -469,7 +472,9 @@ function render() {
   rear.top.visible = rear.base.visible &&
     (eyes || outside || rearFlight || (d === 2 && Math.abs(x) > 1.25));
   road(journey.distance);
+  const snowStart=performance.now();
   deposits(weather.snow,journey.extension,journey.distance,canopy.visible,levels[0].visible,rear.base.visible);
+  stats.snowPrepMs=performance.now()-snowStart;
   wheels.forEach((w) => (w.rotation.x = -journey.distance / 2.09));
   const light = daylightFactor(journey.hour, weather.local.hours) * (1-.45*weather.local.cloud);
   lampsGroup.visible = light < 0.72 && outside;
@@ -732,19 +737,34 @@ const management=menu(new LocalStore(),walker,
     cabUI.pause();
   },()=>lab.open());
 management.onclose=()=>{keys.clear();viewportChanged=true;last=performance.now()};
+const stats=new FrameStats();
+Object.assign(window,{
+  gamePerf(reset=false) {
+    if(reset) stats.reset();
+    return {...stats.snapshot(), width:canvas.width, height:canvas.height,
+      view:overview ? "truck" : firstPerson ? "first person" : "top down",
+      weather:weather.local.type, gameRate:fast ? 8 : 1, climateRate:lab.rate()};
+  }
+});
+document.addEventListener("visibilitychange",()=>stats.pause());
 renderer.setAnimationLoop((now) => {
   if ((mouseLocked() || hoverLook) && !canLook()) releaseMouse();
-  if(management.open){last=now;carry=0;return;}
+  if(management.open){stats.pause();last=now;carry=0;return;}
   carry += Math.min(0.15, (now - last) / 1000);
   last = now;
   // The sun and all animated geometry advance only on simulation ticks.
   // Keep the previous canvas (including shadows) between identical frames.
   if (carry < 1 / 60 && !viewportChanged && overview === renderedOverview) return;
+  stats.begin();
+  const start=performance.now();
   while (carry >= 1 / 60) {
     step(1 / 60);
     carry -= 1 / 60;
   }
+  const drawing=performance.now();
   render();
+  const {calls,triangles}=renderer.info.render;
+  stats.record(now,drawing-start,performance.now()-drawing,calls,triangles);
   renderedOverview = overview;
   viewportChanged = false;
 });

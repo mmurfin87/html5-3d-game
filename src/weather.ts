@@ -56,7 +56,8 @@ export class Weather {
     this.flash = this.nextStrike = 0;
     this.refresh(hour,road);
   }
-  step(dt: number, rate: number, climateRate = 1, hour = 14, road = 0, extension = 0) {
+  step(dt: number, rate: number, climateRate = 1, hour = 14, road = 0, extension = 0,
+       stats?: {snowPhysicsMs:number; snowTicks:number}) {
     const sim = dt*rate;
     this.elapsed += sim;
     const start = Math.floor(this.climateTime);
@@ -65,7 +66,13 @@ export class Weather {
     this.nextStrike -= dt;
     for (let t=start+1;t<=this.climateTime;t++) {
       evolve(this.cells,this.seed,t,hour,road,this.#random);
-      snowStep(this.snow,conditions(this.seed,t,hour,0,road,this.cells),extension);
+      const air=conditions(this.seed,t,hour,0,road,this.cells);
+      const startSnow=stats ? performance.now() : 0;
+      snowStep(this.snow,air,extension);
+      if(stats) {
+        stats.snowPhysicsMs+=performance.now()-startSnow;
+        stats.snowTicks++;
+      }
       // Physical strikes use climate time. Flash limits use real seconds.
       if (this.strike.time>=0 && t-this.strike.time<9) continue;
       let source: Cell | undefined, range=1200;

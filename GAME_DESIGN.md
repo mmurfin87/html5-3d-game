@@ -104,6 +104,19 @@ These are starting points for prototyping. Exact dimensions, timing, weapon beha
 - **Interface and audio.** Use HTML and CSS over the canvas for speed, battery, generation source, faults, crew alerts and threat direction. Mix engine rumble with interior hum or exterior wind. Lower ambient sound during alarms and pair audio alerts with visible cues.
 - **Content and saves.** Keep tunable rates, repair costs, roles and encounters in validated data. Save route progress, crew health, supplies, ship condition, battery, fuel and encounter state. Start with a small versioned browser save.
 
+### Performance targets
+
+Keep simulation at 60 Hz. Aim for 60 rendered frames per second (16.67 ms per frame). The snow budgets cover additional work per rendered frame and additional resident memory.
+
+| Target | Mobile | Desktop |
+|---|---:|---:|
+| Minimum sustained FPS | 30 | 60 |
+| Snow physics | 1 ms | 2 ms |
+| Snow rendering | 2 ms | 2 ms |
+| Snow memory | 10 MB | 30 MB |
+
+Use `gamePerf()` in the browser console for spot checks. Compare the same camera, weather and speed after warmup. Use physical devices to assess sustained performance. CPU submission time alone cannot establish GPU cost.
+
 ### Proposed playable milestones
 
 1. **Walk through a moving home.** Cross from a furnished room to a catwalk and back. A crew member continues a routine. The landscape advances while the player stands still. Both cameras preserve control and orientation.
