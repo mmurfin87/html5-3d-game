@@ -3,7 +3,7 @@ import { mixer } from "./audio.ts";
 import { roadHeight } from "./exterior.ts";
 import { rise, ridgeRise } from "./model.ts";
 import { open } from "./ship.ts";
-import { Loadout, type Ammo, type Launcher } from "./weapons.ts";
+import { Loadout, reserveSlot, type Ammo, type Launcher } from "./weapons.ts";
 import type { horde } from "./horde.ts";
 import type { mounts } from "./mounts.ts";
 
@@ -145,16 +145,15 @@ export function combat(scene: T.Scene, camera: T.Camera, canvas: HTMLCanvasEleme
     document.body.classList.toggle("armed",gun.visible);
     if (!from) return;
     const loading = kit.loading ? "Loading " + kit.loading.toFixed(1) + "s" : "";
-    const reserve = "Pack " + ammo.grenades;
     if (from === "hand") {
       gun.position.set(.15,-.17 - kit.loading*.05,Math.max(0,kit.pump-.6)*.42);
       flash.visible = kit.pump > .68;
       pump.position.z = -.57 + .09*Math.sin(Math.PI*kit.pump/.75);
       el("shells").textContent = loading || "Reload · " + ammo.shells + "/6";
-      el("throw").textContent = "Throw · " + ammo.grenades;
+      el("throw").textContent = "Throw · ∞";
       el("personalKills").textContent = targets.status;
     } else {
-      const supply = from === "rail" ? reserve : ammo[from]+"/5 · "+reserve;
+      const supply = from === "rail" ? "Pack ∞" : ammo[from]+"/5 · Reserve "+ammo[reserveSlot[from]];
       const state = loading || (kit.cooldown ? kit.cooldown.toFixed(1)+"s" : "");
       el("grenades").textContent = "Grenades · "+supply+(state ? " · "+state : "");
     }

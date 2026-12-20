@@ -49,35 +49,40 @@ test("Shotgun pumps between shots and takes six shells before reloading", () => 
   assert.equal(kit.ammo.shells, 6);
 });
 
-test("Hand throws and rail launches share inventory, with one rail round per press", () => {
+test("Hand throws and rail launches stay unlimited with cooldowns", () => {
   const kit = new Loadout();
-  kit.ammo.grenades = 2;
-  assert.ok(kit.launch("rail"));
-  assert.ok(!kit.launch("rail"));
-  kit.step(2, "hand");
-  assert.ok(kit.launch("hand"));
-  kit.step(2, "rail");
-  assert.ok(!kit.launch("rail"));
-  assert.equal(kit.ammo.grenades, 0);
-  assert.ok(kit.launch("starboard"));
+  const before = {...kit.ammo};
+  for (let i = 0; i < 30; i++) {
+    for (const source of ["hand", "rail"]) {
+      assert.ok(kit.launch(source));
+      assert.ok(!kit.launch(source));
+      kit.step(2, source);
+    }
+  }
+  assert.deepEqual(kit.ammo, before);
 });
 
-test("Each turret has five rounds and reloads only from the available pack", () => {
+test("Turret reloads use only their own remaining reserve", () => {
   const kit = new Loadout();
   for (let i = 0; i < 5; i++) {
     assert.ok(kit.launch("port"));
     kit.step(1, "port");
   }
   assert.ok(!kit.launch("port"));
-  assert.deepEqual(kit.ammo, {shells:6, grenades:12, port:0, starboard:5});
   kit.reload("port");
   kit.step(2, "hand");
   assert.equal(kit.ammo.port, 0);
-  kit.ammo.grenades = 3;
+  assert.equal(kit.ammo.portReserve, 20);
+  kit.ammo.portReserve = 3;
   kit.reload("port");
   kit.step(1, "port");
-  assert.equal(kit.ammo.grenades, 3);
+  assert.equal(kit.ammo.portReserve, 3);
   kit.step(1, "port");
   assert.equal(kit.ammo.port, 3);
-  assert.equal(kit.ammo.grenades, 0);
+  assert.equal(kit.ammo.portReserve, 0);
+  kit.reload("port");
+  assert.equal(kit.loading, 0);
+  assert.ok(kit.launch("hand"));
+  assert.equal(kit.ammo.starboard, 5);
+  assert.equal(kit.ammo.starboardReserve, 20);
 });

@@ -211,6 +211,13 @@ export function decode(raw: string): Save {
     check(within(sound.volume,0,100) && within(sound.squelch,0,100));
   }
   if (v && Object.hasOwn(v, "ammo")) {
+    // Legacy saves stored a shared pack. Preserve loaded magazines on upgrade.
+    if (v.ammo && typeof v.ammo === "object" && "grenades" in v.ammo) {
+      const { shells, port, starboard, grenades } = v.ammo;
+      fields(v.ammo, { shells: 6, port: 5, starboard: 5, grenades: 12 });
+      check(typeof grenades === "number" && Number.isInteger(grenades) && within(grenades, 0, 12));
+      v.ammo = { ...initialAmmo, shells, port, starboard };
+    }
     const ammo = v.ammo!;
     fields(ammo, initialAmmo);
     for (const key of Object.keys(initialAmmo) as (keyof Ammo)[])

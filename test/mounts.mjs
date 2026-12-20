@@ -191,7 +191,8 @@ test("Right click and touch Launch spend one grenade without firing the MG", () 
   guns.render(camera, false);
   const before = guns.active.weapon.rounds;
   canvas.dispatchEvent(Object.assign(new Event("mousedown"), {button:2}));
-  assert.equal(arsenal.save().grenades, 11);
+  arsenal.render();
+  assert.match(button("grenades").textContent, /Pack ∞/);
   for (let i=0; i<120; i++) tick();
   assert.equal(blasts.length, 1);
   button("mode").onclick();
@@ -202,7 +203,7 @@ test("Right click and touch Launch spend one grenade without firing the MG", () 
   };
   press();
   for (let i=0; i<120; i++) tick();
-  assert.equal(arsenal.save().grenades, 10);
+  assert.equal(arsenal.save().portReserve, 20);
   assert.equal(guns.active.weapon.rounds, before);
   button("mode").onclick();
   press();
@@ -215,9 +216,9 @@ test("Right click and touch Launch spend one grenade without firing the MG", () 
   button("mode").onclick();
   press();
   assert.equal(arsenal.save().port, 4);
-  assert.equal(arsenal.save().grenades, 10);
+  assert.equal(arsenal.save().portReserve, 20);
   button("reload").dispatchEvent(new Event("click"));
   for (let i=0; i<125; i++) tick();
   assert.equal(arsenal.save().port, 5);
-  assert.equal(arsenal.save().grenades, 9);
+  assert.equal(arsenal.save().portReserve, 19);
 });
