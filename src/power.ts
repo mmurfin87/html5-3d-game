@@ -48,10 +48,16 @@ export class Journey {
   odometer = 0;
   cruise = 5;
   throttle = 0;
-  manual(value: number) {
+  steering = 0;
+  lateral = 0;
+  yaw = 0;
+  turnStart = 0;
+  spurOrigin = 0;
+  manual(value: number, steering = 0) {
     if (!this.stepsUp || !this.circuits.traction) return;
     this.throttle = Math.max(-1, Math.min(1, value));
-    if (this.throttle) this.autopilot = false;
+    this.steering = Math.max(-1, Math.min(1, steering));
+    if (this.throttle || this.steering) this.autopilot = false;
   }
   get batteryLabel() {
     return this.charge > 0 && this.charge < 1
@@ -72,7 +78,7 @@ export class Journey {
     if (control === "solar" || control === "nav") this.command(control);
   }
   command(control: "nav" | "solar" | "stop") {
-    if (control !== "solar") this.throttle = 0;
+    if (control !== "solar") this.steering = this.throttle = 0;
     if (control === "stop") {
       this.autopilot = false;
       this.speed = 0;

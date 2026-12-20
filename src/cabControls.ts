@@ -1,4 +1,5 @@
 import { doorPlan } from "./doorPlan.ts";
+import {roadLabel} from "./route.ts";
 import {defaultRadioSound,airtime,conversations,tune,channels,type radioReceiver} from "./radio.ts";
 import type { Settings } from "./saves.ts";
 import * as T from "three";
@@ -22,6 +23,7 @@ export function cabControls(
   weather: (detail?: boolean) => string,
   walkingLook: () => boolean,
   radio:ReturnType<typeof radioReceiver>,
+  beatty:boolean,
 ) {
   const panel = document.querySelector("dialog")!;
   const button = document.getElementById("station")!;
@@ -79,12 +81,12 @@ export function cabControls(
         );
       case "nav":
         updateSteps(panelSteps);
-        command.disabled = throttle.disabled = !j.stepsUp;
+        command.disabled = steer.disabled = throttle.disabled = !j.stepsUp;
         command.textContent = j.autopilot
           ? "Disengage autopilot"
           : "Engage autopilot";
         return (
-          (j.speed*6.48).toFixed(1)+" km/h   ·   Heading N   ·   " +
+          (j.speed*6.48).toFixed(1)+" km/h   ·   "+roadLabel(j,beatty)+"   ·   " +
           j.state +
           "\nCruise speed applies while autopilot is on."
         );
@@ -350,7 +352,7 @@ export function cabControls(
   // Project the physical handle so the hit area follows the camera and viewport.
   let stickClick = false;
   let drag: number | undefined,
-    origin = 0;
+    originX = 0, origin = 0;
   function release() {
     if (drag !== undefined && canvas.hasPointerCapture(drag))
       canvas.releasePointerCapture(drag);
@@ -385,6 +387,7 @@ export function cabControls(
     }
     if (drag !== undefined) return;
     stickClick = true;
+    originX = e.clientX;
     origin = e.clientY;
     drag = e.pointerId;
     canvas.setPointerCapture(drag);
@@ -407,12 +410,8 @@ export function cabControls(
       pan.y = e.clientY;
     }
     if (e.pointerId !== drag) return;
-    const delta = origin - e.clientY;
-    j.manual(
-      Math.abs(delta) < 4
-        ? 0
-        : delta / Math.min(90, canvas.clientHeight * 0.17),
-    );
+    const axis = (delta:number) => Math.abs(delta)<4 ? 0 : delta/Math.min(90,canvas.clientHeight*.17);
+    j.manual(axis(origin-e.clientY),axis(e.clientX-originX));
   });
   for (const event of [
     "pointerup",
@@ -425,17 +424,21 @@ export function cabControls(
     });
   window.addEventListener("blur", release);
   const throttle = panel.querySelector<HTMLInputElement>("#throttle")!;
+  const steer=panel.querySelector<HTMLInputElement>("#steer")!;
   function releaseThrottle(){
-    throttle.value="0";
+    throttle.value=steer.value="0";
     j.manual(0);
   }
-  throttle.oninput=()=>{
-    if(active==="nav" && current("nav")) j.manual(throttle.valueAsNumber);
-  };
-  for(const event of ["pointerup","pointercancel","blur","keyup"])
-    throttle.addEventListener(event,releaseThrottle);
+  function applySliders(){
+    if(active==="nav" && current("nav")) j.manual(throttle.valueAsNumber,steer.valueAsNumber);
+  }
+  for(const slider of [throttle,steer]) {
+    slider.oninput=applySliders;
+    for(const event of ["pointerup","pointercancel","keyup"])
+      slider.addEventListener(event,()=>{slider.value="0";applySliders();});
+  }
   window.addEventListener("blur",()=>{if(active==="nav") releaseThrottle();});
-  const driveKeys = new Set(["w", "s", "arrowup", "arrowdown"]);
+  const driveKeys = new Set(["w", "s", "arrowup", "arrowdown", "a", "d", "arrowleft", "arrowright"]);
   function keyboard(e: KeyboardEvent) {
     const key = e.key.toLowerCase();
     if (
@@ -452,6 +455,8 @@ export function cabControls(
     j.manual(
       Number(keys.has("w") || keys.has("arrowup")) -
         Number(keys.has("s") || keys.has("arrowdown")),
+      Number(keys.has("d") || keys.has("arrowright")) -
+        Number(keys.has("a") || keys.has("arrowleft")),
     );
   }
   window.addEventListener("keydown", keyboard);
@@ -483,7 +488,7 @@ export function cabControls(
     );
     show(
       "heading",
-      "N · " + (j.odometer * 0.0018).toFixed(2) + " km\n" + j.state,
+      roadLabel(j,beatty)+" · " + (j.odometer * 0.0018).toFixed(2) + " km\n" + j.state,
     );
     updateSteps(driverSteps);
     (el("auto") as HTMLButtonElement).disabled = !j.stepsUp;

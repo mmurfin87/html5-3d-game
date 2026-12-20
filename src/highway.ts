@@ -42,10 +42,10 @@ function landscape(cars:CarSurface[],footprints:CarFootprint[]) {
       );
   }
   for (let j = -20; j < 20; j++) {
-    b(-11, 0.26, j * 4 + 2, 0.42, 0.6, 3.95, 0xb4a791);
-    b(-11, 0.08, j * 4 + 2, 0.76, 0.22, 3.95, 0x998d79);
-    b(10.7, 0.24, j * 4 + 2, 0.1, 0.57, 0.13, 0x645244);
-    b(10.7, 0.49, j * 4 + 2, 0.12, 0.19, 4, 0x9a9083);
+    b(-12, 0.26, j * 4 + 2, 0.42, 0.6, 3.95, 0xb4a791);
+    b(-12, 0.08, j * 4 + 2, 0.76, 0.22, 3.95, 0x998d79);
+    b(12, 0.24, j * 4 + 2, 0.1, 0.57, 0.13, 0x645244);
+    b(12, 0.49, j * 4 + 2, 0.12, 0.19, 4, 0x9a9083);
   }
   for (const s of [-1, 1]) {
     for (let j = 0; j < 30; j++) {
@@ -196,12 +196,14 @@ export function highway(scene: T.Scene,cars:CarSurface[],footprints:CarFootprint
   shadow.position.y = -4.37;
   shadows.add(shadow);
   scene.add(shadows);
-  return (distance: number) =>
-    tiles.forEach((g, i) =>
-      g.position.set(
-        0,
-        -4.47,
-        (i - 1) * length + tileOffset(distance),
-      ),
-    );
+  const roadway=new T.Group();
+  roadway.add(...tiles);
+  scene.add(roadway);
+  const surfaces=[...cars,...footprints].map(item=>({item,x:item.x}));
+  return (distance:number,j:import("./power.ts").Journey) => {
+    roadway.rotation.y=j.yaw;
+    roadway.position.set(-j.lateral,0,0).applyAxisAngle(T.Object3D.DEFAULT_UP,j.yaw);
+    for(const {item,x} of surfaces) item.x=x-j.lateral;
+    tiles.forEach((g,i)=>g.position.set(0,-4.47,(i-1)*length+tileOffset(distance)));
+  };
 }

@@ -1,5 +1,5 @@
 import { modes } from "./doors.ts";
-import {limitSpur} from "./route.ts";
+import {driveStep} from "./route.ts";
 import { Struggle } from "./struggle.ts";
 import { grabView } from "./grabView.ts";
 import { beattyDrive } from "./beattyDrive.ts";
@@ -321,7 +321,7 @@ function weatherReport(detail = false) {
 }
 const radio=radioReceiver(weather);
 let broadcastTime=0;
-const cabUI = cabControls(walker, journey, cockpit.root, cockpit.stick, camera, canvas, () => overview, keys,weatherReport, walkingLook,radio);
+const cabUI = cabControls(walker, journey, cockpit.root, cockpit.stick, camera, canvas, () => overview, keys,weatherReport, walkingLook,radio,beatty);
 
 const controlPanel = document.querySelector<HTMLDialogElement>('dialog[aria-labelledby="panel-title"]')!;
 controlPanel.addEventListener("close", () => {
@@ -484,7 +484,7 @@ function step(dt: number) {
     const extension=journey.extension;
     const beforeStep = journey.distance;
     journey.step(dt);
-    limitSpur(journey,beforeStep);
+    driveStep(journey,beforeStep,beatty);
     if(journey.extension<extension){
       const start=performance.now();
       weather.retract(extension,journey.extension);
@@ -626,7 +626,7 @@ function render() {
   rear.base.visible = levels[2].visible;
   rear.top.visible = rear.base.visible &&
     (eyes || outside || rearFlight || (d === 2 && Math.abs(x) > 1.25));
-  road(journey.distance,journey.airportRoad);
+  road(journey.distance,journey);
   const snowStart=performance.now();
   deposits(weather.snow,journey.extension,journey.distance,canopy.visible,levels[0].visible,rear.base.visible,rear.top.visible,stairs.scale.y,frameSeconds);
   stats.snowPrepMs=performance.now()-snowStart;
@@ -896,7 +896,7 @@ const management=menu(new LocalStore(),walker,
   save=>{
     applyLayout(save.layout);
     Object.assign(journey,save.journey);
-    if (!beatty) journey.airportRoad = false;
+    if (!beatty) Object.assign(journey,{airportRoad:false,turnStart:0,spurOrigin:0});
     weather.flushSnow();
     Object.assign(weather,save.weather);
     weather.refresh(journey.hour,journey.distance*1.8);

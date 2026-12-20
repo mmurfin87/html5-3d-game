@@ -1136,6 +1136,7 @@ function furnishCab(root: T.Group, beatty: boolean) {
   root.add(outline);
   function update(j: Journey, selected?: Target) {
     stick.rotation.x=-j.throttle*0.55;
+    stick.rotation.z=-j.steering*0.5;
     for (const draw of updates) draw(j);
     outline.visible = !!selected;
     for (const [id, g] of groups) {

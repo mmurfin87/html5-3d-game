@@ -1,5 +1,5 @@
 import * as T from "three";
-import { branch, mainRoad, viewAt, length } from "./route.ts";
+import { branch, mainRoad, viewAt, length, type Alignment } from "./route.ts";
 import type { Journey } from "./power.ts";
 
 // North points right on the landscape paper. East points down.
@@ -8,19 +8,19 @@ function paper(p: T.Vector3) {
   return { x: 40 - p.z * scale, y: 152 + p.x * scale };
 }
 
-export function marker(distance: number, beatty: boolean, airportRoad = false) {
+export function marker(distance: number, beatty: boolean, airportRoad = false, alignment:Alignment={}) {
   if (!beatty) {
     const metres = T.MathUtils.euclideanModulo(distance * 1.8, 5000);
-    return { x: 40 + 432 * metres / 5000, y: 152, heading: 0 };
+    return { x: 40 + 432 * metres / 5000, y: 152+(alignment.lateral??0)*432*1.8/5000, heading: alignment.yaw??0 };
   }
-  const pose = viewAt(distance,airportRoad).invert();
+  const pose = viewAt(distance,airportRoad,alignment).invert();
   return {
     ...paper(new T.Vector3().setFromMatrixPosition(pose)),
     heading: Math.atan2(-pose.elements[8], pose.elements[10]),
   };
 }
 
-type Placement = {distance:number; airportRoad:boolean};
+type Placement = Alignment & {distance:number; airportRoad:boolean};
 const roads = [mainRoad,branch].map(curve=>({
   curve, points:curve.getSpacedPoints(500).map(paper)
 }));
@@ -73,7 +73,7 @@ function editor(canvas:HTMLCanvasElement,beatty:boolean) {
   }
   canvas.onpointerdown=e=>{
     if(!toggle.checked || !journey || drag || e.button!==0 || !e.isPrimary) return;
-    const p=point(e), m=marker(journey.distance,beatty,journey.airportRoad);
+    const p=point(e), m=marker(journey.distance,beatty,journey.airportRoad,journey);
     if(Math.hypot(p.x-m.x,p.y-m.y+5)>30) return;
     canvas.setPointerCapture(e.pointerId);
     drag={id:e.pointerId,x:p.x-m.x,y:p.y-m.y,start:journey.distance};
@@ -89,7 +89,7 @@ function editor(canvas:HTMLCanvasElement,beatty:boolean) {
     if(!drag || drag.id!==e.pointerId) return;
     if(drag.target && journey && toggle.checked && dialog.open) {
       journey.command("stop");
-      Object.assign(journey,drag.target);
+      Object.assign(journey,drag.target,{turnStart:0,spurOrigin:0,lateral:0,yaw:0});
     }
     reset();
   };
@@ -203,7 +203,7 @@ export function mapTable(width:number,depth:number,beatty:boolean) {
   let renderer:T.WebGLRenderer|undefined;
   const preview = editor(canvas,beatty);
   function place(model:T.Object3D,position:Placement,z:number) {
-    const p=marker(position.distance,beatty,position.airportRoad);
+    const p=marker(position.distance,beatty,position.airportRoad,position);
     model.position.set((p.x/512-.5)*width,(.5-p.y/300)*depth,z);
     model.rotation.z=-p.heading;
   }

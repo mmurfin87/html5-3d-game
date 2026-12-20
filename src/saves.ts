@@ -59,7 +59,7 @@ export function capture(
     version: 1,
     savedAt: Date.now(),
     layout: getLayout(),
-    journey: { ...j, circuits: {...j.circuits}, throttle: 0 },
+    journey: { ...j, circuits: {...j.circuits}, throttle: 0, steering: 0 },
     weather: { ...weather, snow: weather.snapshotSnow(), strike: {...weather.strike}, cells: structuredClone(weather.cells) },
     settings,
     player: { ...w.p },
@@ -140,6 +140,8 @@ export function decode(raw: string): Save {
   if (j && !Object.hasOwn(j, "circuits")) j.circuits = defaults.circuits;
   if (j && typeof j === "object" && !Object.hasOwn(j, "reserve")) j.reserve = false;
   if (j && typeof j === "object" && !Object.hasOwn(j,"airportRoad")) j.airportRoad = false;
+  if (j && typeof j === "object" && !Object.hasOwn(j,"steering"))
+    Object.assign(j,{steering:0,lateral:0,yaw:0,turnStart:0,spurOrigin:0});
   fields(j, defaults);
   fields(j.circuits, defaults.circuits);
   check(!Array.isArray(j.circuits));
@@ -266,7 +268,9 @@ export function decode(raw: string): Save {
       Number.isInteger(j.day) &&
       j.day >= 1 &&
       within(j.speed, -5, 5) &&
-      j.throttle === 0 &&
+      j.throttle === 0 && j.steering === 0 &&
+      within(j.lateral,-7,7) && within(j.yaw,-.5,.5) &&
+      within(j.turnStart,0,1000) && within(j.spurOrigin,0,1000) &&
       within(j.cruise, 0.5, 5) &&
       within(j.extension, 0, 1) &&
       within(j.stairLift, 0, 1) &&

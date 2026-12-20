@@ -34,7 +34,7 @@ export function beattyDrive(scene: T.Scene) {
   const tile = new T.Group();
   // Retain oversized clearances for the homeship.
   tile.add(strip(mainRoad,0,23,0,0x89796b),strip(mainRoad,0,21,.02,0x615f62),
-    strip(branch,0,7,.029,0x716b65));
+    strip(branch,0,15,.029,0x716b65));
   const parts = new Parts();
   const rock = new T.IcosahedronGeometry(1);
   const junction = branch.getPointAt(0);
@@ -43,8 +43,8 @@ export function beattyDrive(scene: T.Scene) {
       strip(mainRoad,side*.18,.12,.04,0xe7b644));
     for (let i=0; i<140; i++) {
       const pose = frame(mainRoad,i/140);
-      const post = new T.Vector3(side*12,0,0).applyMatrix4(pose);
-      if (side<0 && Math.abs(post.z-junction.z)<12) continue;
+      const post = new T.Vector3(side*14,0,0).applyMatrix4(pose);
+      if (side<0 && Math.abs(post.z-junction.z)<27) continue;
       parts.box(post.x,.5,post.z,.13,1,.13,0xe3dcca);
       parts.box(post.x,.86,post.z,.15,.16,.15,0xe19c39);
       for (let j=0; j<9; j++) {
@@ -66,8 +66,8 @@ export function beattyDrive(scene: T.Scene) {
   ground.position.y = -4.5;
   ground.receiveShadow = true;
   scene.add(world,ground);
-  return (distance: number, airportRoad = false) => {
-    viewAt(distance,airportRoad).decompose(world.position,world.quaternion,world.scale);
+  return (distance: number, j: import("./power.ts").Journey) => {
+    viewAt(distance,j.airportRoad,j).decompose(world.position,world.quaternion,world.scale);
     world.position.y = -4.47;
   };
 }
