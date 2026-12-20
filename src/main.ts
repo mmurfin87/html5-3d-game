@@ -426,9 +426,12 @@ function step(dt: number) {
   tracks.update(weather.snow.at(-1)!,journey.distance);
   tracks.roll(journey.distance - previousDistance);
   stats.snowPhysicsMs+=performance.now()-trackStart;
-  zombies.step(dt, journey.distance - previousDistance, journey.stairLift === 0 && journey.speed === 0,tracks,weather.snow,stats, player.deck === -2 ? player : undefined, journey.speed);
+  zombies.step(dt, journey.distance - previousDistance, journey.stairLift === 0 && journey.speed === 0,tracks,weather.snow,stats, player.deck === -2 ? player : undefined, journey.speed, player.deck === 0 ? player : undefined, walker.doors);
   guns.step(dt, horizontal, vertical);
-  if (guns.active) return;
+  if (guns.active) {
+    walker.doors.step(player, 0, 0, dt);
+    return;
+  }
   if (walkingLook() && !cabUI.seated) {
     const sin = Math.sin(cabUI.walk.yaw), cos = Math.cos(cabUI.walk.yaw);
     cabUI.facing.x = -sin;

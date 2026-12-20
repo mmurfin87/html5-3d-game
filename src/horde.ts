@@ -1,3 +1,4 @@
+import type { CabDoors } from "./doors.ts";
 import { underTire } from "./tires.ts";
 import {
   hearingRange,
@@ -261,6 +262,8 @@ export function horde(
     stats?: { snowPhysicsMs: number },
     player?: Point,
     speedNow = dt ? scroll / dt : 0,
+    deckPlayer?: Point,
+    doors?: CabDoors,
   ) {
     shotAge += dt;
     const range = hearingRange(speedNow, shotAge);
@@ -278,8 +281,8 @@ export function horde(
         a.delay -= dt;
         if (a.delay <= 0) crowd.splice(i, 1);
         else {
-          a.z += scroll;
-          a.y = Math.max(ground, a.y - 7 * dt);
+          if (!a.aboard) a.z += scroll;
+          a.y = Math.max(a.aboard ? 0 : ground, a.y - 7 * dt);
           a.fall = Math.min(1, a.fall + dt * 3);
           draw(a, scroll);
         }
@@ -289,8 +292,19 @@ export function horde(
       if (crawling) a.fall = Math.min(1, a.fall + dt * 3);
       const speed = a.speed * (crawling ? 0.32 : 1);
       const x = a.x,
-        z = a.z + scroll;
-      nav.advance(a, dt * speed, scroll, lowered, crawling, dt, player, range);
+        z = a.z + (a.aboard ? 0 : scroll);
+      nav.advance(
+        a,
+        dt * speed,
+        scroll,
+        lowered,
+        crawling,
+        dt,
+        player,
+        range,
+        deckPlayer,
+        doors,
+      );
       a.dx = a.x - x;
       a.dz = a.z - z;
       if (
@@ -301,19 +315,28 @@ export function horde(
         continue;
       }
       a.strike += (Number(a.attacking) - a.strike) * (1 - Math.exp(-12 * dt));
-      const pace = a.climbing ? 1 : Math.hypot(a.driftX, a.driftZ);
+      const pace = a.climbing || a.aboard ? 1 : Math.hypot(a.driftX, a.driftZ);
       const gait = Math.max(1, pace * (crawling ? 3 : 4 * speed));
       a.phase += dt * (a.attacking ? 5 : gait);
     }
 
-    if (tracks && snow && (snow.at(-1)!.mass || crowd.some((a) => a.atFoot))) {
+    if (
+      tracks &&
+      snow &&
+      (snow.at(-1)!.mass || crowd.some((a) => a.atFoot || a.aboard))
+    ) {
       const start = performance.now();
       for (const a of crowd) {
         const { dx, dz } = a;
         if (a.delay || (!dx && !dz)) continue;
-        if (a.atFoot) {
-          const deck =
-            a.x < ladderFoot.x + 1 ? -2 : a.x < midpoint.x + 1 ? -1 : 0;
+        if (a.atFoot || a.aboard) {
+          const deck = a.aboard
+            ? 0
+            : a.x < ladderFoot.x + 1
+              ? -2
+              : a.x < midpoint.x + 1
+                ? -1
+                : 0;
           localSnow(
             snow,
             { deck, x: a.x, z: a.z },

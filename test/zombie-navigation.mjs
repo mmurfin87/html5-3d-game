@@ -1,3 +1,4 @@
+import { CabDoors } from "../src/doors.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { approach, navigation } from "../src/zombieNavigation.ts";
@@ -40,13 +41,18 @@ test("only one upright visitor climbs the lowered front steps at a time", (t) =>
   assert.ok(!a.climbing);
   nav.advance(a, 0.1, 0, true, true);
   assert.ok(!a.climbing);
-  for (let i = 0; i < 100; i++) nav.advance(a, 0.1, 0, true, false);
-  assert.ok(a.attacking && a.climbing);
-  assert.deepEqual([a.x, a.y, a.z], [ladderTop.x, 0, ladderTop.z]);
+  for (let i = 0; i < 40; i++) nav.advance(a, 0.1, 0, true, false);
+  assert.ok(a.climbing);
   nav.advance(b, 0.1, 0, true, false);
   assert.ok(!b.climbing);
-  nav.advance(a, 0.1, 0, true, true);
-  assert.ok(!a.climbing);
+  for (let i = 0; i < 60 && a.climbing; i++)
+    nav.advance(a, 0.1, 0, true, false);
+  assert.ok(a.aboard && !a.climbing && !a.attacking);
+  assert.deepEqual([a.x, a.y, a.z], [ladderTop.x, 0, ladderTop.z]);
+  nav.begin([a, b]);
+  nav.advance(b, 0.1, 0, true, false);
+  assert.ok(!b.climbing);
+  for (let i = 0; i < 12; i++) nav.advance(a, 0.1, 0, true, false);
   nav.advance(b, 0.1, 0, true, false);
   assert.ok(b.climbing);
 });
@@ -100,4 +106,36 @@ test("hearing scales with speed in both gears and gunfire carries farther", asyn
   assert.ok(hearingRange(0, 0) > hearingRange(5, Infinity));
   assert.ok(hears(0, 12));
   assert.equal(hears(0, 20), undefined);
+});
+
+test("boarders cross the patio, open cab doors and follow a moving player while driving", () => {
+  const nav = navigation(),
+    doors = new CabDoors();
+  const a = approach(ladderTop.x, ladderTop.z);
+  a.aboard = true;
+  a.y = 0;
+  const player = { deck: 0, x: 0, z: -5 };
+  const tick = () => {
+    nav.begin([a]);
+    nav.advance(
+      a,
+      0.04,
+      0.12,
+      false,
+      false,
+      1 / 60,
+      undefined,
+      70,
+      player,
+      doors,
+    );
+    assert.equal(a.y, 0);
+    assert.ok(!doors.blocks(a.x, a.z, 0.2));
+    doors.step(player, 0, 0, 1 / 60);
+  };
+  for (let i = 0; i < 300; i++) tick();
+  assert.ok(a.attacking && Math.hypot(a.x, a.z + 5) < 0.86);
+  player.z = 0;
+  for (let i = 0; i < 200; i++) tick();
+  assert.ok(a.attacking && Math.hypot(a.x, a.z) < 0.86);
 });

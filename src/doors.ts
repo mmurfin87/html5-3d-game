@@ -12,7 +12,7 @@ export const entrances = [
 export class CabDoors {
   readonly leaves = entrances.map((door) => ({ ...door, open: 0, hold: 0 }));
 
-  step(p: Position, dx: number, dz: number, dt: number) {
+  sense(p: Position, dx: number, dz: number) {
     for (const door of this.leaves) {
       const side = door.axis === "x";
       const distance = p[door.axis] - door[door.axis];
@@ -26,7 +26,14 @@ export class CabDoors {
         (approaching || occupied)
       ) {
         door.hold = 0.32;
-      } else door.hold = Math.max(0, door.hold - dt);
+      }
+    }
+  }
+
+  step(p: Position, dx: number, dz: number, dt: number) {
+    for (const door of this.leaves) door.hold = Math.max(0, door.hold - dt);
+    this.sense(p, dx, dz);
+    for (const door of this.leaves) {
       door.open = Math.max(
         0,
         Math.min(1, door.open + dt * (door.hold ? 6 : -3)),

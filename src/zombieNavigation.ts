@@ -1,3 +1,6 @@
+import { fitsFloor, interiorStairs, type Position } from "./ship.ts";
+import { directions } from "./staircase.ts";
+import type { CabDoors } from "./doors.ts";
 import { nearbyTarget, type Point } from "./roaming.ts";
 import { ladderFoot, ladderTop, midpoint, roadHeight } from "./exterior.ts";
 import { elevation } from "./model.ts";
@@ -26,6 +29,8 @@ export function approach(x: number, z: number, heading = Math.atan2(-x, -z)) {
     attacking: false,
     tried: false,
     climbing: false,
+    aboard: false,
+    waypoint: ladderTop,
   };
 }
 type Agent = ReturnType<typeof approach>;
@@ -44,13 +49,78 @@ function walk(a: Agent, x: number, z: number, step: number) {
   return d <= step;
 }
 
+// Share one reverse breadth-first search across all boarders. Cell centers
+// alone miss bulkheads, so test the crossing between centers as well.
+function deckRoutes() {
+  let layout = interiorStairs();
+  const edges = new Map<Position, Position[]>();
+  const next = new Map<Position, Position>();
+  let goal: Position | undefined;
+  function rebuild() {
+    layout = interiorStairs();
+    edges.clear();
+    goal = undefined;
+    const cells = new Map([[ladderTop.x + "," + ladderTop.z, ladderTop]]);
+    for (const cell of cells.values()) {
+      const neighbors: Position[] = [];
+      edges.set(cell, neighbors);
+      for (const dir of Object.values(directions)) {
+        const x = cell.x + dir.x,
+          z = cell.z + dir.z;
+        const key = x + "," + z;
+        const dest = cells.get(key) ?? { deck: 0, x, z };
+        if (
+          !fitsFloor(dest) ||
+          !fitsFloor({ deck: 0, x: x - dir.x / 2, z: z - dir.z / 2 })
+        )
+          continue;
+        cells.set(key, dest);
+        neighbors.push(dest);
+      }
+    }
+  }
+  let targetX = NaN,
+    targetZ = NaN;
+  return (cell: Position, player?: Point) => {
+    if (!edges.size || layout !== interiorStairs()) rebuild();
+    const x = Math.round(player?.x ?? 0),
+      z = Math.round(player?.z ?? -7);
+    if (!goal || x !== targetX || z !== targetZ) {
+      targetX = x;
+      targetZ = z;
+      let best = Infinity;
+      goal = ladderTop;
+      for (const option of edges.keys()) {
+        const d = Math.hypot(x - option.x, z - option.z);
+        if (d < best) {
+          best = d;
+          goal = option;
+        }
+      }
+      next.clear();
+      next.set(goal, goal);
+      for (const from of next.keys())
+        for (const neighbor of edges.get(from)!)
+          if (!next.has(neighbor)) next.set(neighbor, from);
+    }
+    // A layout edit replaces cell objects.
+    if (!next.has(cell))
+      for (const option of edges.keys())
+        if (option.x === cell.x && option.z === cell.z) return next.get(option);
+    return next.get(cell);
+  };
+}
+
 // Local steering in truck coordinates. Resolve close neighbors once per pair.
 export function navigation() {
   const cells = new Map<number, Agent[]>();
+  const route = deckRoutes();
+  const boarders: Agent[] = [];
   let climber: Agent | undefined;
   // Accumulate both sides of each pair before anyone moves.
   function begin(crowd: Agent[]) {
     cells.clear();
+    boarders.length = 0;
     const radius = 4;
     for (const a of crowd) {
       a.neighbors =
@@ -62,6 +132,10 @@ export function navigation() {
         a.repelZ =
           0;
       if (a.delay || a.climbing) continue;
+      if (a.aboard) {
+        boarders.push(a);
+        continue;
+      }
       a.headingX = Math.sin(a.yaw);
       a.headingZ = Math.cos(a.yaw);
       const key = Math.floor(a.x / radius) + 256 * Math.floor(a.z / radius);
@@ -115,7 +189,55 @@ export function navigation() {
     dt = 1 / 60,
     player?: Point,
     range?: number,
+    deckPlayer?: Point,
+    doors?: CabDoors,
   ) {
+    if (a.aboard) {
+      a.attacking = false;
+      doors?.sense(
+        { deck: 0, x: a.x, z: a.z },
+        a.waypoint.x - a.x,
+        a.waypoint.z - a.z,
+      );
+      if (a.x === a.waypoint.x && a.z === a.waypoint.z) {
+        const dest = route(a.waypoint, deckPlayer);
+        if (!dest || (dest.x === a.x && dest.z === a.z)) {
+          a.attacking = true;
+          return;
+        }
+        a.waypoint = dest;
+      }
+      const dx = a.waypoint.x - a.x,
+        dz = a.waypoint.z - a.z;
+      if (
+        boarders.some(
+          (b) =>
+            b !== a &&
+            Math.hypot(b.x - a.x, b.z - a.z) < 0.8 &&
+            (b.waypoint.x - b.x) * dx + (b.waypoint.z - b.z) * dz >= 0 &&
+            (b.x - a.x) * dx + (b.z - a.z) * dz > 0,
+        )
+      )
+        return;
+      if (
+        deckPlayer &&
+        Math.hypot(deckPlayer.x - a.x, deckPlayer.z - a.z) < 0.85 &&
+        (deckPlayer.x - a.x) * dx + (deckPlayer.z - a.z) * dz > 0
+      ) {
+        a.yaw = Math.atan2(deckPlayer.x - a.x, deckPlayer.z - a.z);
+        a.attacking = true;
+        return;
+      }
+      if (
+        !doors?.blocks(
+          a.x + Math.sign(dx) * step,
+          a.z + Math.sign(dz) * step,
+          0.2,
+        )
+      )
+        walk(a, a.waypoint.x, a.waypoint.z, step);
+      return;
+    }
     const target = nearbyTarget(a.x, a.z + scroll, player, range);
     const roaming = !target;
     if (roaming) {
@@ -136,7 +258,17 @@ export function navigation() {
       a.y = Math.max(roadHeight, a.y - 0.15);
       const close = Math.hypot(a.x - ladderFoot.x, a.z - ladderFoot.z) < 1.65;
       if (!close) a.tried = false;
-      if (!roaming && close && lowered && !crawling && !a.tried && !climber) {
+      if (
+        !roaming &&
+        close &&
+        lowered &&
+        !crawling &&
+        !a.tried &&
+        !climber &&
+        !boarders.some(
+          (b) => Math.hypot(b.x - ladderTop.x, b.z - ladderTop.z) < 0.85,
+        )
+      ) {
         a.tried = true;
         if (Math.random() < 0.35) {
           climber = a;
@@ -155,8 +287,9 @@ export function navigation() {
         const t = clamp(a.x - start.x - 0.5, 0, 1);
         a.y = elevation(start.deck) * (1 - t) + elevation(end.deck) * t;
         if (a.x === ladderTop.x) {
+          release(a);
+          a.aboard = true;
           a.yaw = 0;
-          a.attacking = true;
         }
       }
       return;
