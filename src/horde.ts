@@ -1,3 +1,5 @@
+import { windStep, windThreshold } from "./exposure.ts";
+import { wind, touchdown, projectile, obstacle, type Flight, type Storm } from "./tornadoPhysics.ts";
 import type { CabDoors } from "./doors.ts";
 import { underTire } from "./tires.ts";
 import {
@@ -35,6 +37,7 @@ function spawn(i: number, group: Encounter) {
     dx: 0,
     dz: 0,
     phase: rand() * 6,
+    flight: undefined as Flight | undefined,
     wounded: false,
     fall: 0,
     missing: 0,
@@ -78,7 +81,7 @@ export function horde(
   const boxes = new T.InstancedMesh(
     new T.BoxGeometry(),
     new T.MeshLambertMaterial(),
-    capacity * 13 + 1200,
+    capacity * 13 + 1200 + 64,
   );
   boxes.frustumCulled = false;
   boxes.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -112,6 +115,7 @@ export function horde(
   const downward = new vector(0, -1, 0);
   function kill(a: Zombie, message: string) {
     kills++;
+    a.flight = undefined;
     a.delay = 2 + rand() * 3;
     a.attacking = false;
     a.strike = 0;
@@ -130,7 +134,7 @@ export function horde(
       cos = Math.cos(yaw);
     const stride = Math.sin(a.phase);
     const lunge = a.strike * Math.max(0, stride) ** 3;
-    const tilt = (a.fall * Math.PI) / 2;
+    const tilt = a.flight ? a.flight.age * 4 : (a.fall * Math.PI) / 2;
     const y =
       a.y + (1 - a.fall) * (0.045 * Math.abs(stride) + 1.12) + a.fall * 0.33;
     function part(
@@ -146,7 +150,7 @@ export function horde(
       roll = 0,
     ) {
       // Keep the face looking forward while the torso pitches down.
-      if (height > 1.5 && !a.delay) {
+      if (height > 1.5 && !a.delay && !a.flight) {
         const dy = height - 1.68,
           dz = front - 0.14;
         height = 1.68 + dy * Math.cos(tilt) + dz * Math.sin(tilt);
@@ -222,7 +226,7 @@ export function horde(
         );
     }
     if (a.crushed & 1) box(a.x, a.y + 0.08, a.z, 0.59, 0.14, 0.73, blood, yaw);
-    if (a.crushed !== 63)
+    if (!a.flight && a.crushed !== 63)
       box(a.x, a.y + 0.003, a.z, 0.88, 0.01, 0.53, 0x392e30, yaw);
   }
 
@@ -232,6 +236,7 @@ export function horde(
     count: number,
     size?: T.Vector3,
     color = blood,
+    limb = !!size,
   ) {
     for (let i = 0; i < count; i++) {
       const r = 0.025 + rand() * 0.075;
@@ -242,15 +247,61 @@ export function horde(
           rand() * 6,
           rand() * 6 - 3,
         ).addScaledVector(dir, rand() * 5),
-        size: size ?? new vector(r, r, r * 2),
+        size: size?.clone() ?? new vector(r, r, r * 2),
         color: size ? color : i % 3 ? blood : 0xe1242b,
         life: 3 + rand() * 4,
-        limb: !!size,
+        limb,
         spin: 2 + rand() * 10,
         angle: 0,
       });
     }
     if (debris.length > 1200) debris.splice(0, debris.length - 1200);
+  }
+
+  const missiles: ReturnType<typeof projectile>[] = [];
+  let launch = 0, angle = 0;
+  function throwDebris(dt: number, scroll: number, storm: Storm, core: ReturnType<typeof touchdown>) {
+    if (core && Math.hypot(core.x,core.z) < 110) {
+      launch += dt * 16 * core.power;
+      while (launch >= 1) {
+        launch--;
+        angle += 2.399963;
+        if (missiles.length < 64) missiles.push(projectile(core, angle, rand()));
+      }
+    }
+    for (let i = missiles.length-1; i >= 0; i--) {
+      const m = missiles[i], {p,v} = m;
+      // Resolve thin barriers even at driving speed.
+      const steps = Math.max(1, Math.ceil((Math.abs(scroll)+dt*(v.length()+15*dt))/.18));
+      let struck = false;
+      for (let j=1; j<=steps; j++) {
+        v.y -= 15*dt/steps;
+        p.addScaledVector(v,dt/steps);
+        p.z += scroll/steps;
+        const surface = obstacle(p,storm);
+        if (surface) {
+          if (surface === "vehicle") storm.impact(p.x);
+          burst(p,v.normalize().negate(),6,new vector(.08,.09,.23),
+            surface === "vehicle" ? 0xffc55c : m.color,false);
+          struck = true;
+          break;
+        }
+        const victim = crowd.find(a => !a.delay && !a.aboard &&
+          Math.abs(a.x-p.x)<.55 && Math.abs(a.z-p.z)<.55 &&
+          p.y>a.y && p.y<a.y+(a.fall ? .72 : 2.1));
+        if (victim) {
+          burst(p,v.normalize(),10);
+          kill(victim,"FLYING DEBRIS");
+          struck = true;
+          break;
+        }
+      }
+      if (struck) missiles.splice(i,1);
+      else {
+        m.angle += dt*9;
+        box(p.x,p.y,p.z,.32,.23,1.08,m.color,m.angle,m.angle*.7);
+      }
+    }
   }
 
   function step(
@@ -264,6 +315,7 @@ export function horde(
     speedNow = dt ? scroll / dt : 0,
     deckPlayer?: Point,
     doors?: CabDoors,
+    storm?: Storm,
   ) {
     shotAge += dt;
     const range = hearingRange(speedNow, shotAge);
@@ -272,6 +324,9 @@ export function horde(
       spawnGroup(encounter(false, scroll > 0));
       nextSpawn = 10 + rand() * 15;
     }
+    const core = touchdown(storm);
+    const gust = storm?.gust;
+    const windy = gust && Math.hypot(gust.east,gust.forward)>windThreshold;
     nav.begin(crowd);
     boxes.count = 0;
     timer -= dt;
@@ -287,6 +342,23 @@ export function horde(
           draw(a, scroll);
         }
         continue;
+      }
+      if (!a.aboard && (core || a.flight)) {
+        a.z += scroll;
+        const state = wind(a, core, dt);
+        if (state) {
+          nav.release(a);
+          a.attacking = false;
+          a.strike = a.dx = a.dz = 0;
+          a.phase += dt*9;
+          if (state === "landed") {
+            kill(a,"TORNADO");
+            a.fall = 1;
+            burst(new vector(a.x,a.y+.3,a.z),downward,12);
+          }
+          continue;
+        }
+        a.z -= scroll;
       }
       const crawling = !!(a.missing & 49);
       if (crawling) a.fall = Math.min(1, a.fall + dt * 3);
@@ -305,6 +377,11 @@ export function horde(
         deckPlayer,
         doors,
       );
+      if (windy && !a.climbing && !a.aboard) {
+        const pushed = windStep(a.x-x,a.z-z,dt,gust);
+        a.x = x+pushed.dx;
+        a.z = z+pushed.dz;
+      }
       a.dx = a.x - x;
       a.dz = a.z - z;
       if (
@@ -349,6 +426,7 @@ export function horde(
       }
       if (stats) stats.snowPhysicsMs += performance.now() - start;
     }
+    if (storm) throwDebris(dt, scroll, storm, core);
     for (const a of crowd) if (!a.delay) draw(a, scroll);
     for (let i = debris.length - 1; i >= 0; i--) {
       const f = debris[i];

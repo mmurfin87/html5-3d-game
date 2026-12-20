@@ -482,7 +482,16 @@ function step(dt: number) {
   tracks.update(weather.snow.at(-1)!,journey.distance);
   tracks.roll(journey.distance - previousDistance);
   stats.snowPhysicsMs+=performance.now()-trackStart;
-  zombies.step(dt, journey.distance - previousDistance, journey.stairLift === 0 && journey.speed === 0,tracks,weather.snow,stats, player.deck === -2 ? player : undefined, journey.speed, player.deck === 0 ? player : undefined, walker.doors);
+  const {surface,gust} = weather.local;
+  const wind = {east:surface.east*gust,forward:surface.forward*gust};
+  zombies.step(dt, journey.distance - previousDistance, journey.stairLift === 0 && journey.speed === 0,tracks,weather.snow,stats, player.deck === -2 ? player : undefined, journey.speed, player.deck === 0 ? player : undefined, walker.doors, {
+    funnel: weather.local.funnel, distance: journey.distance, cars, gust: wind,
+    impact(x) {
+      const pan = T.MathUtils.clamp(x/6,-1,1);
+      mixer?.hit(98,.31,.36,false,0,pan);
+      mixer?.hit(750,.17,.16,true,0,pan);
+    },
+  });
   guns.step(dt, horizontal, vertical);
   arsenal.step(dt, journey.distance - previousDistance);
   if (guns.active) {
@@ -503,13 +512,12 @@ function step(dt: number) {
     cabUI.facing.x = horizontal;
     cabUI.facing.z = vertical;
   }
-  const {surface,gust} = weather.local;
   const { x, z, climbing } = walker.step(
     horizontal, vertical,
     dt,
     journey.stairLift === 0 && journey.speed === 0,
     runEnabled || keys.has("shift"),
-    cabUI.seated ? undefined : {east:surface.east*gust,forward:surface.forward*gust},
+    cabUI.seated ? undefined : wind,
     weather.snow,
   );
   const walking = x !== 0 || z !== 0;

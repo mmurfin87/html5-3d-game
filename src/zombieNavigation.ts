@@ -118,7 +118,7 @@ export function navigation() {
   const boarders: Agent[] = [];
   let climber: Agent | undefined;
   // Accumulate both sides of each pair before anyone moves.
-  function begin(crowd: Agent[]) {
+  function begin(crowd: (Agent & { flight?: unknown })[]) {
     cells.clear();
     boarders.length = 0;
     const radius = 4;
@@ -131,7 +131,7 @@ export function navigation() {
         a.repelX =
         a.repelZ =
           0;
-      if (a.delay || a.climbing) continue;
+      if (a.delay || a.climbing || a.flight) continue;
       if (a.aboard) {
         boarders.push(a);
         continue;
