@@ -1,3 +1,4 @@
+import { wallBlocked } from "./walls.ts";
 import { CabDoors } from "./doors.ts";
 import { blocked, consoleEdge } from "./furniture.ts";
 export const decks = ["Engineering", "Habitat", "Greenhouse", "Roof gangway"];
@@ -121,6 +122,7 @@ export function original(d: number, x: number, z: number) {
       ? "landing" : "void";
   if (a > 5 || b > 7) return "void";
   if (a === 5) return d === 0 ? "walk" : "void";
+  if (a === 4 && d === 1) return "floor";
   if (a === 4) return d === 0 && (b === 0 || b === 5) ? "door" : "wall";
   // Removing a factory stair leaves bare floor, including its shaft.
   if(flightAt(d,x,z,links))return "floor";
@@ -154,6 +156,7 @@ export function move(p: Position, dx: number, dz: number, doors?: CabDoors) {
   // Test the four corners separately on each axis so the player slides along walls.
   function fits(x: number, z: number) {
     if (p.deck === 0 && doors?.blocks(x,z,radius)) return false;
+    if (wallBlocked({ x, z, deck: p.deck }, radius, layout)) return false;
     if (blocked({ x, z, deck: p.deck }, radius)) return false;
     return [-radius, radius].every((i) =>
       [-radius, radius].every((j) =>

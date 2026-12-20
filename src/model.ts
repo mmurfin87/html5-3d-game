@@ -1,3 +1,4 @@
+import { faces, fittings as depths, mount, slots } from "./walls.ts";
 import { entrances, type CabDoors } from "./doors.ts";
 import {cabItems,type Target} from "./furniture.ts";
 import {instruments} from "./instruments.ts";
@@ -5,6 +6,7 @@ import type {Journey} from "./power.ts";
 import * as T from "three";
 import {
   tile,
+  getLayout,
   roofDeck,
   switchback,
   destinations,
@@ -60,31 +62,60 @@ export class Parts {
 }
 export const ridgeRise = 3.33;
 
-function habitatWalls(parts: Parts) {
-  const b = parts.box.bind(parts);
+function habitatWalls(parts: Parts, glass: Parts) {
+  const plan = getLayout();
   const height = rise - 0.22;
-  for (const side of [-1, 1]) {
-    // Timber lining fills the fixed side walls and closes behind the bunks and galley.
-    b(side * 4, height / 2, 0, 1, height, 15, 0xdcc49e);
-    b(0, height / 2, side * 7.47, 7, height, 0.06, 0xdcc49e);
-    b(side * 3.49, 0.14, 0, 0.04, 0.28, 15, 0x895635);
-
-    // Lapped aluminum courses wrap both ends at the same height as the sides.
-    function band(y: number, h: number, depth: number, color: number) {
-      b(side * (4.5 + depth / 2), y, 0, depth, h, 15, color);
-      b(0, y, side * (7.5 + depth / 2), 9, h, depth, color);
+  const third = height / 3;
+  for (const face of faces) {
+    const { side, along, width } = mount(face);
+    const lateral = face.axis === "x";
+    const center = lateral ? face.z : face.x;
+    function box(u: number, y: number, inset: number, w: number, h: number,
+                 depth: number, color: number, target = parts) {
+      const normal = face[face.axis] + side * (0.5 - inset);
+      if (lateral) target.box(normal, y, u, depth, h, w, color);
+      else target.box(u, y, normal, w, h, depth, color);
     }
-    const pitch = height / 10;
-    for (let row = 0; row < 10; row++) {
-      const teal = row === 2 || row === 3;
-      band((row + 0.5) * pitch, pitch, 0.045, teal ? 0x398787 : 0xdeddd0);
-      band(row * pitch, 0.026, 0.075, teal ? 0x65aaa6 : 0xf5f0dd);
-    }
-    band(0.04, 0.1, 0.09, steel);
-    band(height - 0.045, 0.09, 0.09, trim);
-    for (const end of [-1, 1])
-      b(side * 4.5, height / 2, end * 7.5, 0.2, height, 0.2, trim);
+    const bands = slots(face, plan);
+    bands.forEach((item, i) => {
+      const base = i * third;
+      if (item === "window") {
+        box(center, base + third / 2, -0.03, 0.91, third, 0.013, 0x73cce1, glass);
+        for (const e of [-1, 1])
+          box(center + e * 0.475, base + third / 2, -0.04, 0.05, third, 0.1, steel);
+        if (bands[i - 1] !== "window") box(center, base + 0.026, -0.04, 1, 0.052, 0.1, steel);
+        if (bands[i + 1] !== "window") box(center, base + third - 0.026, -0.04, 1, 0.052, 0.1, steel);
+        return;
+      }
+      box(center, base + third / 2, -0.025, 1, third, 0.05, 0xdcc49e);
+      const pitch = third / 3;
+      for (let j = 0; j < 3; j++) {
+        const teal = i * 3 + j === 2;
+        const y = base + j * pitch;
+        box(center, y + pitch / 2, -0.06, 1, pitch, 0.03, teal ? 0x398787 : 0xdeddd0);
+        box(center, y + 0.013, -0.08, 1, 0.026, 0.03, teal ? 0x65aaa6 : 0xf5f0dd);
+      }
+      const depth = depths[item];
+      if (!depth) return;
+      const desk = item === "desk";
+      const board = base + (desk ? third - 0.04 : 0.055);
+      box(along, board, depth / 2, width, 0.06, depth, 0x995735);
+      for (const e of [-1, 1])
+        box(along + e * (width / 2 - 0.045), desk ? board - 0.14 : board + 0.13,
+          depth / 4, 0.045, 0.24, depth / 2, steel);
+      if (item === "bookcase") {
+        box(along, base + third - 0.04, depth / 2, width, 0.06, depth, 0x995735);
+        for (let k = 0; k < 5; k++) {
+          const h = 0.24 + (k % 3) * 0.045;
+          box(along + (k - 2) * 0.08, board + 0.03 + h / 2, 0.12, 0.072, h, 0.17,
+            [rust, steel, gold, 0x398787, 0xf1dfb0][k]);
+        }
+      }
+    });
   }
+  for (const x of [-4.5, 4.5])
+    for (const z of [-7.5, 7.5])
+      parts.box(x, height / 2, z, 0.2, height, 0.2, trim);
 }
 
 export function deck(d: number) {
@@ -202,9 +233,8 @@ export function deck(d: number) {
         }
       }
       if (t === "wall") {
-        const edge = Math.abs(x) === 4;
+        const edge = d !== 1 && Math.abs(x) === 4;
         if (edge) {
-          if (d === 1) continue; // Built as one enclosure below.
           if (d === 2) {
             b(x, 0.12, z, 0.85, 0.24, 0.99, 0x855834);
             b(x, 0.44, z, 0.55, 0.55, 0.88, z % 2 ? 0x59821c : 0x80a934);
@@ -315,8 +345,10 @@ export function deck(d: number) {
         for (const y of [0.25, 0.62]) b(x, y, end, 1, 0.06, 0.06, gold);
       }
     }
-  if (d === 1) habitatWalls(parts);
+  const panes = new Parts();
+  if (d === 1) habitatWalls(parts, panes);
   const g = parts.finish();
+  if (panes.groups.size) g.add(panes.finish(new T.MeshBasicMaterial({ transparent: true, opacity: 0.25, depthWrite: false })));
   g.add(lights.finish(new T.MeshBasicMaterial()));
   g.position.y = d === roofDeck ? 2 * rise + ridgeRise : d * rise;
   return g;

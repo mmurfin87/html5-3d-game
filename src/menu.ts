@@ -1,3 +1,4 @@
+import { faces, fittings, slots as wallSlots, wallKey } from "./walls.ts";
 import {
   flightAt,
   stairsFor,
@@ -159,6 +160,7 @@ export function menu(
   });
   const legend: Record<string, string> = {
     floor: "·",
+    mounts: "▤",
     void: "",
     walk: "–",
     door: "↕",
@@ -187,6 +189,7 @@ export function menu(
   down.onclick = () => switchDeck(Number(deck.value) - 1);
   window.addEventListener("keydown", (e) => {
     if (
+      panel.contains(e.target as Node) ||
       !modal.open ||
       el("editor").hidden ||
       e.altKey ||
@@ -198,7 +201,39 @@ export function menu(
     e.preventDefault();
     switchDeck(Number(deck.value) + (e.key === "ArrowUp" ? 1 : -1));
   });
+  const panel = el("wallPanel");
+  let selected = faces.find(f => f.x === 4 && f.z === -4)!;
+  function wallPanel() {
+    panel.replaceChildren();
+    panel.hidden = brush !== "mounts";
+    if (panel.hidden) return;
+    const { x, z } = selected;
+    const edges = faces.filter(f => f.x === x && f.z === z);
+    function field(label: string, options: string[], current: number, update: (i: number) => void) {
+      const row = document.createElement("label");
+      row.textContent = label;
+      const choice = document.createElement("select");
+      for (const value of options) choice.add(new Option(value[0].toUpperCase() + value.slice(1)));
+      choice.selectedIndex = current;
+      choice.onchange = () => update(choice.selectedIndex);
+      row.append(choice);
+      panel.append(row);
+    }
+    field("Col " + (x + 6) + " · Row " + (z + 8), edges.map(f =>
+      f.axis === "x" ? (x < 0 ? "Port" : "Starboard") : (z < 0 ? "Bow" : "Stern")),
+      edges.indexOf(selected), i => { selected = edges[i]; draw(); });
+    const values = wallSlots(selected, draft);
+    for (const i of [2, 1, 0]) {
+      const options = Object.keys(fittings).filter(v => !i || v !== "desk");
+      field(["Bottom", "Middle", "Top"][i], options, options.indexOf(values[i]), j => {
+        const next = [...values];
+        next[i] = options[j] as typeof values[number];
+        change({ ...draft, [wallKey(selected)]: next.join() });
+      });
+    }
+  }
   const choices = Object.entries(tools);
+  choices.splice(1, 0, ["mounts", "Wall fittings"]);
   choices.splice(1, 0, ["stairs", "Stairs"]);
   for (const [id, name] of choices) {
     const item = button(name, () => {
@@ -251,6 +286,9 @@ export function menu(
     grid.replaceChildren();
     const flights = stairsFor(draft);
     const d = Number(deck.value);
+    if (d !== 1 && brush === "mounts") brush = "floor";
+    palette.querySelector<HTMLButtonElement>('[data-tool="mounts"]')!.style.display = d === 1 ? "" : "none";
+    wallPanel();
     up.disabled = d === deck.length - 1;
     down.disabled = d === 0;
     for (const item of palette.querySelectorAll("button"))
@@ -266,7 +304,13 @@ export function menu(
         const shared =
           kind === "landing" &&
           destinations({ deck: d, x, z }, flights).length === 2;
+        const edge = d === 1 && faces.find(f => f.x === x && f.z === z);
         const cell = button("", () => {
+          if (brush === "mounts" && edge) {
+            selected = edge;
+            draw();
+            return;
+          }
           if (shared && brush === "floor") {
             const pair = flights.filter(
               (l) =>
@@ -321,7 +365,7 @@ export function menu(
           z === 0 &&
           (brush === "stairs" || (brush === "floor" && kind === "landing"));
         const fixed = !editable(d, x, z) && !spawnLanding;
-        cell.disabled = fixed;
+        cell.disabled = brush === "mounts" ? !edge : fixed;
         cell.dataset.kind = kind;
         const arrow = shared
           ? "↕"
@@ -350,6 +394,12 @@ export function menu(
           Math.round(walker.p.x) === x &&
           Math.round(walker.p.z) === z;
         if (here) cell.className = "here";
+        if (edge && brush === "mounts") {
+          const active = selected.x === x && selected.z === z;
+          cell.classList.toggle("selectedWall", active);
+          const values = wallSlots(active ? selected : edge, draft);
+          cell.textContent = values.some(v => fittings[v]) ? "▤" : values.includes("window") ? "□" : "·";
+        }
         cell.title =
           kind +
           (shared
@@ -376,7 +426,8 @@ export function menu(
     (el("undo") as HTMLButtonElement).disabled = !undo.length;
     (el("redo") as HTMLButtonElement).disabled = !redo.length;
     message.textContent =
-      brush === "stairs"
+      brush === "mounts" ? "Choose a perimeter cell. ▤ Furniture · □ Window · Solid clears a fitting."
+        : brush === "stairs"
           ? "Teal cells have clearance. Tap another cell to check the obstruction."
           : "Bow ↑ · ◆ Landing · Cyan marks your position. Dim cells are fixed.";
     try {

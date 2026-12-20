@@ -1,5 +1,7 @@
+import { faces, wallKey, fittings, slots, wallBlocked } from "./walls.ts";
 import {
   decks,
+  tile,
   links,
   stairKey,
   stairsFor,
@@ -52,7 +54,7 @@ export function editable(d: number, x: number, z: number) {
     d >= 0 &&
     d <= 2 &&
     Number.isInteger(x) &&
-    Math.abs(x) <= 3 &&
+    Math.abs(x) <= (d === 1 ? 4 : 3) &&
     Number.isInteger(z) &&
     Math.abs(z) <= 7 &&
     !(d === 0 && z === -7) &&
@@ -63,6 +65,7 @@ export function editable(d: number, x: number, z: number) {
 }
 export function validPosition(p: Position, plan: Layout) {
   return (
+    !wallBlocked(p, 0.2, plan) &&
     !blocked(p, 0.2) &&
     [-0.2, 0.2].every((a) =>
       [-0.2, 0.2].every((b) =>
@@ -228,6 +231,13 @@ export function validateLayout(plan: Layout, p?: Position) {
     throw Error("Invalid layout.");
   validateFlights(plan);
   for (const [key, value] of Object.entries(plan)) {
+    if (key.startsWith("wall,")) {
+      const face = faces.find(f => wallKey(f) === key);
+      if (!face || typeof value !== "string" || value.split(",").length !== 3 ||
+          value.split(",").some((v, i) => !Object.hasOwn(fittings, v) || (v === "desk" && i !== 0)))
+        throw Error("Invalid Habitat wall at " + key);
+      continue;
+    }
     if (key.startsWith("stair,")) continue;
     const [d, x, z] = key.split(",").map(Number);
     if (
@@ -238,6 +248,15 @@ export function validateLayout(plan: Layout, p?: Position) {
       !Object.hasOwn(tools, value)
     )
       throw Error("Invalid tile or protected cell at " + key);
+  }
+  for (const face of faces) {
+    const { x, z } = face;
+    const kind = tile(1, x, z, plan);
+    // Beds fit below the middle third. Other floor furniture clears the top third.
+    const occupied = kind === "floor" || kind === "platform" ? 0
+      : kind === "bed" ? 1 : kind === "stairs" || kind === "landing" ? 3 : 2;
+    if (slots(face, plan).slice(0, occupied).some(v => fittings[v]))
+      throw new CellError(1, x, z, "Clear the floor or remove the wall furniture.");
   }
   if (p && !validPosition(p, plan)) throw Error("Leave room for the player.");
   const seen = new Set<string>();

@@ -103,7 +103,7 @@ test("all floor cells and walkways reachable from spawn", () => {
 });
 test("Habitat walls and the shaft block movement", () => {
   for (const [x, z, max] of [
-    [0, 0, 3.3],
+    [0, 0, 4.3],
     [0, 1, 2.3],
     [-1, -5, 0.3],
   ]) {
@@ -208,7 +208,7 @@ test("only the ridge and the two lower gangway levels remain", () => {
       assert.equal(tile(0, side * 5, z), "walk");
       for (const d of [1, 2]) {
         assert.equal(tile(d, side * 5, z), "void");
-        assert.equal(tile(d, side * 4, z), "wall");
+        assert.equal(tile(d, side * 4, z), d === 1 ? "floor" : "wall");
       }
     }
     for (let x = -5; x <= 5; x++) assert.equal(open(3, x, z), x === 0);

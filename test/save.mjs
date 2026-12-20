@@ -42,7 +42,7 @@ test("save slots round-trip independently with travel, storm and custom deck", a
   };
   try {
     const store = new LocalStore();
-    const custom = { "1,1,0": "bed" };
+    const custom = { "1,1,0": "bed", "wall,1,4,0,x": "desk,window,shelf" };
     validateLayout(custom, spawn);
     setLayout(custom);
     assert.equal(tile(1, 1, 0), "bed");
@@ -67,8 +67,8 @@ test("invalid saves and layouts leave the live deck untouched", () => {
     { "1,-2,0": "floor" },
     { "0,-2,-8": "wall" },
     { "1,1,0": "bad" },
-    { "1,0,-2": "wall" },
-    { "1,0,2": "wall" },
+    { "1,0,-2": "wall", "1,-4,-2": "wall", "1,4,-2": "wall" },
+    { "1,0,2": "wall", "1,-4,2": "wall", "1,4,2": "wall" },
   ]) {
     assert.throws(() => validateLayout(plan), JSON.stringify(plan));
   }

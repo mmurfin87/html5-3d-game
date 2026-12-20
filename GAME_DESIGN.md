@@ -10,7 +10,11 @@ The player can get up, walk through a familiar room, step onto a steel catwalk a
 
 ### Home and landscape
 
-Use the scale and exterior walkways of a Caterpillar 794 AC mining truck as a reference. The crew removed the entire dump bed. They fitted an engineering and storage deck, a single enclosed Habitat deck and a rooftop greenhouse to the electric chassis. The crew wrapped all four Habitat walls in ribbed aluminum siding salvaged from RVs. A continuous teal stripe ties the walls together. The border cells are structural walls, with no individual trailer windows or entrances. Connect rooms, machinery, lookout points and weapons with doors, stairs and railed walkways. Make it possible to recognize the way home from a glance at a doorway.
+Use the scale and exterior walkways of a Caterpillar 794 AC mining truck as a reference. The crew removed the entire dump bed. They fitted an engineering and storage deck, a single enclosed Habitat deck and a rooftop greenhouse to the electric chassis. The crew wrapped all four Habitat walls in ribbed aluminum siding salvaged from RVs. A continuous teal stripe ties the walls together. Thin walls sit at the outer edges of the 9 × 15 floor. Both side aisles are usable interior space.
+
+Each exterior wall face has three equal-height slots. A window replaces the siding in any chosen third. Adjacent glazed thirds form one taller opening. Solid sections accept shelves or bookcases, and the bottom third also accepts a desk. As in the cab, a desk below a window leaves the view clear and space for storage overhead. Lower fittings occupy only their depth. Crew can walk under the top third. In the Habitat editor, choose **Wall fittings**, tap a perimeter cell and select the face at corners. Choose **Solid** to clear a slot.
+
+Connect rooms, machinery, lookout points and weapons with doors, stairs and railed walkways. Make it possible to recognize the way home from a glance at a doorway.
 
 Earth after the collapse is lush. A clearing can be full of life and still offer almost nothing safe to eat. The families cannot settle here. The route is fixed, but the reason for choosing its destination is open. They may have heard of a region with abundant resources or learned how to farm again and need fertile soil.
 

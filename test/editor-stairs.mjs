@@ -142,7 +142,7 @@ test("blocked options are skipped without deleting stairs or furnishings", () =>
 });
 
 test("Habitat connectivity errors use the numbered editor grid", () => {
-  assert.throws(() => validateLayout({ "1,3,6": "wall" }), {
+  assert.throws(() => validateLayout({ "1,3,6": "wall", "1,4,7": "wall" }), {
     message: "Level 2 · Habitat · column 9, row 15 · This area is unreachable.",
     cell: { deck: 1, x: 3, z: 7 },
   });
