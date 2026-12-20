@@ -23,7 +23,19 @@ export function radioReceiver(weather:Weather){
   const canvas=document.querySelector<HTMLCanvasElement>("#spectrum")!;
   const c=canvas.getContext("2d")!;
   let last=-1,selected=0,status="";
-  function update(channel:number,road:number){
+  function update(channel:number,road:number,online=true){
+    if(!online){
+      if(!selected && status) return;
+      selected=0;
+      status="Radio mast offline";
+      c.fillStyle="#06141d";
+      c.fillRect(0,0,500,400);
+      c.textAlign="center";
+      c.fillStyle="#ffda85";
+      c.font="bold 50px monospace";
+      c.fillText("MAST OFFLINE",250,220);
+      return true;
+    }
     const t=weather.elapsed;
     if(selected===channel && t>=last && t-last<.1) return;
     last=t;

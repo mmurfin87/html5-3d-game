@@ -30,17 +30,17 @@ On a phone, use portrait or landscape. The lower-left pad controls movement. The
 
 ## A first walk
 
-Start on deck 2, Habitat. Use WASD, the arrow keys or the touch pad. In the overhead view, up moves toward the bow. On Engineering, walk sideways through an open doorway to reach the catwalk. After the camera turns, release the direction key. Left and right now follow the rail, and up walks through an open doorway into the ship. A held key keeps its direction through the turn.
+New games start in top-down view on level 01, Engineering, at the CAB marker. Use WASD, the arrow keys or the touch pad. In the overhead view, up moves toward the bow. On Engineering, walk sideways through an open doorway to reach the catwalk. After the camera turns, release the direction key. Left and right now follow the rail, and up walks through an open doorway into the ship. A held key keeps its direction through the turn.
 
 Hold **Shift** while moving or tap **Run** to toggle running. The amber stamina meter lasts four seconds at 1.7× walking speed. Walk or rest to refill it automatically. When exhausted, you walk until the meter reaches 30%. Running does not speed up climbing.
 
 On exposed walkways, the patio and road, gusts above 45 km/h push you downwind, even while standing still. At 100 km/h walking directly upwind slows to 6% of normal speed. Rails and walls still block movement. On exterior stairs wind affects climbing speed, and releasing the controls lets you hold on. Indoor routes stay sheltered.
 
-From the Habitat spawn, move two cells left to the Engineering landing and hold down. At the bottom, go right two cells to the center aisle. Hold up until you pass the CAB marker, then move left along the consoles. The amber solar station is one cell left of the door and the cyan navigation station is two cells left. Face the highlighted target and press E or tap the prompt. Click or tap a nearby component to choose it directly. Use E again to close the panel or stand up.
+Walk up through the cab door, then move left along the consoles. The amber solar station is one cell left of the door and the cyan navigation station is two cells left. Face the highlighted target and press E or tap the prompt. Click or tap a nearby component to choose it directly. Use E again to close the panel or stand up.
 
 Alternatively, exit Engineering onto the left (port) gangway. Follow it all the way forward with the left arrow, then press up through the side door. The dashboard is closest. Step forward into the gap between the seat and navigation to cross the cab.
 
-For the greenhouse, start two cells right of the Habitat spawn and walk up the stairs. A direct flight also connects Engineering to the greenhouse. Its lower landing is one cell right of the center aisle and three cells forward of the middle row. Steer sideways or diagonally between the rails. Release to pause or reverse to back out. The through flight has no Habitat exit.
+For the greenhouse, start two cells right of the center of Habitat and walk up the stairs. A direct flight also connects Engineering to the greenhouse. Its lower landing is one cell right of the center aisle and three cells forward of the middle row. Steer sideways or diagonally between the rails. Release to pause or reverse to back out. The through flight has no Habitat exit.
 
 For roof access, walk down the Greenhouse center aisle through the rear door. Turn left on the gangway and walk two cells to the striped landing. Follow **↓ → ↑** to the ridge, turning anywhere on each platform. Return with **↓ ← ↑**, then walk right to the door.
 
@@ -66,6 +66,8 @@ While parked, continue left from the landing to the road. Walk Up onto the pavem
 
 Face the driver's chair and press **E** or tap **Sit**. The first-person windshield view combines the dashboard, navigation and solar controls. Drag the joystick up or down for proportional forward or reverse drive, or hold W/S or ↑/↓. Manual input disengages autopilot and preserves the cruise setting. Release to brake. The speed meter shows motor draw and metres per 1% of battery before solar generation. Emergency stop cuts speed and disengages autopilot. Press **E** or tap **Stand** to leave the chair.
 
+The forward machine gun sits on the front patio rail. Walk right out of the cab and forward to the starboard corner. Press **E** or tap the mount prompt, hold Space or Fire to shoot, and reload with **R** or Reload.
+
 The two twin turrets are at the front corners of Habitat, forward of the solar wings. Walk to either corner and press **E** to enter.
 
 Zombie groups of 30–90 appear at random intervals along the highway, up to 420 zombies at once. Each zombie chases the nearest detectable target and resumes roaming when both leave range. A player on the road draws attention within 36 world units. A parked truck draws attention within 14 units, rising to 40–70 while driving depending on speed. Each shot reaches 115 units for 12 seconds, then fades over 8 seconds. Press **F8 → Spawn zombie group** to spawn a group nearby.
@@ -81,6 +83,8 @@ Moving storm cells bring drizzle, rain, sleet, snow, lightning and hail. Cloud c
 From the driver’s seat tap the overhead radar (**P**) or radio (**R**) to open it. The map table still has remote controls on either side of the chart. Press **E** facing the right control for weather or the left for radio.
 
 The radio monitors ten channels. The green trace shows relay beacons as peaks above a fluctuating noise floor. The gold line marks the tuned channel. Tap the spectrum in the expanded view or press **1–9** or **0** (channel 10) while driving. Electrical storms and nearby lightning can drown out a relay until the noise subsides. These are simulated identification signals without voice audio.
+
+Open **F8 → Instruments** or **Menu → Weather console → Instruments**. Uncheck a device to simulate a failure. **Restore all** brings every instrument online. Switches last for this session only. The console keeps showing the actual weather for comparison. The amber radar sector behind the radio mast is blind and weak distant echoes can go undetected.
 
 The radar, wind instruments and aft radio mast each have a yellow power and electronics box facing the roof gangway. The roof scanner sweeps 6 km every five simulation seconds. Road ahead is up. Rain, snow and mixed precipitation have separate colors with stronger echoes at 3 and 15 mm/h. The dark area during startup has yet to be scanned. Dry hazards can go undetected. Temperature, humidity and pressure traces show the last minute of onboard readings. Loading a save or jumping seasons starts a new scan and history.
 

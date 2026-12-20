@@ -12,6 +12,7 @@ const access = [
     { deck: 0, x: side * 5, z: 5 },
     { deck: 1, x: side * 4, z: -7 },
   ]),
+  { deck: 0, x: 4, z: -10 },
   switchback[1],
   { deck: 3, x: 0, z: 2 },
   { deck: 3, x: 0, z: -7 },

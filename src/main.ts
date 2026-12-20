@@ -239,7 +239,7 @@ for (const event of ["resize", "scroll"])
   window.visualViewport?.addEventListener(event, resize);
 addEventListener("resize", resize);
 addEventListener("pageshow", resize);
-let overview = true,
+let overview = false,
   fast = false;
 const el = (id: string) => document.getElementById(id)!;
 function toggleOverview(mouse: boolean) {
@@ -248,7 +248,7 @@ function toggleOverview(mouse: boolean) {
 }
 el("view").onclick = (e) => toggleOverview(e.pointerType === "mouse");
 el("time").onclick = () => (fast = !fast);
-const player = { x: 0, z: 0, deck: 1 };
+const player = { x: 0, z: -7, deck: 0 };
 const walker = new Walker(player);
 const keys = new Set<string>();
 const zombies = horde(scene);
@@ -268,15 +268,24 @@ function togglePerspective(mouse: boolean) {
   }
 }
 el("perspective").onclick = (e) => togglePerspective(e.pointerType === "mouse");
-const lab = weatherLab(weather, journey, () => zombies.spawnGroup());
+const lab = weatherLab(weather, journey, () => zombies.spawnGroup(),station.rx.online);
+function weatherAlert(){
+  const {online,forecast}=station.rx;
+  if(!online.receiver) return "Weather receiver offline";
+  return weather.alert(online.scanner) || forecast.warning;
+}
 function weatherReport(detail = false) {
-  if (!detail) return weather.warning || station.rx.forecast.warning || weather.report;
-  const air = weather.local;
-  const wind=station.rx.history.at(-1);
-  const bearing=wind ? Math.round(Math.atan2(wind.east,wind.forward)*180/Math.PI+360)%360 : 0;
-  return weather.report + " · " + air.climate.season + " · " + Math.round(air.irradiance) + " W/m²"
-    + (wind ? "\nWind toward " + bearing + "° · 0° road ahead" : "\nWaiting for wind sensor")
-    + "\nUpper · " + reading(air.upper).replace("↦","toward")
+  const {online,history}=station.rx;
+  if(!online.receiver) return "Weather receiver offline";
+  if(detail && !online.display) return "Weather display offline";
+  const air=weather.local, wind=history.at(-1);
+  const speed=wind?.speed===undefined?"Anemometer offline":Math.round(wind.speed)+" km/h";
+  const conditions=(air.fog>.65 && !air.mm?"Fog":air.type)+(air.mm?" "+air.mm.toFixed(1)+" mm/h":"")
+    +" · "+speed+" · Vis "+Math.round(air.sight.metres)+" m";
+  if(!detail) return weatherAlert() || conditions;
+  return conditions + " · " + air.climate.season + " · " + Math.round(air.irradiance) + " W/m²"
+    + (wind?.bearing===undefined?"\nWind vane offline":"\nWind toward "+Math.round(wind.bearing*180/Math.PI+360)%360+"° · 0° road ahead")
+    + (online.scanner?"\nUpper · "+reading(air.upper).replace("↦","toward"):"")
     + "\n" + snowReport(weather.snow)
     + "\nRoof " + Math.round(weather.snow[roofIndex].depth*100) + " cm · Solar cover " + Math.round(solarCover(weather.snow)*100) + "%";
 }
@@ -617,7 +626,7 @@ function render() {
   const focusDistance = overview ? camera.position.length() : guns.active || eyes ? 0 :
     camera.position.distanceTo(actor.position) + (walker.route ? 2 : 0);
   sky(journey.hour, camera, weather, T.MathUtils.lerp(focusDistance, 1.25, blendSeat));
-  setText(el("forecast"),weather.warning || station.rx.forecast.warning || (weather.strength || weather.local.sight.metres<100 ? weather.report:""));
+  setText(el("forecast"),weatherAlert() || (weather.strength || weather.local.sight.metres<100 ? weatherReport() : ""));
   cockpit.walls.update(walker.doors,details.visible);
   cockpit.update(journey, cabUI.update(compactControls.matches));
   renderer.render(scene, camera);
@@ -813,7 +822,7 @@ renderer.setAnimationLoop((now) => {
     carry -= 1 / 60;
   }
   station.update(journey.distance*1.8);
-  if(radio.update(cabUI.channel,journey.distance*1.8)) cockpit.radioMap.needsUpdate=true;
+  if(radio.update(cabUI.channel,journey.distance*1.8,station.rx.online.radio)) cockpit.radioMap.needsUpdate=true;
   const drawing=performance.now();
   render();
   const {calls,triangles}=renderer.info.render;

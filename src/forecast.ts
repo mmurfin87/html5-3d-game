@@ -1,7 +1,7 @@
 // Completed precipitation scans and instrument readings are the only inputs.
-export type Ray={road:number; time:number; returns:Uint8Array; rate:Float32Array};
-export type Observation={temperature:number; humidity:number; pressure:number; east:number; forward:number;
-  shear:number; lapse:number; mm:number; snow:boolean; time:number};
+export type Ray={blind?:boolean;road:number; time:number; returns:Uint8Array; rate:Float32Array};
+export type Observation={temperature?:number; humidity?:number; pressure?:number; speed?:number; bearing?:number;
+  shear?:number; lapse?:number; mm:number; snow:boolean; time:number};
 type Echo={x:number;y:number;radius:number;peak:number;phase:number};
 type Track=Echo & {vx:number;vy:number;matches:number};
 
@@ -70,17 +70,21 @@ export class Outlook {
     });
   }
 
-  report(history:Observation[],time:number,road:number){
+  report(history:Observation[],time:number,road:number,scanner=true){
     const now=history.at(-1)!;
-    const old=history.at(-16)??history[0];
-    const delta=now.pressure-old.pressure;
-    const trend=now.time===old.time?"Collecting pressure readings":
+    // A recovered instrument needs a continuous run of fresh readings.
+    const recent=history.slice(-16);
+    const old=recent.slice(recent.map(o=>o.pressure===undefined).lastIndexOf(true)+1)[0]??now;
+    const priorWind=recent.slice(recent.map(o=>o.speed===undefined).lastIndexOf(true)+1)[0]??now;
+    const delta=now.pressure!==undefined && old.pressure!==undefined ? now.pressure-old.pressure : 0;
+    const trend=now.pressure===undefined?"Barometer offline":
+      now.time===old.time || old.pressure===undefined?"Collecting pressure readings":
       "Pressure "+(delta>0?"+":"")+delta.toFixed(1)+" hPa / "+Math.round(now.time-old.time)+" s";
-    const wind=Math.hypot(now.east,now.forward);
-    const previous=Math.hypot(old.east,old.forward);
+    const wind=now.speed??0;
+    const previous=priorWind.speed??wind;
     const rising=wind>35 && wind-previous>12;
-    const fresh=this.scans>0 && time-this.time<7;
-    let outlook=!this.scans?"Waiting for first sweep":!fresh?"Radar data stale":
+    const fresh=scanner && this.scans>0 && time-this.time<7;
+    let outlook=!scanner?"Radar offline":!this.scans?"Waiting for first sweep":!fresh?"Radar data stale":
       this.scans===1?"First sweep · measuring motion":this.tracks.length?"No reliable arrival estimate":"No new arrivals tracked";
     let eta=Infinity, incoming="", nearby=0, snow=now.snow;
     if(fresh) for(const t of this.tracks){
@@ -107,7 +111,7 @@ export class Outlook {
       }
       if(arrival>90 || arrival>=eta) continue;
       eta=arrival;
-      const margin=5+arrival*(t.matches<3 ? .45 : .25);
+      const margin=5+arrival*(t.matches<3 ? .45 : .25)+distance/500;
       const window=Math.max(0,Math.floor((arrival-margin)/5)*5)+"–"+Math.ceil((arrival+margin)/5)*5+" s";
       const kind=(t.peak>=15?"Heavy ":"")+["Rain","Snow","Sleet/hail"][t.phase];
       const duration=Math.max(5,Math.round(chord/speed/5)*5);
@@ -115,14 +119,14 @@ export class Outlook {
       outlook=incoming+" · "+(duration>90?"90+ s":"~"+duration+" s")+" crossing";
     }
     const wet=Math.max(now.mm,nearby);
-    const convective=!snow && now.temperature>7 && now.lapse>30 && wet>=1;
+    const convective=!snow && now.temperature!==undefined && now.temperature>7 && (now.lapse??0)>30 && wet>=1;
     const risks=[];
-    if(convective && now.shear>60 && (delta<-.5 || now.humidity>80)) risks.push("Tornado watch");
+    if(convective && (now.shear??0)>60 && (delta<-.5 || (now.humidity??0)>80)) risks.push("Tornado watch");
     if(snow && wet>=3 && (wind>=45 || rising)) risks.push("Blizzard risk");
     if(wind>=60 || rising || (delta< -2 && wind>30)) risks.push("High wind");
-    if(convective && (wet>=6 || now.humidity>85)) risks.push("Lightning risk");
+    if(convective && (wet>=6 || (now.humidity??0)>85)) risks.push("Lightning risk");
     this.warning=risks[0] || incoming;
-    if(convective && now.shear>60 && !this.tracks.length && fresh)
+    if(convective && (now.shear??0)>60 && !this.tracks.length && fresh)
       outlook="Strong shear · timing uncertain";
     this.summary=[risks.join(" · "),outlook,trend].filter(Boolean).join("\n");
   }

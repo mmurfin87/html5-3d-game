@@ -10,6 +10,17 @@ function draw(screen:HTMLCanvasElement, rx:Receiver, road:number, time:number){
   c.setTransform(1,0,0,1,240,240);
   c.fillStyle="#06141d";
   c.fillRect(-240,-240,480,480);
+  if(!rx.online.display || !rx.online.receiver || !rx.online.scanner){
+    const age=time-(rx.offlineSince??time);
+    c.fillStyle="#ffcb76";
+    c.font="bold 39px monospace";
+    c.textAlign="center";
+    c.fillText(!rx.online.display?"DISPLAY OFF":!rx.online.receiver?"NO RECEIVER":"RADAR OFFLINE",0,-10);
+    if(rx.online.display && rx.online.receiver)
+      c.fillText(Math.floor(age)+" s offline",0,50);
+    c.textAlign="start";
+    return;
+  }
   c.save();
   c.beginPath();
   c.arc(0,0,219,0,7);
@@ -23,7 +34,7 @@ function draw(screen:HTMLCanvasElement, rx:Receiver, road:number, time:number){
       const r=219/bins;
       const start=j;
       while(j+1<bins && ray.returns[j+1]===ray.returns[start]) j++;
-      c.fillStyle=palette[ray.returns[start]];
+      c.fillStyle=ray.blind?"#895d30":palette[ray.returns[start]];
       c.beginPath();
       c.arc(0,0,(j+1)*r+.5,0,arc+.005);
       c.arc(0,0,start*r,arc+.005,0,true);
@@ -101,28 +112,44 @@ export function weatherStation(roof:T.Group, barometer:T.Group, texture:T.Canvas
   let last=-1, previous=0;
   function update(road:number){
     rx.observe(weather,road);
-    const {east,forward}=rx.history.at(-1)!;
-    scanner.rotation.y=-rx.angle;
-    vane.rotation.y=Math.atan2(east,-forward);
+    const d=rx.online, current=rx.history.at(-1);
+    if(d.scanner && d.receiver) scanner.rotation.y=-rx.angle;
     const t=weather.elapsed;
-    cups.rotation.y+=Math.hypot(east,forward)*.14*Math.max(0,Math.min(1.2,t-previous));
+    if(current?.bearing!==undefined) vane.rotation.y=Math.PI-current.bearing;
+    cups.rotation.y+=(current?.speed??0)*.14*Math.max(0,Math.min(1.2,t-previous));
     previous=t;
     if(t>=last && t-last<.125) return;
     last=t;
-    if(outlook.textContent!==rx.forecast.summary) outlook.textContent=rx.forecast.summary;
+    const panel=document.getElementById("radar")!;
+    panel.classList.toggle("unavailable",!d.display || !d.receiver);
+    panel.classList.toggle("noScan",!d.scanner);
+    const summary=!d.display?"Display offline":!d.receiver?"Weather receiver offline":rx.forecast.summary;
+    if(outlook.textContent!==summary) outlook.textContent=summary;
     draw(screen,rx,road,t);
     texture.needsUpdate=true;
     const trend=document.querySelector<HTMLCanvasElement>("#trends")!.getContext("2d")!;
     trend.clearRect(0,0,600,144);
     trend.font="bold 23px monospace";
-    const current=rx.history.at(-1)!;
+    if(!d.display || !current) return;
     (["temperature","humidity","pressure"] as const).forEach((key,i)=>{
       const values=rx.history.map(s=>s[key]);
-      const min=Math.min(...values), span=Math.max(.1,Math.max(...values)-min);
+      const valid=values.filter(v=>v!==undefined);
+      const min=Math.min(...valid), span=Math.max(.1,Math.max(...valid)-min);
       trend.fillStyle=trend.strokeStyle=[ "#ffcb76", "#91d5ff", mint ][i];
-      trend.fillText(["Air","RH","Bar"][i]+"  "+current[key].toFixed(1)+[" °C"," %"," hPa"][i],4,i*48+32);
+      const value=current[key];
+      const age=valid.length ? Math.round(t-rx.history[values.lastIndexOf(valid[valid.length-1])].time) : 0;
+      const label=value!==undefined ? value.toFixed(1)+[" °C"," %"," hPa"][i]
+        : valid.length ? "stale "+age+" s" : "offline";
+      trend.fillText(["Air","RH","Bar"][i]+"  "+label,4,i*48+32);
       trend.beginPath();
-      values.forEach((v,j)=>trend.lineTo(596-(values.length-1-j)*5,i*48+40-32*(v-min)/span));
+      let gap=true;
+      values.forEach((v,j)=>{
+        if(v===undefined){gap=true;return;}
+        const x=596-(values.length-1-j)*5, y=i*48+40-32*(v-min)/span;
+        if(gap) trend.moveTo(x,y);
+        else trend.lineTo(x,y);
+        gap=false;
+      });
       trend.lineWidth=3;
       trend.stroke();
     });

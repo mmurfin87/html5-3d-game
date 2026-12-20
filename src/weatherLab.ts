@@ -1,3 +1,4 @@
+import {devices,labels,type Device} from "./devices.ts";
 import { panelCover, snowReport, surfaces, snowPace } from "./snow.ts";
 import { scenarios, type Scenario } from "./severe.ts";
 import { reading, seasons, spacing, year } from "./atmosphere.ts";
@@ -16,7 +17,7 @@ function layers(air: Conditions) {
     `Dew ${air.dew.toFixed(1)}°C · Ground ${air.ground.toFixed(1)}°C · Δ ${air.tendency.toFixed(1)} hPa/15s\nCharge ${Math.round(air.charge*100)}% · Shear ${Math.round(air.shear)} km/h`;
 }
 
-export function weatherLab(w: Weather, j: Journey, spawnGroup: () => number) {
+export function weatherLab(w: Weather, j: Journey, spawnGroup: () => number, online:Record<Device,boolean>) {
   const panel = document.createElement("dialog");
   panel.id = "weather-lab";
   panel.setAttribute("aria-label","Weather console");
@@ -45,6 +46,11 @@ export function weatherLab(w: Weather, j: Journey, spawnGroup: () => number) {
           <button class="spawn">Spawn zombie group</button>
           <span class="spawn-result" role="status"></span>
         </div>
+        <details class="devices">
+          <summary>Instruments · all online</summary>
+          <div></div>
+          <button>Restore all</button> · Session only
+        </details>
         <div class="loads">
           <label>Snow <select>${surfaces.map(s=>`<option>${s.name}</option>`).join("")}</select></label>
           <div></div>
@@ -60,6 +66,25 @@ export function weatherLab(w: Weather, j: Journey, spawnGroup: () => number) {
         <p>Clock edits persist in saves. Rate resets on close. Scrubbing regenerates cells. Rates are liquid equivalent. Climate speed moves storms while the day clock runs normally.</p>
       </div>
     </div>`;
+  const faults=panel.querySelector(".devices")!;
+  function status(){
+    const count=devices.filter(key=>!online[key]).length;
+    faults.querySelector("summary")!.textContent="Instruments · "+(count?count+" offline":"all online");
+  }
+  for(const key of devices){
+    const label=document.createElement("label");
+    const toggle=document.createElement("input");
+    toggle.type="checkbox";
+    toggle.checked=online[key];
+    toggle.onchange=()=>{ online[key]=toggle.checked; status(); };
+    label.append(toggle,labels[key]);
+    faults.querySelector("div")!.append(label);
+  }
+  faults.querySelector("button")!.onclick=()=>{
+    for(const key of devices) online[key]=true;
+    faults.querySelectorAll("input").forEach(input=>input.checked=true);
+    status();
+  };
   panel.querySelector<HTMLButtonElement>(".spawn")!.onclick = () => {
     const count = spawnGroup();
     panel.querySelector(".spawn-result")!.textContent = count

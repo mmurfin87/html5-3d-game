@@ -10,6 +10,7 @@ const dark = 0x172934,
 const aft = switchback[1];
 const roofHeight = 2 * rise + ridgeRise;
 export const placements = [
+  { deck: 0, x: 4, y: 0, z: -10.46, yaw: 0 },
   ...[-1, 1].flatMap((side) => [
     ...[-5, 5].map((z) => ({
       deck: 0,
