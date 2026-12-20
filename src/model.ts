@@ -991,9 +991,6 @@ function furnishCab(root: T.Group) {
             );
           a(0.075, 0.795, 0.21, 0.08, 0.09, 0.17, steel);
         } else {
-          a(0, 0.96, -0.16, 0.13, 0.02, 0.052, trim);
-          a(0.04, 0.96, -0.19, 0.052, 0.02, 0.052, gold, 0, disc);
-          a(0, 0.78, 0.15, 0.18, 0.06, 0.18, gold, 0, disc);
           a(0, 0.817, 0.15, 0.14, 0.025, 0.14, trim, 0, disc);
           a(0, 0.838, 0.135, 0.023, 0.018, 0.094, red);
         }
@@ -1073,5 +1070,5 @@ function furnishCab(root: T.Group) {
       if (id === selected) outline.box.setFromObject(g).expandByScalar(0.012);
     }
   }
-  return { root, update, chart, stick };
+  return { root, update, chart, stick, receiver:groups.get("weather")! };
 }

@@ -1,0 +1,42 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {Receiver, bins, sectors, sweepSeconds} from "../src/radar.ts";
+import {Weather} from "../src/weather.ts";
+
+test("radar only updates swept bearings and retains observation positions",()=>{
+  const weather=new Weather(), rx=new Receiver();
+  let samples=0;
+  weather.sample=(_,x,y)=>{
+    samples++;
+    return {mm:y>1000?20:0,type:x>0?"Snow":"Rain"};
+  };
+  rx.observe(weather,1000);
+  assert.equal(samples,bins);
+  assert.equal(rx.rays[0].returns[0],6);
+  assert.equal(rx.lastSweep,undefined);
+  for(let i=1;i<=sweepSeconds*60/8;i++){
+    weather.elapsed=i*8/60;
+    rx.observe(weather,1010);
+  }
+  assert.equal(samples,bins*sectors);
+  assert.equal(rx.rays[0].road,1000);
+  assert.equal(rx.rays[sectors/2].returns[0],0);
+  assert.equal(rx.rays.at(-1).returns[0],3);
+  assert.ok(rx.lastSweep>4);
+});
+
+test("history is bounded and a replaced weather population starts a fresh scan",()=>{
+  const weather=new Weather(), rx=new Receiver();
+  weather.queueSnow(14,0);
+  for(let i=0;i<65;i++){
+    weather.elapsed=i;
+    rx.observe(weather,0);
+  }
+  assert.equal(rx.history.length,61);
+  assert.ok(rx.rays.every(ray=>ray.returns.every(value=>value===6)));
+  weather.cells=[];
+  rx.observe(weather,100);
+  assert.equal(rx.history.length,1);
+  assert.equal(rx.lastSweep,undefined);
+  assert.equal(rx.rays.filter(Boolean).length,1);
+});

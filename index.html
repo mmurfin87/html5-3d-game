@@ -373,6 +373,13 @@
       dialog p {white-space:pre-line; line-height:1.7; font-size:14px}
       dialog button {position:static; padding:10px; margin:4px}
       dialog [hidden] {display:none}
+      dialog[aria-labelledby="panel-title"],dialog[aria-labelledby="panel-title"] * {touch-action:pan-y}
+      dialog:has(#radar:not([hidden])) {max-height:92dvh;padding:14px}
+      dialog:has(#radar:not([hidden])) p {font-size:13px;line-height:1.45}
+      #radar {font:12px monospace;color:#abccc9;text-align:center;background:#06141d;margin-top:8px;padding:6px;border-radius:8px}
+      #scope {width:min(100%,34dvh);height:auto;margin:auto}
+      #trends {height:auto;margin-top:6px}
+      #radar small {display:block;font-size:11px;margin-top:6px}
       dialog img {width:100%; max-height:32vh; object-fit:contain}
       #weather-lab {width:min(760px,96vw);padding:0;max-height:94dvh;font:13px/1.5 system-ui;font-variant-numeric:tabular-nums}
       #weather-lab[open] {display:flex;flex-direction:column}
@@ -635,6 +642,13 @@
     </main>
     <dialog aria-labelledby="panel-title">
       <h2 id="panel-title"></h2>
+      <div id="radar" hidden>
+        <canvas id="scope" width="480" height="480" aria-label="Precipitation radar, road ahead up, six kilometre radius"></canvas>
+        <span style="color:#56dfa3">Rain</span> · <span style="color:#83caff">Snow</span> · <span style="color:#ff8abb">Sleet / hail</span>
+        <small>Brighter echoes indicate heavier precipitation</small>
+        <canvas id="trends" width="600" height="144" aria-label="Temperature, humidity and pressure trends"></canvas>
+        <small>Last 60 s · Each trace scaled separately</small>
+      </div>
       <p></p>
 <label id="navCruise"><span>Cruise</span><input type="range" class="cruise" min="0.5" max="5" step="0.1"></label>
       <img alt="Paper highway map">

@@ -1,4 +1,5 @@
 import { horde } from "./horde.ts";
+import {weatherStation} from "./weatherStation.ts";
 import {localSnow,spillDoors} from "./walkSnow.ts";
 import {tread} from "./roofSnow.ts";
 import { FrameStats } from "./performance.ts";
@@ -65,6 +66,7 @@ const canopy = roof(),
 const vehicle = new T.Group();
 const rear = rearGangway();
 const cockpit = cab();
+const station=weatherStation(levels[roofDeck],cockpit.receiver,weather);
 const wetGlass = windshield(cockpit.root);
 vehicle.add(
   rear.base, rear.top,
@@ -264,8 +266,13 @@ const lab = weatherLab(weather, journey);
 function weatherReport(detail = false) {
   if (!detail) return weather.warning || weather.report;
   const air = weather.local;
-  return weather.report + " · " + air.climate.season + " · " + Math.round(air.irradiance) + " W/m²" + "\nSurface · " + reading(air.surface)
-    + "\nUpper · " + reading(air.upper) + "\n" + snowReport(weather.snow);
+  const wind=station.rx.history.at(-1);
+  const bearing=wind ? Math.round(Math.atan2(wind.east,wind.forward)*180/Math.PI+360)%360 : 0;
+  return weather.report + " · " + air.climate.season + " · " + Math.round(air.irradiance) + " W/m²"
+    + (wind ? "\nWind toward " + bearing + "° · 0° road ahead" : "\nWaiting for wind sensor")
+    + "\nUpper · " + reading(air.upper).replace("↦","toward")
+    + "\n" + snowReport(weather.snow)
+    + "\nRoof " + Math.round(weather.snow[roofIndex].depth*100) + " cm · Solar cover " + Math.round(solarCover(weather.snow)*100) + "%";
 }
 const cabUI = cabControls(walker, journey, cockpit.root, cockpit.stick, cockpit.chart, camera, canvas, () => overview, keys,weatherReport, walkingLook);
 
@@ -787,6 +794,7 @@ renderer.setAnimationLoop((now) => {
     step(1 / 60);
     carry -= 1 / 60;
   }
+  station.update(journey.distance*1.8);
   const drawing=performance.now();
   render();
   const {calls,triangles}=renderer.info.render;

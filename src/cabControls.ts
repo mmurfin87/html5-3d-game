@@ -112,6 +112,7 @@ export function cabControls(
     title.textContent = targets[id].prompt;
     command.hidden = id !== "dash" && targets[id].action !== "configure";
     stop.hidden = id !== "nav";
+    el("radar").hidden = id !== "weather";
     chart.hidden = id !== "map";
     readout.textContent = refresh();
     panel.showModal();
