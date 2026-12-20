@@ -113,7 +113,7 @@ test("Habitat walls and the shaft block movement", () => {
   }
 });
 
-test("walk from Habitat spawn to the cab via the Engineering landing", () => {
+test("walk from Habitat spawn to the cab via the Cockpit landing", () => {
   const w = new Walker({ x: 0, z: 0, deck: 1 });
   const walk = (x, z, n) => {
     for (let i = 0; i < n; i++) w.step(x, z, 1 / 60);
@@ -314,7 +314,7 @@ test("angled walking input climbs stairs without catching on a sideways pass", (
 
 test("the grille door opens from both sides only on the service deck", () => {
   const w = new Walker({ deck: -1, x: 0, z: -10.4 });
-  const door = w.doors.leaves.find(d => d.name === "Electronics");
+  const door = w.doors.leaves.find(d => d.name === "Engineering");
   assert.ok(w.doors.blocks(0, door.z, 0.2, -1));
   assert.ok(!w.doors.blocks(0, door.z, 0.2, 0));
   for (const sign of [1, -1]) {

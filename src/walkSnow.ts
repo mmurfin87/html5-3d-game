@@ -59,7 +59,7 @@ add(landings,"front",-1,0,-11);
 for(const {deck,x,z} of rearStairs.landings.slice(1))
   add(landings,deck===3?"top":"rear",deck,x,z);
 
-// The last tile before the Electronics door is outside the hull.
+// The last tile before the Engineering door is outside the hull.
 add(landings,"front",-1,0,-10);
 
 function flight(name:string,layer:Layer,start:Landing,end:Landing,rows:number,size:number,trim:number) {
@@ -95,7 +95,7 @@ function opening(deck:number,x:number,z:number,dx:number,dz:number,door?:string)
 }
 const openings=[
   opening(0,-4,-8,1,0,"Port"),opening(0,1,-8,-1,0,"Patio"),
-  opening(0,3,-8,0,1),opening(-1,0,-10,0,1,"Electronics"),opening(2,0,8,0,-1),
+  opening(0,3,-8,0,1),opening(-1,0,-10,0,1,"Engineering"),opening(2,0,8,0,-1),
   ...[-1,1].flatMap(side=>[-5,0,5].map(z=>opening(0,5*side,z,-side,0)))
 ];
 

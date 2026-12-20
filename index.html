@@ -197,7 +197,7 @@
         font-weight: 650;
         padding: 11px 15px;
       }
-      #station {
+      #station, #breakers {
         background: #ffbf55;
         color: #1a2532;
       }
@@ -228,7 +228,7 @@
           padding: 10px 8px;
           font-size: 12px;
         }
-        #station {
+        #station, #breakers {
           grid-column: span 2;
         }
         #action {
@@ -331,11 +331,11 @@
         font-size: 11px;
         margin-top: 3px;
       }
-      #station[hidden] {
+      #station[hidden], #breakers[hidden] {
         display: none;
       }
       @media (pointer: coarse), (max-width: 760px) {
-        #station {
+        #station, #breakers {
           font-size: 12px;
         }
       }
@@ -633,6 +633,18 @@
         #gunnery span {display:none}
       }
       .armed main::after, .mounted main::after {content:"";pointer-events:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:24px;height:24px;border:1px solid white;border-radius:50%;background:radial-gradient(white 2px,transparent 2px);box-shadow:0 0 3px black,inset 0 0 3px black}
+      #cabinet {max-height:88dvh;overflow:auto;width:min(480px,90vw)}
+      #cabinet, #cabinet * {touch-action:pan-y}
+      #cabinet form {float:right}
+      #cabinet output {display:block;margin:12px 0;font-size:13px}
+      #cabinet fieldset {border:1px solid #62d8d5;border-radius:8px;margin:14px 0;min-width:0}
+      #cabinet fieldset+fieldset {border-color:#ffbf55}
+      #cabinet legend {padding:0 6px;font-weight:bold}
+      #cabinet p {margin:4px;color:#bad2da}
+      #cabinet button[aria-pressed]::after {content:" · OFF";color:#ffad86}
+      #cabinet button[aria-pressed=true]::after {content:" · ON";color:#78edce}
+      #cabinet button[aria-pressed] {font-size:13px;color:white;background:#071c26}
+      #cabinet summary {cursor:pointer;padding:8px}
     </style>
   </head>
   <body>
@@ -681,7 +693,7 @@
             <button id="menu">Menu</button>
           </aside>
           <section>
-            <button id="station" hidden>Use station</button
+            <button id="breakers" hidden>Electrical · E</button><button id="station" hidden>Use station</button
             ><button id="view">Walk</button><button id="perspective" title="Switch walking camera (F)">First person</button><button id="time">Time ×1</button>
             <button id="run" aria-pressed="false" title="Toggle running or hold Shift">Run</button>
           </section>
@@ -746,6 +758,11 @@
       </label>
       <button id="panelCommand"></button><button id="panelCabLight" hidden></button><button id="panelSteps"></button><button id="stop">Emergency stop</button>
       <form method="dialog"><button>Close</button></form>
+    </dialog>
+    <dialog id="cabinet" aria-label="Engineering electrical controls">
+      <form method="dialog"><button>Close</button></form>
+      <h2>Engineering</h2>
+      <output></output>
     </dialog>
     <dialog id="manage" aria-label="Game menu">
       <div id="saves">

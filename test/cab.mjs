@@ -52,7 +52,7 @@ test("flush approach to dashboard clears navigation lip and reaches communicatio
   walk(w, 1, 0, 66);
   assert.equal(select(w.p), "map");
 });
-test("walk from Engineering to port, back across the cab to patio and into Engineering", () => {
+test("walk from Cockpit to port, back across the cab to patio and into Cockpit", () => {
   const w = new Walker(at(0, -6));
   walk(w, 0, -1, 60);
   walk(w, -1, 0, 62);
@@ -118,7 +118,7 @@ test("cab doors admit running from both sides, hold for a pause and close when c
   for (const [name, x, z, dx, dz] of [
     ["Port", -3.5, -8, 1, 0],
     ["Patio", 0.5, -8, 1, 0],
-    ["Engineering", 0, -7.5, 0, 1],
+    ["Cockpit", 0, -7.5, 0, 1],
   ])
     for (const sign of [-1, 1]) {
       const w = new Walker(at(x - dx * sign * 0.82, z - dz * sign * 0.82));

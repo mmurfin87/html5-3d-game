@@ -10,9 +10,9 @@ The player can get up, walk through a familiar room, step onto a steel catwalk a
 
 ### Home and landscape
 
-Use the scale and exterior walkways of a Caterpillar 794 AC mining truck as a reference. The crew removed the entire dump bed. They fitted an engineering and storage deck, a single enclosed Habitat deck and a rooftop greenhouse to the electric chassis. The crew wrapped all four Habitat walls in ribbed aluminum siding salvaged from RVs. A continuous teal stripe ties the walls together. Thin walls sit at the outer edges of the 9 × 15 floor. Both side aisles are usable interior space.
+Use the scale and exterior walkways of a Caterpillar 794 AC mining truck as a reference. The crew removed the entire dump bed. They fitted a cockpit and storage deck, a single enclosed Habitat deck and a rooftop greenhouse to the electric chassis. The crew wrapped all four Habitat walls in ribbed aluminum siding salvaged from RVs. A continuous teal stripe ties the walls together. Thin walls sit at the outer edges of the 9 × 15 floor. Both side aisles are usable interior space.
 
-Each exterior wall face has three equal-height slots. A window replaces the siding in any chosen third. Adjacent glazed thirds form one taller opening. Solid sections accept shelves or bookcases, and the bottom third also accepts a desk. As in the cab, a desk below a window leaves the view clear and space for storage overhead. Lower fittings occupy only their depth. Crew can walk under the top third. On Engineering, Habitat, Greenhouse and the side walls of Electronics, choose **Wall fittings**, tap a perimeter cell and select the face at corners. Choose **Solid** to clear a slot.
+Each exterior wall face has three equal-height slots. A window replaces the siding in any chosen third. Adjacent glazed thirds form one taller opening. Solid sections accept shelves or bookcases, and the bottom third also accepts a desk. As in the cab, a desk below a window leaves the view clear and space for storage overhead. Lower fittings occupy only their depth. Crew can walk under the top third. On Cockpit, Habitat, Greenhouse and the side walls of Engineering, choose **Wall fittings**, tap a perimeter cell and select the face at corners. Choose **Solid** to clear a slot.
 
 Connect rooms, machinery, lookout points and weapons with doors, stairs and railed walkways. Make it possible to recognize the way home from a glance at a doorway.
 
@@ -45,7 +45,7 @@ Off the ship, use the same top-down controls to search bounded sites for parts a
 
 Grid occupancy determines placement. Physical geometry determines movement. The cab is the first room to use this model. Anchor each fixture to a deck and cell with an offset and orientation. Rotate one or more local collision boxes with it. Leave every gap that fits the player walkable, including space inside a furnished cell. Apply this principle as other rooms are converted.
 
-The Engineering cab spans X −3 through 0 and Z −9 through −8. The windshield row holds the factory dashboard and navigation controls, a yellow solar retrofit and a wooden communications table. Each is 0.96 cells wide. Their depths are 0.55, 0.65, 0.55 and 0.65. The fixed 0.65 × 0.70 seat sits at the rear of the cell behind navigation. The facing edges leave a 0.65-cell aisle for a 0.40-cell player. Keep that route open from the port door to the patio and Engineering.
+The cab spans X −3 through 0 and Z −9 through −8. The windshield row holds the factory dashboard and navigation controls, a yellow solar retrofit and a wooden communications table. Each is 0.96 cells wide. Their depths are 0.55, 0.65, 0.55 and 0.65. The fixed 0.65 × 0.70 seat sits at the rear of the cell behind navigation. The facing edges leave a 0.65-cell aisle for a 0.40-cell player. Keep that route open from the port door to the patio and Cockpit.
 
 Use E or the touch prompt to act on the highlighted target. Choose by distance to the reachable surface and facing direction. A direct click or tap chooses a specific component within the same reach and visibility limits. The full map table opens the chart. The radar and radio occupy the overhead console above navigation. Decorative parts belong to their fixture. Portable objects retain an identity while carried or placed in a surface slot.
 
@@ -53,7 +53,7 @@ Each target supplies a contextual verb and an action (Use, Open, Take, Place, Ha
 
 ### Energy and forced stops
 
-The cab opens onto the Engineering center aisle, front patio and port gangway. Its amber console operates the solar wings. The cyan console switches autopilot on or off. Neither station can be operated remotely. Autopilot follows the highway at the selected cruise speed with any positive battery charge. Solar panels deploy or retract independently at any speed. Fully extended panels produce daylight power. Motor draw combines rolling resistance and aerodynamic drag, so higher speeds reduce distance per unit of energy. The driver sees motor draw and solar generation separately.
+The cab opens onto the Cockpit center aisle, front patio and port gangway. Its amber console operates the solar wings. The cyan console switches autopilot on or off. Neither station can be operated remotely. Autopilot follows the highway at the selected cruise speed with any positive battery charge. Solar panels deploy or retract independently at any speed. Fully extended panels produce daylight power. Motor draw combines rolling resistance and aerodynamic drag, so higher speeds reduce distance per unit of energy. The driver sees motor draw and solar generation separately.
 
 | Condition | Consequence | Recovery |
 | --- | --- | --- |
@@ -72,7 +72,7 @@ Give each direction one meaning at a landing. On interior stairs, Up climbs towa
 
 Keep the same camera orientation on the patio, stairs, service deck and road. At Z −11, travel left from X 2 to the service landing at X 0 and left again to the road at X −2. Each flight follows the two-cell rule. Only the lower flight retracts. Use a separate front step control at the navigation console and driver’s seat. Driving requires fully raised steps. Changing step position requires a stationary truck with drive disengaged. Road access requires fully lowered steps.
 
-From the middle landing, Down leads through an automatic sliding door flush with the grille into a 5 × 2 electronics room. The battery management and motor control boards flank a one-cell open-sided gangway to the 5 × 5 rear bay. Leave a clear path between the two rear traction motors. The electronics, motors and roof gangway control boxes have no player controls yet.
+From the middle landing, Down leads through an automatic sliding door flush with the grille into a 5 × 2 Engineering room. The battery management and motor control boards flank a one-cell open-sided gangway to the 5 × 5 rear bay. Leave a clear path between the two rear traction motors. Use the electrical cabinet here to isolate circuits. Roof boxes are local service points.
 
 ### Rear greenhouse switchback
 
@@ -138,7 +138,7 @@ Clear stretches alternate with brief storm fronts. Gusts drive the clouds and pr
 
 ### Cab enclosure
 
-Three sliding doors connect the cab to the port gangway, patio and Engineering. Each opens on approach from either side, holds while someone occupies the threshold and closes after they clear it. Leave the floor free of door swings. Full-height walls and glass enclose the seated view. Lower the walls for overhead play. Doors work with an empty traction battery so the crew can always reach the solar controls.
+Three sliding doors connect the cab to the port gangway, patio and Cockpit. Each opens on approach from either side, holds while someone occupies the threshold and closes after they clear it. Leave the floor free of door swings. Full-height walls and glass enclose the seated view. Lower the walls for overhead play. Doors work with an empty traction battery so the crew can always reach the solar controls.
 
 ## Proposed systems for the next prototype
 
@@ -170,7 +170,7 @@ At full extension, multiply the existing sunlight generation by the sum of conne
 ### Inspection and repair
 
 1. **Diagnose in the cab.** The solar console identifies the wing, section, symptom and lost output. Acknowledge the warning or retract immediately.
-2. **Prepare in Engineering.** Take a wrench and, for cracked cells, a spare module. Keep the first kit in a marked locker. The electronics room can later host circuit diagnostics.
+2. **Prepare in Cockpit.** Take a wrench and, for cracked cells, a spare module. Keep the first kit in a marked locker. The Engineering room can later host circuit diagnostics.
 3. **Service from the roof gangway.** Park and stow the arrays. Bring the selected section to a service position within reach of the center walkway. Provide a hand crank for a flat battery. Never require walking on the panels.
 4. **Repair and verify.** Tightening a mount needs only the wrench. Replacing cracked cells consumes a spare. With no spare, bypass the damaged cells for partial output. A manual bypass must restore enough generation to recover from zero charge in daylight. Show the changed condition immediately and the restored output on deployment.
 
@@ -259,7 +259,7 @@ Strong shear and instability can produce a lowering, funnel, touchdown, mature v
 
 ### Exposure and wind
 
-Shelter the main hull, interior stairs, greenhouse, cab, electronics room and motor bay from atmospheric fog and wind. Use the same room boundaries for movement and rendering, with a small rendering margin for wall thickness. Exclude the open service aisle between bays. Keep the exterior visible through glass subject to fog. Overhead cameras allow extra clearance around stair flights. The funnel takes the scene lighting and fog, with softer distance falloff to retain a silhouette against the sky.
+Shelter the main hull, interior stairs, greenhouse, cab, Engineering room and motor bay from atmospheric fog and wind. Use the same room boundaries for movement and rendering, with a small rendering margin for wall thickness. Exclude the open service aisle between bays. Keep the exterior visible through glass subject to fog. Overhead cameras allow extra clearance around stair flights. The funnel takes the scene lighting and fog, with softer distance falloff to retain a silhouette against the sky.
 
 Use the world wind vector including gusts for exposed movement. Above 45 km/h progressively increase the effect until 100 km/h. At that point a direct headwind leaves 6% of normal stride and a tailwind adds 2.3 cells per second. Idle drift respects collision and costs no stamina. On exposed flights, constrain wind to the climb axis and allow a stationary grip. Wind cannot initiate a climb.
 
@@ -293,7 +293,7 @@ Walking compresses the path and shifts snow toward its sides. Check local resist
 
 ### Stage 5C · Doorway drifts
 
-Move actual mass and volume through eleven exterior openings. The Engineering catwalk and patio openings and the rear greenhouse entrance are always open. The cab’s port and patio doors and the Electronics door admit snow only across exposed portions of their sliding leaves. Snow can reach the first 1.8 m of sheltered floor at each entrance. Give each portal three sheltered floor cells. Snow crosses the central tile and spreads laterally into both neighbors. Taper the toes of the bank to the floor. Taper snow to the support at exposed edges of flat walkways and landings, including both ends of the wheel gangways and the front stair platforms. Keep shared edges continuous across adjacent tiles and thresholds. Leave the rest of the interior clear.
+Move actual mass and volume through eleven exterior openings. The Cockpit catwalk and patio openings and the rear greenhouse entrance are always open. The cab’s port and patio doors and the Engineering door admit snow only across exposed portions of their sliding leaves. Snow can reach the first 1.8 m of sheltered floor at each entrance. Give each portal three sheltered floor cells. Snow crosses the central tile and spreads laterally into both neighbors. Taper the toes of the bank to the floor. Taper snow to the support at exposed edges of flat walkways and landings, including both ends of the wheel gangways and the front stair platforms. Keep shared edges continuous across adjacent tiles and thresholds. Leave the rest of the interior clear.
 
 The receiving floor gets no direct snowfall or wind scour. Track the snow that crosses the threshold even after the door shuts. Apply normal walking resistance, compression and displacement there. Use an assumed sheltered temperature of 8 °C for gradual thaw until a room heat model is available. Keep the new drifts in saves and initialize these sheltered cells dry for older journeys.
 
@@ -337,7 +337,18 @@ Radar-confirmed rotation also triggers a vehicle-wide siren and a red cab light.
 
 ## Planned vehicle systems · Stages 7 and 8
 
-**Design only.** These stages follow the weather station and Doppler radar. Use forecasts to give the player time to protect equipment, budget power and decide when it is safe to go outside. Defer surface water, ice and traction simulation. The stages below give the development order.
+**In progress.** These stages follow the weather station and Doppler radar. Use forecasts to give the player time to protect equipment, budget power and decide when it is safe to go outside. Defer surface water, ice and traction simulation. The stages below give the development order.
+
+### Electrical controls and equipment origins
+
+The Cockpit occupies level 01. Engineering sits below the cab behind the grille. Keep electrical distribution, isolation and diagnostics in Engineering. The driver operates equipment from the cab, including the retrofit solar deployment switch. A cab command cannot override a disconnected feed.
+
+| Engineering rack | Systems |
+| --- | --- |
+| Port · Factory | Battery management, traction motors, dashboard, navigation and autopilot, retractable front steps |
+| Starboard · Survivor retrofit | Solar charging and wing drives, radar, weather sensors, receiver and display, radio, Habitat and Greenhouse systems |
+
+The first cabinet uses the existing battery percentage model. Traction, charging, individual photovoltaic sections, radar, weather instruments and radio have saved switches. Habitat and Greenhouse loads will come with the thermal simulation. A section disconnect removes its share of generation without disabling the wing drive.
 
 ### Stage 7A · Component foundation
 

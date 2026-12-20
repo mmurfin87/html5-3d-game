@@ -19,7 +19,7 @@ import {
 } from "./ship.ts";
 
 export function levelName(d: number) {
-  if (d === -1) return "Electronics";
+  if (d === -1) return "Engineering";
   return "Level " + (d + 1) + " · " + decks[d];
 }
 export class CellError extends Error {
@@ -284,7 +284,7 @@ function validateFlights(plan: Layout) {
     );
 }
 
-// Check the three interior decks together. Engineering also connects through
+// Check the three interior decks together. Cockpit also connects through
 // the side walkways, and stairs may be the only route between two rooms.
 export function validateLayout(plan: Layout, p?: Position) {
   if (!plan || typeof plan !== "object" || Array.isArray(plan))

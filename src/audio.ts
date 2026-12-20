@@ -196,7 +196,7 @@ function createMixer() {
     const now = ctx.currentTime;
     const speed = Math.abs(j.speed) / 5;
     const deck = walker.snowPosition.deck;
-    const engineering = !outside && !cab && deck === 0;
+    const cockpitDeck = !outside && !cab && deck === 0;
     const glass = !outside && (cab || deck === 2);
     let openness = outside ? 1 : 0;
     let doorway = 0;
@@ -209,7 +209,7 @@ function createMixer() {
       }
       if (old && !door.open) hit(112, 0.14 * gain, 0.22, false, 0, pan);
       doors.set(door.name, door.open);
-      if (door.name !== "Engineering" && door.open * gain * 0.65 > openness) {
+      if (door.name !== "Cockpit" && door.open * gain * 0.65 > openness) {
         openness = door.open * gain * 0.65;
         doorway = pan;
       }
@@ -222,16 +222,16 @@ function createMixer() {
       wheel.roll(170 + 570 * openness, gain * speed * (0.08 + 0.36 * openness), pan);
     }
     const rear = locate(ear, {x:0, y:-1.9, z:5}, 8);
-    const drive = speed * (outside || engineering ? 1 : 0.45);
+    const drive = speed * (outside || cockpitDeck ? 1 : 0.45);
     motor(52 + 72 * speed, drive * 0.054);
     harmonic(104 + 144 * speed, drive * 0.032 * rear.gain, rear.pan);
     road(95 + 290 * openness, Math.sqrt(speed) * (0.32 + openness * 0.18));
-    hum(engineering ? 60 : 120, outside ? 0 : engineering ? 0.029 : 0.009);
+    hum(cockpitDeck ? 60 : 120, outside ? 0 : cockpitDeck ? 0.029 : 0.009);
     const {surface, gust, type} = w.local;
     const breeze = Math.min(1, Math.hypot(surface.east, surface.forward) * gust / 90 + speed * 0.38);
     outdoors(j, w, openness, breeze);
-    const air = airLevels(breeze, now, openness, outside, engineering);
-    fan(deck === -1 ? 960 : engineering ? 360 : 510, air.fan);
+    const air = airLevels(breeze, now, openness, outside, cockpitDeck);
+    fan(deck === -1 ? 960 : cockpitDeck ? 360 : 510, air.fan);
     wind(240 + breeze * 490, air.wind, doorway);
     rustle(1050 + 1500 * openness, air.rustle * (0.11 + w.strength * 0.08), 0.6 * Math.sin(now * 0.32));
     const wet = type === "Snow" ? 0 : w.strength;

@@ -5,7 +5,7 @@ import { type Heading, straight, connections, turns, occupies, type Landing } fr
 import { wallBlocked } from "./walls.ts";
 import { CabDoors } from "./doors.ts";
 import { blocked, consoleEdge } from "./furniture.ts";
-export const decks = ["Engineering", "Habitat", "Greenhouse", "Roof gangway"];
+export const decks = ["Cockpit", "Habitat", "Greenhouse", "Roof gangway"];
 export const roofDeck = 3;
 export * from "./exterior.ts";
 export const links: StairLink[] = [

@@ -5,8 +5,8 @@ import type { Position } from "./ship.ts";
 export const entrances = [
   { deck: 0, name: "Port", x: -3.5, z: -8, axis: "x" },
   { deck: 0, name: "Patio", x: 0.5, z: -8, axis: "x" },
-  { deck: 0, name: "Engineering", x: 0, z: -7.5, axis: "z" },
-  { deck: -1, name: "Electronics", x: 0, z: -9.54, axis: "z" },
+  { deck: 0, name: "Cockpit", x: 0, z: -7.5, axis: "z" },
+  { deck: -1, name: "Engineering", x: 0, z: -9.54, axis: "z" },
 ] as const;
 
 export class CabDoors {

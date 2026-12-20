@@ -289,7 +289,7 @@ export function menu(
       return;
     }
     if (brush === "turn") {
-      help.textContent = deck.value === "2" ? "Start on Engineering or Habitat to climb one level."
+      help.textContent = deck.value === "2" ? "Start on Cockpit or Habitat to climb one level."
         : !start ? "Tap a clear starting platform. Each flight climbs ⅓ level over one tread."
         : "Tap a teal arrow for landing " + (path.length+1) + " of 3. Tap the current platform to go back.";
       return;

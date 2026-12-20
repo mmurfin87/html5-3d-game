@@ -304,3 +304,14 @@ test("Ammunition stays with the save and rejects impossible counts", () => {
     assert.throws(() => decode(JSON.stringify(altered)));
   }
 });
+
+test("Engineering feeds survive saves and default on in older saves", () => {
+  const save = snapshot();
+  save.journey.circuits.radar = false;
+  save.journey.circuits["solar.port.pv.1"] = false;
+  assert.deepEqual(decode(JSON.stringify(save)).journey.circuits, save.journey.circuits);
+  save.journey.circuits.radio = 1;
+  assert.throws(() => decode(JSON.stringify(save)));
+  delete save.journey.circuits;
+  assert.deepEqual(decode(JSON.stringify(save)).journey.circuits, new Journey().circuits);
+});

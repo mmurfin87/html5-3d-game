@@ -1,4 +1,7 @@
 import { combat } from "./combat.ts";
+import { cabinet } from "./cabinet.ts";
+import { supply } from "./electrical.ts";
+import { instruments } from "./devices.ts";
 import {WarningLamp} from "./warningLamp.ts";
 import { mixer, installAudio } from "./audio.ts";
 import {radioReceiver} from "./radio.ts";
@@ -285,7 +288,8 @@ function togglePerspective(mouse: boolean) {
   }
 }
 el("perspective").onclick = (e) => togglePerspective(e.pointerType === "mouse");
-const lab = weatherLab(weather, journey, () => zombies.spawnGroup(),station.rx.online);
+const healthy = instruments();
+const lab = weatherLab(weather, journey, () => zombies.spawnGroup(),healthy);
 function weatherAlert(){
   const {online,forecast}=station.rx;
   if(!online.receiver) return "Weather receiver offline";
@@ -358,11 +362,28 @@ runButton.onclick = () => {
   runEnabled = !runEnabled;
   runButton.setAttribute("aria-pressed", String(runEnabled));
 };
+const electrical = cabinet(journey);
+const breakers = document.querySelector<HTMLButtonElement>("#breakers")!;
+function inEngineering() {
+  return !overview && !walker.route && !walker.side && player.deck === -1
+    && player.z >= -9.5 && player.z < -7.5;
+}
+function openCabinet() {
+  keys.clear();
+  releaseMouse();
+  electrical.update();
+  electrical.panel.showModal();
+}
+breakers.onclick = openCabinet;
 const action = document.querySelector<HTMLElement>("#action")!;
 const footer = document.querySelector("footer")!;
 const status = document.querySelector("#deck")!,
   speed = document.querySelector("#speed")!;
 addEventListener("keydown", (e) => {
+  if (electrical.panel.open) {
+    if (e.code === "KeyE" && !e.repeat) electrical.panel.close();
+    return;
+  }
   if(management.open)return;
   if(e.code==="KeyG" && (cabUI.seated || cabUI.radarOpen) && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey)
     lamp.clear();
@@ -385,6 +406,7 @@ addEventListener("keydown", (e) => {
 
   if (!e.repeat && !e.metaKey && !e.ctrlKey) {
     if (e.code === "KeyE") {
+      if (inEngineering()) return openCabinet();
       const handled = !overview && guns.use();
       if (!handled) cabUI.use();
       if (canLook()) captureMouse();
@@ -678,6 +700,8 @@ function render() {
     x: overview ? 0 : actor.position.x, y: overview ? 2 : actor.position.y, z: overview ? 0 : actor.position.z,
     rightX: camera.matrixWorld.elements[0], rightZ: camera.matrixWorld.elements[2],
   }, zombies.voices);
+  breakers.hidden = !inEngineering();
+  if (electrical.panel.open) electrical.update();
   const link = walker.route ?? passage(player);
   if (action.hidden !== (overview || !link)) action.hidden = overview || !link;
   const custom = customPassages(player);
@@ -693,7 +717,7 @@ function render() {
         }).join(" · "));
   }
   else if (link && !walker.route && destinations(player).length === 2)
-    setText(action, "↑ Greenhouse · ↓ Engineering");
+    setText(action, "↑ Greenhouse · ↓ Cockpit");
   else if (link)
     setText(
       action,
@@ -708,7 +732,7 @@ function render() {
   const location = frontFlight ? "Front stairs"
     : insideFlight && Number.isInteger(walker.route!.start.deck) && Number.isInteger(walker.route!.end.deck) ? "Stairs"
     : insideFlight || (!Number.isInteger(d) && d < 2) ? "Switchback"
-    : below ? (z < -9.5 ? "Service landing" : z < -7.5 ? "Electronics" : z < 2.5 ? "Service gangway" : "Motor bay")
+    : below ? (z < -9.5 ? "Service landing" : z < -7.5 ? "Engineering" : z < 2.5 ? "Service gangway" : "Motor bay")
     : flight || (d > 2 && d < roofDeck) ? "Rear stairs"
     : d === 2 && z >= 7.5 ? "Rear gangway"
     : d === -2
@@ -736,7 +760,7 @@ function render() {
     : d === -2 && !walker.route ? "↓ Return to stairs　·　→ Climb"
     : below && z > -10.5 ? "↑ Front stairs　·　↓ Rear motors"
     : walker.offboard || below || frontFlight
-      ? "← Road　·　↓ Electronics at midpoint　·　→ Patio"
+      ? "← Road　·　↓ Engineering at midpoint　·　→ Patio"
       : patio
         ? "↑ Striped landing · ← Descend · → Patio"
         : inCab
@@ -792,7 +816,7 @@ let last = performance.now(),
 function applyLayout(plan:Layout){
   setLayout(plan);
   for (let i = -1; i < 3; i++) {
-    const old = i === -1 ? truck.electronics : levels[i];
+    const old = i === -1 ? truck.engineering : levels[i];
     const parent = i === -1 ? shell : vehicle;
     parent.remove(old);
     old.traverse(obj=>{
@@ -805,7 +829,7 @@ function applyLayout(plan:Layout){
     next.traverse(obj=>{
       if(obj instanceof T.Mesh)obj.castShadow=obj.receiveShadow=true;
     });
-    if (i === -1) truck.electronics = next;
+    if (i === -1) truck.engineering = next;
     else levels[i] = next;
     shelter.install(next);
     parent.add(next);
@@ -869,6 +893,7 @@ renderer.setAnimationLoop((now) => {
     step(1 / 60);
     carry -= 1 / 60;
   }
+  supply(journey.circuits, healthy, station.rx.online);
   station.update(journey.distance*1.8);
   if(radio.update(cabUI.channel,journey.distance*1.8,station.rx.online.radio,journey.hour,broadcastTime)) cockpit.radioMap.needsUpdate=true;
   const tornado=!!station.rx.rotation;

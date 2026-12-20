@@ -29,11 +29,11 @@ export function nearbyVoice(ear: Listener, crowd: readonly Threat[]) {
 }
 
 // Keep light breezes quiet while retaining full storm intensity.
-export function airLevels(breeze: number, time: number, openness: number, outside: boolean, engineering: boolean) {
+export function airLevels(breeze: number, time: number, openness: number, outside: boolean, cockpitDeck: boolean) {
   const wind = 0.47 * breeze ** 2 * (0.09 + openness);
   const swell = Math.max(0, 0.65 * Math.sin(time * 0.73) + 0.35 * Math.sin(time * 1.91));
   const rustle = (0.12 + 0.88 * openness) * breeze * swell ** 2;
-  const fan = outside ? 0 : engineering ? 0.045 : 0.015;
+  const fan = outside ? 0 : cockpitDeck ? 0.045 : 0.015;
   return { wind, rustle, fan };
 }
 

@@ -1,3 +1,4 @@
+import { wings as assemblies } from "./electrical.ts";
 import * as T from "three";
 import { solarRail, solarPose, sectionPosition, sectionCount } from "./solarGeometry.ts";
 import { Parts, rise } from "./model.ts";
@@ -19,8 +20,9 @@ export function solar() {
   for (let i = -3; i <= 3; i++) b(i * 0.25, 0.075, 0, 0.013, 0.012, 11.6, 0x94b4cf);
   const sheet = section.finish().children[0] as T.InstancedMesh;
   const matrix = new T.Matrix4();
-  const wings = [-1, 1].map((s) => {
+  const wings = assemblies.map(({side: s, hinge: hingeId, sections, frame, actuator}) => {
     const hinge = new T.Group();
+    hinge.name = hingeId;
     hinge.position.set(s * solarRail.x, solarRail.y, solarRail.z);
     root.add(hinge);
     const leaves = new T.InstancedMesh(sheet.geometry, sheet.material, sectionCount * sheet.count);
@@ -29,6 +31,7 @@ export function solar() {
       sheet.getColorAt(i % sheet.count, color);
       leaves.setColorAt(i, color);
     }
+    leaves.userData.sections = sections;
     hinge.add(leaves);
     // Bolt the carrier to the slab edge rather than the window frames.
     const mount = new Parts();
@@ -40,6 +43,7 @@ export function solar() {
       mount.box(0, -0.28, z, 0.14, 0.58, 0.18, 0x345057);
       mount.box(0, 0, z, 0.06, 0.11, 0.23, gold);
       const arm = new T.Mesh(new T.BoxGeometry(), new T.MeshStandardMaterial({ color: gold }));
+      arm.name = actuator;
       arm.position.z = z;
       hinge.add(arm);
       const track = new T.Mesh(arm.geometry, new T.MeshLambertMaterial({ color: 0x345057 }));
@@ -48,6 +52,7 @@ export function solar() {
       return { arm, track };
     });
     const carrier = mount.finish();
+    carrier.name = frame;
     hinge.add(carrier);
     return { s, hinge, leaves, struts, carrier };
   });

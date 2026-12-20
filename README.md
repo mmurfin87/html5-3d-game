@@ -33,7 +33,7 @@ On a phone, use portrait or landscape. The lower-left pad controls movement. The
 
 ## A first walk
 
-New games start in Truck view on the level 01 port gangway outside the cab. Move to enter walking view. Use WASD, the arrow keys or the touch pad. In the overhead view, up moves toward the bow. On Engineering, walk sideways through an open doorway to reach the catwalk. After the camera turns, release the direction key. Left and right now follow the rail, and up walks through an open doorway into the ship. A held key keeps its direction through the turn.
+New games start in Truck view on the level 01 port gangway outside the cab. Move to enter walking view. Use WASD, the arrow keys or the touch pad. In the overhead view, up moves toward the bow. On Cockpit, walk sideways through an open doorway to reach the catwalk. After the camera turns, release the direction key. Left and right now follow the rail, and up walks through an open doorway into the ship. A held key keeps its direction through the turn.
 
 Hold **Shift** while moving or tap **Run** to toggle running. The amber stamina meter lasts four seconds at 1.7× walking speed. Walk or rest to refill it automatically. When exhausted, you walk until the meter reaches 30%. Running does not speed up climbing.
 
@@ -42,17 +42,17 @@ On exposed walkways, the patio and road, gusts above 45 km/h push you downwind, 
 Enter through the port side door beside the dashboard. Step forward into the gap between the seat and navigation to cross the cab. The amber solar station is one cell left of the door and the cyan navigation station is two cells left. Face the highlighted target and press E or tap the prompt. Click or tap a nearby component to choose it directly. Use E again to close the panel or stand up.
 
 
-For the greenhouse, start two cells right of the center of Habitat and walk up the stairs. A direct flight also connects Engineering to the greenhouse. Its lower landing is one cell right of the center aisle and three cells forward of the middle row. Steer sideways or diagonally between the rails. Release to pause or reverse to back out. The through flight has no Habitat exit.
+For the greenhouse, start two cells right of the center of Habitat and walk up the stairs. A direct flight also connects Cockpit to the greenhouse. Its lower landing is one cell right of the center aisle and three cells forward of the middle row. Steer sideways or diagonally between the rails. Release to pause or reverse to back out. The through flight has no Habitat exit.
 
 For roof access, walk down the Greenhouse center aisle through the rear door. Turn left on the gangway and walk two cells to the striped landing. Follow **↓ → ↑** to the ridge, turning anywhere on each platform. Return with **↓ ← ↑**, then walk right to the door.
 
 Select **Raise front steps** at the cyan navigation console or in the driver’s seat before engaging autopilot or using manual drive. Once stopped with drive disengaged, select **Lower front steps** to reach the road. Wait for the road prompt before descending.
 
-For wheel access, take either Engineering catwalk and walk three cells toward the bow or stern from the center doorway. Hold down at a striped opening. Left and right follow the wheel gangway. Hold up at either striped landing to return to Engineering.
+For wheel access, take either Cockpit catwalk and walk three cells toward the bow or stern from the center doorway. Hold down at a striped opening. Left and right follow the wheel gangway. Hold up at either striped landing to return to Cockpit.
 
 ## Layout
 
-Engineering measures 11 by 15 cells. Habitat and Greenhouse each measure 9 by 15 cells. The four-cell-wide cab extends two rows forward of Engineering. The wheel gangways run at X = ±7 on level −1. Negative Z points forward.
+Cockpit measures 11 by 15 cells. Habitat and Greenhouse each measure 9 by 15 cells. The four-cell-wide cab extends two rows forward of Cockpit. The wheel gangways run at X = ±7 on level −1. Negative Z points forward.
 
 Interior, front and rear stairs use the same staircase, flight and landing model in `src/staircase.ts`. Each flight has flat landings at both ends. A full-level climb spans one sloped cell, an express climb spans two, and a switchback uses three one-cell climbs of a third of a level each. Wheel stairs run laterally. Only landings connect to a deck. The simulation runs at 60 Hz with a top speed of 32.4 km/h.
 
@@ -60,7 +60,9 @@ Interior, front and rear stairs use the same staircase, flight and landing model
 
 Walk right out of the cab and follow the STEPS marker toward the bow. Hold **Left** to descend, **Right** to climb. Up and Down let you sidestep between the rails.
 
-At the middle landing, walk **Down** through the automatic grille door into the five-cell-wide Electronics room. Follow the open-sided gangway to the rear motors. Walk Up to return to the landing. This route stays open while driving.
+At the middle landing, walk **Down** through the automatic grille door into the five-cell-wide Engineering room. Press **E** or tap **Electrical** here to open the breaker cabinet. The port rack controls factory traction. Switching it off stops the truck and disengages autopilot. The starboard rack controls survivor solar charging, weather radar, instruments and radio. Expand **Solar sections** to disconnect individual panels without stopping deployment. Switch settings persist across saves.
+
+Follow the open-sided gangway to the rear motors. Walk Up to return to the landing. This route stays open while driving.
 
 While parked, continue left from the landing to the road. Walk Up onto the pavement and Down to return to the foot of the stairs.
 
@@ -118,7 +120,7 @@ Snow deeper than 5 cm slows you on the road and exterior walkways. At 1 m, the r
 
 ## Cab doors
 
-Walk toward the port, patio or Engineering door from either side. It slides open automatically, stays open while you stand in the doorway and closes behind you. The overhead view lowers the walls so you can see the aisle.
+Walk toward the port, patio or Cockpit door from either side. It slides open automatically, stays open while you stand in the doorway and closes behind you. The overhead view lowers the walls so you can see the aisle.
 ## Save and load
 
 Open **Menu** or press **M** to pause. Choose **Save** in one of three slots, then **Resume**. On a later visit, open Menu and **Load** a slot to replace the current game. Saving is manual. Slots belong to this browser profile and site. Clearing site data removes them.
@@ -127,30 +129,30 @@ Each slot includes your deck edits, position and stair progress, stamina, day an
 
 ## Deck editor
 
-1. Open **Menu → Edit layout**. Use the ↑ and ↓ buttons or arrow keys to switch between Electronics, Level 1 Engineering, Level 2 Habitat and Level 3 Greenhouse. The bow is at the top. The cyan outline marks your position.
-2. Select a tool from the palette. Electronics automatically selects **Wall fittings**. Tap cells to place partitions, beds, tables, counters, lockers, machines, plants or crops. Use **Clear** to restore floor. Dim cells are fixed.
+1. Open **Menu → Edit layout**. Use the ↑ and ↓ buttons or arrow keys to switch between Engineering, Level 1 Cockpit, Level 2 Habitat and Level 3 Greenhouse. The bow is at the top. The cyan outline marks your position.
+2. Select a tool from the palette. Engineering automatically selects **Wall fittings**. Tap cells to place partitions, beds, tables, counters, lockers, machines, plants or crops. Use **Clear** to restore floor. Dim cells are fixed.
 3. Use **Undo**, **Redo** or **Reset all** (factory layout on every level). Escape and **Cancel** ask before discarding unapplied changes. Use Ctrl/Cmd+Z to undo and Ctrl/Cmd+Shift+Z to redo. **Apply** updates the game and returns to the save slots. **Save** to keep the new layout after reload.
 4. **Export** downloads the draft as layout-only JSON. **Import** opens an exported layout for review before applying it. This replaces the whole layout, preserving your current journey.
 
-Choose **Wall fittings** and tap a perimeter cell to edit its bottom, middle and top sections. At corners you can choose either face. Electronics has four editable side panels. The grille, equipment racks and service floor stay fixed.
+Choose **Wall fittings** and tap a perimeter cell to edit its bottom, middle and top sections. At corners you can choose either face. Engineering has four editable side panels. The grille, equipment racks and service floor stay fixed.
 
 The editor keeps the cab, main entrances, roof, exterior stairs and gangways fixed. It checks floor connectivity and player clearance before applying an edit. On the three main decks, columns 1–11 run left to right and rows 1–15 run from bow to stern. A red outline marks a reported obstruction or unreachable cell. Use **Show cell** if the issue is on another level.
 
 ### Stairs and platforms
 
-To build a **Switchback**, start on Engineering or Habitat. Tap the lower platform, then choose three teal arrows. Each arrow places a landing two cells away and raises it by ⅓ of a level. Tap the current platform or use Undo to go back one step. Switch decks to inspect the gold preview, then choose **Continue** to return to the starting deck. Each tread and intermediate platform needs clear space on both decks. **Clear** removes the entire staircase from either deck.
+To build a **Switchback**, start on Cockpit or Habitat. Tap the lower platform, then choose three teal arrows. Each arrow places a landing two cells away and raises it by ⅓ of a level. Tap the current platform or use Undo to go back one step. Switch decks to inspect the gold preview, then choose **Continue** to return to the starting deck. Each tread and intermediate platform needs clear space on both decks. **Clear** removes the entire staircase from either deck.
 
 Try a U-turn on the factory layout. Choose **Habitat, column 5, row 9** and tap **↑ → ↓** (columns and rows 5/7, 7/7, 7/9). Apply the layout. From the lower platform walk toward the bow, turn right, then walk toward the stern to reach Greenhouse.
 
-For a staircase with a stop on every deck, select **Stairs** and tap the same Habitat cell until it shows **◆↕ All levels**. On the factory layout try **Level 2 · Habitat, column 5, row 8**. The other platforms land in column 5 on Engineering row 10 and Greenhouse row 6. Hold Up or Down to continue, or walk sideways onto Habitat. Clear the shared platform to remove both flights, or clear one tread to remove just that flight. Through stairs skip Habitat.
+For a staircase with a stop on every deck, select **Stairs** and tap the same Habitat cell until it shows **◆↕ All levels**. On the factory layout try **Level 2 · Habitat, column 5, row 8**. The other platforms land in column 5 on Cockpit row 10 and Greenhouse row 6. Hold Up or Down to continue, or walk sideways onto Habitat. Clear the shared platform to remove both flights, or clear one tread to remove just that flight. Through stairs skip Habitat.
 
-Choose **Menu → Edit layout → Stairs**. Tap a teal cell to place stairs. With Stairs selected, tap the same **cell** again to cycle through the available connections. Habitat cycles ↑ Up, ↓ Down, ↕ Through, ◆↕ All levels. Engineering and Greenhouse cycle through one floor, express and All levels. Existing platforms accept matching landings and block treads. Blocked choices are skipped. Each tap is one undo step. Tap a blocked editable cell for the deck and coordinates of the obstruction. The bow is at the top of the grid.
+Choose **Menu → Edit layout → Stairs**. Tap a teal cell to place stairs. With Stairs selected, tap the same **cell** again to cycle through the available connections. Habitat cycles ↑ Up, ↓ Down, ↕ Through, ◆↕ All levels. Cockpit and Greenhouse cycle through one floor, express and All levels. Existing platforms accept matching landings and block treads. Blocked choices are skipped. Each tap is one undo step. Tap a blocked editable cell for the deck and coordinates of the obstruction. The bow is at the top of the grid.
 
 | Direction | Where to start | Result |
 | --- | --- | --- |
-| ↑ Up | Engineering or Habitat | Connect to the deck above. |
+| ↑ Up | Cockpit or Habitat | Connect to the deck above. |
 | ↓ Down | Habitat or Greenhouse | Connect to the deck below. |
-| ↕ Bidirectional | Habitat | Connect Engineering to Greenhouse through Habitat without a middle exit. The second tread extends toward the bow when placed from Habitat. |
+| ↕ Bidirectional | Habitat | Connect Cockpit to Greenhouse through Habitat without a middle exit. The second tread extends toward the bow when placed from Habitat. |
 
 Every flight can be walked both ways. For an adjacent flight at row 8, the lower platform is at row 9 and the upper one at row 7. The two platforms and shaft are placed together. For a through flight at row 8, reserve rows 8 and 7 on all three decks and put the upper platform at row 6. All climbs run toward the bow.
 

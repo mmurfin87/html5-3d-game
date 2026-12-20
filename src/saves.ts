@@ -58,7 +58,7 @@ export function capture(
     version: 1,
     savedAt: Date.now(),
     layout: getLayout(),
-    journey: { ...j, throttle: 0 },
+    journey: { ...j, circuits: {...j.circuits}, throttle: 0 },
     weather: { ...weather, snow: weather.snapshotSnow(), strike: {...weather.strike}, cells: structuredClone(weather.cells) },
     settings,
     player: { ...w.p },
@@ -127,7 +127,11 @@ export function decode(raw: string): Save {
     j.stepsRequestedUp = Boolean(j.speed || j.autopilot);
     if (j.stepsRequestedUp) j.stairLift = 1;
   }
-  fields(j, new Journey());
+  const defaults = new Journey();
+  if (j && !Object.hasOwn(j, "circuits")) j.circuits = defaults.circuits;
+  fields(j, defaults);
+  fields(j.circuits, defaults.circuits);
+  check(!Array.isArray(j.circuits));
   // Saves predating the atmosphere have only the storm timer.
   if (s.weather && typeof s.weather === "object" && !("seed" in s.weather) && !("stormSeed" in s.weather)) {
     Object.assign(s.weather, { seed: 1, stormSeed: 1, climateTime: Reflect.get(s.weather, "elapsed") });
@@ -266,7 +270,7 @@ export function decode(raw: string): Save {
       delete s.layout[[1, face.x, face.z].join()];
     }
   }
-  // Bring players saved in the old outboard Electronics cells inside the new walls.
+  // Bring players saved in the old outboard Engineering cells inside the new walls.
   if (!s.route && p.deck === -1 && p.z >= -9.3 && p.z <= -7.7 &&
       Math.abs(p.x) > 2.3 && Math.abs(p.x) <= 3.3)
     p.x = Math.sign(p.x) * 2.25;

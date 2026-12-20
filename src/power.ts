@@ -1,3 +1,4 @@
+import { connectedCircuits, solarFraction } from "./electrical.ts";
 import { select, type Target } from "./furniture.ts";
 import type { Walker } from "./ship.ts";
 // A game hour lasts ten seconds at normal simulation speed.
@@ -11,6 +12,7 @@ export class Journey {
   }
   get sunrise() { return 12-(this.#sun?.hours ?? 12)/2; }
   get sunset() { return 24-this.sunrise; }
+  circuits = connectedCircuits();
   hour = 14;
   day = 1;
   charge = 52;
@@ -34,7 +36,7 @@ export class Journey {
   cruise = 5;
   throttle = 0;
   manual(value: number) {
-    if (!this.stepsUp) return;
+    if (!this.stepsUp || !this.circuits.traction) return;
     this.throttle = Math.max(-1, Math.min(1, value));
     if (this.throttle) this.autopilot = false;
   }
@@ -63,17 +65,18 @@ export class Journey {
       this.speed = 0;
     }
     if (control === "solar") this.requested = !this.requested;
-    if (control === "nav" && this.stepsUp) this.autopilot = !this.autopilot;
+    if (control === "nav" && this.circuits.traction && this.stepsUp) this.autopilot = !this.autopilot;
   }
   get daylight() {
     return this.hour >= this.sunrise && this.hour < this.sunset;
   }
   get solar() {
     return this.extension === 1 && this.daylight
-      ? (this.#sun ? this.#sun.irradiance / 1000 : Math.sin(((this.hour - 6) * Math.PI) / 12)) * 1.6 * (1-this.#snowCover)
+      ? (this.#sun ? this.#sun.irradiance / 1000 : Math.sin(((this.hour - 6) * Math.PI) / 12)) * 1.6 * solarFraction(this.circuits) * (1-this.#snowCover)
       : 0;
   }
   get state() {
+    if (!this.circuits.traction) return "Traction isolated";
     if (!this.charge) return "Battery empty";
     if (!this.stepsUp) {
       if (this.stepsRequestedUp) return "Raising steps";
@@ -90,7 +93,7 @@ export class Journey {
       this.hour -= 24;
       this.day++;
     }
-    if (!this.charge || !this.stepsUp) this.command("stop");
+    if (!this.circuits.traction || !this.charge || !this.stepsUp) this.command("stop");
     const target = this.autopilot
       ? Math.max(0.5, Math.min(5, this.cruise))
       : this.throttle * 5;

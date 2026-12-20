@@ -1,6 +1,6 @@
 import type { Position } from "./ship.ts";
 
-// Main hull, cab, electronics room and motor bay. These bounds also feed
+// Main hull, cab, Engineering room and motor bay. These bounds also feed
 // the vehicle fog shader. The open service aisle between the bays is exposed.
 export const shelter = [
   { left:-4.5, right:4.5, front:-7.5, rear:7.5, bottom:0, top:6.9 },

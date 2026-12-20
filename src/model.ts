@@ -435,7 +435,7 @@ function serviceDeck(shell: Parts) {
             b(edge, 0.4, z, 0.08, 0.85, 1, dark);
             b(edge, 0.84, z, 0.09, 0.05, 1, trim);
           } else if (z >= -7 && z <= 2) {
-            // Open service gangway between Electronics and the motor bay.
+            // Open service gangway between Engineering and the motor bay.
             b(edge, 0.38, z, 0.055, 0.76, 0.055, steel);
             b(edge, 0.76, z, 0.065, 0.055, 1, gold);
             b(edge, 0.46, z, 0.045, 0.04, 1, trim);
@@ -523,7 +523,7 @@ export function chassis() {
   b(3.46, 0.61, z, 0.06, 0.055, 1, gold);
   b(4, 0.61, -10.46, 1, 0.055, 0.06, gold);
   for (const x of [3.46, 4.46]) b(x, 0.3, -10.46, 0.055, 0.62, 0.055, steel);
-  // Follow the patio edge and stop short of the Engineering wall trim.
+  // Follow the patio edge and stop short of the Cockpit wall trim.
   const front = -10.46, rear = -7.65;
   b(4.46, 0.62, (front + rear) / 2, 0.07, 0.07, rear - front, gold);
   for (const post of [-9.5, -8.5, rear])
@@ -555,7 +555,7 @@ export function chassis() {
   const body = new T.Group(),
     service = serviceDeck(parts),
     shell = parts.finish(),
-    electronics = finishDeck(-1),
+    engineering = finishDeck(-1),
     wheels: T.Group[] = [];
   // Both wheels rotate about the same X axis, so batch them per axle.
   for (const z of axles) {
@@ -606,9 +606,9 @@ export function chassis() {
   }
   const stairs = lower.finish();
   stairs.position.y = -rise;
-  shell.add(electronics);
+  shell.add(engineering);
   body.add(shell, service, fixed.finish(), stairs);
-  return { body, wheels, stairs, shell, service, electronics };
+  return { body, wheels, stairs, shell, service, engineering };
 }
 export function person() {
   const actor = new T.Group();
