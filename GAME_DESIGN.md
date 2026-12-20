@@ -334,3 +334,77 @@ Both radar modes use the same five-second sweep. Sample 50 m gates inside 1.5 km
 Local conditions can trigger a watch. A tornado warning requires opposing radial velocities on consecutive wet bearings at the same range, at most 300 m apart. The gold ring follows the last measured location as the vehicle moves. Lose the warning after six simulation seconds without another qualifying scan or immediately on scanner or receiver failure. Detection indicates rotation, with no direct knowledge of the funnel stage or touchdown.
 
 Radar-confirmed rotation also triggers a vehicle-wide siren and a red cab light. The light pulses once per real second or stays steady with reduced motion. Acknowledging a warning from the radar or driver controls clears both the siren and light. Radar tracking continues. Both alerts rearm when rotation clears.
+
+## Planned vehicle systems · Stages 7 and 8
+
+**Design only.** These stages follow the weather station and Doppler radar. Use forecasts to give the player time to protect equipment, budget power and decide when it is safe to go outside. Defer surface water, ice and traction simulation. The stages below give the development order.
+
+### Stage 7A · Component foundation
+
+Give each serviceable part a stable identity, physical location, parent assembly and connections to power, controls and moving parts. Persist its identity, installation, operating state and eventual faults across saves. Layout changes should move a component with its history intact. The object the player inspects, the circuit diagram and the simulation must all refer to the same part.
+
+Start with a solar assembly. Its photovoltaic sections, frame, hinge, actuator, electrical connection and control board can fail independently. A disconnected section can leave the actuator working. A jammed hinge can leave healthy cells exposed to hail. Apply the same approach to the roof instruments and their electronics boxes. Reuse these identities for maintenance, inventory, customization and combat.
+
+### Stage 7B · Electrical foundation
+
+Connect solar arrays, a battery bank and a future backup generator to a main bus. Track stored energy in kWh and power in kW. Surplus generation charges the bank up to capacity. A deficit draws down the bank. Track the power each device requests and what its circuit can actually deliver.
+
+| Branch | What drives demand |
+| --- | --- |
+| Propulsion | Motor speed and acceleration |
+| Life support | Heating and cooling demand, room lighting and scheduled greenhouse lights |
+| Auxiliary | Radar scanning, radio reception and transmission, moving solar actuators, weapons and other active equipment |
+
+### Stage 7C · Engineering controls
+
+Place a breaker cabinet in Engineering. Show live generation, demand by circuit, battery charge or discharge rate, estimated runtime at current draw and fault indicators. Let the player isolate branches, reset breakers and choose which loads shed first when power runs short. Distinguish deliberate isolation, automatic shedding and fault trips so the player can diagnose a dark console.
+
+During a long winter storm, the player may have enough energy to heat the greenhouse or drive out of the storm. Show how much runtime each choice buys and what information they lose by switching off the radar.
+
+### Stage 7D · Room temperatures
+
+Treat each room as a thermal zone. Track temperature, effective thermal mass, insulation, exposed area, glazing, neighboring rooms and internal heat sources. Use the weather simulation for outside air temperature and sunlight. Retain room temperatures between updates and across saves.
+
+Exchange heat through walls and windows, between rooms and through open doors, stairwells and breaches. Heat leaving one room for another enters the receiving room. Add solar gain, machinery waste heat and delivered heating or cooling. Thermal mass determines how quickly the room responds. Opening a door changes the rate of heat transfer immediately, while the temperature changes gradually.
+
+| Zone | Dominant influences |
+| --- | --- |
+| Cab | Windshield solar gain and heat loss through windows |
+| Engineering | Waste heat from running machinery |
+| Habitat | Good insulation and high comfort priority |
+| Greenhouse | Strong daytime solar gain and rapid heat loss through glass at night |
+| Storage | Minimal conditioning and exchange with adjacent rooms |
+
+### Stage 7E · Heating, ventilation and air conditioning
+
+Place a central heat pump and backup resistance heaters in Engineering. Connect exterior heat exchangers, ducts and room vents to the equipment that serves them. A thermostat requests heat or cooling. Available electrical power, equipment capacity and working air paths determine how much reaches the room. Later, recover motor or generator waste heat for winter use.
+
+Each wall thermostat shows current and target temperatures, operating mode, output and electrical draw. Offer target adjustments and Auto, Heat, Cool and Off modes. Give Engineering the same controls for all zones together so players can spot an unusually costly room.
+
+### Stage 8A · Component damage
+
+Track material, exposure, accumulated wear, specific faults and repair requirements per component. Keep condition separate from function. A radar drive can slow down, a scanner can miss sectors and a control board can lose communication. Route these failures through the existing instrument reliability and warning behavior.
+
+Distinguish impact, electrical, structural, thermal, mechanical and corrosion damage. Introduce causes incrementally. Expose measured stresses, affected parts and fault causes in the developer console to tune thresholds before applying permanent consequences.
+
+### Stage 8B · Environmental loads
+
+| Hazard | How exposure becomes damage |
+| --- | --- |
+| Wind | Use wind relative to vehicle motion, orientation and exposed area. Doubling relative wind speed quadruples pressure. Stowing panels reduces the load on mounts. |
+| Snow | Derive local weight from depth, density and supported area. A concentrated drift can overload one pane while its neighbors hold. |
+| Hail | Apply impacts to exposed glazing and panel sections. Preserve the warning window and partial retraction protection in [Solar exposure and failure](#solar-exposure-and-failure). |
+| Lightning | Start at the physical strike attachment. Resolve local electronics damage, grounding and surge protection before tracing any remaining surge along connected circuits. |
+| Tornado | Combine local wind loads, debris impacts and associated storm hazards. Distance to the funnel alone causes no damage. |
+
+### Stage 8C · Inspection and maintenance
+
+Follow the [inspection and repair](#inspection-and-repair) loop. Detect a symptom, diagnose the circuit, isolate hazardous equipment, reach the part, repair it and verify operation after restoring power. Identify required tools and spares. Some tasks can be done inside, while roof work may have to wait for a lull. A temporary window patch, manual crank or electrical bypass can restore limited function until a permanent repair is possible.
+
+### Stage 8D · Cascading failures
+
+Let failures propagate through actual connections. A mast strike might destroy its board while surge protection saves the bus. A shorted panel might trip a shared breaker. Show the initiating fault and downstream loss of service separately so players can trace the cause.
+
+**Example winter storm.** The radar gives enough warning to retract the arrays. Snow drifts onto one greenhouse pane until it breaks. Cold air enters and the thermostat requests more heat. Engineering shows battery runtime falling. The player can isolate greenhouse heating to preserve Habitat, but the crops will cool while they wait for safe roof access. Clearing the drift and patching the breach should reduce heat loss and bring demand back down. Each consequence follows from the simulation, so an earlier intervention can change the outcome.
+
+**Performance.** Update power balances, room temperatures and gradual wear at low simulation frequencies using elapsed simulation time. Handle breaker trips, isolation and failures immediately. Check the existing performance budgets at normal and accelerated time, including a storm with active snow physics.
