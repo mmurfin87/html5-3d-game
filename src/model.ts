@@ -1122,16 +1122,9 @@ function furnishCab(root: T.Group, beatty: boolean) {
         box(x,y,.031,size*.74,size*.74,.004,charcoal,0,knob);
         box(x,y+size*.29,.034,.003,size*.18,.003,trim);
       }
-      dial(-.171,.027,.043);
-      dial(-.171,-.036,.043);
+
       dial(.076,.042,.035);
       dial(.076,-.04,.035);
-      dial(.152,-.034,.086);
-      for(let k=0;k<32;k++){
-        const a=k*Math.PI/16;
-        box(.152-.039*Math.sin(a),-.034+.039*Math.cos(a),.02,.003,.004,.022,charcoal,a);
-      }
-      box(.172,-.048,.034,.016,.016,.003,black,0,knob);
       for(let k=-4;k<=4;k++) box(speaker.x,speaker.y+k*.007,0,.079,.004,.011,black);
       function key(x:number,y:number,color=charcoal){
         box(x,y,.005,.026,.014,.016,color);
@@ -1162,6 +1155,39 @@ function furnishCab(root: T.Group, beatty: boolean) {
   }
   const radarMap=monitor("weather",document.querySelector<HTMLCanvasElement>("#scope")!);
   const radioMap=monitor("radio",document.querySelector<HTMLCanvasElement>("#spectrum")!);
+  function radioDial(name:string,x:number,y:number,r:number) {
+    const mount=new T.Group();
+    mount.position.set(x,y,0);
+    mount.name="radio."+name;
+    groups.get("radio")!.add(mount);
+    const parts=new Parts();
+    const cylinder=new T.CylinderGeometry(1,1,1,40).rotateX(Math.PI/2);
+    parts.box(0,0,.006,r,r,.018,0x899699,0,cylinder);
+    parts.box(0,0,.022,r*.91,r*.91,.027,0x10191e,0,cylinder);
+    parts.box(0,0,.036,r*.78,r*.78,.004,0x34393d,0,cylinder);
+    for(let k=0;k<32;k++){
+      const a=k*Math.PI/16;
+      parts.box(-r*.91*Math.sin(a),r*.91*Math.cos(a),.023,.003,.004,.024,0x485053,a);
+    }
+    const grip=parts.finish();
+    const mark=new T.Mesh(new T.BoxGeometry(.005,r*.62,.003),new T.MeshBasicMaterial({color:0xffdc83}));
+    mark.position.set(0,r*.43,.039);
+    grip.add(mark);
+    mount.add(grip);
+    const canvas=document.createElement("canvas");
+    canvas.width=256; canvas.height=84;
+    const ctx=canvas.getContext("2d")!;
+    ctx.fillStyle="#102128"; ctx.fillRect(0,0,256,84);
+    ctx.fillStyle="#ffe8bc"; ctx.textAlign="center"; ctx.font="bold 77px monospace";
+    ctx.fillText(name,128,68);
+    const map=new T.CanvasTexture(canvas);
+    map.colorSpace=T.SRGBColorSpace;
+    const label=new T.Mesh(new T.PlaneGeometry(2*r,.65*r),new T.MeshBasicMaterial({map}));
+    label.position.set(0,r*1.35,.009);
+    mount.add(label);
+    return {mount,grip,r};
+  }
+  const radioDials={volume:radioDial("VOL",-.171,-.012,.03),tuning:radioDial("TUNE",.152,-.035,.043)};
   const outline = new T.Box3Helper(new T.Box3(), 0xfff191);
   root.add(outline);
   function update(j: Journey, selected?: Target) {
@@ -1178,5 +1204,5 @@ function furnishCab(root: T.Group, beatty: boolean) {
       if (id === selected) outline.box.setFromObject(g).expandByScalar(0.012);
     }
   }
-  return { root, survivor, update, stick, overhead, speaker, radarMap, radioMap, barometer:groups.get("weather")! };
+  return { root, survivor, radioDials, update, stick, overhead, speaker, radarMap, radioMap, barometer:groups.get("weather")! };
 }

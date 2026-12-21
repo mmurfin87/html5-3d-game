@@ -409,6 +409,29 @@ export function cabControls(
     rotary:{min:speedAngle(.5),max:speedAngle(5),angle:()=>speedAngle(j.cruise),
       turn:angle=>setSpeed(2.75+angle*3/Math.PI),readout:()=>(j.cruise*6.48).toFixed(1)},
   });
+  const span=Math.PI*.75;
+  const tuning=bank.radioDial(cockpit.radioDials.tuning,{
+    station:"radio",label:()=>"Tune · CH "+channel,
+    press:()=>{channel=tune(channel+1);},
+    rotary:{min:-span,max:span,angle:()=>span*(2*(channel-1)/(channels-1)-1),
+      turn:a=>{channel=1+Math.round((1+a/span)*(channels-1)/2);}},
+  });
+  let volumeDirection=1;
+  function setVolume(value:number) {
+    radio.sound.volume=T.MathUtils.clamp(Math.round(value),0,100);
+    showSound();
+  }
+  const gain=bank.radioDial(cockpit.radioDials.volume,{
+    station:"radio",label:()=>"Volume · "+radio.sound.volume+"%",
+    press(){
+      if(radio.sound.volume>=100)volumeDirection=-1;
+      if(radio.sound.volume<=0)volumeDirection=1;
+      setVolume(radio.sound.volume+5*volumeDirection);
+    },
+    rotary:{min:-span,max:span,angle:()=>span*(radio.sound.volume/50-1),
+      turn:a=>setVolume(50*(1+a/span))},
+  });
+  const dials=[dial,tuning,gain];
   window.addEventListener("blur", endPan);
   // Project the physical handle so the hit area follows the camera and viewport.
   let stickClick = false;
@@ -455,11 +478,12 @@ export function cabControls(
   canvas.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || panelDrag || boltDrag) return;
     stickClick = lookedAround = false;
-    const hit = handsFree() && (seated || current("nav") || current("solar") || walker.doors.nearest(walker.p)) ? pick(e) : undefined;
+    const hit = handsFree() && (seated || current("nav") || current("radio") || current("solar") || walker.doors.nearest(walker.p)) ? pick(e) : undefined;
     const key=hit && reachableKey(hit.object);
-    if (hit && key===dial.key && key.rotary && !overview() && !walker.route && !pan && drag===undefined) {
+    const control=key?.rotary && dials.find(d=>d.key===key);
+    if (hit && control && key?.rotary && !overview() && !walker.route && !pan && drag===undefined) {
       const rotary=key.rotary;
-      const center=dial.group.localToWorld(new T.Vector3(0,.082,.017));
+      const center=control.group.localToWorld(control===dial ? new T.Vector3(0,.082,.017) : new T.Vector3(0,0,.04));
       const gesture=knobGesture(center,camera,canvas,e,walkingLook() && mouseAim(),
         rotary.angle(),rotary.min,rotary.max);
       panelDrag={rotary,id:e.pointerId,gesture,hit};
@@ -661,14 +685,8 @@ export function cabControls(
     function key(x:number,y:number,press:()=>void) {
       return {node,x,y,z:.017,w:.028,h:.018,press};
     }
-    if (Math.hypot(x-.152,y+.034)<.05)
-      return dial(.152,-.034,.086,()=>{channel=tune(channel+1);});
     if (Math.abs(x+.171)<.03 && y>.055)
       return key(-.172,.074,()=>{sound.muted=!sound.muted;});
-    if (Math.abs(x+.171)<.03 && y>-.065)
-      return dial(-.171,y>0 ? .027 : -.036,.043,()=>{
-        sound.volume=T.MathUtils.clamp(sound.volume+(y>0 ? 5 : -5),0,100);
-      });
     if (Math.abs(x-.076)<.025 && Math.abs(y)<.065) {
       if (Math.abs(y)<.018) return key(.076,0,()=>{sound.auto=!sound.auto;});
       return dial(.076,y>0 ? .042 : -.04,.035,()=>{
@@ -779,7 +797,7 @@ export function cabControls(
       const key = hit && reachableKey(hit.object);
       panelFocus = key;
       bank.update(key ? hit?.object : undefined);
-      const receiver = !weapon && hit && receiverButton(hit);
+      const receiver = !key && !weapon && hit && receiverButton(hit);
       glow.visible = !!receiver;
       if (receiver) {
         const {node,x,y,z,w,h} = receiver;

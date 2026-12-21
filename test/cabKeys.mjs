@@ -27,8 +27,9 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   const camera = new T.PerspectiveCamera(44,10/7,.06,260);
   const canvas = element();
   let aim = false, armed = false, captured = true, canInteract = true;
+  const sound={volume:80,muted:false,auto:true,squelch:30};
   const ui = cabControls(walker,j,cockpit,camera,canvas,()=>false,
-    new Set(),()=>"",()=>aim,{canvas:element(),sound:{}},false,()=>aim && captured,()=>canInteract,()=>armed);
+    new Set(),()=>"",()=>aim,{canvas:element(),sound},false,()=>aim && captured,()=>canInteract,()=>armed);
   const door = walker.doors.leaves[2];
   function click(x,z=-9.046,y=.802,events=["pointerdown","pointerup","click"],pointerType="mouse") {
     cockpit.root.updateMatrixWorld(true);
@@ -46,6 +47,59 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   camera.lookAt(-1.5,.44,-8.42);
   for (const unit of cockpit.overhead.children) unit.rotation.x=-1.05;
   ui.update(false);
+  const {volume,tuning}=cockpit.radioDials;
+  function knobPoint(dial) {
+    return dial.mount.localToWorld(new T.Vector3(0,0,.042));
+  }
+  function pointDial(dial,events,type="mouse") {
+    const p=knobPoint(dial);
+    click(p.x,p.z,p.y,events,type);
+  }
+  walker.p.x=-1.68;
+  for(const [dial,initial,final] of [[volume,80,0],[tuning,1,10]]) {
+    const value=()=>dial===volume?sound.volume:ui.channel;
+    assert.equal(value(),initial);
+    pointDial(dial,["pointermove"]);
+    ui.update(false);
+    assert.ok(dial.mount.children.some(c=>c instanceof T.Box3Helper && c.visible));
+    const start=dial.grip.rotation.z;
+    pointDial(dial,["pointerdown"],"touch");
+    assert.ok(ui.twisting);
+    const p=knobPoint(dial).project(camera);
+    canvas.dispatchEvent(Object.assign(new Event("pointermove"),{pointerType:"touch",pointerId:1,
+      clientX:(1+p.x)*500+(dial===volume?-200:200),clientY:(1-p.y)*350}));
+    pointDial(dial,["pointerup","click"],"touch");
+    ui.update(false);
+    assert.equal(ui.twisting,false);
+    assert.equal(value(),final);
+    assert.notEqual(dial.grip.rotation.z,start);
+  }
+  pointDial(tuning);
+  assert.equal(ui.channel,1);
+  pointDial(volume);
+  assert.equal(sound.volume,5);
+  aim=armed=true;
+  for(const unit of cockpit.overhead.children) unit.rotation.x=.15;
+  camera.position.set(-1.68,1.35,-8.2);
+  for(const dial of [volume,tuning]) {
+    pointDial(dial,["pointermove"]);
+    ui.update(false);
+    assert.ok(ui.useFocusedControl());
+  }
+  assert.equal(ui.channel,2);
+  assert.equal(sound.volume,10);
+  armed=false;
+  document.pointerLockElement=canvas;
+  pointDial(volume,["pointerdown"]);
+  assert.ok(ui.twisting);
+  canvas.dispatchEvent(Object.assign(new Event("pointermove"),{pointerId:1,movementX:200,movementY:0}));
+  pointDial(volume,["pointerup","click"]);
+  assert.equal(sound.volume,100);
+  document.pointerLockElement=null;
+  aim=false;
+  camera.position.set(-1.5,5.081,-6.3035);
+  camera.lookAt(-1.5,.44,-8.42);
+  for(const unit of cockpit.overhead.children) unit.rotation.x=-1.05;
   // The cockpit and patio doors are both in reach. Only the targeted
   // deadbolt should change, even when the other door is closer.
   Object.assign(walker.p,{x:.12,z:-8.1});
@@ -425,4 +479,16 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   const deployed = j.requested;
   click(-1.34);
   assert.equal(j.requested,!deployed);
+  camera.lookAt(tuning.mount.getWorldPosition(new T.Vector3()));
+  pointDial(volume);
+  assert.equal(sound.volume,95);
+  pointDial(tuning);
+  assert.equal(ui.channel,3);
+  ui.update(false);
+  const rotation=tuning.grip.rotation.z;
+  const preset=tuning.mount.parent.localToWorld(new T.Vector3(-.123+5*.031,-.077,.015));
+  click(preset.x,preset.z,preset.y);
+  ui.update(false);
+  assert.equal(ui.channel,6);
+  assert.notEqual(tuning.grip.rotation.z,rotation);
 });

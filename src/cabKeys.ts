@@ -2,7 +2,7 @@ import * as T from "three";
 import { cabItems } from "./furniture.ts";
 type Console = "dash" | "nav" | "solar";
 export type Key = {
-  station: Console;
+  station: Console | "radio";
   label: () => string;
   press: () => void;
   active?: () => boolean;
@@ -24,7 +24,7 @@ export function keyBank(root: T.Group) {
   const keys = new Map<T.Object3D, Key>();
   const draws: (() => void)[] = [];
   let focus: T.Object3D | undefined;
-  function panelControl(x:number, z:number, title:string, action:Key, kind:"rocker"|"stop"|(()=>string)="rocker") {
+  function panelControl(x:number, z:number, title:string, action:Key & {station:Console}, kind:"rocker"|"stop"|(()=>string)="rocker") {
     const base=cabItems[action.station];
     const beam=typeof kind==="function" ? kind : undefined;
     let until=0;
@@ -134,7 +134,26 @@ export function keyBank(root: T.Group) {
     });
     return {key,group};
   }
-  return {panelControl, keys, update(target?:T.Object3D) {
+  function radioDial({mount,grip,r}:{mount:T.Group,grip:T.Group,r:number},key:Key & {rotary:Rotary}) {
+    // A stationary pick surface covers the grip and the space between ridges.
+    const hit=new T.Mesh(new T.BoxGeometry(r*2.15,r*2.15,.044),new T.MeshBasicMaterial({visible:false}));
+    hit.position.z=.02;
+    mount.add(hit);
+    mount.traverse(node=>{if(node instanceof T.Mesh)keys.set(node,key);});
+    const outline=new T.Box3Helper(new T.Box3(
+      new T.Vector3(-r*1.08,-r*1.08,0),new T.Vector3(r*1.08,r*1.08,.043)),0xfff191);
+    const line=outline.material as T.LineBasicMaterial;
+    line.depthTest=line.depthWrite=false;
+    outline.renderOrder=100;
+    outline.visible=false;
+    mount.add(outline);
+    draws.push(()=>{
+      grip.rotation.z=-key.rotary.angle();
+      outline.visible=!!focus && keys.get(focus)===key;
+    });
+    return {key,group:mount};
+  }
+  return {panelControl, radioDial, keys, update(target?:T.Object3D) {
     focus = target;
     for (const draw of draws) draw();
   }};
