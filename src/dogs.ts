@@ -1,3 +1,4 @@
+import { pens } from "./pen.ts";
 import { names as birdNames } from "./chickens.ts";
 import { adjust, journal, record, validJournal } from "./experiences.ts";
 import { fitsFloor, type Position } from "./ship.ts";
@@ -34,10 +35,29 @@ const traits = [
     sensitivity: 0.5,
     activity: 0.9,
   },
+  {
+    name: "Miso",
+    confidence: 0.62,
+    curiosity: 0.56,
+    sociability: 0.84,
+    sensitivity: 0.46,
+    activity: 0.38,
+  },
+  {
+    name: "Soot",
+    confidence: 0.48,
+    curiosity: 0.98,
+    sociability: 0.21,
+    sensitivity: 0.74,
+    activity: 0.77,
+  },
 ];
+const dogCount = 3;
+export const isCat = (i: number) => i >= dogCount;
 type Sound = "Thunder" | "Gunfire" | "Call";
 type Action =
   | "Rest"
+  | "Watch"
   | "Wander"
   | "Follow"
   | "Approach"
@@ -70,9 +90,9 @@ function create(i: number, p: Position) {
     confidence: 0,
     sociability: 0,
     fear: 0,
-    energy: 0.64 + i * 0.12,
-    social: i === 1 ? 0.95 : 0.3,
-    explore: i === 2 ? 0.95 : 0.4,
+    energy: isCat(i) ? 0.72 : 0.64 + i * 0.12,
+    social: i === 3 ? 0.85 : i === 1 ? 0.95 : 0.3,
+    explore: i === 4 ? 0.95 : i === 2 ? 0.95 : 0.4,
     places: {} as Record<string, Place>,
     bonds: {} as Record<string, Bond>,
     values: {} as Record<string, Value>,
@@ -122,6 +142,7 @@ function task() {
     moving: false,
     waiting: false,
     defending: false,
+    lastWatch: -100,
     lastBite: -Infinity,
     lastBark: -Infinity,
     facing: 0,
@@ -170,6 +191,8 @@ function reinforce(d: Dog, action: Action, target: string, outcome: number) {
   remember(d, action, target, before, v.reward);
 }
 export class Pack {
+  readonly watch = new Map<Position, Position>();
+  catSpots: Position[] = [];
   map!: ReturnType<typeof floor>;
   dogs: Dog[] = [];
   tasks: ReturnType<typeof task>[] = [];
@@ -183,6 +206,7 @@ export class Pack {
   boarders: Boarder[] = [];
   lastAlert = -Infinity;
   dispute?: (i: number, j: number, kind: string) => void;
+  meow?: (i: number) => void;
   alert?: (i: number, deck: number) => void;
   constructor(doors = new CabDoors()) {
     this.doors = doors;
@@ -200,11 +224,33 @@ export class Pack {
     this.previous = [];
     this.tasks = traits.map(task);
     const { spots, nodes } = this.map;
+    this.watch.clear();
+    const pen = pens()[0];
+    if (pen) {
+      for (const n of nodes) {
+        if (n.deck !== pen.deck) continue;
+        const cell = pen.cells.find(
+          (c) => Math.abs(n.x - c.x) + Math.abs(n.z - c.z) === 1,
+        );
+        if (cell) this.watch.set(n, { ...cell, deck: pen.deck });
+      }
+    }
+    this.catSpots = [...new Set([...spots, ...this.watch.keys()])];
     this.dogs = nodes.length
       ? traits.map((t, i) => {
           const d = save?.dogs?.[i];
           if (!d || d.name !== t.name)
-            return create(i, spots[i % spots.length]);
+            return create(
+              i,
+              isCat(i)
+                ? nearest(
+                    spots,
+                    i === 3
+                      ? { deck: 1, x: -3, z: 5 }
+                      : { deck: 2, x: 3, z: 5 },
+                  )
+                : spots[i % spots.length],
+            );
           const copy = structuredClone(d);
           copy.journal ??= journal();
           copy.deck ??= 0;
@@ -409,14 +455,24 @@ export class Pack {
     });
   }
   behaviorReport(flock?: import("./chickens.ts").Flock) {
+    const companions = this.dogs.map((d, i) => ({
+      innate: traits[i],
+      personality: this.personality(i),
+      territory: this.territory(i),
+      state: d,
+      task: this.tasks[i],
+      session: this.stats[i],
+    }));
     return JSON.stringify(
       {
         format: "homeship-animals-v2",
         birdNames,
         limits: {
           dogExperiences: 24,
+          catExperiences: 24,
           flockExperiences: 48,
           decisionsPerDog: 12,
+          decisionsPerCat: 12,
         },
         journalTime:
           "seconds on pack or flock clock, oldest first; changes are [before, after]",
@@ -427,14 +483,8 @@ export class Pack {
         tileKey: "[deck:]x,z (omitted deck is 0)",
         pillows: [...this.map.beds].map(key),
         boarders: this.boarders.length,
-        dogs: this.dogs.map((d, i) => ({
-          innate: traits[i],
-          personality: this.personality(i),
-          territory: this.territory(i),
-          state: d,
-          task: this.tasks[i],
-          session: this.stats[i],
-        })),
+        dogs: companions.slice(0, dogCount),
+        cats: companions.slice(dogCount),
       },
       (_, v) => (typeof v === "number" ? Math.round(v * 10000) / 10000 : v),
     );
@@ -512,9 +562,15 @@ export class Pack {
     const d = this.dogs[i],
       t = this.tasks[i];
     if (!t.target || !t.arrived) return;
-    const spot = nearest(this.map.spots, d);
+    const spot = nearest(isCat(i) ? this.catSpots : this.map.spots, d);
     const loc = place(d, key(spot));
-    if (t.action === "Rest") {
+    if (t.action === "Watch") {
+      t.lastWatch = this.time;
+      if (!interrupted) {
+        d.explore *= 0.35;
+        reinforce(d, "Watch", t.target, clamp(0.75 - t.peak));
+      }
+    } else if (t.action === "Rest") {
       const before = loc.comfort;
       loc.comfort +=
         0.2 *
@@ -569,7 +625,9 @@ export class Pack {
       // Alert on a boarding edge, combining a rush of enemies into one warning.
       const newcomer = aboard.find((a) => !this.boarders.includes(a));
       if (newcomer && this.time - this.lastAlert >= 5 && this.dogs.length) {
-        const i = this.dogs.indexOf(nearest(this.dogs, newcomer) as Dog);
+        const i = this.dogs.indexOf(
+          nearest(this.dogs.slice(0, dogCount), newcomer) as Dog,
+        );
         this.tasks[i].lastBark = this.lastAlert = this.time;
         this.stats[i].barks++;
         this.alert?.(i, newcomer.deck);
@@ -714,7 +772,7 @@ export class Pack {
       territory && center && enemy && distance(center, enemy) < 2.5
         ? 0.14 * territory.strength
         : 0;
-    const attack = p.confidence + 0.12 * p.activity + homeBonus;
+    const attack = isCat(i) ? 0 : p.confidence + 0.12 * p.activity + homeBonus;
     const retreat =
       0.33 +
       0.42 * p.sensitivity +
@@ -811,7 +869,8 @@ export class Pack {
     const d = this.dogs[i],
       p = this.personality(i),
       t = this.tasks[i],
-      { nodes, spots } = this.map;
+      { nodes } = this.map;
+    const spots = isCat(i) ? this.catSpots : this.map.spots;
     const here = this.map.cells.get(d.anchor)!,
       home = nearest(spots, d),
       loc = place(d, key(home));
@@ -852,9 +911,11 @@ export class Pack {
           ? "Idle"
           : t.waiting
             ? "Blocked"
-            : t.action === "Rest" && !resting
-              ? "Going to rest"
-              : t.action,
+            : t.action === "Watch" && !t.arrived
+              ? "Going to watch"
+              : t.action === "Rest" && !resting
+                ? "Going to rest"
+                : t.action,
     );
     countSample(stats.deckSeconds, String(d.deck));
     if (resting) countSample(stats.sleepSecondsByTile, d.anchor);
@@ -931,8 +992,10 @@ export class Pack {
       hops.has(nearest(nodes, old)) &&
       (distance(d, old) < (spots.includes(old) ? 0.14 : 1.05) ||
         (t.goal && distance(d, t.goal) < 0.02 && distance(t.goal, old) < 1.55))
-    )
+    ) {
+      if (isCat(i) && t.target === "Call" && !t.arrived) this.meow?.(i);
       t.arrived += 0.25;
+    }
     const interrupted =
       !old ||
       (yielding && t.action !== "Retreat") ||
@@ -945,7 +1008,8 @@ export class Pack {
       t.action === "Rest" && t.arrived > 0
         ? !keepSleeping(needs, t.arrived - 0.25, 3, 0.95)
         : (!tracking && t.age > 28) ||
-          t.arrived > (t.action === "Follow" ? 6 : 2.5);
+          t.arrived >
+            (t.action === "Watch" ? 7 : t.action === "Follow" ? 6 : 2.5);
     if (interrupted || finished) {
       this.finish(i, interrupted);
       const choices: Choice[] = [];
@@ -973,7 +1037,22 @@ export class Pack {
           l = place(d, id),
           occupied = busy(n) ? 1 : 0,
           cost = 0.018 * distance(d, n) + occupied;
+        if (isCat(i) && this.watch.has(n)) {
+          const recent = this.time - (t.lastWatch ?? -100) < 40;
+          offer(
+            "Watch",
+            id,
+            0.5 +
+              0.65 * p.curiosity +
+              0.42 * d.explore -
+              0.024 * travel.seconds.get(n)! -
+              occupied -
+              (recent ? 1 : 0) -
+              d.fear,
+          );
+        }
         const suitability =
+          (isCat(i) && n.deck === 2 ? 0.125 : 0) +
           0.45 * l.comfort +
           0.12 * (l.safety - 0.5) +
           0.06 * l.familiarity +
@@ -1042,7 +1121,7 @@ export class Pack {
       }
       if (t.signal === "Call" && onDeck)
         offer("Investigate", "Call", 3 + p.sociability * 0.6);
-      if (t.signal === "Gunfire" && t.shot) {
+      if (!isCat(i) && t.signal === "Gunfire" && t.shot) {
         offer(
           "Investigate",
           "Gunfire",
@@ -1118,7 +1197,7 @@ export function validPack(save: ReturnType<Pack["save"]>) {
     Number.isInteger(save.day) &&
     save.day >= 1 &&
     Array.isArray(save.dogs) &&
-    [0, 3].includes(save.dogs.length) &&
+    [0, dogCount, traits.length].includes(save.dogs.length) &&
     save.dogs.every(
       (d, i) =>
         d?.name === traits[i].name &&

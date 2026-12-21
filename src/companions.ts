@@ -2,13 +2,14 @@ import { pillowAt } from "./lounge.ts";
 import * as T from "three";
 import { elevation } from "./model.ts";
 import { mixer } from "./audio.ts";
-import { Pack, type Defense } from "./dogs.ts";
+import { isCat, Pack, type Defense } from "./dogs.ts";
 import { decks, type Walker } from "./ship.ts";
 import type { Strike } from "./severe.ts";
 import { strikeDistance } from "./thunder.ts";
 
-const fur = [0x596377, 0xe9ac58, 0xb45132],
-  collars = [0x54debe, 0xff7180, 0x69bdff];
+const fur = [0x596377, 0xe9ac58, 0xb45132, 0xf2a149, 0x424759],
+  collars = [0x54debe, 0xff7180, 0x69bdff, 0x68e8c4, 0xda94fc];
+const sizes = [1, 0.78, 0.92, 0.75, 0.71];
 const cube = new T.BoxGeometry();
 function model(i: number) {
   const body = new T.Group(),
@@ -29,6 +30,60 @@ function model(i: number) {
     body.add(m);
     m.castShadow = true;
     return m;
+  }
+  if (isCat(i)) {
+    const coat = fur[i],
+      mark = i === 3 ? 0xa04925 : 0x161b2a;
+    part(coat, 0, 0.235, 0, 0.213, 0.205, 0.415);
+    part(cream, 0, 0.25, 0.166, 0.165, 0.194, 0.11);
+    part(collars[i], 0, 0.342, 0.155, 0.218, 0.041, 0.15);
+    part(coat, 0, 0.437, 0.212, 0.263, 0.212, 0.22);
+    part(cream, 0, 0.398, 0.32, 0.144, 0.082, 0.041);
+    part(0xef968c, 0, 0.423, 0.347, 0.044, 0.027, 0.025);
+    const legs = [];
+    for (const s of [-1, 1]) {
+      part(
+        i === 3 ? 0x96edaa : 0xffce60,
+        s * 0.066,
+        0.461,
+        0.325,
+        0.055,
+        0.05,
+        0.014,
+      );
+      part(black, s * 0.066, 0.461, 0.335, 0.018, 0.042, 0.009);
+      const ear = new T.Mesh(
+        new T.ConeGeometry(0.095, 0.16, 4),
+        new T.MeshStandardMaterial({ color: coat }),
+      );
+      ear.position.set(s * 0.092, 0.583, 0.212);
+      ear.rotation.z = -s * 0.18;
+      ear.scale.z = 0.65;
+      body.add(ear);
+      part(0xe89688, s * 0.094, 0.556, 0.257, 0.055, 0.056, 0.014);
+      for (const z of [-0.14, 0.14])
+        legs.push(part(cream, s * 0.069, 0.104, z, 0.063, 0.208, 0.079));
+      for (const y of [0.392, 0.41])
+        part(cream, s * 0.119, y, 0.342, 0.126, 0.007, 0.008).rotation.z =
+          s * (y - 0.401) * 14;
+    }
+    for (const z of [-0.14, -0.04, 0.06])
+      part(mark, 0, 0.34, z, 0.194, 0.016, 0.034);
+    const tail = new T.Group();
+    body.add(tail);
+    tail.position.set(0, 0.24, -0.19);
+    for (const [y, z, angle, color] of [
+      [0.089, -0.069, -0.65, coat],
+      [0.25, -0.134, -0.1, coat],
+      [0.39, -0.121, 0.34, mark],
+      [0.456, -0.077, 0.9, cream],
+    ]) {
+      const tuft = part(color, 0, y, z, 0.056, y > 0.44 ? 0.102 : 0.19, 0.056);
+      tail.add(tuft);
+      tuft.rotation.x = angle;
+    }
+    body.scale.setScalar(sizes[i]);
+    return { body, legs, tail };
   }
   part(fur[i], 0, 0.26, 0, 0.26, 0.23, 0.48);
   part(cream, 0, 0.26, 0.18, 0.24, 0.24, 0.16);
@@ -60,7 +115,7 @@ function model(i: number) {
   const tip = part(fur[i], 0, 0.09, -0.067, 0.069, 0.25, 0.071);
   tail.add(tip);
   tip.rotation.x = -0.66;
-  body.scale.setScalar([1, 0.78, 0.92][i]);
+  body.scale.setScalar(sizes[i]);
   return { body, legs, tail };
 }
 const pct = (x: number) => Math.round(x * 100) + "%";
@@ -91,7 +146,7 @@ export function companions(
     exportButton.disabled = true;
     try {
       await navigator.clipboard.writeText(text);
-      status.textContent = "Dog and chicken behavior copied.";
+      status.textContent = "Animal behavior copied.";
     } catch {
       status.textContent =
         "Clipboard unavailable. Copy the selected report below.";
@@ -113,8 +168,10 @@ export function companions(
     until = 0,
     refresh = 0,
     last: Strike | undefined;
+  pack.meow = (i) => mixer?.meow(i);
   pack.dispute = (i, j, kind) => {
-    mixer?.bark(i);
+    if (isCat(i)) mixer?.meow(i);
+    else mixer?.bark(i);
     toast.textContent =
       pack.dogs[i].name +
       (kind === "Scuffle" ? " scuffles with " : " warns off ") +
@@ -140,16 +197,18 @@ export function companions(
       selected = (selected + 1) % models.length;
       readout.scrollTop = 0;
     } else if (code === "KeyJ" || code === "KeyK") {
-      let message = "Return aboard to interact with the dogs";
+      let message = "Return aboard to interact with your pets";
       if (player.deck >= -1) {
         if (code === "KeyJ") {
           pack.sound("Call");
-          message = "Called the dogs";
+          message = "Called the dogs and cats";
         } else {
           const name = pack.pet(player);
+          const pet = pack.dogs.findIndex((d) => d.name === name);
+          if (isCat(pet)) mixer?.purr();
           message = name
             ? "♥  " + name
-            : "Get close to a dog or wait for its next activity";
+            : "Get close to a pet or wait for its next activity";
         }
       }
       toast.textContent = message;
@@ -225,11 +284,16 @@ export function companions(
       );
       field("Ears").setAttribute(
         "d",
-        i === 1 ? "M5 12h6v15H5zm24 0h6v15h-6z" : "M9 5l9 9H9zm22 0v9h-9z",
+        isCat(i)
+          ? "M8 15L9 3L19 13ZM21 13L31 3L32 15Z"
+          : i === 1
+            ? "M5 12h6v15H5zm24 0h6v15h-6z"
+            : "M9 5l9 9H9zm22 0v9h-9z",
       );
     }
     field("Deck").textContent =
-      d.deck === -1 ? "Engineering" : (decks[d.deck] ?? "Stairs");
+      (isCat(i) ? "Cat · " : "Dog · ") +
+      (d.deck === -1 ? "Engineering" : (decks[d.deck] ?? "Stairs"));
     const target = t.target === "Player" ? "you" : t.target;
     const activity = {
       Rest: t.arrived
@@ -237,6 +301,7 @@ export function companions(
           ? "Napping on a pillow"
           : "Resting"
         : "Looking for a resting spot",
+      Watch: t.arrived ? "Watching the chickens" : "Heading to the chicken pen",
       Wander: "Exploring the ship",
       Approach: "Walking over to " + target,
       Follow: "Following " + target,
@@ -340,7 +405,7 @@ export function companions(
         t = pack.tasks[i];
       body.visible = !!d;
       if (!d) return;
-      const scale = [1, 0.78, 0.92][i],
+      const scale = sizes[i],
         dispute = pack.time < t.displayUntil,
         rest = !dispute && t.action === "Rest" && t.arrived > 0;
       body.position.set(
@@ -350,6 +415,13 @@ export function companions(
       );
       if (t.moving && t.waypoint)
         body.rotation.y = Math.atan2(t.waypoint.x - d.x, t.waypoint.z - d.z);
+      if (isCat(i) && t.action === "Watch" && t.arrived && t.goal) {
+        const pen = pack.watch.get(t.goal);
+        if (pen)
+          body.rotation.y =
+            Math.atan2(pen.x - d.x, pen.z - d.z) +
+            0.17 * Math.sin(pack.time * 2);
+      }
       const bite = Math.sin(
         Math.PI * Math.min(1, (pack.time - t.lastBite) / 0.32),
       );
@@ -381,6 +453,12 @@ export function companions(
       tail.rotation.z =
         Math.sin(pack.time * (t.pet ? 19 : 6)) * (t.pet ? 1 : 0.3);
       tail.rotation.x = -d.fear * 2;
+      if (isCat(i)) {
+        tail.rotation.x = rest ? -1.23 : -0.23 - d.fear;
+        tail.rotation.z =
+          (rest ? 0.1 : 0.36) *
+          Math.sin(pack.time * (t.action === "Watch" ? 5 : 2) + i);
+      }
     });
     if (pack.time >= until) toast.hidden = true;
     if (!panel.hidden && pack.time >= refresh) {

@@ -87,7 +87,7 @@ function meet(p, player, seconds = 40) {
       )
         arrived.add(d.name);
     });
-    if (arrived.size === 3) return;
+    if (arrived.size === p.dogs.length) return;
   }
   assert.fail(
     JSON.stringify({
@@ -97,7 +97,7 @@ function meet(p, player, seconds = 40) {
     }),
   );
 }
-test("All three come to onboard walkways, the cab and every deck, including long calls", () => {
+test("All five pets come to onboard walkways, the cab and every deck, including long calls", () => {
   const p = new Pack();
   for (const [deck, x, z] of [
     [0, -5, -8],
@@ -134,7 +134,7 @@ test("A closed greenhouse exit holds a call until manual opening", () => {
   door.setMode("Manual");
   advance(p, 3, roof);
   assert.equal(door.open, 0);
-  assert.ok(p.dogs.every((d) => d.deck === 0));
+  assert.deepEqual(p.dogs.map(d=>d.deck),[0,0,0,1,2]);
   door.toggleManual();
   meet(p, roof);
 });

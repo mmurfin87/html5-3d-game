@@ -66,6 +66,27 @@ function createMixer() {
   }
 
   // Two short, pitched bursts with a noisy attack and falling vocal harmonics.
+  function meow(i:number){
+    const hz=i===3?540:435;
+    for(const h of [1,2,3,4]){
+      call(hz*h*.77,hz*h*1.25,hz*h*.67,.49,.085/h,0,0);
+    }
+  }
+  function purr(){
+    // Low harmonics with a pulsing, breathy envelope.
+    for(const h of [1,2,3]){
+      const v=voice(h===3,2);
+      v.frequency.value=94*h;
+      const now=ctx.currentTime;
+      for(let j=0;j<40;j++){
+        const t=now+j*.043;
+        v.gain.linearRampToValueAtTime(.055*Math.sin(Math.PI*j/40)/h,t+.015);
+        v.gain.linearRampToValueAtTime(.003,t+.04);
+      }
+      v.gain.linearRampToValueAtTime(0,now+1.74);
+      v.source.stop(now+1.75);
+    }
+  }
   function bark(dog: number) {
     const pitch = [162, 248, 205][dog];
     for (const delay of [0, 0.29]) {
@@ -454,7 +475,7 @@ function createMixer() {
     hit(snow > 0.01 ? 2850 : metal ? 1600 : deck === -2 ? 2100 : 690, 0.19, snow > 0.01 ? 0.29 : 0.13, true);
     if (metal && snow < 0.01) hit(493, 0.026, 0.23, false, 0.015);
   }
-  return {storm,tornadoAlarm,radio:radioAudio(ctx,output,noise), ctx, output, noise, update, step, hit, bark, poultry, shriek, bite, shot, turn};
+  return {storm,tornadoAlarm,radio:radioAudio(ctx,output,noise), ctx, output, noise, update, step, hit, bark, meow, purr, poultry, shriek, bite, shot, turn};
 }
 
 export let mixer: ReturnType<typeof createMixer> | undefined;

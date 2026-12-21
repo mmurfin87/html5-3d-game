@@ -1022,7 +1022,7 @@ function render() {
             ? "← → Walk beside wheels　·　↑ Climb on stripes"
             : walker.side
               ? "← → Walk along rail　·　↑ Enter doorway"
-              : "WASD · ↑ ↓ stairs · F7 dogs";
+              : "WASD · ↑ ↓ stairs · F7 pets";
   if (footer.hidden !== overview) footer.hidden = overview;
   if (footer.textContent !== help) footer.textContent = help;
   const percent = Math.round(walker.stamina * 100);
