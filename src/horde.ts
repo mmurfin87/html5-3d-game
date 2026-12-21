@@ -84,6 +84,7 @@ export function horde(
     { length: 1 + Math.floor(rand() * 3) },
     () => encounter(),
   ),
+  onShot?: (source?: {x:number,z:number})=>void,
 ) {
   const nav = navigation();
   const crowd: Zombie[] = [];
@@ -746,7 +747,8 @@ export function horde(
       return spawnGroup({x: 0, z: -13, heading: 0, count: 1, skitter: true});
     },
     get voices() { return crowd; },
-    gunshot() {
+    gunshot(source?: {x:number,z:number}) {
+      onShot?.(source);
       shotAge = 0;
     },
     hit,

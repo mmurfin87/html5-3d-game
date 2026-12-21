@@ -199,7 +199,7 @@ export function mounts(
   canvas: HTMLCanvasElement,
   keys: Set<string>,
   targets?: {
-    gunshot(): void;
+    gunshot(source: {x:number,z:number}): void;
     hit(start: T.Vector3, end: T.Vector3): boolean;
     readonly status: string;
   },
@@ -358,7 +358,7 @@ export function mounts(
       const hot = w.overheated, reload = w.reload;
       if (w.step(dt, firing)) {
         mixer?.shot(w.twin, w.barrel);
-        targets?.gunshot();
+        targets?.gunshot(s.site);
         shots[next++ % shots.length].launch(s);
       }
       if (s === active) {

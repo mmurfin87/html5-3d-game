@@ -1,3 +1,4 @@
+import {validPack} from "./dogs.ts";
 import { priorities, validTrip } from "./protection.ts";
 import {roads} from "./route.ts";
 import { entrances } from "./doors.ts";
@@ -56,6 +57,7 @@ export function capture(
   w: Walker,
   weather: Weather,
   settings: Settings,
+  dogs?: ReturnType<import("./dogs.ts").Pack["save"]>,
 ) {
   return {
     version: 1,
@@ -64,6 +66,7 @@ export function capture(
     journey: { ...j, trips: {...j.trips}, circuits: {...j.circuits}, throttle: 0, steering: 0 },
     weather: { ...weather, snow: weather.snapshotSnow(), strike: {...weather.strike}, cells: structuredClone(weather.cells) },
     settings,
+    ...(dogs ? { dogs } : {}),
     player: { ...w.p },
     route: w.route ? structuredClone(w.route) : null,
     windows: [...w.doors.windows],
@@ -128,6 +131,7 @@ function fields(value: object, model: object) {
 export function decode(raw: string): Save {
   const s: Save = JSON.parse(raw);
   check(s?.version === 1 && within(s.savedAt, 0, 8.64e15));
+  if(s.dogs!==undefined) check(validPack(s.dogs));
   const { journey: j, settings: v, player: p } = s;
   if (!Object.hasOwn(s, "locks")) s.locks = [];
   check(Array.isArray(s.locks) && s.locks.every(name => entrances.some(d => d.name === name)));

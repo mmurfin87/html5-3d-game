@@ -1,3 +1,4 @@
+import { companions } from "./companions.ts";
 import { switchboard } from "./switchboard.ts";
 import {Obstacles} from "./obstacles.ts";
 import {highwayTileLength} from "./exterior.ts";
@@ -283,7 +284,8 @@ el("time").onclick = () => (fast = !fast);
 const player = { x: -5, z: -8, deck: 0 };
 const walker = new Walker(player);
 const keys = new Set<string>();
-const zombies = horde(scene);
+const dogs = companions(vehicle,player);
+const zombies = horde(scene,undefined,source=>dogs.pack.sound("Gunfire",1,source));
 const struggle = new Struggle();
 const drawGrab = grabView(struggle, captureMouse);
 const guns = mounts(vehicle, levels, walker, canvas, keys, zombies);
@@ -473,6 +475,7 @@ addEventListener("keydown", (e) => {
   if (e.key.startsWith("Arrow")) e.preventDefault();
 
   if (!e.repeat && !e.metaKey && !e.ctrlKey) {
+    if (!document.querySelector("dialog[open]") && dogs.key(e.code)) {e.preventDefault();return}
     if (e.code === "KeyO") nearbyDoor()?.toggleManual();
     if (e.code === "KeyL") cycleDoor();
     if (e.code === "KeyE") {
@@ -582,6 +585,7 @@ function step(dt: number) {
     if (struggle.active) releaseMouse();
   }
   guns.step(dt, horizontal, vertical);
+  dogs.step(dt,journey.day,weather.strike,journey.distance*1.8);
   arsenal.step(dt, cabTravel);
   if (guns.active || struggle.active) {
     walker.doors.step(player, 0, 0, dt);
@@ -681,6 +685,7 @@ function render() {
     (g, i) => (g.visible = eyes || outside || (!cutaway && i <= Math.floor(walker.height))),
   );
   cockpit.walls.greenhouseDoor.visible = levels[2].visible;
+  dogs.root.visible = levels[0].visible;
   rear.base.visible = levels[2].visible;
   rear.top.visible = rear.base.visible &&
     (eyes || outside || rearFlight || (d === 2 && Math.abs(x) > 1.25));
@@ -895,7 +900,7 @@ function render() {
             ? "← → Walk beside wheels　·　↑ Climb on stripes"
             : walker.side
               ? "← → Walk along rail　·　↑ Enter doorway"
-              : "WASD / arrows　·　↑ ↓ Climb on stripes";
+              : "WASD · ↑ ↓ stairs · F7 dogs";
   if (footer.hidden !== overview) footer.hidden = overview;
   if (footer.textContent !== help) footer.textContent = help;
   const percent = Math.round(walker.stamina * 100);
@@ -941,6 +946,7 @@ let last = performance.now(),
   carry = 0;
 function applyLayout(plan:Layout){
   setLayout(plan);
+  dogs.pack.reset(dogs.pack.save());
   for (let i = -1; i < 3; i++) {
     const old = i === -1 ? truck.engineering : levels[i];
     const parent = i === -1 ? shell : vehicle;
@@ -962,7 +968,7 @@ function applyLayout(plan:Layout){
   }
 }
 const management=menu(new LocalStore(),walker,
-  ()=>capture(journey,walker,weather,{overview,fast,run:runEnabled,ammo:arsenal.save(),...cabUI.settings()}),
+  ()=>capture(journey,walker,weather,{overview,fast,run:runEnabled,ammo:arsenal.save(),...cabUI.settings()},dogs.pack.save()),
   save=>{
     applyLayout(save.layout);
     clearRoute(journey);
@@ -975,6 +981,7 @@ const management=menu(new LocalStore(),walker,
     weather.flushSnow();
     weather.clearBoltTails();
     Object.assign(weather,save.weather);
+    dogs.restore(save.dogs,weather.strike);
     weather.refresh(journey.hour,journey.distance*1.8);
     journey.setSun(weather.local,sectionCover(weather.snow, panelSnow));
     Object.assign(player,save.player);

@@ -415,3 +415,14 @@ test("map destination is validated and survives a journey save",()=>{
   for(const key of ["destinationRoad","destinationBeatty","destinationAt","arrived"]) delete save.journey[key];
   assert.equal(decode(JSON.stringify(save)).journey.destinationRoad,-1);
 });
+
+import { Pack } from "../src/dogs.ts";
+test("Save slots retain dog learning and reject corrupted dog state", () => {
+  const save = snapshot();
+  const pack = new Pack();
+  pack.pet({x:-2,z:-6,deck:0});
+  save.dogs = pack.save();
+  assert.deepEqual(decode(JSON.stringify(save)).dogs, save.dogs);
+  save.dogs.dogs[0].energy = 5;
+  assert.throws(() => decode(JSON.stringify(save)));
+});

@@ -101,8 +101,8 @@ export function combat(scene: T.Scene, camera: T.Camera, canvas: HTMLCanvasEleme
     mixer?.hit(95,.55,.36);
     mixer?.hit(950,.45,.24,true);
     mixer?.hit(470,.16,.13,true,.38);
-    targets.gunshot();
     sight();
+    targets.gunshot(origin);
     for (let i=0; i<10; i++) {
       const angle = i * 2.4, spread = .018 * Math.sqrt(i);
       direction.set(Math.cos(angle)*spread,Math.sin(angle)*spread,-1).applyQuaternion(aim);
@@ -131,7 +131,7 @@ export function combat(scene: T.Scene, camera: T.Camera, canvas: HTMLCanvasEleme
       round.velocity.y += from === "hand" ? 4 : 1;
     }
     mixer?.hit(165,.24,.18);
-    targets.gunshot();
+    targets.gunshot(origin);
   }
   function reload() {
     const from = source();
@@ -189,7 +189,7 @@ export function combat(scene: T.Scene, camera: T.Camera, canvas: HTMLCanvasEleme
         blast.material.opacity = .8;
         r.age = 0;
         targets.blast(p,radius);
-        targets.gunshot();
+        targets.gunshot(p);
         mixer?.hit(62,.65,.65);
         mixer?.hit(340,.5,.46,true);
       }
