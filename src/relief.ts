@@ -1,3 +1,4 @@
+import {terrainMeshes} from "./terrainMeshes.ts";
 import * as T from "three";
 
 import {spacing,cells,floridaGrid,ElevationWindow,decodeOverview} from "./elevationTiles.ts";
@@ -35,12 +36,6 @@ export function landscape(buffer:ArrayBuffer,color=0xb59a78,grid=standardGrid,st
     return a+b<=1 ? (1-a-b)*y(i,j)+a*y(i+1,j)+b*y(i,j+1)
       : (a+b-1)*y(i+1,j+1)+(1-b)*y(i+1,j)+(1-a)*y(i,j+1);
   }
-  const geometry=new T.PlaneGeometry((columns-1)*step,(rows-1)*step,columns-1,rows-1);
-  geometry.rotateX(-Math.PI/2);
-  const p=geometry.attributes.position as T.BufferAttribute;
-  for(let j=0;j<rows;j++) for(let i=0;i<columns;i++)
-    p.setXYZ(j*columns+i,(i-eastOrigin)*step,y(i,j),(j-southOrigin)*step);
-  geometry.computeVertexNormals();
   const material=new T.MeshLambertMaterial({color,side:T.DoubleSide});
   material.onBeforeCompile=shader=>{
     shader.vertexShader='varying vec3 land;\n'+shader.vertexShader.replace('#include <begin_vertex>',
@@ -66,11 +61,21 @@ export function landscape(buffer:ArrayBuffer,color=0xb59a78,grid=standardGrid,st
       diffuseColor.rgb*=.74+.32*field+.2*grain;
     `);
   };
-  const mesh=new T.Mesh(geometry,material);
-  mesh.receiveShadow=true;
-  // The dynamic snow mesh moves in vehicle coordinates. Share these exact
-  // samples with its vertex shader, including the diagonal interpolation.
-  const textureData=p.array.filter((_,i)=>i%3===1);
+  function resident(){
+    const geometry=new T.PlaneGeometry((columns-1)*step,(rows-1)*step,columns-1,rows-1);
+    geometry.rotateX(-Math.PI/2);
+    const p=geometry.attributes.position as T.BufferAttribute;
+    for(let j=0;j<rows;j++) for(let i=0;i<columns;i++)
+      p.setXYZ(j*columns+i,(i-eastOrigin)*step,y(i,j),(j-southOrigin)*step);
+    geometry.computeVertexNormals();
+    const mesh=new T.Mesh(geometry,material);
+    mesh.receiveShadow=true;
+    return mesh;
+  }
+  // Snow samples stay in geographic grid order, independent of patch lifetime.
+  const textureData=Float32Array.from(heights,(_,k)=>y(k%columns,Math.floor(k/columns)));
+  const tiles=stream?terrainMeshes(material,textureData):undefined;
+  const mesh=tiles?.root??resident();
   const samples=new T.DataTexture(textureData,columns,rows,T.RedFormat,T.FloatType);
   samples.needsUpdate=true;
   // Beyond the detailed track patches the same deposit still covers
@@ -84,38 +89,12 @@ export function landscape(buffer:ArrayBuffer,color=0xb59a78,grid=standardGrid,st
     const amount=T.MathUtils.smoothstep(depth,0,.035);
     for(const [color,base] of surfaces) color.copy(base).lerp(snow,amount);
   }
-  function refresh(dirty:number[]){
-    if(!dirty.length) return;
-    let left=columns,right=0,top=rows,bottom=0;
-    for(const k of dirty){
-      const i=k%columns,j=Math.floor(k/columns);
-      left=Math.min(left,i);right=Math.max(right,i);
-      top=Math.min(top,j);bottom=Math.max(bottom,j);
-      p.setY(k,y(i,j));
-      textureData[k]=p.getY(k);
-    }
-    // Recompute the affected normals with a second ring of source triangles.
-    left=Math.max(0,left-2);right=Math.min(columns-1,right+2);
-    top=Math.max(0,top-2);bottom=Math.min(rows-1,bottom+2);
-    const w=right-left+1,h=bottom-top+1;
-    const patch=new T.PlaneGeometry(1,1,w-1,h-1);
-    for(let j=0;j<h;j++) for(let i=0;i<w;i++)
-      (patch.attributes.position as T.BufferAttribute).copyAt(j*w+i,p,(top+j)*columns+left+i);
-    patch.computeVertexNormals();
-    const normal=geometry.attributes.normal as T.BufferAttribute;
-    for(let j=top;j<=bottom;j++) for(let i=left;i<=right;i++){
-      if((i===left && i>0)||(i===right && i<columns-1)||(j===top && j>0)||(j===bottom && j<rows-1)) continue;
-      normal.copyAt(j*columns+i,patch.attributes.normal as T.BufferAttribute,(j-top)*w+i-left);
-    }
-    patch.dispose();
-    for(const attr of [p,normal]){
-      attr.addUpdateRange(top*columns*3,h*columns*3);
-      attr.needsUpdate=true;
-    }
-    samples.needsUpdate=true;
-    geometry.boundingSphere=null;
+  function refresh(dirty:number[],east:number,south:number){
+    for(const k of dirty) textureData[k]=y(k%columns,Math.floor(k/columns));
+    if(dirty.length) samples.needsUpdate=true;
+    tiles?.move(east,south,dirty);
   }
-  return {height,mesh,samples,stream,refresh,gridOrigin:new T.Vector2(eastOrigin,southOrigin),toMap:new T.Matrix4(),surfaces,snowCover};
+  return {height,mesh,tiles,samples,stream,refresh,gridOrigin:new T.Vector2(eastOrigin,southOrigin),toMap:new T.Matrix4(),surfaces,snowCover};
 }
 
 export async function loadLandscape(region:"beatty"|"orlando"|"breckenridge"="beatty") {

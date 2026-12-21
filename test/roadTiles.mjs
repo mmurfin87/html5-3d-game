@@ -6,7 +6,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {publishElevation} from "../scripts/elevation-tiles.mjs";
 import {decodeOverview,ElevationWindow,patchIndices} from "../src/elevationTiles.ts";
-import {Group} from "three";
+import {Group,Raycaster,Vector3} from "three";
 import {roadTiles} from "../scripts/road-tiles.mjs";
 import {intersected,RoadWindow,edgeId} from "../src/roadTiles.ts";
 import {interchange} from "../src/interchange.ts";
@@ -84,7 +84,7 @@ test("all I-4 / Turnpike deck triangles match resident USGS-draped geometry acro
   const keys=[...tiles.keys()].filter(k=>tiles.get(k).some(([r])=>grades.has(r)));
   await window.move(keys.reverse(),key=>({edges:tiles.get(key)}),()=>{});
   const patches=terrainKeys(0,0,window.tiles);
-  streamed.refresh((await streamed.stream.prepare(patches))());
+  streamed.refresh((await streamed.stream.prepare(patches))(),-4800,-21600);
   let shared=0;
   for(const key of keys) for(const e of tiles.get(key)){
     const [r,i,a,b]=e;
@@ -122,19 +122,25 @@ test("I-4 drive transfers shared edges without dropping or duplicating pavement"
       for(const [k,edges] of changes) visible.set(k,edges);
     },async tiles=>{
       const publish=await land.stream.prepare(terrainKeys(x,z,tiles));
-      return ()=>land.refresh(publish());
+      return ()=>land.refresh(publish(),(x+.5)*512,(z+.5)*512);
     });
     visited.add([...land.stream.active.keys()].sort().join());
-    const actual=land.mesh.geometry.attributes,expected=reference.mesh.geometry.attributes;
-    for(const k of land.stream.active.keys()) for(const n of patchIndices(k)){
-      assert.equal(actual.position.getY(n),expected.position.getY(n));
-      assert.equal(land.samples.image.data[n],reference.samples.image.data[n]);
-      const px=actual.position.getX(n),pz=actual.position.getZ(n);
-      if(Math.hypot(px-p.x,pz-p.z)<900){
-        assert.equal(land.height(px,pz),reference.height(px,pz));
-        for(let i=0;i<3;i++) assert.equal(actual.normal.array[3*n+i],expected.normal.array[3*n+i]);
+    const expected=reference.mesh.geometry.attributes;
+    for(const k of land.stream.active.keys()){
+      const actual=land.tiles.patches.get(k).geometry.attributes;
+      for(const [local,n] of patchIndices(k).entries()){
+        assert.equal(actual.position.getY(local),expected.position.getY(n));
+        assert.equal(land.samples.image.data[n],reference.samples.image.data[n]);
+        const px=actual.position.getX(local),pz=actual.position.getZ(local);
+        if(Math.hypot(px-p.x,pz-p.z)<900){
+          assert.equal(land.height(px,pz),reference.height(px,pz));
+          for(let i=0;i<3;i++) assert.equal(actual.normal.array[3*local+i],expected.normal.array[3*n+i]);
+        }
       }
     }
+    const ray=new Raycaster(new Vector3(p.x,1000,p.z),new Vector3(0,-1,0));
+    const hit=ray.intersectObject(land.mesh,true)[0];
+    assert.ok(Math.abs(hit.point.y-reference.height(p.x,p.z))<.001);
     const ids=[...visible.values()].flat().map(edgeId);
     assert.equal(ids.length,new Set(ids).size);
     assert.deepEqual(new Set(ids),new Set(keys.flatMap(k=>tiles.get(k)).map(edgeId)));
@@ -152,7 +158,7 @@ test("I-4 drive transfers shared edges without dropping or duplicating pavement"
   land.stream.read=async()=>new ArrayBuffer(2);
   await assert.rejects(land.stream.prepare(new Set(["0_0"])),/Incomplete/);
   assert.deepEqual(land.stream.heights,previous);
-  land.refresh((await land.stream.prepare(new Set()))());
+  land.refresh((await land.stream.prepare(new Set()))(),0,0);
   assert.deepEqual(land.stream.heights,land.stream.base);
 });
 
@@ -171,4 +177,49 @@ test("a late terrain window cannot overwrite a newer road and terrain pair",asyn
   resume();
   await old;
   assert.deepEqual(events,["terrain new","roads new"]);
+});
+
+test("terrain geometry stays bounded across Orlando, disposes departures and rejoins without seams",async t=>{
+  const land=await fixture(t);
+  assert.equal(land.mesh.children.length,0);
+  const live=new Set();
+  let disposed=0,peak=0,peakBytes=0;
+  const route=Array.from({length:22},(_,i)=>[(i-10)*2400+100,100-(i%9)*2400]);
+  for(const [east,south] of [...route,...route.reverse()]){
+    const before=new Map(land.tiles.patches);
+    land.refresh([],east,south);
+    let bytes=0;
+    for(const [key,mesh] of land.tiles.patches){
+      if(before.has(key)) assert.equal(mesh,before.get(key));
+      const geo=mesh.geometry;
+      if(!live.has(geo)){
+        live.add(geo);
+        geo.addEventListener("dispose",()=>{assert.ok(live.delete(geo));disposed++;});
+      }
+      bytes+=geo.index.array.byteLength;
+      for(const attr of Object.values(geo.attributes)) bytes+=attr.array.byteLength;
+    }
+    peakBytes=Math.max(peakBytes,bytes);
+    peak=Math.max(peak,live.size);
+    assert.equal(live.size,land.mesh.children.length);
+    assert.ok(live.size<=169);
+  }
+  assert.equal(peak,169);
+  assert.ok(disposed>peak);
+  t.diagnostic("Peak terrain geometry "+peakBytes+" bytes, disposed "+disposed+" patches");
+  // Revisit the interchange with new detail, checking both sides of every seam.
+  const dirty=(await land.stream.prepare(new Set(["8_10","7_10"])))();
+  land.refresh(dirty,-4800,-21600);
+  for(const [key,mesh] of land.tiles.patches){
+    const [x,z]=key.split("_").map(Number);
+    for(const [neighbor,start,stride,other] of [[(x+1)+"_"+z,32,33,33],[x+"_"+(z+1),32*33,1,1]]){
+      const adjacent=land.tiles.patches.get(neighbor);
+      if(!adjacent) continue;
+      for(const name of ["position","normal"]){
+        const a=mesh.geometry.attributes[name],b=adjacent.geometry.attributes[name];
+        for(let i=0;i<=32;i++) for(let c=0;c<3;c++)
+          assert.equal(a.array[(start+stride*i)*3+c],b.array[other*i*3+c]);
+      }
+    }
+  }
 });

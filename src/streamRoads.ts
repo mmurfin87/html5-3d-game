@@ -42,6 +42,7 @@ export function streamRoads(world:T.Group,build:(ranges:Ranges)=>T.Group,land?:L
     const key=x+"_"+z;
     if(center===key || Date.now()<retry) return;
     center=key;
+    const east=(x+.5)*size,south=(z+.5)*size;
     try{
       const data=manifest??=await read("manifest");
       if(center!==key) return;
@@ -71,10 +72,16 @@ export function streamRoads(world:T.Group,build:(ranges:Ranges)=>T.Group,land?:L
         for(const [k,group] of next){world.add(group); meshes.set(k,group);}
       },land?.stream ? async tiles=>{
         const publish=await land.stream!.prepare(terrainKeys(x,z,tiles));
-        return ()=>land.refresh(publish());
+        return ()=>land.refresh(publish(),east,south);
       }:undefined);
     }catch(error){
-      if(center===key){center="";retry=Date.now()+2000;console.warn("Road stream retry",error);}
+      if(center===key){
+        // Keep overview ground visible even if the very first road request fails.
+        if(land?.tiles && !land.tiles.patches.size) land.refresh([],east,south);
+        center="";
+        retry=Date.now()+2000;
+        console.warn("Road stream retry",error);
+      }
     }
   }
   return (p:T.Vector3)=>update(tileIndex(p.x),tileIndex(p.z));
