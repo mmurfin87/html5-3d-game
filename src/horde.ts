@@ -760,6 +760,16 @@ export function horde(
       return spawnGroup({x: 0, z: -13, heading: 0, count: 1, skitter: true});
     },
     get voices() { return crowd; },
+    bite(a: Zombie) {
+      if (!crowd.includes(a) || !a.aboard || a.climbing || a.delay || a.grabbed ||
+          (a.skitter && !a.grounded)) return;
+      if (a.wounded) kill(a, "DOG DEFENSE");
+      else {
+        a.wounded = true;
+        feedback = "DOG BITE";
+        timer = 0.6;
+      }
+    },
     gunshot(source?: {x:number,z:number}) {
       onShot?.(source);
       shotAge = 0;

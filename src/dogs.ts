@@ -1,6 +1,9 @@
-import type { Position } from "./ship.ts";
+import { fitsFloor, type Position } from "./ship.ts";
 import { CabDoors } from "./doors.ts";
 import { distance, flat, key, nearest, floor } from "./dogRoutes.ts";
+import type { horde } from "./horde.ts";
+export type Defense = Pick<ReturnType<typeof horde>, "voices" | "bite">;
+type Boarder = Defense["voices"][number];
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const traits = [
   {
@@ -30,7 +33,13 @@ const traits = [
 ];
 type Sound = "Thunder" | "Gunfire" | "Call";
 type Action =
-  "Rest" | "Wander" | "Follow" | "Approach" | "Investigate" | "Retreat";
+  | "Rest"
+  | "Wander"
+  | "Follow"
+  | "Approach"
+  | "Investigate"
+  | "Retreat"
+  | "Attack";
 type Choice = { action: Action; target: string; score: number };
 type Place = {
   familiarity: number;
@@ -77,6 +86,10 @@ function task() {
     choices: [] as Choice[],
     moving: false,
     waiting: false,
+    defending: false,
+    lastBite: -Infinity,
+    lastBark: -Infinity,
+    facing: 0,
     goal: null as Position | null,
     waypoint: null as Position | null,
     shot: null as Position | null,
@@ -123,6 +136,9 @@ export class Pack {
   tick = 0;
   previous: Position[] = [];
   doors: CabDoors;
+  boarders: Boarder[] = [];
+  lastAlert = -Infinity;
+  alert?: (i: number, deck: number) => void;
   constructor(doors = new CabDoors()) {
     this.doors = doors;
     this.reset();
@@ -132,6 +148,8 @@ export class Pack {
     this.day = save?.day ?? 1;
     this.time = save?.time ?? 0;
     this.tick = 0;
+    this.boarders = [];
+    this.lastAlert = -Infinity;
     this.previous = [];
     this.tasks = traits.map(task);
     const { spots, nodes } = this.map;
@@ -262,11 +280,24 @@ export class Pack {
     const progress = clamp((flat(from, d) - 0.5) / (flat(from, to) - 1));
     return from.deck + (to.deck - from.deck) * progress;
   }
-  step(dt: number, player: Position, day: number) {
+  step(dt: number, player: Position, day: number, defense?: Defense) {
     this.time += dt;
     this.tick += dt;
     const sample = this.tick >= 0.25 - 1e-8;
-    if (sample) this.tick -= 0.25;
+    if (sample) {
+      this.tick -= 0.25;
+      const aboard =
+        defense?.voices.filter((a) => a.aboard && !a.delay && !a.climbing) ??
+        [];
+      // Alert on a boarding edge, combining a rush of enemies into one warning.
+      const newcomer = aboard.find((a) => !this.boarders.includes(a));
+      if (newcomer && this.time - this.lastAlert >= 5 && this.dogs.length) {
+        const i = this.dogs.indexOf(nearest(this.dogs, newcomer) as Dog);
+        this.tasks[i].lastBark = this.lastAlert = this.time;
+        this.alert?.(i, newcomer.deck);
+      }
+      this.boarders = aboard;
+    }
     const actors = [{ ...player, name: "Player" }, ...this.dogs];
     this.dogs.forEach((d, i) => {
       if (day !== this.day) {
@@ -283,13 +314,13 @@ export class Pack {
       }
       const t = this.tasks[i];
       t.age += dt;
-      if (sample) this.observe(i, actors, player.deck >= -1);
+      if (sample) this.observe(i, actors, player.deck >= -1, defense);
       if (!t.waypoint) return;
       const to = t.waypoint,
         from = this.map.cells.get(d.anchor)!;
       const n = flat(to, d);
       const speed =
-        t.target === "Call" || t.action === "Follow"
+        t.target === "Call" || t.action === "Follow" || t.action === "Attack"
           ? 4.1
           : t.action === "Retreat"
             ? 2.7
@@ -340,7 +371,110 @@ export class Pack {
       this.previous = actors.map(({ x, z, deck }) => ({ x, z, deck }));
     this.day = day;
   }
-  observe(i: number, actors: (Position & { name: string })[], onDeck: boolean) {
+  defend(i: number, hops: Map<Position, Position>, defense: Defense) {
+    const d = this.dogs[i],
+      t = this.tasks[i],
+      p = this.personality(i);
+    const here = this.map.cells.get(d.anchor)!;
+    if (!this.boarders.length) return false;
+    const live = this.boarders.filter((a) => !a.delay);
+    if (!live.length) return false;
+    const local = live.filter(
+      (a) => a.deck === d.deck && flat(a, d) < (t.defending ? 6 : 5),
+    );
+    const candidates = live
+      .filter((a) => !a.grabbed && (!a.skitter || a.grounded))
+      .sort((a, b) => distance(d, a) - distance(d, b));
+    let enemy: Boarder | undefined, goal: Position | undefined;
+    for (const a of candidates) {
+      const node = nearest(this.map.nodes, a);
+      if (node.deck === a.deck && hops.has(node)) {
+        enemy = a;
+        goal = node;
+        break;
+      }
+    }
+    // A single intruder draws out Scout. A crowd or a recent scare can change that choice.
+    const attack = p.confidence + 0.12 * p.activity;
+    const retreat =
+      0.33 +
+      0.42 * p.sensitivity +
+      0.55 * d.fear +
+      0.14 * Math.max(0, local.length - 1);
+    const engage = !!enemy && attack > retreat;
+    if (!engage && !local.length) return false;
+    const action = engage ? "Attack" : "Retreat";
+    if (!t.defending) this.finish(i, true);
+    if (t.action !== action || !t.defending) t.age = 0;
+    t.defending = true;
+    t.action = action;
+    t.target = "Boarder";
+    t.signal = "";
+    t.arrived = 0;
+    t.waiting = false;
+    t.pet = false;
+    t.choices = [
+      { action: "Attack", target: "Boarder", score: enemy ? attack : 0 },
+      { action: "Retreat", target: "Boarder", score: retreat },
+    ];
+    if (!engage) {
+      d.fear = Math.max(d.fear, 0.4 * p.sensitivity);
+      // Back out of a flat step toward danger, but always finish a flight.
+      if (
+        t.waypoint &&
+        here.deck === t.waypoint.deck &&
+        local.some((a) => flat(t.waypoint!, a) < flat(here, a))
+      ) {
+        t.waypoint = here;
+        d.transit = d.anchor;
+      }
+      const clearance = (n: Position) =>
+        Math.min(...local.map((a) => distance(n, a)));
+      goal = here;
+      for (const edge of this.map.edges.get(here)!) {
+        if (
+          hops.get(edge.to) === edge.to &&
+          clearance(edge.to) > clearance(goal)
+        )
+          goal = edge.to;
+      }
+    }
+    t.goal = goal ?? null;
+    if (t.waypoint) return true;
+    if (
+      engage &&
+      enemy &&
+      enemy.deck === d.deck &&
+      flat(d, enemy) <= 0.95 &&
+      !this.doors.blocksSkitter(d, enemy, 0.14, d.deck) &&
+      [0.25, 0.5, 0.75].every((f) =>
+        fitsFloor({
+          deck: d.deck,
+          x: d.x + f * (enemy!.x - d.x),
+          z: d.z + f * (enemy!.z - d.z),
+        }),
+      )
+    ) {
+      t.facing = Math.atan2(enemy.x - d.x, enemy.z - d.z);
+      if (this.time - t.lastBite >= 0.95) {
+        t.lastBite = this.time;
+        defense.bite(enemy);
+        if (enemy.delay) d.evidence.brave++;
+      }
+      return true;
+    }
+    if (goal && goal !== here) {
+      t.waypoint = hops.get(goal)!;
+      d.transit = key(t.waypoint);
+    }
+    return true;
+  }
+  observe(
+    i: number,
+    actors: (Position & { name: string })[],
+    onDeck: boolean,
+    defense?: Defense,
+  ) {
     const d = this.dogs[i],
       p = this.personality(i),
       t = this.tasks[i],
@@ -399,6 +533,11 @@ export class Pack {
         sound.danger *= 0.88;
         if (s !== "Call") remember(d, "Habituate", s, before, sound.danger);
       }
+    }
+    if (defense && this.defend(i, hops, defense)) return;
+    if (t.defending) {
+      t.defending = false;
+      t.target = "";
     }
     const targets = new Map<string, Position>(spots.map((n) => [key(n), n]));
     for (const a of near) targets.set(a.name, a);

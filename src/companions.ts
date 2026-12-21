@@ -1,6 +1,7 @@
 import * as T from "three";
 import { elevation } from "./model.ts";
-import { Pack } from "./dogs.ts";
+import { mixer } from "./audio.ts";
+import { Pack, type Defense } from "./dogs.ts";
 import { decks, type Walker } from "./ship.ts";
 import type { Strike } from "./severe.ts";
 import { strikeDistance } from "./thunder.ts";
@@ -82,6 +83,15 @@ export function companions(vehicle: T.Group, walker: Walker) {
     until = 0,
     refresh = 0,
     last: Strike | undefined;
+  pack.alert = (i, deck) => {
+    mixer?.bark(i);
+    toast.textContent =
+      pack.dogs[i].name +
+      " barks! Zombie aboard · " +
+      (deck === -1 ? "Engineering" : (decks[deck] ?? "Stairs"));
+    toast.hidden = false;
+    until = pack.time + 4;
+  };
   function key(code: string) {
     if (code === "F7") {
       panel.hidden = !panel.hidden;
@@ -194,7 +204,13 @@ export function companions(vehicle: T.Group, walker: Walker) {
         ),
     ].join("\n");
   }
-  function step(dt: number, day: number, strike: Strike, road: number) {
+  function step(
+    dt: number,
+    day: number,
+    strike: Strike,
+    road: number,
+    defense: Defense,
+  ) {
     if (last !== strike && strike.time >= 0) {
       const m = strikeDistance(
         { x: 0, y: 0, z: 0, rightX: 1, rightZ: 0 },
@@ -204,7 +220,7 @@ export function companions(vehicle: T.Group, walker: Walker) {
       pack.sound("Thunder", strike.intensity / (1 + m / 800));
     }
     last = strike;
-    pack.step(dt, walker.snowPosition, day);
+    pack.step(dt, walker.snowPosition, day, defense);
     models.forEach(({ body, legs, tail }, i) => {
       const d = pack.dogs[i],
         t = pack.tasks[i];
@@ -215,6 +231,17 @@ export function companions(vehicle: T.Group, walker: Walker) {
       body.position.set(d.x, elevation(pack.height(i)) + 0.025, d.z);
       if (t.moving && t.waypoint)
         body.rotation.y = Math.atan2(t.waypoint.x - d.x, t.waypoint.z - d.z);
+      const bite = Math.sin(
+        Math.PI * Math.min(1, (pack.time - t.lastBite) / 0.32),
+      );
+      const bark =
+        Math.sin(2 * Math.PI * Math.min(1, (pack.time - t.lastBark) / 0.58)) **
+        2;
+      if (bite > 0.001) {
+        body.rotation.y = t.facing;
+        body.translateZ(0.19 * bite);
+      }
+      body.rotation.x = 0.16 * bite - 0.13 * bark;
       body.scale.y =
         scale * ((rest ? 0.55 : 1) + 0.018 * Math.sin(3 * pack.time + i));
       legs.forEach(

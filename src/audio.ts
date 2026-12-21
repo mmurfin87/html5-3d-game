@@ -64,6 +64,26 @@ function createMixer() {
     source.stop(t + length);
   }
 
+  // Two short, pitched bursts with a noisy attack and falling vocal harmonics.
+  function bark(dog: number) {
+    const pitch = [162, 248, 205][dog];
+    for (const delay of [0, 0.29]) {
+      const t = ctx.currentTime + delay;
+      const base = pitch * (delay ? 0.89 : 1);
+      hit(base * 5, 0.29, 0.115, true, delay);
+      for (const harmonic of [1, 2, 3, 5]) {
+        const {source, frequency, gain} = voice(false);
+        frequency.setValueAtTime(base * harmonic, t);
+        frequency.exponentialRampToValueAtTime(base * harmonic * 1.6, t + 0.035);
+        frequency.exponentialRampToValueAtTime(base * harmonic * 0.72, t + 0.18);
+        gain.setValueAtTime(0, t);
+        gain.linearRampToValueAtTime(0.18 / harmonic, t + 0.022);
+        gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+        source.stop(t + 0.19);
+      }
+    }
+  }
+
   // The vehicle PA bypasses distance, cabin filtering and radio reception.
   // Schedule on the audio clock so fast travel never speeds up the alarm.
   let siren:ReturnType<typeof voice> | undefined;
@@ -343,7 +363,7 @@ function createMixer() {
     hit(snow > 0.01 ? 2850 : metal ? 1600 : deck === -2 ? 2100 : 690, 0.19, snow > 0.01 ? 0.29 : 0.13, true);
     if (metal && snow < 0.01) hit(493, 0.026, 0.23, false, 0.015);
   }
-  return {storm,tornadoAlarm,radio:radioAudio(ctx,output,noise), ctx, output, noise, update, step, hit, shot, turn};
+  return {storm,tornadoAlarm,radio:radioAudio(ctx,output,noise), ctx, output, noise, update, step, hit, bark, shot, turn};
 }
 
 export let mixer: ReturnType<typeof createMixer> | undefined;
