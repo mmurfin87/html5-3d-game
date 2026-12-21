@@ -49,6 +49,8 @@ test("shooting down an eagle cancels the attack and counts one kill",()=>{
   for (const bird of eagle.flock) bird.gone=10; // Isolate the eagle hitbox.
   const start=feet.clone().add(new V(0,1,0));
   for(let i=0;i<4;i++) assert.ok(enemies.hit(start,eagle.p));
+  assert.equal(eagle.hp,2);
+  for(let i=0;i<2;i++) assert.ok(enemies.hit(start,eagle.p));
   assert.equal(eagle.hp,0);
   assert.match(enemies.status,/KILLS 1 · EAGLE DOWN/);
   for(let i=0;i<180;i++) assert.equal(step(1/60,feet),undefined);
@@ -57,13 +59,21 @@ test("shooting down an eagle cancels the attack and counts one kill",()=>{
 test("dead eagles land and remain in the world after the next eagle arrives",()=>{
   const e=new Eagle();
   e.v.set(3,-6,1);
-  e.damage(4);
-  for(let i=0;i<180;i++) e.step(1/60);
+  e.damage(e.maxHp);
+  let turn=0;
+  for(let i=0;i<180 && !e.grounded;i++) {
+    const before=e.p.clone(), heading=e.v.clone();
+    e.step(1/60);
+    assert.ok(e.p.y<before.y);
+    turn+=Math.atan2(heading.z*e.v.x-heading.x*e.v.z,heading.x*e.v.x+heading.z*e.v.z);
+    assert.ok(Math.hypot(e.p.x-before.x,e.p.z-before.z)>0);
+  }
+  assert.ok(turn>2*Math.PI);
   assert.ok(e.grounded);
   const landed=e.p.clone();
   assert.ok(landed.y>-4.4 && landed.y<-3.8);
   for(let i=0;i<3300;i++) e.step(1/60);
-  assert.equal(e.hp,4);
+  assert.equal(e.hp,6);
   assert.deepEqual(e.remains[0].p,landed);
 });
 
@@ -80,16 +90,18 @@ test("an eagle provokes the flock, gunfire alone never does",()=>{
   let pecked=false;
   for(let i=0;i<360;i++) if(step(1/60,feet)==="peck") pecked=true;
   assert.ok(pecked);
-  eagle.damage(4);
+  eagle.damage(eagle.maxHp);
   for(let i=0;i<300;i++) assert.notEqual(step(1/60,feet),"peck");
   assert.equal(eagle.angry,false);
 });
 
-test("an airburst downs an eagle and several nearby flock members",()=>{
+test("an airburst wounds a healthy eagle and downs nearby flock members",()=>{
   const scene=new Scene(), {eagle}=birds(scene);
   const targets=horde(scene,[],undefined,eagle);
   const at=eagle.flock[0].p;
   eagle.p.copy(at);
+  targets.blast(at,5);
+  assert.equal(eagle.hp,2);
   targets.blast(at,5);
   assert.equal(eagle.hp,0);
   assert.ok(eagle.flock.filter(b=>b.gone).length>1);
@@ -118,6 +130,6 @@ test("disabling enemies clears encounters, keeps the flock and blocks respawns u
   enemies.setEnemies(true);
   assert.ok(enemies.voices.length);
   assert.equal(eagle.phase,"circle");
-  assert.equal(eagle.hp,4);
+  assert.equal(eagle.hp,6);
   assert.equal(enemies.spawnSkitter(),1);
 });

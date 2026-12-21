@@ -65,12 +65,13 @@ export class Eagle {
   phase: "circle"|"lineup"|"dive"|"climb"|"down"|"disabled" = "circle";
   time = 0;
   angle = 0;
-  hp = 4;
+  readonly maxHp = 6;
+  hp = this.maxHp;
 
   setEnabled(enabled:boolean) {
     if (enabled === (this.phase !== "disabled")) return;
     this.phase = enabled ? "circle" : "disabled";
-    this.hp = enabled ? 4 : 0;
+    this.hp = enabled ? this.maxHp : 0;
     this.angry = this.grounded = false;
     this.time = this.angle = 0;
     this.p.set(18,13,-12);
@@ -84,6 +85,9 @@ export class Eagle {
     if (!this.hp) this.angry=false;
     if (this.hp) return false;
     this.phase = "down";
+    // Start the spiral along the last flight heading, even after a steep dive.
+    const yaw=Math.atan2(this.v.x,this.v.z);
+    this.v.set(11*Math.sin(yaw),Math.max(-4,Math.min(0,this.v.y)),11*Math.cos(yaw));
     this.time = 0;
     return true;
   }
@@ -94,8 +98,15 @@ export class Eagle {
     this.angle += dt*.44;
     if (this.phase==="down") {
       if (!this.grounded) {
-        this.v.y -= dt*15;
-        this.p.addScaledVector(this.v,dt);
+        // Drag tightens the turn as the eagle loses altitude.
+        const turn=4.8*dt, drag=Math.exp(-.48*dt);
+        const x=this.v.x, z=this.v.z;
+        this.v.x=drag*(x*Math.cos(turn)+z*Math.sin(turn));
+        this.v.z=drag*(z*Math.cos(turn)-x*Math.sin(turn));
+        this.p.x+=(x+this.v.x)*dt/2;
+        this.p.z+=(z+this.v.z)*dt/2;
+        this.p.y+=(this.v.y-3*dt)*dt;
+        this.v.y-=6*dt;
         if (this.p.y<=restingHeight) {
           this.p.y=restingHeight;
           this.grounded=true;
@@ -107,7 +118,7 @@ export class Eagle {
         this.remains.push({p:this.p.clone(),heading:this.v.clone()});
         this.grounded=false;
         this.p.set(28,17,-26);
-        this.hp=4;
+        this.hp=this.maxHp;
         this.phase="circle";
         this.time=0;
       }
@@ -187,10 +198,10 @@ export function birds(scene:T.Scene) {
   }
   let t=0, wingPhase=0;
   const goal = new V();
-  function draw(p:T.Vector3,v:T.Vector3,beat:number,large=false,dead=false) {
+  function draw(p:T.Vector3,v:T.Vector3,beat:number,large=false,dead=false,falling=false) {
     base.position.copy(p);
     base.rotation.set(-Math.atan2(v.y,Math.hypot(v.x,v.z))*(large ? .38 : .75),Math.atan2(v.x,v.z),0,"YXZ");
-    if (dead) base.rotation.z=Math.PI;
+    if (dead) base.rotation.z=falling ? -1.1 : Math.PI;
     base.scale.setScalar(large?4:1);
     base.updateMatrix();
     const dark=0x282431, rust=0x774037, bone=0xe4d5ac;
@@ -299,7 +310,7 @@ export function birds(scene:T.Scene) {
     }
     for (const body of visible) draw(body.p,body.heading,0,true,true);
     wingPhase+=dt*(eagle.phase==="climb" ? 9 : eagle.phase==="dive" ? 1.6 : 5);
-    if (eagle.phase!=="disabled" && eagle.p.y>-5) draw(eagle.p,eagle.v,wingPhase,true,!eagle.hp);
+    if (eagle.phase!=="disabled" && eagle.p.y>-5) draw(eagle.p,eagle.v,wingPhase,true,!eagle.hp,!eagle.hp && !eagle.grounded);
     mesh.instanceMatrix.needsUpdate=true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate=true;
     return event ?? (peck ? "peck" : undefined);

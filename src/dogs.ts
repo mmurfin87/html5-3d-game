@@ -11,7 +11,7 @@ import {
 import { pens } from "./pen.ts";
 import { names as birdNames } from "./chickens.ts";
 import { adjust, journal, record, validJournal } from "./experiences.ts";
-import { leaveTracks, type Deposit } from "./snow.ts";
+import { footing, snowPace, leaveTracks, type Deposit } from "./snow.ts";
 import { fitsFloor, type Position } from "./ship.ts";
 import { keepSleeping, restScore } from "./rest.ts";
 import { CabDoors } from "./doors.ts";
@@ -1095,12 +1095,26 @@ export class Pack {
               : t.action === "Retreat"
                 ? 2.7
                 : walkingSpeed(traits[i].activity);
-      const step = Math.min(n, dt * speed);
+      let step = Math.min(n, dt * speed);
       if (!n) {
         t.waypoint = null;
         d.transit = "";
         t.moving = false;
         return;
+      }
+      if (snow) {
+        const flight = from.deck !== to.deck;
+        const ahead = flight ? {
+          x: d.x + (to.x - d.x) * step / n,
+          z: d.z + (to.z - d.z) * step / n,
+          deck: n - step < flat(from, to) / 2 ? to.deck : from.deck,
+        } : d;
+        const pace = snowPace(footing(snow, ahead));
+        if (!pace || (flight && !snowPace(footing(snow, to)))) {
+          t.moving = false;
+          return;
+        }
+        step = Math.min(n, dt * speed * pace);
       }
       const dx = ((to.x - d.x) * step) / n,
         dz = ((to.z - d.z) * step) / n;
