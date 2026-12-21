@@ -1,3 +1,6 @@
+import {conditionsAt,encounter,weatherState,reactionSeconds,type Sky} from "./animalWeather.ts";
+import {record} from "./experiences.ts";
+import type {Deposit} from "./snow.ts";
 import { spar } from "./animalDisplay.ts";
 import { fade, clucks } from "./affection.ts";
 import { inReach, type AnimalTarget } from "./petting.ts";
@@ -137,7 +140,13 @@ export function coop(vehicle: T.Group, activity?:(title:string)=>void) {
     head.position.y += lift * (0.115 + 0.055 * nod);
     head.rotation.z += lift * (0.48 + 0.36 * nod);
   }
+  const reactions=names.map(()=>weatherState());
+  function current(id:number){
+    const r=reactions[id].reaction;
+    return r && flock.elapsed-r.start<reactionSeconds?r:undefined;
+  }
   function position() {
+    reactions.forEach((_,i)=>reactions[i]=weatherState());
     pets.clear();
     pending.clear();
     if (!active) return;
@@ -165,7 +174,7 @@ export function coop(vehicle: T.Group, activity?:(title:string)=>void) {
     const action =
       b.fightUntil > flock.elapsed
         ? "Scuffling with " + names[b.opponent]
-        : b.action;
+        : current(b.id)?.label??b.action;
     const worst = Math.min(...b.affinity);
     return (
       names[b.id] +
@@ -274,7 +283,7 @@ export function coop(vehicle: T.Group, activity?:(title:string)=>void) {
       if (active && source && flock.elapsed - lastSquawk > 3)
         startle(flock, active, source, sound);
     },
-    step(dt: number, night: boolean) {
+    step(dt: number, night: boolean,snow?:Deposit[],sky?:Sky) {
       const dawn = wasNight && !night;
       wasNight = night;
       if (!active) return;
@@ -283,6 +292,26 @@ export function coop(vehicle: T.Group, activity?:(title:string)=>void) {
         crowUntil = flock.elapsed + 3.55;
       }
       stepFlock(flock, dt, night, active, sound);
+      if(Math.floor(flock.elapsed*4)!==Math.floor((flock.elapsed-dt)*4)){
+        for(const b of flock.birds){
+          if(b.fightUntil>flock.elapsed||!["Roaming","Socializing","Pecking"].includes(b.action))continue;
+          const moving=Math.hypot(b.x-b.goal.x,b.z-b.goal.z)>.01;
+          const conditions=conditionsAt({deck:active.deck,x:b.x,z:b.z},snow,sky).filter(c=>moving||c.kind!=="snow underfoot");
+          if(!conditions.length)continue;
+          const r=encounter(reactions[b.id],flock.elapsed,conditions,{
+            activity:b.age<120?.8:.5,curiosity:b.social,confidence:b.bold,sensitivity:1-b.bold
+          },()=>.5);
+          if(!r)continue;
+          const actor=names[b.id];
+          record(flock.journal,{actor,kind:r.label,other:r.kind,time:flock.elapsed,at:Math.round(b.x)+","+Math.round(b.z),changes:{}},48);
+          activity?.(actor+" · "+r.label);
+          sound(r.mood==="Dislike"?"squawk":b.age<120?"tweet":"cluck",b);
+          if(r.mood==="Dislike"){
+            const dry=active.cells.find(c=>!conditionsAt({...c,deck:active!.deck},snow,sky).length);
+            if(dry)b.goal={x:dry.x,z:dry.z};
+          }
+        }
+      }
       if (flock.elapsed >= next && list.closest("details")?.open) {
         describe();
         next = flock.elapsed + 0.5;
@@ -358,6 +387,14 @@ export function coop(vehicle: T.Group, activity?:(title:string)=>void) {
           sleep ? 0.27 : 0.35 - 0.19 * peck + 0.01 * Math.sin(t * 0.3),
           0,
         );
+        const r=current(i);
+        if(r && b.fightUntil<=flock.elapsed && !sleep && !onNest){
+          const age=flock.elapsed-r.start;
+          const f=fade(age,reactionSeconds);
+          if(r.mood==="Play")body.position.y+=f*.26*Math.abs(Math.sin(age*5));
+          if(r.mood==="Dislike")body.rotation.x+=f*.38*Math.sin(age*21);
+          if(r.mood==="Inspect")head.rotation.z+=f*(r.kind==="snow underfoot"?-.65:.65)*Math.abs(Math.sin(age*4));
+        }
         if (b.fightUntil <= flock.elapsed) bob(i, head);
       });
     },

@@ -259,6 +259,12 @@ Chickens learn individual preferences from companionship, tending chicks, crowdi
 
 **Pets → Export Behavior** includes event counts and recent experiences with before/after values. Each dog retains 24 events and the flock retains 48, plus 20 recent sound cues. Each journal uses seconds on its own simulation clock. A scuffle has two perspectives. Count the “Scuffle” entries to count incidents. New telemetry begins when a save first runs this version.
 
+### Animals in weather
+
+A shower on the patio, snowflakes on the roof and snow underfoot are separate experiences. Dogs and cats can bound through snow, sniff a drift, look up into the rain or shake and seek cover. Personality, intensity and previous experiences influence their reaction. The inspector and behavior export show these reactions. Dogs and cats remember each preference across saves and use it when choosing where to roam and rest.
+
+Sheltered pens stay dry. Hens and chicks that walk through a doorway drift can hop, investigate or shake and move to a clear patch of the pen. Reactions last six seconds and each animal gets at most one new experience per condition per minute of uninterrupted play.
+
 ### Homeship cats
 
 Miso, a friendly ginger tabby, starts in the Habitat. Soot, an independent charcoal cat, starts in the Greenhouse. Both roam, seek cozy naps, watch the flock from outside the pen and learn from their encounters with you, each other and the dogs. Cats retreat from nearby boarders. They meow on arrival when called and purr when petted.

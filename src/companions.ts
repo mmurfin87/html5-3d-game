@@ -1,3 +1,4 @@
+import {reactionSeconds,type Sky} from "./animalWeather.ts";
 import { spar, exchange, rubSeconds } from "./animalDisplay.ts";
 import { fade } from "./affection.ts";
 import { refugeSeconds } from "./refuges.ts";
@@ -185,6 +186,18 @@ export function companions(
     until = 0,
     refresh = 0,
     last: Strike | undefined;
+  let nextWeather=0;
+  pack.weatherNotice=(i,r)=>{
+    if(pack.time<nextWeather||pack.time<until)return;
+    nextWeather=pack.time+10;
+    const message=pack.dogs[i].name+" · "+r.label;
+    activity(message,i);
+    toast.textContent=message;
+    toast.hidden=false;
+    until=pack.time+reactionSeconds;
+    if(isCat(i))mixer?.meow(i);
+    else if(r.mood==="Play")mixer?.bark(i);
+  };
   pack.meow = (i) => mixer?.meow(i);
   pack.chaseNotice = (dog, cat, site) => {
     const hunter=pack.dogs.findIndex(d=>d.name===dog);
@@ -350,7 +363,7 @@ export function companions(
     field("Activity").textContent =
       pack.time < t.displayUntil
         ? t.display
-        : t.waiting
+        : t.weather.reaction&&pack.time-t.weather.reaction.start<reactionSeconds&&!t.defending&&!t.shelter&&!(t.action==="Rest"&&t.arrived) ? t.weather.reaction.label+" · "+activity : t.waiting
           ? "Waiting for a clear route"
           : activity;
     field("Activity").classList.toggle("alert", t.defending || t.waiting);
@@ -423,7 +436,7 @@ export function companions(
     strike: Strike,
     road: number,
     defense: Defense,
-    snow: Deposit[],
+    snow: Deposit[],sky?:Sky,
   ) {
     if (last !== strike && strike.time >= 0) {
       const m = strikeDistance(
@@ -434,7 +447,7 @@ export function companions(
       pack.sound("Thunder", strike.intensity / (1 + m / 800));
     }
     last = strike;
-    pack.step(dt, walker.snowPosition, day, defense, snow);
+    pack.step(dt, walker.snowPosition, day, defense, snow,sky);
     models.forEach(({ body, legs, tail }, i) => {
       const d = pack.dogs[i],
         t = pack.tasks[i];
@@ -568,6 +581,25 @@ export function companions(
           }
         }
       }
+      const reaction=t.weather.reaction;
+      if(reaction && pack.time-reaction.start<reactionSeconds && !rest && !joy&&!t.defending&&!dispute&&!t.shelter&&!["Escape","Chase"].includes(t.action)){
+        const elapsed=pack.time-reaction.start;
+        const f=fade(elapsed,reactionSeconds);
+        const bounce=Math.max(0,Math.sin(elapsed*6));
+        if(reaction.mood==="Play"){
+          body.position.y+=.29*f*bounce;
+          body.rotation.x-=.28*f*bounce;
+          tail.rotation.z+=f*Math.sin(elapsed*16);
+          legs.forEach((leg,j)=>leg.rotation.x+=f*bounce*(j%2?.65:-.65));
+        }else if(reaction.mood==="Dislike"){
+          body.rotation.z+=f*.24*Math.sin(elapsed*24);
+          body.scale.y*=1-.22*f;
+          tail.rotation.x-=.85*f;
+        }else{
+          body.rotation.x+=f*(reaction.kind==="snow underfoot"?.32:-.23);
+          body.rotation.y+=f*.55*Math.sin(elapsed*3);
+        }
+      }
     });
     if (pack.time >= until) toast.hidden = true;
     if (!panel.hidden && pack.time >= refresh) {
@@ -626,6 +658,7 @@ export function companions(
     restore(save: Parameters<Pack["reset"]>[0], strike: Strike) {
       last = strike;
       pack.reset(save);
+      nextWeather=0;
       report.hidden = true;
       report.value = status.textContent = "";
       refresh = until = 0;

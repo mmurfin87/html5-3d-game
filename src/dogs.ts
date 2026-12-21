@@ -1,3 +1,4 @@
+import {conditionsAt,encounter,weatherState,type Sky,type Reaction} from "./animalWeather.ts";
 import { fightSeconds, warningSeconds, rubSeconds } from "./animalDisplay.ts";
 import { response } from "./affection.ts";
 import { inReach } from "./petting.ts";
@@ -171,6 +172,7 @@ function task() {
     moving: false,
     waiting: false,
     defending: false,
+    weather:weatherState(),
     lastPause: -100,
     lastClimb: -100,
     climbedAt: 0,
@@ -245,6 +247,7 @@ export class Pack {
   doors: CabDoors;
   boarders: Boarder[] = [];
   lastAlert = -Infinity;
+  weatherNotice?:(i:number,r:Reaction)=>void;
   dispute?: (i: number, j: number, kind: string) => void;
   meow?: (i: number) => void;
   alert?: (i: number, deck: number) => void;
@@ -926,7 +929,7 @@ export class Pack {
     const progress = clamp((flat(from, d) - 0.5) / (flat(from, to) - 1));
     return from.deck + (to.deck - from.deck) * progress;
   }
-  step(dt: number, player: Position, day: number, defense?: Defense, snow?: Deposit[]) {
+  step(dt: number, player: Position, day: number, defense?: Defense, snow?: Deposit[],sky?:Sky) {
     this.time += dt;
     this.tick += dt;
     const sample = this.tick >= 0.25 - 1e-8;
@@ -987,7 +990,7 @@ export class Pack {
       t.age += dt;
       if (sample) {
         const previous = t.action;
-        this.observe(i, actors, player.deck >= -1, defense);
+        this.observe(i, actors, player.deck >= -1, defense,snow,sky);
         if (
           t.target &&
           (t.age === 0 ||
@@ -1284,7 +1287,7 @@ export class Pack {
     i: number,
     actors: (Position & { name: string })[],
     onDeck: boolean,
-    defense?: Defense,
+    defense?: Defense,snow?:Deposit[],sky?:Sky,
   ) {
     const d = this.dogs[i],
       p = this.personality(i),
@@ -1399,6 +1402,21 @@ export class Pack {
     }
     if (t.signal) t.displayUntil = t.avoidUntil = 0;
     if (t.displayUntil > this.time) return;
+    const weatherPreference=(kind:string)=>d.values["Weather "+kind]?.reward??.5;
+    const contact=conditionsAt(d,snow,sky).filter(c=>c.kind!=="snow underfoot"||t.moving);
+    const reaction=!resting&&!t.shelter&&!t.signal&&!this.boarders.length&&contact.length?
+      encounter(t.weather,this.time,contact,p,weatherPreference):undefined;
+    if(reaction){
+      const {kind,mood,reward}=reaction;
+      const memory=d.values["Weather "+kind]??={reward:.5,count:0};
+      const before=memory.reward;
+      memory.reward+=.3*(reward-before);
+      memory.count++;
+      if(mood!=="Dislike")d.explore*=.7;
+      record(d.journal,{actor:d.name,kind:reaction.label,other:kind,time:this.time,at:d.anchor,changes:{preference:[before,memory.reward]}});
+      this.weatherNotice?.(i,reaction);
+    }
+    const seekCover=reaction?.mood==="Dislike"&&!tracking&&!t.signal&&t.action!=="Retreat"&&d.energy>.2;
     const yielding =
       t.avoidUntil > this.time && t.signal !== "Call" && t.target !== "Call";
     const targets = new Map<string, Position>(spots.map((n) => [key(n), n]));
@@ -1439,7 +1457,7 @@ export class Pack {
       : undefined;
     const tooClose = owner && distance(d, owner) < 1.6;
     const interrupted =
-      !old ||
+      seekCover || !old ||
       (tooClose && t.withdrawalPending && t.action !== "Retreat") ||
       t.signal === "Call" ||
       (!!t.signal && !tracking);
@@ -1504,6 +1522,10 @@ export class Pack {
           occupied = busy(n) ? 1 : 0,
           cost = 0.018 * distance(d, n) + occupied;
         const seconds = travel.seconds.get(n)!;
+        const weather=conditionsAt(n,snow,sky);
+        const bias=Math.max(-.6,Math.min(.32,weather.reduce((sum,c)=>sum+1.25*(weatherPreference(c.kind)-.5),0)));
+        if(seekCover && !weather.length && !occupied && !tooClose)
+          offer("Retreat",id,2.3-.035*seconds,"Get out of the "+reaction.kind);
         const site = this.refuges.get(n);
         const unwelcome =
           wary.find((a) => distance(n, a) < 1.6) ??
@@ -1583,7 +1605,7 @@ export class Pack {
           id,
           restScore(
             needs,
-            suitability +
+            suitability + Math.min(0,bias) +
               claim -
               Math.max(0, d.energy - 0.75) * 2 -
               (guarded ? 0.42 : 0),
@@ -1601,7 +1623,7 @@ export class Pack {
         offer(
           "Wander",
           id,
-          0.5 * d.explore +
+          bias + 0.5 * d.explore +
             0.35 * p.curiosity +
             0.25 * d.energy +
             0.3 * (1 - l.familiarity) -
@@ -1610,7 +1632,7 @@ export class Pack {
             0.4 * Number(this.time - l.lastVisited < 15),
           companion && !unwelcome
             ? "Explore near " + companion.name
-            : "Seek a less familiar spot",
+            : bias>.03?"Enjoy familiar weather":"Seek a less familiar spot",
           company,
         );
         const separation =

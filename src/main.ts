@@ -799,8 +799,8 @@ function step(dt: number) {
     if (struggle.active) releaseMouse();
   }
   guns.step(dt, horizontal, vertical);
-  chickens.step(dt,!journey.daylight);
-  dogs.step(dt,journey.day,weather.strike,journey.distance*1.8,zombies,weather.snow);
+  chickens.step(dt,!journey.daylight,weather.snow,weather.local);
+  dogs.step(dt,journey.day,weather.strike,journey.distance*1.8,zombies,weather.snow,weather.local);
   arsenal.step(dt, cabTravel);
   if (guns.active || struggle.active) {
     walker.doors.step(player, 0, 0, dt);
