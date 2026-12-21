@@ -41,10 +41,14 @@ export function doorHardware(doors:CabDoors, leaves:ReturnType<typeof cab>["wall
   // Preserve a little room for fingers tracing an arc outside the brass.
   const touchArea=new T.CylinderGeometry(.14,.14,.1,32);
   const invisible=new T.MeshBasicMaterial({visible:false});
+  // Keep selection fixed to the jamb. Only the rendered leaf and its
+  // collision surface slide into the pocket.
+  const opening=new T.BoxGeometry(1,1.73,.29).translate(0,.865,0);
+  opening.computeBoundingBox();
   const steel = new T.MeshLambertMaterial({color:0x53636a});
   const index = new T.MeshBasicMaterial({color:0xfff1b0});
   const hardware = doors.leaves.map((door,i)=>{
-    const {panel,finish,glass,edge,top} = leaves[i];
+    const {panel,finish,glass,edge} = leaves[i];
     const lock = new T.Group();
     lock.name=door.name+" deadbolt";
     const brass = new T.MeshLambertMaterial({color:0xe4ac51});
@@ -71,16 +75,20 @@ export function doorHardware(doors:CabDoors, leaves:ReturnType<typeof cab>["wall
     lock.add(display);
     // Measure the visible knob before adding its larger touch target.
     const lockBox=new T.Box3().setFromObject(lock);
-    panel.parent!.add(lock);
-    edge.geometry.computeBoundingBox();
-    top.geometry.computeBoundingBox();
+    const doorway=new T.Mesh(opening,invisible);
+    doorway.name=door.name+" doorway";
+    panel.parent!.add(lock,doorway);
     part(lock,touchArea,invisible,0,.05,0);
-    return {door,lock,lockBox,panel,thumbturn,display,brass,finish,glass,edge,top};
+    return {door,lock,lockBox,panel,thumbturn,display,brass,finish,glass,edge,doorway};
   });
   type Hardware = typeof hardware[number];
   type Target = {item:Hardware; bolt:boolean};
-  function place(p:{x:number;z:number;deck:number},eyes:boolean,overview:boolean,drag?:Target) {
-    for (const {door,lock,thumbturn,panel,display} of hardware) {
+  function place(p:{x:number;z:number;deck:number},eyes:boolean,overview:boolean,reachable:(door:Door)=>boolean,drag?:Target) {
+    for (const {door,lock,thumbturn,panel,display,doorway} of hardware) {
+      doorway.visible=!overview && reachable(door);
+      // Keep the first-person hit area behind the independently usable lock.
+      doorway.scale.z=eyes ? .12/.29 : 1;
+      if (doorway.visible) doorway.updateWorldMatrix(true,false);
       lock.visible=!overview && p.deck===door.deck && Math.hypot(door.x-p.x,door.z-p.z)<3;
       if (!lock.visible) continue;
       panel.updateWorldMatrix(true,true);
@@ -99,9 +107,12 @@ export function doorHardware(doors:CabDoors, leaves:ReturnType<typeof cab>["wall
   function target(hit:T.Intersection|undefined, reachable:(door:Door)=>boolean): Target|undefined {
     if (!hit) return;
     for (let node:T.Object3D|null=hit.object;node;node=node.parent) {
-      const item=hardware.find(h=>node===h.lock || node===h.panel);
+      const item=hardware.find(h=>node===h.lock || node===h.doorway || node===h.panel);
       if (!item) continue;
       if (!reachable(item.door)) return;
+      // A visible panel edge can intercept the ray in front of the fixed
+      // target, but the part inside the wall must not extend the target.
+      if (node===item.panel && Math.abs(item.doorway.worldToLocal(hit.point.clone()).x)>.5) return;
       const bolt=node===item.lock;
       return {item,bolt};
     }
@@ -109,7 +120,6 @@ export function doorHardware(doors:CabDoors, leaves:ReturnType<typeof cab>["wall
   const outline=new T.Box3Helper(new T.Box3(),0xfff191);
   outline.name="door selection";
   outline.raycast=()=>{};
-  const bounds=new T.Box3();
   function focus(t?:Target) {
     for (const item of hardware) {
       item.brass.emissive.setHex(t?.item===item && t.bolt ? 0x73552b : 0);
@@ -120,26 +130,10 @@ export function doorHardware(doors:CabDoors, leaves:ReturnType<typeof cab>["wall
     }
     outline.visible=!!t;
     if (!t) return;
-    const {lock,lockBox,panel,edge,top,door}=t.item;
-    const parent=t.bolt ? lock : panel;
+    const {lock,lockBox,doorway}=t.item;
+    const parent=t.bolt ? lock : doorway;
     if (outline.parent!==parent) parent.add(outline);
-    const box=outline.box;
-    if (t.bolt) {
-      box.copy(lockBox);
-    } else {
-      // Work in leaf coordinates so the box follows both deck cutaways
-      // and side doors. Exclude the portion sliding inside the wall.
-      box.copy(edge.geometry.boundingBox!).applyMatrix4(edge.matrix);
-      if (top.visible) {
-        bounds.copy(top.geometry.boundingBox!).applyMatrix4(top.matrix);
-        box.union(bounds);
-      } else {
-        const pocket=door.slide*.5-panel.position.x;
-        box.min.x=Math.min(box.min.x,pocket);
-        box.max.x=Math.max(box.max.x,pocket);
-      }
-    }
-    box.expandByScalar(.012);
+    outline.box.copy(t.bolt ? lockBox : opening.boundingBox!).expandByScalar(.012);
   }
   function press(t:Target) {
     const {door}=t.item;

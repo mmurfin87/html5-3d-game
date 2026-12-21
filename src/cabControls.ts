@@ -731,7 +731,7 @@ export function cabControls(
     },
     seat: cabItems.seat,
     update(compact: boolean) {
-      hardware.place(walker.p,seated || walkingLook(),overview(),lookedAround ? boltDrag?.target : undefined);
+      hardware.place(walker.p,seated || walkingLook(),overview(),inReach,lookedAround ? boltDrag?.target : undefined);
       const near = seated || walker.doors.nearest(walker.p) || current();
       const ready = near && !overview() && !walker.route && canInteract() && !document.querySelector("dialog[open]");
       const weapon = armed();

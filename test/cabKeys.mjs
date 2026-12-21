@@ -169,15 +169,24 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   assert.equal(ui.focusedDoor,door);
   assert.ok(ui.useDoor());
   assert.ok(door.manualOpen);
-  walker.doors.step(walker.p,0,0,1);
-  cockpit.walls.update(walker.doors,false);
-  ui.update(false);
+  const frame = outline.parent;
+  const fixedBox = outline.box.clone();
+  const worldBox = () => {
+    frame.updateWorldMatrix(true,false);
+    return outline.box.clone().applyMatrix4(frame.matrixWorld);
+  };
+  const closed = worldBox();
+  for (const dt of [.08,1]) {
+    walker.doors.step(walker.p,0,0,dt);
+    cockpit.walls.update(walker.doors,false);
+    ui.update(false);
+    assert.ok(door.open>0);
+    assert.equal(ui.focusedDoor,door);
+    assert.ok(outline.visible && outline.parent===frame);
+    assert.ok(outline.box.equals(fixedBox) && worldBox().equals(closed));
+  }
   assert.equal(door.open,1);
-  assert.equal(leaf.finish.emissive.getHex(),0);
-  click(-.48,-7.5,.45,["pointermove"]);
-  ui.update(false);
-  assert.ok(leaf.edge.material.emissive.getHex());
-  click(-.48,-7.5,.45,["pointerdown","pointerup","click"],"touch");
+  click(.3,-7.5,.45,["pointerdown","pointerup","click"],"touch");
   walker.doors.step(walker.p,0,0,1);
   assert.equal(door.open,0);
   assert.equal(door.manualOpen,false);
@@ -213,7 +222,7 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   camera.lookAt(0,.65,-7.5);
   ui.update(false);
   assert.equal(ui.focusedDoor,door);
-  assert.ok(outline.visible && outline.parent===leaf.panel);
+  assert.ok(outline.visible && outline.parent===frame);
   assert.ok(outline.box.max.x-outline.box.min.x>1);
   click(0,-7.5,.65);
   assert.equal(door.manualOpen,false);
@@ -237,10 +246,15 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   camera.lookAt(0,.65,-7.5);
   ui.update(false);
   assert.ok(leaf.finish.emissive.getHex());
+  const firstPersonBox=worldBox();
   click(0,-7.5,.65);
   assert.ok(door.manualOpen);
   walker.doors.step(walker.p,0,0,1);
   assert.equal(door.open,1);
+  cockpit.walls.update(walker.doors,true);
+  ui.update(false);
+  assert.equal(ui.focusedDoor,door);
+  assert.ok(outline.visible && outline.parent===frame && worldBox().equals(firstPersonBox));
   walker.p.z=-6.8;
   camera.position.z=-6.8;
   cockpit.walls.update(walker.doors,true);
@@ -270,24 +284,23 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
     d.setMode("Manual");
     d.toggleManual();
     walker.doors.step(walker.p,0,0,1);
-    const edgeX = d.x+(dx ? -.11 : d.slide*.47);
-    const edgeZ = d.z+(dz ? .11 : d.slide*.47);
+
     for (const firstPerson of [true,false]) {
       aim=firstPerson;
       cockpit.walls.update(walker.doors,firstPerson);
       if (firstPerson) {
-        camera.lookAt(edgeX,elevation(d.deck)+.9,edgeZ);
+        camera.lookAt(d.x,elevation(d.deck)+.9,d.z);
       } else {
         camera.position.set(d.x,elevation(d.deck)+5,d.z+2);
         camera.lookAt(d.x,elevation(d.deck),d.z);
         ui.update(false);
-        click(edgeX,edgeZ,elevation(d.deck)+.45,["pointermove"]);
+        click(d.x,d.z,elevation(d.deck)+.45,["pointermove"]);
       }
       ui.update(false);
       armed=true;
       ui.update(false);
-      assert.ok(outline.visible && outline.parent.name===d.name+" door");
-      assert.ok(outline.box.max.x-outline.box.min.x<.25);
+      assert.ok(outline.visible && outline.parent.name===d.name+" doorway");
+      assert.ok(outline.box.equals(fixedBox));
       assert.equal(ui.focusedDoor?.name,d.name);
       assert.equal(ui.onDeadbolt,false);
       assert.ok(ui.useDoor());
