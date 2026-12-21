@@ -63,7 +63,7 @@ function townStreets(tile:T.Group) {
   }
 }
 
-export function beattyDrive(scene: T.Scene, obstacles:Obstacles) {
+export function beattyDrive(scene: T.Scene, obstacles:Obstacles, observer:T.Vector3) {
   const random=sceneryRandom();
   const credit = document.createElement("a");
   credit.href = "https://www.openstreetmap.org/copyright";
@@ -130,6 +130,7 @@ export function beattyDrive(scene: T.Scene, obstacles:Obstacles) {
   scene.add(world,ground);
   return (distance: number, j: import("./power.ts").Journey) => {
     viewAt(distance,j.airportRoad,j).decompose(world.position,world.quaternion,world.scale);
+    observer.copy(world.position).negate().applyQuaternion(world.quaternion.clone().invert());
     world.position.y = -4.47;
     return world.quaternion;
   };

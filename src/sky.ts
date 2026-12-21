@@ -1,3 +1,4 @@
+import { beattyRelief } from "./relief.ts";
 import { elevation as solarElevation } from "./atmosphere.ts";
 import { fogBounds } from "./visibility.ts";
 import type { Weather } from "./weather.ts";
@@ -27,7 +28,7 @@ function cloudLattice() {
   return texture;
 }
 
-export function atmosphere(scene: T.Scene) {
+export function atmosphere(scene: T.Scene, observer?: T.Vector3) {
   const fog = new T.Fog(0xe7c79f, 20, 135);
   scene.fog = fog;
   const key = new T.DirectionalLight(0xffebca, 2.1);
@@ -51,6 +52,7 @@ export function atmosphere(scene: T.Scene) {
     uniforms: {
       lattice: { value: cloudLattice() },
       storm: { value: 0 },
+      mapped: { value: false },
       clarity: { value: 0 },
       veil: { value: 0 },
       drift: { value: 0 },
@@ -60,7 +62,7 @@ export function atmosphere(scene: T.Scene) {
       orange: { value: 0 },
     },
     vertexShader: `varying vec3 ray;void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying vec3 ray;uniform float clarity,light,orange,storm,drift,flash,veil;uniform vec3 horizon;
+    fragmentShader: `varying vec3 ray;uniform bool mapped;uniform float clarity,light,orange,storm,drift,flash,veil;uniform vec3 horizon;
    float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
    uniform sampler2D lattice;
    float cloudNoise(vec2 p){
@@ -85,6 +87,7 @@ export function atmosphere(scene: T.Scene) {
     sky+=vec3(.76,.88,1.)*(1.-light)*(1.-smoothstep(.026,.028,moon)+.15*exp(-moon*17.));
     sky+=orange*vec3(.56,.12,.025)*exp(-h*9.);
     sky=mix(sky, mix(horizon,vec3(.13,.19,.26)*(.25+light)*(.25+.6*n),smoothstep(.0,.22,h)),storm);
+    if(!mapped){
     // Sample a circle so the skyline wraps seamlessly at every heading.
     // The two ranges share the cloud noise texture but stay fixed to the road.
     vec2 bearing=d.xz/max(.001,length(d.xz));
@@ -100,6 +103,7 @@ export function atmosphere(scene: T.Scene) {
     range=mix(range,mix(horizon,shale*(.08+light),.79),1.-smoothstep(foothill-edge,foothill+edge,d.y));
     float top=max(crest,foothill);
     sky=mix(sky,range,clarity*smoothstep(-.068,.006,d.y)*(1.-smoothstep(top-edge,top+edge,d.y)));
+    }
     sky=mix(sky,horizon,veil);
     sky+=vec3(.29,.37,.52)*flash;
     gl_FragColor=vec4(sky,1.);
@@ -108,6 +112,7 @@ export function atmosphere(scene: T.Scene) {
   });
   const sky = new T.Mesh(new T.SphereGeometry(185, 48, 24), material);
   sky.renderOrder = -2;
+  if(observer) void beattyRelief(sky,observer).catch(error=>console.warn("Using fallback skyline",error));
   scene.add(key, ambient, sky);
   const night = new T.Color(0x203465),
     day = new T.Color(0xfbe2bb),
