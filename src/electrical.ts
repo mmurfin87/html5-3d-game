@@ -57,6 +57,10 @@ export function feed(id: Device) {
   return id === "radio" || id === "cameraLeft" || id === "cameraRight" ? "radio" : id === "scanner" ? "radar" : "weather";
 }
 
+export function auxiliaryAvailable(main:boolean,stored:number,reserve:boolean){
+  return main && stored >= (reserve ? 2 : .5);
+}
+
 export function balance(circuits: Record<string, boolean>, healthy: Record<Device, boolean>,
   stored: number, solar: number, traction: number, motorKW: number, reserve: boolean, hvac=0, dome=0, lamps=0) {
   const requested = { traction, hvac, dome, lamps, radar: 0, weather: 0, radio: 0, actuator: motorKW };
@@ -66,7 +70,7 @@ export function balance(circuits: Record<string, boolean>, healthy: Record<Devic
     if (!circuits[id]) delivered[id] = 0;
   // Reserve the last 0.5 kWh for propulsion and wing travel.
   const demand = delivered.traction + delivered.radar + delivered.weather + delivered.radio + delivered.actuator + delivered.hvac + delivered.dome + delivered.lamps;
-  const auxiliary = circuits.main && stored >= (reserve ? 2 : .5);
+  const auxiliary = auxiliaryAvailable(circuits.main,stored,reserve);
   const powered = circuits.main && (stored > 0 || solar >= (auxiliary ? demand : delivered.traction + delivered.actuator));
   if (!auxiliary) delivered.dome = delivered.lamps = delivered.hvac = delivered.radar = delivered.weather = delivered.radio = 0;
   if (!powered) {

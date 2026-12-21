@@ -6,6 +6,10 @@ const strip=new T.BoxGeometry(.012,.041,.003);
 const plate=new T.BoxGeometry(.106,.068,.006);
 const backing=new T.MeshBasicMaterial({color:0x233940});
 
+export function indicatorColor(on:boolean,available:boolean){
+  return !available ? 0x000000 : on ? 0x76ffbf : 0xffa359;
+}
+
 // The mechanical position follows the switch even when its circuit loses power.
 export function rocker(parent:T.Object3D,x:number){
   const handle=new T.Mesh(paddle,steel);
@@ -16,9 +20,9 @@ export function rocker(parent:T.Object3D,x:number){
   lamp.position.set(.031,0,.018);
   handle.add(lamp);
   parent.add(handle);
-  return (on:boolean,live=on)=>{
+  return (on:boolean,available:boolean)=>{
     handle.rotation.y=on ? .24 : -.24;
-    lamp.material.color.setHex(live ? 0x76ffbf : 0xffa359);
+    lamp.material.color.setHex(indicatorColor(on,available));
   };
 }
 

@@ -1,3 +1,4 @@
+import {feed} from "./electrical.ts";
 import {sensors,sensorY} from "./instrumentPanel.ts";
 import { formatTemp, roadSpeed } from "./units.ts";
 import { vanPanel } from "./vanPanel.ts";
@@ -385,7 +386,7 @@ export function cabControls(
       open:doors.filter(d=>d.open>0).length};
   };
   bank.panelControl(-.34,.179,"SOLAR",{station:"solar", label:() => "Solar panels",
-    active:() => j.requested, press:() => j.command("solar")});
+    powered:() => j.motorOnline && j.charge>0, active:() => j.requested, press:() => j.command("solar")});
   bank.panelControl(.24,.179,"LOCKDOWN",{station:"solar", label:() => "Lockdown · Close all doors",
     press:() => walker.doors.lockdown()},"stop");
   let panelFocus: ReturnType<typeof reachableKey>;
@@ -395,11 +396,11 @@ export function cabControls(
     active:() => view.cabLight, press:toggleCabLight},()=>j.lights.cab);
   bank.panelControl(-.31,.204,"PILOT",{station:"nav", label:() => "PILOT",
     disabled:() => !j.stepsUp || !onRoad(j,beatty) || !j.driveOnline,
-    active:() => j.autopilot, press:() => { release(); keys.clear(); j.command("nav"); }});
+    powered:() => j.driveOnline && j.charge>0, active:() => j.autopilot, press:() => { release(); keys.clear(); j.command("nav"); }});
   bank.panelControl(.31,.204,"STOP",{station:"nav", label:() => "STOP",
     press:() => { release(); keys.clear(); j.command("stop"); }},"stop");
   bank.panelControl(.28,-.22,"STEPS",{station:"nav", label:() => "STEPS",
-    disabled:() => isVan() || !j.canToggleSteps, active:() => j.stepsRequestedUp, press:() => j.toggleSteps()});
+    disabled:() => isVan() || !j.canToggleSteps, powered:() => j.mainOnline && j.charge>0, active:() => j.stepsRequestedUp, press:() => j.toggleSteps()});
   let panelDrag: {rotary:Rotary, id:number, gesture:ReturnType<typeof knobGesture>, hit:T.Intersection} | undefined;
   let direction=1;
   function setSpeed(value:number) {
@@ -447,16 +448,17 @@ export function cabControls(
   }
   radarSelector(-.275,"MODE","radarMode",["rain","wind"],["PREC","VEL"]);
   radarSelector(-.189,"RANGE","radarRange",["6000","1500"],["6 km","1.5 km"]);
+  const hasSupply=(id:keyof Journey["switches"])=>j.auxiliaryFeed(feed(id)) && j.healthy[id];
   for(const [id,x,title] of [["scanner",-.275,"RADAR"],["display",-.189,"DISPLAY"]] as const){
     bank.powerSwitch(cockpit.barometer,x,.103,"radar."+title,title,()=>j.switches[id],
-      ()=>{j.switches[id]=!j.switches[id];},()=>online[id]);
+      ()=>{j.switches[id]=!j.switches[id];},()=>hasSupply(id));
   }
   sensors.forEach(({id,label},i)=>{
     bank.powerSwitch(cockpit.barometer,.281,sensorY(i),"weather."+id,label,()=>j.switches[id],
-      ()=>{j.switches[id]=!j.switches[id];},()=>online[id]);
+      ()=>{j.switches[id]=!j.switches[id];},()=>hasSupply(id));
   });
   bank.powerSwitch(cockpit.overhead.getObjectByName("radio.receiver")!,-.172,.072,"radio.power","Radio power",
-    ()=>j.switches.radio,()=>{j.switches.radio=!j.switches.radio;},()=>online.radio);
+    ()=>j.switches.radio,()=>{j.switches.radio=!j.switches.radio;},()=>hasSupply("radio"));
   bank.alarmButton(cockpit.barometer,el("radarClear") as HTMLButtonElement);
   bank.receiverControl(cockpit.beacon,"weather",()=>el("radarClear").textContent||"Clear siren & light",
     ()=>el("radarClear").click());
@@ -466,7 +468,7 @@ export function cabControls(
     ()=>"Open radio",()=>use("radio"));
   const selectors=cctv.receivers.map(r=>{
     bank.powerSwitch(r.monitor,.109,-.107,"camera."+r.side+".power",r.side?"Right monitor":"Left monitor",
-      ()=>cctv.switchedOn(r),()=>cctv.togglePower(r),()=>r.powered);
+      ()=>cctv.switchedOn(r),()=>cctv.togglePower(r),()=>hasSupply(r.device));
     bank.receiverControl(r.screen,"radio",()=>"Security · "+r.mode,()=>{
       cctv.focus(r.side);
       el("cameras").click();

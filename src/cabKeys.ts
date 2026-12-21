@@ -1,4 +1,4 @@
-import {powerRocker} from "./powerRocker.ts";
+import {indicatorColor,powerRocker} from "./powerRocker.ts";
 import {weatherSwitch} from "./batSwitch.ts";
 import * as T from "three";
 import { cabItems } from "./furniture.ts";
@@ -8,6 +8,7 @@ export type Key = {
   label: () => string;
   press: () => void;
   active?: () => boolean;
+  powered?: () => boolean;
   disabled?: () => boolean;
   rotary?: Rotary;
 };
@@ -124,12 +125,12 @@ export function keyBank(root: T.Group) {
     } else {
       part(.121,.012,.086,0x090f14,.022,.017);
       const rocker=part(.105,.026,.074,0x50626a,.04,.017);
-      const lamp=part(.074,.003,.012,0x17282a,.014,-.019,rocker);
+      const lamp=part(.074,.003,.012,0x000000,.014,-.019,rocker);
       part(.068,.004,.005,0x9caeb0,.014,.022,rocker);
       sync=()=>{
         const on=key.active?.();
         rocker.rotation.x=on ? -.31 : .31;
-        lamp.material.emissive.setHex(on ? 0x51ebac : key.disabled?.() ? 0xff8c19 : 0);
+        lamp.material.emissive.setHex(indicatorColor(!!on,key.powered?.() ?? true));
       };
     }
     draws.push(()=>{
@@ -220,7 +221,7 @@ export function keyBank(root: T.Group) {
     });
   }
   function powerSwitch(parent:T.Object3D,x:number,y:number,name:string,label:string,
-    on:()=>boolean,press:()=>void,live:()=>boolean){
+    on:()=>boolean,press:()=>void,available:()=>boolean){
     const group=new T.Group();
     group.name=name;
     group.position.set(x,y,0);
@@ -243,7 +244,7 @@ export function keyBank(root: T.Group) {
     }
     const update=powerRocker(group,top?-.007:0,top ? .53 : .39);
     receiverControl(group,name.startsWith("weather.") || top ? "weather" : "radio",()=>label+(on()?" · On":" · Off"),press);
-    draws.push(()=>update(on(),live()));
+    draws.push(()=>update(on(),available()));
   }
   function alarmButton(parent:T.Group,clear:HTMLButtonElement) {
     const group=new T.Group();

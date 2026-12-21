@@ -12,6 +12,20 @@ test("wall thermostats expose each zone in both views and keep diagnostics on th
   t.after(()=>{delete globalThis.document;delete globalThis.window;});
   const j=new Journey(), plant=climatePlant(j);
   const levels=[0,1,2].map(()=>new T.Group());
+  const vent=plant.root.getObjectByName("indicator");
+  const color=()=>{
+    plant.update(levels,false,false);
+    return vent.material.color.getHex();
+  };
+  const roomControl=j.controls.Engineering;
+  roomControl.vent=false;
+  assert.equal(color(),0xffa359);
+  j.toggleBreaker("hvac");
+  assert.equal(color(),0);
+  roomControl.vent=true;
+  assert.equal(color(),0);
+  j.toggleBreaker("hvac");
+  assert.equal(color(),0x76ffbf);
   const canvas=Object.assign(new EventTarget(),{
     getBoundingClientRect:()=>({width:1000,height:700,left:0,top:0}),setPointerCapture(){}
   });

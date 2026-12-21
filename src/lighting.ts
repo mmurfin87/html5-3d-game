@@ -14,7 +14,9 @@ export function habitatLights(j:Journey) {
   const bronze=new T.MeshLambertMaterial({color:0x995d31});
   const ivory=new T.MeshLambertMaterial({color:0xe6d5a7});
   const inset=new T.MeshLambertMaterial({color:0x172329});
-  const amber=new T.MeshBasicMaterial({color:0xffdb86});
+  const amber=new T.MeshBasicMaterial({color:0xffa359});
+  const mint=new T.MeshBasicMaterial({color:0x76ffbf});
+  const unlit=new T.MeshBasicMaterial({color:0});
   const dark=new T.MeshBasicMaterial({color:0x493829});
   const lit=new T.MeshBasicMaterial({color:0xfff1c6});
   const canvas=document.createElement("canvas");
@@ -74,7 +76,7 @@ export function habitatLights(j:Journey) {
       const on=selected();
       grip.rotation.x=on?-.29:.29;
       led.position.z=on?.064:.103;
-      led.material=power&&on?amber:dark;
+      led.material=!power?unlit:on?mint:amber;
       return power&&on;
     }
     return {plate,label,selected,toggle,update};

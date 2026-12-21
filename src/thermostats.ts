@@ -90,7 +90,7 @@ export function climatePlant(j:Journey) {
         sync=()=>{knob.rotation.z=-dial.angle();};
       } else if(name) {
         const update=rocker(base,.065);
-        sync=()=>update(settings().vent);
+        sync=()=>update(settings().vent,j.auxiliaryFeed("hvac"));
       }
       return {base,box,room,name,press,dial,sync};
     }

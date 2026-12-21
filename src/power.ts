@@ -4,7 +4,7 @@ import { temperatures, zeros } from "./thermal.ts";
 import { mainRating, motorDemand, motorRating, newTrips, strikeCircuit, type Priority } from "./protection.ts";
 import { devices, instruments } from "./devices.ts";
 import { sectionCount } from "./solarGeometry.ts";
-import { feed, balance, capacityKWh, connectedCircuits, kwPerPercentPerSecond, secondsPerHour, solarFraction } from "./electrical.ts";
+import { auxiliaryAvailable, feed, balance, capacityKWh, connectedCircuits, kwPerPercentPerSecond, secondsPerHour, solarFraction } from "./electrical.ts";
 import { select, type Target } from "./furniture.ts";
 import type { Walker } from "./ship.ts";
 // A game hour lasts ten seconds at normal simulation speed.
@@ -20,7 +20,7 @@ export class Journey {
   get climatePaused() { return this.#accelerationKW > 0 && this.driveKW > 35; }
   get air() {
     return condition(this.rooms,this.controls,this.#outside,
-      !this.climatePaused && this.mainOnline && this.circuits.hvac && this.storedKWh >= (this.reserve?2:.5));
+      !this.climatePaused && this.auxiliaryFeed("hvac"));
   }
   #sun?: {hours:number; irradiance:number};
   #healthy = instruments();
@@ -67,6 +67,10 @@ export class Journey {
   get mainOnline() { return this.circuits.main && !this.trips.main; }
   get driveOnline() { return this.mainOnline && this.circuits.traction; }
   get motorOnline() { return this.mainOnline && this.circuits.actuator && !this.trips.actuator; }
+  auxiliaryFeed(id:string) {
+    return auxiliaryAvailable(this.mainOnline,this.storedKWh,this.reserve) &&
+      this.circuits[id] && !this.trips[id] && !(this.shedding && this.firstShed===id);
+  }
   get effective() {
     const feeds = { ...this.circuits };
     for (const id in feeds) if (!this.mainOnline || this.trips[id]) feeds[id] = false;

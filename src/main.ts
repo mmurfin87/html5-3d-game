@@ -949,7 +949,7 @@ function render() {
   dome.color.setHex(red?0xff1206:0xffd798);
   dome.intensity=domeOn ? (red?1.85:2.8) : 0;
   diffuser.material.color.setHex(red?0xff3012:0xffedc8);
-  habitat.update(levels[1],eyes || outside || d>1,bus.delivered.lamps>0);
+  habitat.update(levels[1],eyes || outside || d>1,journey.auxiliaryFeed("lamps"));
   diffuser.visible=domeOn && (eyes || outside || seatBlend>0.95);
   warm.forEach((l) => {
     l.intensity = levels[1].visible && journey.lights.ceiling && bus.delivered.lamps>0 ? 6.4 : 0;

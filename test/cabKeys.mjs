@@ -94,7 +94,14 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
     const handle=radar.getObjectByName(name).getObjectByName("rocker");
     const indicator=handle.getObjectByName("indicator");
     assert.equal(indicator.material.color.getHex(),0xffa359);
+    const circuit=id==="scanner"?"radar":"weather";
+    j.toggleBreaker(circuit);
+    ui.update(false);
+    assert.equal(indicator.material.color.getHex(),0);
     assert.ok(handle.rotation.y<0);
+    j.toggleBreaker(circuit);
+    ui.update(false);
+    assert.equal(indicator.material.color.getHex(),0xffa359);
     pointRadar(name);
     assert.equal(j.switches[id],true,name);
     ui.update(false);
@@ -614,6 +621,14 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   ui.update(false);
   const radioRocker=cockpit.overhead.getObjectByName("radio.power").getObjectByName("rocker");
   const radioLight=radioRocker.getObjectByName("indicator");
+  assert.equal(radioLight.material.color.getHex(),0xffa359);
+  j.lightning("Radio mast");
+  ui.update(false);
+  assert.equal(radioLight.material.color.getHex(),0);
+  for(const r of monitor.receivers)
+    assert.equal(r.monitor.getObjectByName("indicator").material.color.getHex(),0);
+  j.resetBreaker("radio");
+  ui.update(false);
   assert.equal(radioLight.material.color.getHex(),0xffa359);
   assert.ok(radioRocker.rotation.y<0);
   assert.equal(sound.muted,false);
