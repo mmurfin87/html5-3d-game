@@ -57,3 +57,25 @@ for(const name of ["stcloud","downtown","interchange"]){
 }
 assert.ok(requests.some(p=>p.startsWith("route_")));
 assert.ok(!requests.includes("network.json"));
+
+// Force the Turnpike transfer instead of the direct surface-street route.
+const trip=Object.assign(new Journey(),{autopilot:true});
+obstacles.configure(true,0,true);
+const begin=requests.length;
+const {plan}=await r.downtownViaTurnpike(trip);
+const fetched=requests.slice(begin).filter(p=>p.startsWith("route_"));
+assert.ok(fetched.length>3 && fetched.length<Object.keys(files).filter(p=>p.startsWith("route_")).length);
+assert.equal(fetched.length,new Set(fetched).size);
+const names=plan.legs.map(l=>r.roads[l.road].name);
+const entry=names.indexOf("Florida's Turnpike N");
+assert.ok(entry>0);
+assert.deepEqual(names.slice(entry+1,entry+7),[...Array(5).fill("Ramp"),"I-4 E"]);
+assert.ok(plan.total*1.8>35000 && plan.total*1.8<37000);
+for(let i=0;i<25000 && !trip.arrived;i++){
+  const previous=trip.distance;
+  trip.distance+=1;
+  assert.ok(r.driveStep(trip,previous,true,obstacles),"Drive stopped at step "+i);
+  if(i%100===0) await load(plan.curve.getPointAt(Math.min(1,(i+1)/plan.total)));
+}
+assert.ok(trip.arrived);
+assert.equal(trip.distance,r.floridaEntry("downtown").distance);

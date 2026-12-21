@@ -1,5 +1,5 @@
 import {horizontalScale} from "./worldScale.ts";
-import {region,floridaStart,floridaStarts} from "./region.ts";
+import {streaming,region,floridaStart,floridaStarts} from "./region.ts";
 import {roofCamera,tornadoTarget} from "./roofCamera.ts";
 import {security} from "./security.ts";
 import {loadLandscape} from "./relief.ts";
@@ -17,7 +17,7 @@ import { switchboard } from "./switchboard.ts";
 import {Obstacles} from "./obstacles.ts";
 import {highwayTileLength} from "./exterior.ts";
 import { modes } from "./doors.ts";
-import {rampDrive,restoreDestination,selectDestination,laneCenter,floridaEntry,driveStep,routeSpeed,clearRoute,roadFrame,roadMotion} from "./route.ts";
+import {downtownViaTurnpike,rampDrive,restoreDestination,selectDestination,laneCenter,floridaEntry,driveStep,routeSpeed,clearRoute,roadFrame,roadMotion} from "./route.ts";
 import { Struggle } from "./struggle.ts";
 import { grabView } from "./grabView.ts";
 import { beattyDrive } from "./beattyDrive.ts";
@@ -1334,11 +1334,17 @@ function applyLayout(plan:Layout){
   }
 }
 if(mappedRoad?.preload) await mappedRoad.preload(journey);
-const startVehicle=demo ? "semi" : new URLSearchParams(location.search).get("vehicle");
+const crossRegion=streaming && !floridaStart && new URLSearchParams(location.search).get("trip")==="turnpike";
+const startVehicle=crossRegion ? "van" : demo ? "semi" : new URLSearchParams(location.search).get("vehicle");
 if(startVehicle==="van" || startVehicle==="semi"){
   applyLayout(startVehicle==="semi" ? semiLayout() : camperVan());
   Object.assign(player,{x:0,z:-7,deck:0});
   journey.lateral=laneCenter(journey.street,journey.distance);
+}
+if(crossRegion){
+  introSeconds=null;
+  const route=await downtownViaTurnpike(journey).catch(error=>console.warn("Downtown trip unavailable",error));
+  if(!route) journey.command("stop");
 }
 if(demo){
   selectDestination(journey,true,demo.goal);

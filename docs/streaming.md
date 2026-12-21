@@ -15,16 +15,20 @@
 
 Run `npm run dev` with Node 24. The dev and build hooks generate static files from the checked-in Orlando export. No remote map service is required. Open `/?route=orlando&start=interchange&stream=1`. Try `start=offramp` and `start=onramp` for the semi. Remove `stream=1` for the resident comparison.
 
-- `manifest.json` under `maps/orlando/` lists the snapshot, tile and routing page keys, projection origin, starts, road names, lengths, save identifiers, coarse chart lines and waterways. The chart supports distant destination selection. It lacks the junction graph and exact road controls. X increases east and Z south. Keys are floor indices joined by an underscore.
+- `manifest.json` under `maps/orlando/` lists the snapshot, tile keys, projection origin, starts, road names, lengths, save identifiers, coarse chart lines and waterways. The chart supports distant destination selection. It lacks the junction graph and exact road controls. X increases east and Z south. Keys are floor indices joined by an underscore.
 - Each `{version}/{x}_{z}.json` carries roads and scenery. Road entries start with the exported road index, edge ordinal and two complete endpoints in [node ID, longitude, latitude] order. Extra controls, arc distances, road attributes and local bridge data reproduce the original curves, markings and deck heights even in isolation. The source is © OpenStreetMap contributors under ODbL. See [map provenance](maps.md).
 - The client requests a 7 × 7 window of 512 m tiles, checks shared endpoints and assembles continuous runs of unique edges. Each deck strip belongs to the edge containing its arc midpoint. The window supplies driving geometry, junctions and bridge fixtures. Only missing tiles are fetched on moves. Departing batches release GPU resources.
 - Failed requests retain the previous window and retry after two seconds. Driving waits for initial publication and pauses beyond 2.5 tile widths on either axis from the published center.
 
 ### Pathfinding beyond the window
 
-The local planner follows connected edges through shared OSM node IDs and respects one-way travel. If it cannot complete a trip, the static server supplies 4,096 m routing pages at `{version}/route_{x}_{z}.json`. Search starts with the rectangle between endpoints and expands in rings until a route connects. The client keeps the itinerary and releases the temporary graph. A disconnected search can fetch every page. The first connected search area may exclude a shorter detour.
+The build partitions Orlando into 50 populated routing regions based on 4,096 m squares. An edge touching multiple squares belongs to the first key in sorted order for routing. The 512 m render tiles still carry complete overlapping edges. A portal is an original OSM node shared by edges in different regions. A geometric crossing alone creates no connection.
 
-These pages cover one Orlando extract. For separate regions, a server could index directed connections between extracts by stable source IDs, search a coarse graph of those crossings and refine each leg using detailed roads. It would need connected coverage between regions, turn restrictions and vehicle clearance data. Return ordered edges and maneuvers so the client can prefetch the next corridor while driving.
+For each region, compute directed shortest distances from each portal to the next portals, stopping expansion at those nodes. Store these shortcuts and the region owning each road distance interval in `{version}/regions.json`. Keep detailed original edges in `{version}/route_{x}_{z}.json`.
+
+A local trip can use the loaded driving window. For longer trips the client fetches the directory and the regions containing the start, waypoints and goal. Dijkstra searches these detailed graphs together with the other regions’ shortcuts. Fetch the selected intermediate regions once and repeat the search using only their original edges and the endpoint regions. Publish a single itinerary after every leg connects. The temporary graph can then be released. Costs use distance and one-way rules. Turn restrictions and vehicle clearance are still outside the search.
+
+Open `/?route=orlando&stream=1&trip=turnpike` for the van from Kissimmee to downtown Orlando. A northbound Turnpike waypoint sends it through the ramp to I-4 east. A direct trip otherwise follows surface streets. This waypoint applies to the fresh demo, while saved journeys retain only their final destination.
 
 Run `node --test test/roadTiles.mjs` to check coverage, stale loads, ownership during I-4 travel and byte-level triangle positions with material colors against the resident USGS-draped interchange.
 

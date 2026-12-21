@@ -1,3 +1,4 @@
+import {regions} from "../scripts/regions.mjs";
 import {packets} from "../scripts/edge-packets.mjs";
 import {WindowCurve,edgeRuns,splineRun} from "../src/edgeCurve.ts";
 import {gradeProfile} from "../src/interchange.ts";
@@ -362,8 +363,10 @@ test("stream-only Orlando drives both ramps and loads routing pages only for dis
   const {us95}=await import("../src/orlando.ts");
   const {chart,starts,payload,pages,junction}=await packets(roadTiles());
   const files={"manifest.json":{size:512,version:"test",keys:[...payload.keys()],origin:us95.points[0],
-    chart,starts,junction,layers:[],routing:[...pages.keys()]}};
+    chart,starts,junction,layers:[]}};
   for(const [key,tile] of payload) files[key+".json"]={...tile,version:"test",scenery:[]};
-  for(const [key,page] of pages) files["route_"+key+".json"]=[...page.values()];
+  const {files:regionsByKey,index}=regions(pages);
+  files["regions.json"]=index;
+  for(const [key,edges] of regionsByKey) files["route_"+key+".json"]=edges;
   execFileSync(process.execPath,["scripts/check-stream-drive.mjs"],{input:JSON.stringify(files)});
 });

@@ -320,15 +320,23 @@ export function clearRoute(j:Journey) {
   j.arrived=false;
 }
 
-export async function requestDestination(j:Journey,beatty:boolean,goal:Stop){
+export function downtownViaTurnpike(j:Journey){
+  const stop=(key:string)=>{
+    const {street,distance}=floridaEntry(key);
+    return {road:street,at:distance};
+  };
+  return requestDestination(j,true,stop("downtown"),[stop("turnpike")]);
+}
+
+export async function requestDestination(j:Journey,beatty:boolean,goal:Stop,via:Stop[]=[]){
   searches.get(j)?.abort();
-  const local=selectDestination(j,beatty,goal);
+  const local=via.length?undefined:selectDestination(j,beatty,goal);
   if(local || !atlas || !beatty) return local;
   const search=new AbortController();
   searches.set(j,search);
   try{
     const start=routeStart(j,true);
-    const plan=await pageRoute(atlas,roads,project,start,goal,search.signal);
+    const plan=await pageRoute(atlas,roads,project,start,goal,search.signal,via);
     if(search.signal.aborted || !plan) return;
     const current=routeStart(j,true);
     if(current.road!==start.road || Math.abs(current.at-start.at)>1) throw Error("Start moved during search");

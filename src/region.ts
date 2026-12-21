@@ -14,7 +14,7 @@ export const streaming=region==="orlando" && new URLSearchParams(globalThis.loca
 type Start={street:number;distance:number};
 export type Atlas={version:string;size:number;keys:string[];origin:[string,number,number];junction:number;
   chart:{key:string;name:string;kind:string;length:number;line:[number,number][]}[];
-  starts:Record<string,Start & {goal:{road:number;at:number}}>;routing:string[];layers:typeof import("./beatty.ts").layers};
+  starts:Record<string,Start & {goal:{road:number;at:number}}>;layers:typeof import("./beatty.ts").layers};
 async function readAtlas():Promise<Atlas>{
   const response=await fetch("./maps/orlando/manifest.json");
   if(!response.ok) throw Error("Orlando map directory unavailable");
