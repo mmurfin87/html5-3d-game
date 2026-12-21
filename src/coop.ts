@@ -1,3 +1,4 @@
+import { spar } from "./animalDisplay.ts";
 import { fade, clucks } from "./affection.ts";
 import { inReach, type AnimalTarget } from "./petting.ts";
 import type { Walker } from "./ship.ts";
@@ -129,10 +130,10 @@ export function coop(vehicle: T.Group) {
     const pet = pets.get(id);
     if (!pet) return;
     const age = flock.elapsed - pet.start;
-    const lift = pet.strength * fade(age, 0.65 + 0.35 * clucks(pet.strength));
+    const lift = pet.strength * fade(age, 2.4 + 0.5 * clucks(pet.strength));
     const nod = Math.sin((2 * Math.PI * age) / 0.21);
-    head.position.y += lift * (0.07 + 0.035 * nod);
-    head.rotation.z += lift * (0.32 + 0.24 * nod);
+    head.position.y += lift * (0.115 + 0.055 * nod);
+    head.rotation.z += lift * (0.48 + 0.36 * nod);
   }
   function position() {
     pets.clear();
@@ -241,6 +242,15 @@ export function coop(vehicle: T.Group) {
       );
       return targets;
     },
+    fights() {
+      if (!active) return [];
+      const deck = decks[active.deck];
+      return flock.birds.flatMap((b) =>
+        b.id < b.opponent && b.fightUntil > flock.elapsed
+          ? [names[b.id] + " vs " + names[b.opponent] + " · " + deck]
+          : [],
+      );
+    },
     save: () => structuredClone(flock),
     restore(save?: Flock) {
       flock = save ? structuredClone(save) : newFlock();
@@ -267,7 +277,7 @@ export function coop(vehicle: T.Group) {
       if (!active) return;
       if (dawn) {
         sound("crow", rooster.body.position);
-        crowUntil = flock.elapsed + 1.55;
+        crowUntil = flock.elapsed + 3.55;
       }
       stepFlock(flock, dt, night, active, sound);
       if (flock.elapsed >= next && list.closest("details")?.open) {
@@ -296,7 +306,7 @@ export function coop(vehicle: T.Group) {
         0,
       );
       rooster.head.rotation.z = crow
-        ? 0.68
+        ? 0.72 + 0.22 * Math.sin(flock.elapsed * 9)
         : wasNight
           ? -0.6
           : 0.1 * Math.sin(flock.elapsed * 1.5);
@@ -325,15 +335,19 @@ export function coop(vehicle: T.Group) {
               Math.sqrt((run.cells.length * 1.8) / flock.birds.length),
             ),
         );
-        body.rotation.x = walking ? 0.12 * Math.sin(t) : 0;
+        body.rotation.x = walking ? 0.18 * Math.sin(t) : 0;
         body.rotation.z = sleep ? 0 : -0.25 * peck;
         if (b.fightUntil > flock.elapsed) {
           const rival = flock.birds[b.opponent];
-          const hop = Math.abs(Math.sin((b.fightUntil - flock.elapsed) * 9));
+          const { leap, recoil, twist } = spar(
+            b.fightUntil - flock.elapsed,
+            b.action === "Chasing",
+          );
           body.rotation.y = Math.atan2(b.z - rival.z, rival.x - b.x);
-          body.position.y += 0.21 * hop;
-          body.rotation.z = 0.4 * hop - 0.2;
-          body.rotation.x = 0.27 * Math.sin(t);
+          body.position.y += 0.47 * leap + 0.11 * recoil;
+          body.translateX(0.14 * (leap - recoil));
+          body.rotation.z = 0.49 * leap - 0.35 * recoil;
+          body.rotation.x = 0.48 * twist;
         }
         head.rotation.z = -peck * 0.8;
         head.position.set(

@@ -69,11 +69,11 @@ function createMixer() {
   function meow(i:number){
     const hz=i===3?540:435;
     for(const h of [1,2,3,4]){
-      call(hz*h*.77,hz*h*1.25,hz*h*.67,.49,.085/h,0,0);
+      call(hz*h*.77,hz*h*1.25,hz*h*.67,.78,.135/h,0,0);
     }
   }
   function purr(strength:number){
-    const pulses=Math.round(22+26*strength);
+    const pulses=Math.round(65+68*strength);
     // Low harmonics with a pulsing, breathy envelope.
     for(const h of [1,2,3]){
       const v=voice(h===3,2);
@@ -81,7 +81,7 @@ function createMixer() {
       const now=ctx.currentTime;
       for(let j=0;j<pulses;j++){
         const t=now+j*.043;
-        v.gain.linearRampToValueAtTime((.018+.063*strength)*Math.sin(Math.PI*j/pulses)/h,t+.015);
+        v.gain.linearRampToValueAtTime((.032+.093*strength)*Math.sin(Math.PI*j/pulses)/h,t+.015);
         v.gain.linearRampToValueAtTime(.003,t+.04);
       }
       v.gain.linearRampToValueAtTime(0,now+pulses*.043+.02);
@@ -90,7 +90,7 @@ function createMixer() {
   }
   function bark(dog: number) {
     const pitch = [162, 248, 205][dog];
-    for (const delay of [0, 0.29]) {
+    for (const delay of [0, 0.32, 0.63]) {
       const t = ctx.currentTime + delay;
       const base = pitch * (delay ? 0.89 : 1);
       hit(base * 5, 0.29, 0.115, true, delay);
@@ -100,7 +100,7 @@ function createMixer() {
         frequency.exponentialRampToValueAtTime(base * harmonic * 1.6, t + 0.035);
         frequency.exponentialRampToValueAtTime(base * harmonic * 0.72, t + 0.18);
         gain.setValueAtTime(0, t);
-        gain.linearRampToValueAtTime(0.18 / harmonic, t + 0.022);
+        gain.linearRampToValueAtTime(0.24 / harmonic, t + 0.022);
         gain.exponentialRampToValueAtTime(0.001, t + 0.18);
         source.stop(t + 0.19);
       }
@@ -274,17 +274,17 @@ function createMixer() {
   }
 
   function poultry(kind:import("./chickens.ts").FlockSound, ear:Listener, at:{x:number,y:number,z:number},strength=1){
-    const {gain,pan}=locate(ear,at,kind==="crow"?8:3.6);
-    const level=gain*(Math.abs(ear.y-at.y)>1.6?.48:1);
+    const {gain,pan}=locate(ear,at,kind==="squawk"?13:kind==="crow"?10:6);
+    const level=kind==="squawk"?Math.max(.9,1.65*gain):1.35*gain*(Math.abs(ear.y-at.y)>1.6?.65:1);
     const shift=.96+Math.random()*.08;
     function note(delay:number,length:number,start:number,peak:number,end:number,volume:number){
       call(start*shift,peak*shift,end*shift,length,volume*level,delay,pan);
     }
     if(kind==="cluck"){
-      for(let i=0;i<clucks(strength);i++){
+      for(const offset of [0,1.05,2.1])for(let i=0;i<clucks(strength);i++){
         const pitch=310+strength*105-i*23;
         for(const h of [1,2,3])
-          note(.21*i,.113,pitch*h,pitch*1.22*h,pitch*.71*h,(.035+.048*strength)/h);
+          note(offset+.21*i,.145,pitch*h,pitch*1.22*h,pitch*.71*h,(.035+.048*strength)/h);
       }
       return;
     }
@@ -299,6 +299,8 @@ function createMixer() {
     if(kind==="tweet"){
       note(0,.109,1980,3160,2490,.034);
       note(.15,.15,2170,3320,1840,.029);
+      note(.48,.16,1930,3100,2290,.037);
+      note(.75,.19,2130,3270,2140,.034);
       return;
     }
     // A breathy attack under a nasal harmonic stack. Sustain the last dawn syllable.
@@ -306,7 +308,8 @@ function createMixer() {
       ? [[0,.17,410,565,470],[.18,.22,460,640,590],[.41,.12,510,570,435],
          [.54,.17,460,645,602],[.71,.84,595,621,350]]
       : [[0,.105,480,790,330],[.13,.12,460,750,370],[.27,.32,450,930,265]];
-    for(const [delay,len,a,b,c] of phrase){
+    for(const offset of kind==="crow"?[0,2]:[0])for(const [start,len,a,b,c] of phrase){
+      const delay=start+offset;
       hit(b*2.4,.13*level,len,true,delay,pan);
       for(const h of [1,2,3,4,6])
         note(delay,len,a*h,b*h,c*h,(h===2?.087:.068/h));

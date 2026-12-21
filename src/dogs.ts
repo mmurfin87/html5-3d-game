@@ -1,3 +1,4 @@
+import { fightSeconds, warningSeconds, rubSeconds } from "./animalDisplay.ts";
 import { response } from "./affection.ts";
 import { inReach } from "./petting.ts";
 import {
@@ -189,6 +190,8 @@ function task() {
     truce: 0,
     display: "",
     displayUntil: 0,
+    rival: -1,
+    challenger: false,
     withdrawalPending: false,
     avoid: "",
     avoidUntil: 0,
@@ -460,7 +463,7 @@ export class Pack {
           cat: j,
           site: route.site,
           path: route.path,
-          until: this.time + 6,
+          until: this.time + 10,
         };
         for (const k of [i, j]) {
           const action = k === i ? "Chase" : "Escape",
@@ -612,12 +615,17 @@ export class Pack {
             );
             t.truce = u.truce = this.time + (clash ? 65 : 28);
             t.display = u.display = kind;
-            t.displayUntil = u.displayUntil = this.time + (clash ? 1.35 : 0.8);
+            t.rival = j;
+            u.rival = i;
+            t.challenger = true;
+            u.challenger = false;
+            t.displayUntil = u.displayUntil =
+              this.time + (clash ? fightSeconds : warningSeconds);
             t.facing = Math.atan2(a.x - d.x, a.z - d.z);
             u.facing = t.facing + Math.PI;
             u.withdrawalPending = true;
             u.avoid = d.name;
-            u.avoidUntil = this.time + 9;
+            u.avoidUntil = u.displayUntil + 8;
             this.dogs[j].fear = Math.max(
               this.dogs[j].fear,
               clash ? 0.48 : 0.24,
@@ -811,7 +819,8 @@ export class Pack {
       !!this.dogs[i] &&
       !t.shelter &&
       !t.pet &&
-      this.time - t.lastPet > 2 &&
+      this.time >= t.displayUntil &&
+      this.time - t.lastPet > 5 &&
       inReach(player, this.dogs[i], this.doors)
     );
   }
@@ -1058,7 +1067,7 @@ export class Pack {
       if (
         isCat(i) &&
         t.delight > 0.5 &&
-        this.time - t.lastPet < 1.6 &&
+        this.time - t.lastPet < rubSeconds &&
         !t.defending &&
         !t.signal &&
         ["Approach", "Wander", "Follow", "Rest", "Watch", "Lookout"].includes(
@@ -1075,9 +1084,9 @@ export class Pack {
       const n = flat(to, d);
       const speed =
         t.action === "Escape"
-          ? 4.5
+          ? 2.6
           : t.action === "Chase"
-            ? 3.6
+            ? 2.15
             : t.target === "Call" ||
                 t.action === "Follow" ||
                 t.action === "Attack"
@@ -1424,11 +1433,11 @@ export class Pack {
             (t.action === "Lookout"
               ? refugeSeconds
               : t.action === "Survey"
-                ? 8
+                ? 13
                 : t.action === "Sniff"
-                  ? 5
+                  ? 9
                   : t.action === "Watch"
-                    ? 7
+                    ? 12
                     : t.action === "Follow"
                       ? 6
                       : t.action === "Approach"

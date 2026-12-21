@@ -41,6 +41,8 @@ for (const [z, action] of [
     assert.ok(p.tasks[3].shelter);
     assert.ok(p.stats[3].activitySeconds[action] > 0);
     run(p, 7);
+    assert.ok(p.tasks[3].shelter);
+    run(p, 6);
     assert.equal(p.tasks[3].shelter, null);
     assert.notEqual(p.tasks[3].action, action);
   });

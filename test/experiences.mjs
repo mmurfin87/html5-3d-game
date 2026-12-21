@@ -42,6 +42,8 @@ test("Repeated naps establish a fading territory. A dispute ends with withdrawal
   assert.ok(visitor.bonds.Willow.trust < 0.5);
   assert.ok(validPack(p.save()));
   for (let i = 0; i < 120; i++) p.step(1 / 60, away, 1);
+  assert.ok(p.tasks[1].displayUntil > p.time);
+  for (let i = 0; i < 390; i++) p.step(1 / 60, away, 1);
   assert.equal(p.tasks[1].action, "Retreat");
   assert.equal(notices.length, 1);
   p.step(1 / 60, away, 2);
@@ -130,4 +132,26 @@ test("Pre-journal saves migrate and malformed experience data fails validation",
   f.journal.recent.push({});
   p.dogs[0].journal.counts.bad = -1;
   assert.ok(!validFlock(f) && !validPack(p.save()));
+});
+
+test("A sustained pen fight makes repeated calls but only one social memory per participant", () => {
+  const f = newFlock();
+  const calls = [];
+  function advance() {
+    stepFlock(f, 1 / 60, false, undefined, (kind) => {
+      if (kind === "squawk") calls.push(f.elapsed);
+    });
+  }
+  while (!calls.length && f.elapsed < 600) advance();
+  assert.ok(calls.length);
+  const pair = f.birds.filter((b) => b.fightUntil > f.elapsed);
+  assert.equal(pair.length, 2);
+  const end = pair[0].fightUntil;
+  assert.ok(Math.abs(end - f.elapsed - 8) < 0.001);
+  while (f.elapsed < end) advance();
+  assert.ok(calls.length >= 7);
+  assert.ok(calls.at(-1) - calls[0] > 6);
+  for (const kind of ["Scuffle", "Driven away"]) {
+    assert.equal(f.journal.recent.filter((e) => e.kind === kind).length, 1);
+  }
 });

@@ -1,3 +1,4 @@
+import { spar, exchange, rubSeconds } from "./animalDisplay.ts";
 import { fade } from "./affection.ts";
 import { refugeSeconds } from "./refuges.ts";
 import { pillowAt } from "./lounge.ts";
@@ -171,20 +172,20 @@ export function companions(
     refresh = 0,
     last: Strike | undefined;
   pack.meow = (i) => mixer?.meow(i);
-  pack.chaseNotice = (dog, cat) => {
-    toast.textContent = dog + " is chasing " + cat + "!";
+  pack.chaseNotice = (dog, cat, site) => {
+    mixer?.bark(pack.dogs.findIndex((d) => d.name === dog));
+    toast.textContent =
+      dog + " chased " + cat + "! · " + decks[site.entry.deck];
     toast.hidden = false;
-    until = pack.time + 3;
+    until = pack.time + 6;
   };
   pack.dispute = (i, j, kind) => {
     if (isCat(i)) mixer?.meow(i);
     else mixer?.bark(i);
-    toast.textContent =
-      pack.dogs[i].name +
-      (kind === "Scuffle" ? " scuffles with " : " warns off ") +
-      pack.dogs[j].name;
+    if (kind === "Scuffle") return;
+    toast.textContent = pack.dogs[i].name + " warns off " + pack.dogs[j].name;
     toast.hidden = false;
-    until = pack.time + 3;
+    until = pack.time + 6;
   };
   pack.alert = (i, deck) => {
     mixer?.bark(i);
@@ -193,7 +194,7 @@ export function companions(
       " barks! Zombie aboard · " +
       (deck === -1 ? "Engineering" : (decks[deck] ?? "Stairs"));
     toast.hidden = false;
-    until = pack.time + 4;
+    until = pack.time + 7;
   };
   function key(code: string, index?: number) {
     if (code === "F7") {
@@ -220,7 +221,7 @@ export function companions(
       }
       toast.textContent = message;
       toast.hidden = false;
-      until = pack.time + 2;
+      until = pack.time + 4;
     } else return false;
     if (!panel.hidden) inspect();
     refresh = 0;
@@ -440,31 +441,39 @@ export function companions(
             0.17 * Math.sin(pack.time * 2);
       }
       const bite = Math.sin(
-        Math.PI * Math.min(1, (pack.time - t.lastBite) / 0.32),
+        Math.PI * Math.min(1, (pack.time - t.lastBite) / 0.72),
       );
       const bark =
-        Math.sin(2 * Math.PI * Math.min(1, (pack.time - t.lastBark) / 0.58)) **
+        Math.sin(3 * Math.PI * Math.min(1, (pack.time - t.lastBark) / 1.15)) **
         2;
       if (bite > 0.001) {
         body.rotation.y = t.facing;
-        body.translateZ(0.19 * bite);
+        body.translateZ(0.28 * bite);
       }
-      body.rotation.x = 0.16 * bite - 0.13 * bark;
+      body.rotation.x = 0.28 * bite - 0.25 * bark;
       if (dispute) {
-        const hop = Math.abs(Math.sin((t.displayUntil - pack.time) * 8));
-        body.rotation.y = t.facing;
-        body.rotation.x = -0.14 * hop;
-        if (t.display === "Scuffle") {
-          body.translateZ(0.14 * hop);
-          body.position.y += 0.1 * hop;
+        const remaining = t.displayUntil - pack.time;
+        const { leap, recoil, twist } = spar(remaining, t.challenger);
+        body.rotation.y = t.facing + 0.18 * twist;
+        body.rotation.x = -0.32 * leap + 0.16 * recoil;
+        body.rotation.z = 0.16 * twist;
+        const fighting = t.display === "Scuffle";
+        body.position.y += (fighting ? 0.34 : 0.12) * leap;
+        body.translateZ((fighting ? 0.22 : 0.09) * (leap - recoil));
+        if (
+          exchange(remaining, dt) &&
+          t.challenger === (Math.floor(remaining) % 2 === 0)
+        ) {
+          if (isCat(i)) mixer?.meow(i);
+          else mixer?.bark(i);
         }
       }
       body.scale.y =
         scale * ((rest ? 0.55 : 1) + 0.018 * Math.sin(3 * pack.time + i));
       if (t.arrived && !dispute) {
         if (t.action === "Sniff") {
-          body.rotation.x = 0.25 + 0.12 * Math.sin(pack.time * 9);
-          body.rotation.y = t.facing + 0.38 * Math.sin(pack.time * 2);
+          body.rotation.x = 0.35 + 0.2 * Math.sin(pack.time * 9);
+          body.rotation.y = t.facing + 0.75 * Math.sin(pack.time * 2);
         }
         if (t.action === "Survey")
           body.rotation.y = t.facing + 1.1 * Math.sin(pack.time * 1.2);
@@ -481,14 +490,14 @@ export function companions(
       const joy =
         dispute || t.defending || t.shelter || t.action === "Escape"
           ? 0
-          : t.delight * fade(age, 1.1 + 1.6 * t.delight);
+          : t.delight * fade(age, 3.5 + 3 * t.delight);
       const wag = joy ? Math.sin(age * (12 + 13 * t.delight)) : 0;
       tail.rotation.z =
         wag * joy * 1.35 + (1 - joy) * 0.25 * Math.sin(pack.time * 6);
       if (joy && !isCat(i)) {
-        body.rotation.z = 0.085 * joy * wag;
+        body.rotation.z = 0.17 * joy * wag;
         body.rotation.x -= 0.14 * joy;
-        body.position.y += 0.04 * joy * Math.abs(wag);
+        body.position.y += 0.1 * joy * Math.abs(wag);
       }
       tail.rotation.x = -d.fear * 2;
       if (isCat(i)) {
@@ -503,12 +512,12 @@ export function companions(
             dz = player.z - d.z,
             r = Math.hypot(dx, dz);
           if (!t.moving && r > 0.01 && r < 1.35 && player.deck === d.deck) {
-            const rub = fade(age, 1.6) * Math.min(1, t.delight * 1.65);
+            const rub = fade(age, rubSeconds) * Math.min(1, t.delight * 1.65);
             const turn = Math.atan2(dx, dz) + Math.PI / 2 - baseYaw[i];
             body.rotation.y += rub * Math.atan2(Math.sin(turn), Math.cos(turn));
             const lean =
               rub * Math.min(Math.max(0, r - 0.29), 0.24 + 0.62 * t.delight);
-            const brush = 0.16 * joy * rub * Math.sin(5 * age);
+            const brush = 0.25 * joy * rub * Math.sin(5 * age);
             body.position.x += (dx * lean + dz * brush) / r;
             body.position.z += (dz * lean - dx * brush) / r;
             body.rotation.z = 0.21 * joy * rub;
@@ -521,8 +530,8 @@ export function companions(
             t.action === "Lookout" ? pack.time - t.climbedAt : t.age;
           const amount = Math.min(
             1,
-            elapsed / 0.62,
-            Math.max(0, (refugeSeconds - elapsed) / 0.62),
+            elapsed / 1.15,
+            Math.max(0, (refugeSeconds - elapsed) / 1.15),
           );
           const f = amount * amount * (3 - 2 * amount);
           const dx = site.furniture.x - d.x,
@@ -531,7 +540,7 @@ export function companions(
           body.position.z += dz * f;
           body.rotation.y =
             Math.atan2(dx, dz) +
-            Math.PI * Math.min(1, Math.max(0, (elapsed - 0.55) * 2));
+            Math.PI * Math.min(1, Math.max(0, (elapsed - 1.05) * 2));
           if (site.kind === "tree") {
             body.position.y += 1.07 * f + 0.54 * Math.sin(Math.PI * f);
           } else {
@@ -548,6 +557,19 @@ export function companions(
     }
   }
   return {
+    fights() {
+      return pack.tasks.flatMap((t, i) =>
+        t.challenger && t.display === "Scuffle" && t.displayUntil > pack.time
+          ? [
+              pack.dogs[i].name +
+                " vs " +
+                pack.dogs[t.rival].name +
+                " · " +
+                (decks[pack.dogs[i].deck] ?? "Engineering"),
+            ]
+          : [],
+      );
+    },
     targets() {
       return pack.dogs.flatMap((d, i) =>
         pack.canPet(player, i)
@@ -567,7 +589,7 @@ export function companions(
     heart(name: string) {
       toast.textContent = "♥  " + name;
       toast.hidden = false;
-      until = pack.time + 2;
+      until = pack.time + 4;
     },
     visibility(levels: T.Group[]) {
       models.forEach(({ body }, i) => {

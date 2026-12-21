@@ -1,7 +1,7 @@
 import { type Position, tile } from "./ship.ts";
 import { type floor, flat } from "./dogRoutes.ts";
 
-export const refugeSeconds = 6;
+export const refugeSeconds = 12;
 type MapData = ReturnType<typeof floor>;
 export type Refuge = {
   entry: Position;

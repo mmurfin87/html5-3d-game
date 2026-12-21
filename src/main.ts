@@ -841,6 +841,10 @@ function render() {
   });
   cockpit.walls.greenhouseDoor.visible = factoryBody() && levels[2].visible;
   rear.base.visible = cockpit.walls.greenhouseDoor.visible;
+  const fightNotice=el("animalFight");
+  const fights=[...dogs.fights(),...chickens.fights()];
+  fightNotice.hidden=!fights.length;
+  if(fights.length)setText(fightNotice,fights.join("\n"));
   chickens.render(levels);
   dogs.visibility(levels);
   rear.top.visible = rear.base.visible &&

@@ -230,9 +230,9 @@ In **Edit layout**, paint **Chicken pen** tiles (CP) on any interior deck. Tiles
 
 ### Animal relationships and territory
 
-Proximity builds familiarity. Dogs learn trust and affection from company, shared naps, exploring together, protection and comfort after a scare. Repeated peaceful naps establish a favorite patch of home turf. A dog may guard it from a less trusted visitor or defend it against boarders. The claim fades with disuse. Warnings and brief scuffles can lead to retreat, a cooling-off period and later reconciliation. Confidence and sociability adjust at the change of day.
+Proximity builds familiarity. Dogs learn trust and affection from company, shared naps, exploring together, protection and comfort after a scare. Repeated peaceful naps establish a favorite patch of home turf. A dog may guard it from a less trusted visitor or defend it against boarders. The claim fades with disuse. Warnings and eight-second scuffles can lead to retreat, a cooling-off period and later reconciliation. Confidence and sociability adjust at the change of day.
 
-Chickens learn individual preferences from companionship, tending chicks, crowding and scuffles. Sociability and boldness can rise or fall within a limited range around inherited traits. Chicks and brooding hens are excluded from fights. Neither species suffers injuries from these disputes.
+Chickens learn individual preferences from companionship, tending chicks, crowding and scuffles. Sociability and boldness can rise or fall within a limited range around inherited traits. Chicks and brooding hens are excluded from fights. A banner names the fighting animals and their deck. Repeated calls and alternating lunges last through the encounter. Neither species suffers injuries from these disputes.
 
 **Pets → Export Behavior** includes event counts and recent experiences with before/after values. Each dog retains 24 events and the flock retains 48, plus 20 recent sound cues. Each journal uses seconds on its own simulation clock. A scuffle has two perspectives. Count the “Scuffle” entries to count incidents. New telemetry begins when a save first runs this version.
 
@@ -240,7 +240,7 @@ Chickens learn individual preferences from companionship, tending chicks, crowdi
 
 Miso, a friendly ginger tabby, starts in the Habitat. Soot, an independent charcoal cat, starts in the Greenhouse. Both roam, seek cozy naps, watch the flock from outside the pen and learn from their encounters with you, each other and the dogs. Cats retreat from nearby boarders. They meow on arrival when called and purr when petted.
 
-Energetic, curious dogs sometimes chase a nearby cat with a clear escape route. Cats leap onto cat trees or duck under tables, then emerge after six seconds. A call or boarding alert interrupts the chase. Each interior deck has a cat tree in the default layout. In the editor, place **Cat tree** or **Table** next to an open floor tile to create another escape spot.
+Energetic, curious dogs sometimes chase a nearby cat with a clear escape route. Cats leap onto cat trees or duck under tables, then emerge after twelve seconds. A call or boarding alert interrupts the chase. Each interior deck has a cat tree in the default layout. In the editor, place **Cat tree** or **Table** next to an open floor tile to create another escape spot.
 
 While walking, press **E** or tap **Pet [name]** for the closest available animal. Tap a specific animal directly with your weapon holstered to choose it in a group. You can reach over the pen fence to pet hens, chicks and the rooster. Focused switches and controls take priority over the pet prompt.
 

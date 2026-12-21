@@ -1,3 +1,4 @@
+import { fightSeconds, exchange } from "./animalDisplay.ts";
 import { response } from "./affection.ts";
 import { adjust, journal, record, validJournal } from "./experiences.ts";
 import { keepSleeping, restScore } from "./rest.ts";
@@ -281,7 +282,7 @@ function choose(f: Flock, b: Bird, night: boolean, run: Run, sound?: Sound) {
       b.truce = friend.truce = f.elapsed + 22;
       b.opponent = friend.id;
       friend.opponent = b.id;
-      b.fightUntil = friend.fightUntil = f.elapsed + 1.25;
+      b.fightUntil = friend.fightUntil = f.elapsed + fightSeconds;
       experience(f, b, friend, "Scuffle", -0.075, 0.045);
       experience(f, friend, b, "Driven away", -0.22, -0.12);
       start(b, "Chasing", friend, 1);
@@ -375,7 +376,11 @@ export function stepFlock(
     b.age += dt;
     const activity = b.fightUntil > f.elapsed ? "Scuffle" : b.action;
     b.activities[activity] = (b.activities[activity] ?? 0) + dt;
-    if (b.fightUntil > f.elapsed) continue;
+    if (b.fightUntil > f.elapsed) {
+      if (b.id < b.opponent && exchange(b.fightUntil - f.elapsed, dt))
+        sound?.("squawk", b);
+      continue;
+    }
     const waypoint = run.waypoint(b, b.goal);
     const d = distance(b, waypoint);
     if (d > 0.001) {
