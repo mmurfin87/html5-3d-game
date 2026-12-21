@@ -174,28 +174,28 @@ export function keyBank(root: T.Group) {
     node.add(outline);
     draws.push(()=>{outline.visible=!!focus && keys.get(focus)===key;});
   }
-  function radarRocker(parent:T.Group,y:number,title:string,selector:HTMLSelectElement,
+  function radarToggle(parent:T.Group,x:number,title:string,selector:HTMLSelectElement,
     choices:[string,string],labels:[string,string]) {
     const group=new T.Group();
     group.name="radar."+title;
-    group.position.set(-.232,y,0);
+    group.position.set(x,.055,0);
     parent.add(group);
     const canvas=document.createElement("canvas");
-    canvas.width=384; canvas.height=288;
+    canvas.width=240; canvas.height=450;
     const ctx=canvas.getContext("2d")!;
     const map=new T.CanvasTexture(canvas);
     map.colorSpace=T.SRGBColorSpace;
-    const face=new T.Mesh(new T.PlaneGeometry(.166,.124),new T.MeshBasicMaterial({map}));
-    group.add(face);
-    const paddle=new T.Mesh(new T.BoxGeometry(.136,.047,.025),new T.MeshStandardMaterial({color:0x435764}));
-    paddle.position.set(0,-.031,.018);
-    group.add(paddle);
-    const lights=[-1,1].map(side=>{
-      const lamp=new T.Mesh(new T.BoxGeometry(.04,.009,.003),new T.MeshBasicMaterial());
-      lamp.position.set(.045*side,0,.014);
-      paddle.add(lamp);
-      return lamp;
-    });
+    group.add(new T.Mesh(new T.PlaneGeometry(.08,.15),new T.MeshBasicMaterial({map})));
+    const socket=new T.Mesh(new T.BoxGeometry(.039,.058,.009),new T.MeshStandardMaterial({color:0x060d11}));
+    socket.position.set(0,-.013,.004);
+    group.add(socket);
+    const pivot=new T.Group();
+    pivot.name="toggle";
+    pivot.position.set(0,-.013,.01);
+    group.add(pivot);
+    const lever=new T.Mesh(new T.BoxGeometry(.025,.014,.039),new T.MeshStandardMaterial({color:0xffe7b7}));
+    lever.position.z=.017;
+    pivot.add(lever);
     const index=()=>selector.value===choices[1]?1:0;
     receiverControl(group,"weather",()=>title+" · "+selector.selectedOptions[0].text,()=>{
       selector.value=choices[1-index()];
@@ -206,23 +206,53 @@ export function keyBank(root: T.Group) {
       const selected=index();
       if(last===selected)return;
       last=selected;
-      paddle.rotation.y=selected ? .14 : -.14;
+      pivot.rotation.x=selected ? .68 : -.68;
       ctx.fillStyle="#0c1b21";
-      ctx.fillRect(0,0,384,288);
+      ctx.fillRect(0,0,240,450);
       ctx.textAlign="center";
       ctx.fillStyle="#ffe7b6";
+      ctx.font="bold 70px monospace";
+      ctx.fillText(title,120,68,222);
       ctx.font="bold 65px monospace";
-      ctx.fillText(title,192,62);
-      ctx.font="bold 54px monospace";
       labels.forEach((text,i)=>{
         ctx.fillStyle=i===selected?"#78ffbe":"#9db3bc";
-        ctx.fillText(text,96+i*192,130,176);
-        lights[i].material.color.setHex(i===selected?0x78ffbe:0x11252c);
+        ctx.fillText(text,120,i===0?145:425,222);
       });
       map.needsUpdate=true;
     });
   }
-  return {panelControl, radioDial, receiverControl, radarRocker, keys, update(target?:T.Object3D) {
+  function alarmButton(parent:T.Group,clear:HTMLButtonElement) {
+    const group=new T.Group();
+    group.name="radar.silence";
+    group.position.set(-.232,-.08,0);
+    parent.add(group);
+    group.add(new T.Mesh(new T.BoxGeometry(.166,.089,.012),new T.MeshStandardMaterial({color:0x11191d})));
+    const cap=new T.Mesh(new T.BoxGeometry(.15,.073,.021),new T.MeshStandardMaterial({color:0xb32322}));
+    cap.position.z=.016;
+    group.add(cap);
+    const canvas=document.createElement("canvas");
+    canvas.width=450; canvas.height=216;
+    const ctx=canvas.getContext("2d")!;
+    ctx.fillStyle="#ae2421";
+    ctx.fillRect(0,0,450,216);
+    ctx.fillStyle="#fff2d9";
+    ctx.font="bold 94px monospace";
+    ctx.textAlign="center";
+    ctx.fillText("SILENCE",225,94);
+    ctx.fillText("ALARM",225,191);
+    const map=new T.CanvasTexture(canvas);
+    map.colorSpace=T.SRGBColorSpace;
+    const face=new T.Mesh(new T.PlaneGeometry(.148,.071),new T.MeshBasicMaterial({map}));
+    face.position.z=.011;
+    cap.add(face);
+    let until=0;
+    receiverControl(group,"weather",()=>"Silence Alarm",()=>{
+      until=performance.now()+160;
+      clear.click();
+    });
+    draws.push(()=>{cap.position.z=performance.now()<until ? .006 : .016;});
+  }
+  return {panelControl, radioDial, receiverControl, radarToggle, alarmButton, keys, update(target?:T.Object3D) {
     focus = target;
     for (const draw of draws) draw();
   }};

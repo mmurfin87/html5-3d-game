@@ -68,37 +68,40 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   const radar=cockpit.barometer;
   function pointRadar(name,events,type="mouse") {
     const node=radar.getObjectByName(name);
-    const local=name.startsWith("radar.") ? new T.Vector3(0,-.031,.031) : new T.Vector3();
+    const local=name.startsWith("radar.") ? new T.Vector3(0,-.013,.02) : new T.Vector3();
     const p=node.localToWorld(local);
     click(p.x,p.z,p.y,events,type);
     return node;
   }
   walker.p.x=-2.23;
-  const rocker=pointRadar("radar.MODE",["pointermove"]);
+  const toggle=pointRadar("radar.MODE",["pointermove"]);
   ui.update(false);
-  assert.ok(rocker.children.some(child=>child instanceof T.Box3Helper && child.visible));
+  assert.ok(toggle.children.some(child=>child instanceof T.Box3Helper && child.visible));
   pointRadar("radar.MODE");
   assert.equal(mode.value,"wind");
   pointRadar("radar.RANGE",["pointerdown","pointerup","click"],"touch");
   assert.equal(range.value,"1500");
   assert.equal(changes,2);
   ui.update(false);
-  const paddle=rocker.children.find(child=>child.geometry?.type==="BoxGeometry");
-  assert.ok(paddle.rotation.y>0);
+  const paddle=toggle.getObjectByName("toggle");
+  const rangeToggle=radar.getObjectByName("radar.RANGE");
+  const width=rangeToggle.position.x-toggle.position.x+toggle.children[0].geometry.parameters.width;
+  assert.ok(Math.abs(width-.166)<1e-6);
+  assert.ok(paddle.rotation.x>0);
   mode.value="rain";
   ui.update(false);
-  assert.ok(paddle.rotation.y<0);
+  assert.ok(paddle.rotation.x<0);
   aim=armed=true;
   camera.position.set(-2.23,1.35,-8.2);
   for(const unit of cockpit.overhead.children)unit.rotation.x=.15;
-  for(const name of ["radar.MODE","radar.RANGE","cab.warningLamp"]) {
+  for(const name of ["radar.MODE","radar.RANGE","radar.silence","cab.warningLamp"]) {
     pointRadar(name,["pointermove"]);
     ui.update(false);
     assert.ok(ui.useFocusedControl(),name);
   }
   assert.equal(mode.value,"wind");
   assert.equal(range.value,"6000");
-  assert.equal(clears,1);
+  assert.equal(clears,2);
   assert.equal(changes,4);
   aim=armed=false;
   camera.position.set(-1.5,5.081,-6.3035);
@@ -559,6 +562,8 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   camera.lookAt(radar.getWorldPosition(new T.Vector3()));
   pointRadar("radar.MODE");
   assert.equal(mode.value,"rain");
+  pointRadar("radar.silence",["pointerdown","pointerup","click"],"touch");
+  assert.equal(clears,3);
   pointRadar("weather.display",["pointermove"]);
   ui.update(false);
   assert.ok(ui.useFocusedControl());

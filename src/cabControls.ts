@@ -429,10 +429,11 @@ export function cabControls(
     rotary:{min:-span,max:span,angle:()=>span*(radio.sound.volume/50-1),
       turn:a=>setVolume(50*(1+a/span))},
   });
-  bank.radarRocker(cockpit.barometer,.067,"MODE",el("radarMode") as HTMLSelectElement,
+  bank.radarToggle(cockpit.barometer,-.275,"MODE",el("radarMode") as HTMLSelectElement,
     ["rain","wind"],["PREC","VEL"]);
-  bank.radarRocker(cockpit.barometer,-.067,"RANGE",el("radarRange") as HTMLSelectElement,
+  bank.radarToggle(cockpit.barometer,-.189,"RANGE",el("radarRange") as HTMLSelectElement,
     ["6000","1500"],["6 km","1.5 km"]);
+  bank.alarmButton(cockpit.barometer,el("radarClear") as HTMLButtonElement);
   bank.receiverControl(cockpit.beacon,"weather",()=>el("radarClear").textContent||"Clear siren & light",
     ()=>el("radarClear").click());
   bank.receiverControl(cockpit.barometer.getObjectByName("weather.display")!,"weather",
