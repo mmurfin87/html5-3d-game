@@ -80,7 +80,7 @@ test("moving across detail boundaries keeps every slot paired with its mesh",()=
     let total=0;
     for(const b of tracks.batches){
       const geo=patchGeometry(b);
-      assert.equal(geo.index.count/3,2*b.n*b.n+2+(b.n===8?64:0));
+      assert.equal(geo.index.count/3,2*(b.n+1)**2);
       const normals=geo.attributes.normal;
       for(let j=0;j<normals.count;j++) assert.equal(normals.getY(j),1);
       for(let i=0;i<b.count;i++){
@@ -225,4 +225,27 @@ test("dogs and cats use the player's snow pace and stop at the same depth",()=>{
     for(const depth of [.05,.5,1])
       assert.ok(Math.abs(distance(depth)-clear*snowPace(depth))<1e-9);
   }
+});
+
+test("compressed snow crosses tile edges, corners and detail transitions",()=>{
+  const tracks=new GroundTracks();
+  const ground={mass:10,depth:.1};
+  tracks.update(ground,0);
+  for(const x of [0,1,9,10,27,28]) for(const z of [0,1]){
+    tracks.step({x,z},0,.1);
+    const b=x<10 ? tracks.near : x<28 ? tracks.middle : tracks.far;
+    const slot=tracks.slots[(z+height/2)*width+x+width/2]-1;
+    assert.ok(slot>=0);
+    b.samples.fill(x%2 ? 64 : 32,slot*b.n*b.n,(slot+1)*b.n*b.n);
+  }
+  for(const x of [0,9,27]){
+    const seam=x+.5;
+    for(const z of [.15,.25,.5,.75]){
+      const depth=tracks.depthAt(seam,z);
+      assert.ok(depth<ground.depth);
+      assert.ok(Math.abs(depth-tracks.depthAt(seam-1e-8,z))<1e-7);
+    }
+  }
+  assert.equal(tracks.depthAt(-.5,0),ground.depth);
+  assert.equal(tracks.depthAt(.5,.5),ground.depth-.065*80/128);
 });

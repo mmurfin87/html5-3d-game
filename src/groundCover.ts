@@ -3,40 +3,16 @@ import {snowTerrainGLSL,type Land} from "./relief.ts";
 import * as T from "three";
 import {width,height,type GroundTracks,type Patches} from "./groundTracks.ts";
 
-// A fixed-height perimeter meets flat snow and every neighbouring LOD
-// without stitching. Interior vertices sample the actual cell centres.
+// Keep sample centres and add a shared vertex at each edge crossing.
 export function patchGeometry(b:Patches){
   const n=b.n,geo=new T.InstancedBufferGeometry();
   const points:number[]=[],indices:number[]=[];
-  for(let r=0;r<n;r++) for(let c=0;c<n;c++){
-    const k=r*n+c;
-    points.push((c+.5)/n-.5,0,(r+.5)/n-.5);
-    if(c && r) indices.push(k-n-1,k-1,k,k,k-n,k-n-1);
-  }
-  const rim=n*n;
-  points.push(-.5,0,-.5,.5,0,-.5,.5,0,.5,-.5,0,.5);
-  const corners=[0,n-1,rim-1,rim-n],steps=[1,n,-1,-n];
-  for(let side=0;side<4;side++){
-    let a=rim+side,k=corners[side];
-    const d=steps[side];
-    // Short rim triangles keep the sides of close prints local.
-    if(n===8){
-      const corner=a;
-      for(let j=0;j<n;j++){
-        const next=points.length/3;
-        points.push(side===1 ? .49 : side===3 ? -.49 : points[k*3],0,
-                    side===0 ? -.49 : side===2 ? .49 : points[k*3+2]);
-        indices.push(a,k,next);
-        if(j) indices.push(corner,a,next);
-        if(j<n-1) indices.push(next,k,k+d);
-        a=next;
-        if(j<n-1) k+=d;
-      }
-      indices.push(corner,a,rim+(side+1)%4);
-    } else {
-      for(let i=0;i<n-1;i++,k+=d) indices.push(a,k,k+d);
-    }
-    indices.push(a,k,rim+(side+1)%4);
+  const axis=(i:number)=>Math.max(-.5,Math.min(.5,(i-.5)/n-.5));
+  const stride=n+2;
+  for(let r=0;r<stride;r++) for(let c=0;c<stride;c++){
+    const k=r*stride+c;
+    points.push(axis(c),0,axis(r));
+    if(c && r) indices.push(k-stride-1,k-1,k,k,k-stride,k-stride-1);
   }
   geo.setAttribute("position",new T.Float32BufferAttribute(points,3));
   geo.setAttribute("centerXZ",new T.InstancedBufferAttribute(b.centers,2));
@@ -93,7 +69,7 @@ export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTextur
   const snow=new T.Vector4();
   function material(b?:Patches,map?:T.DataTexture){
     const mat=new T.MeshLambertMaterial({color:0xe3f0ff,flatShading:true});
-    const count=b ? b.n*b.n : 0;
+    const stride=b ? b.n+2 : 0,count=stride*stride;
     mat.customProgramCacheKey=()=>"terrain"+count+!!land;
     mat.onBeforeCompile=shader=>{
       if(land) {
@@ -104,8 +80,8 @@ export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTextur
       shader.uniforms.snow={value:snow};
       shader.uniforms.grain={value:grain};
       if(map) shader.uniforms.field={value:map};
-      const common="uniform vec4 snow; varying vec3 groundUV;\n";
-      shader.vertexShader=common+(land?snowTerrainGLSL:"")+(b ? "attribute vec2 centerXZ; uniform sampler2D field;\n" : "attribute vec4 bounds;\n")+
+      const common="uniform vec4 snow; varying vec3 groundUV; varying vec3 basePosition; varying vec2 slope;\n";
+      shader.vertexShader=common+(land?snowTerrainGLSL:"")+(b ? "attribute vec2 centerXZ; uniform highp sampler2D field; float sampleHeight(int k){return texelFetch(field,ivec2(k%256,k/256),0).r/128.;}\n" : "attribute vec4 bounds;\n")+
         shader.vertexShader.replace("#include <begin_vertex>",`
           #include <begin_vertex>
           float relief=0.;
@@ -113,11 +89,18 @@ export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTextur
             transformed.xz+=centerXZ;
             transformed.z+=snow.z;
             transformed.y=abs(centerXZ.x)<=10. || abs(centerXZ.x+28.)<=10. ? -4.444 : -4.499;
-            if(gl_VertexID<${count}){
-              int k=gl_InstanceID*${count}+gl_VertexID;
-              relief=(texelFetch(field,ivec2(k%256,k/256),0).r*255.-128.)/128.;
-            }
+            int k=gl_InstanceID*${count}+gl_VertexID;
+            relief=sampleHeight(k);
+            int col=gl_VertexID%${stride}, row=gl_VertexID/${stride};
+            int left=min(col,1), right=min(${stride-1}-col,1);
+            int back=min(row,1), ahead=min(${stride-1}-row,1);
+            vec2 delta=vec2(sampleHeight(k+right)-sampleHeight(k-left),
+                            sampleHeight(k+ahead*${stride})-sampleHeight(k-back*${stride}));
+            vec2 span=vec2(col==0 || col==${stride-1} ? .5 : col==1 || col==${stride-2} ? 1.5 : 2.,
+                           row==0 || row==${stride-1} ? .5 : row==1 || row==${stride-2} ? 1.5 : 2.);
+            slope=delta*${stride-2}./span;
           ` : `
+            slope=vec2(0.);
             transformed.xz=mix(bounds.xz,bounds.yw,position.xz)-.5;
             transformed.z+=snow.z;
             bool road=abs(bounds.x)<=10. || abs(bounds.x+28.)<=10.;
@@ -129,13 +112,16 @@ export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTextur
             vec2 mapXZ=(toMap*vec4(transformed,1.)).xz;
             transformed.y=-4.39+${verticalScale.toFixed(8)}*(landY(mapXZ)-landY(toMap[3].xz));
           ` : ""}
+          basePosition=transformed;
           transformed.y+=snow.x+relief*min(.12/1.8,snow.x*.65);
           groundUV=vec3(transformed.xz,relief);
         `);
       shader.fragmentShader=common+"uniform sampler2D grain;\n"+
         shader.fragmentShader.replace("#include <normal_fragment_begin>",`
           #include <normal_fragment_begin>
-          normal=normalize(mix(normal,viewMatrix[1].xyz,.4));
+          vec3 base=normalize(cross(dFdx(basePosition),dFdy(basePosition)));
+          base.xz-=slope*base.y*min(.12/1.8,snow.x*.65);
+          normal=normalize(mix(mat3(viewMatrix)*normalize(base),viewMatrix[1].xyz,.4));
         `).replace("#include <color_fragment>",`
           #include <color_fragment>
           vec2 p=groundUV.xy-vec2(0.,snow.w);
@@ -153,12 +139,14 @@ export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTextur
   flat.receiveShadow=true;
   scene.add(flat);
   const layers=tracks.batches.map(b=>{
-    const map=new T.DataTexture(b.samples,256,b.samples.length/256,T.RedFormat);
+    const rows=Math.ceil(b.centers.length/2*(b.n+2)**2/256);
+    const data=new Float32Array(rows*256);
+    const map=new T.DataTexture(data,256,rows,T.RedFormat,T.FloatType);
     const geo=patchGeometry(b),mesh=new T.Mesh(geo,material(b,map));
     mesh.frustumCulled=false;
     mesh.receiveShadow=true;
     scene.add(mesh);
-    return {b,map,geo,mesh};
+    return {b,map,geo,mesh,data};
   });
   return (depth:number,distance:number)=>{
     land?.snowCover(depth);
@@ -168,10 +156,22 @@ export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTextur
       rows.rebuild();
       tracks.changed=false;
     }
-    for(const {b,map,geo,mesh} of layers){
+    // A change can affect the corners of a neighbouring detail level.
+    const refresh=tracks.batches.some(b=>b.dirty);
+    for(const {b,map,geo,mesh,data} of layers){
       mesh.visible=flat.visible && b.count>0;
       geo.instanceCount=b.count;
-      if(!b.dirty || !mesh.visible) continue;
+      if(!refresh || !flat.visible) continue;
+      b.dirty=false;
+      if(!b.count) continue;
+      const n=b.n;
+      let k=0;
+      for(let i=0;i<b.count;i++){
+        const x=b.centers[2*i],z=b.centers[2*i+1];
+        for(let r=-1;r<=n;r++) for(let c=-1;c<=n;c++){
+          data[k++]=tracks.vertex(x,z,n,c,r);
+        }
+      }
       // Compaction and snowfall change samples without moving the patches.
       if(b.centersDirty){
         const centers=geo.getAttribute("centerXZ") as T.InstancedBufferAttribute;
@@ -181,7 +181,6 @@ export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTextur
         b.centersDirty=false;
       }
       map.needsUpdate=true;
-      b.dirty=false;
     }
   };
 }

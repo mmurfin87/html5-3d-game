@@ -223,6 +223,40 @@ export class GroundTracks {
     }
   }
 
+  // Return the closest sample in a tile touching this edge or corner.
+  // Missing tiles are rendered by a single flat run, so pin their edges.
+  private adjoining(x:number,z:number,u:number,v:number){
+    if(x< -width/2 || x>=width/2 || z< -height/2 || z>=height/2) return NaN;
+    const slot=this.slots[index(x,z)];
+    if(!slot) return NaN;
+    const b=this.batch(x,z),n=b.n;
+    return b.samples[(slot-1)*n*n+Math.min(n-1,Math.floor(v*n))*n+Math.min(n-1,Math.floor(u*n))]-128;
+  }
+
+  private corner(x:number,z:number){
+    const sum=this.adjoining(x-1,z-1,1,1)+this.adjoining(x,z-1,0,1)
+      +this.adjoining(x-1,z,1,0)+this.adjoining(x,z,0,0);
+    return Number.isNaN(sum) ? 0 : sum/4;
+  }
+
+  // Both sides evaluate in the same order. Different resolutions share
+  // a straight segment between corners to avoid cracks at T-junctions.
+  vertex(x:number,z:number,n:number,c:number,r:number){
+    const edgeX=c<0 || c>=n,edgeZ=r<0 || r>=n;
+    if(!edgeX && !edgeZ) return this.batch(x,z).samples[(this.slots[index(x,z)]-1)*n*n+r*n+c]-128;
+    if(c>=n) x++;
+    if(r>=n) z++;
+    if(edgeX && edgeZ) return this.corner(x,z);
+    const t=((edgeX ? r : c)+.5)/n;
+    const a=x-Number(edgeX),b=z-Number(edgeZ);
+    if(this.batch(a,b)!==this.batch(x,z)){
+      return (1-t)*this.corner(x,z)+t*this.corner(x+Number(edgeZ),z+Number(edgeX));
+    }
+    const sum=edgeX ? this.adjoining(a,b,1,t)+this.adjoining(x,z,0,t)
+                    : this.adjoining(a,b,t,1)+this.adjoining(x,z,t,0);
+    return Number.isNaN(sum) ? 0 : sum/2;
+  }
+
   depthAt(px:number,pz:number){
     const depth=this.ground?.depth ?? 0;
     pz-=this.scroll;
@@ -233,10 +267,7 @@ export class GroundTracks {
     const b=this.batch(x,z),n=b.n;
     const u=(px-x+.5)*n-.5,v=(pz-z+.5)*n-.5;
     const a=Math.floor(u),r=Math.floor(v);
-    // Interpolate across the two triangles between sample centres. At
-    // the outer half-sample the surface returns to the shared flat rim.
-    const sample=(c:number,row:number)=>c<0 || row<0 || c>=n || row>=n
-      ? 0 : b.samples[(slot-1)*n*n+row*n+c]-128;
+    const sample=(c:number,row:number)=>this.vertex(x,z,n,c,row);
     const fx=a<0 ? 2*u+1 : a===n-1 ? 2*(u-a) : u-a;
     const fz=r<0 ? 2*v+1 : r===n-1 ? 2*(v-r) : v-r;
     const relief=sample(a,r)*(1-Math.max(fx,fz))+sample(a+1,r+1)*Math.min(fx,fz)
