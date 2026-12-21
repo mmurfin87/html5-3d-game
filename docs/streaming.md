@@ -81,7 +81,7 @@ After `node scripts/road-tiles.mjs`, run `node scripts/check-tampa.mjs` to repla
 
 ## I-4 corridor
 
-Open `/?route=i4west` to travel from Kissimmee to Tampa. The camper starts on westbound US 192 and plans to southbound I-275. The selected route goes through Celebration, SR 417 and I-4 north of central Lakeland. The corridor also includes the I-4 approach from downtown Orlando. Older Orlando and Tampa links open the Florida drive. Retired map saves remain in local storage and are separate from the corridor slots.
+Open `/?route=i4west` to start the homeship northbound on Florida’s Turnpike near St. Cloud toward I-4. The Kissimmee to Tampa regression drive goes through Celebration, SR 417 and I-4 north of central Lakeland. The corridor also includes the I-4 approach from downtown Orlando. Older Orlando and Tampa links open the Florida drive. Retired map saves remain in local storage and are separate from the corridor slots.
 
 The source file `scripts/i4.blocks` uses the same Geofabrik Florida snapshot, ODbL attribution and USGS source as Tampa. Regenerate it with `node scripts/i4-source.mjs /path/to/archive`. Road coverage follows I-4 and US 192 with two neighboring tiles on each side and an extension to I-275. Scenery uses a one-tile margin. This is a strip map and local side streets can end at its edges.
 

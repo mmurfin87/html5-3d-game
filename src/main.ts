@@ -113,6 +113,11 @@ const sky = atmosphere(scene,!!land),
 const tracks=new GroundTracks(footprints);
 const deposits=snowCover(scene,tracks,cars,land);
 const journey = new Journey();
+const departure=atlas?.starts.northbound;
+if(departure){
+  journey.street=departure.street;
+  journey.distance=departure.distance;
+}
 // Fresh journeys are already underway. Loading replaces all four drive settings.
 journey.stepsRequestedUp = true;
 journey.stairLift = 1;
@@ -1402,15 +1407,15 @@ function applyLayout(plan:Layout){
   }
 }
 if(mappedRoad?.preload) await mappedRoad.preload(journey);
-const startVehicle=atlas ? "van" : new URLSearchParams(location.search).get("vehicle");
+const startVehicle=atlas ? "homeship" : new URLSearchParams(location.search).get("vehicle");
 if(startVehicle==="van" || startVehicle==="semi"){
   applyLayout(startVehicle==="semi" ? semiLayout() : camperVan());
   Object.assign(player,{x:0,z:-7,deck:0});
   journey.lateral=laneCenter(journey.street,journey.distance);
 }
-if(atlas){
+if(departure){
   introSeconds=null;
-  const route=await requestDestination(journey,true,atlas.starts.transfer.goal)
+  const route=await requestDestination(journey,true,departure.goal)
     .catch(error=>console.warn("Trip unavailable",error));
   if(!route) journey.command("stop");
 }

@@ -213,7 +213,7 @@ Each per-frame value includes mean, 95th percentile and peak. Simulation include
 Use **Menu → Map → Start drive**. Save first. Each map keeps its own three local save slots.
 
 - [Straight highway](https://mmurfin87.github.io/html5-3d-game/) is the original endless road and the default.
-- [Florida · OpenStreetMap](https://mmurfin87.github.io/html5-3d-game/?route=i4west) starts the camper van in Kissimmee with autopilot set for Tampa via Lakeland. The map includes the I-4 approach to downtown Orlando. Side streets end at the edges of the corridor.
+- [Florida · OpenStreetMap](https://mmurfin87.github.io/html5-3d-game/?route=i4west) starts the homeship northbound on Florida’s Turnpike near St. Cloud, heading toward I-4. The map includes the corridor through Lakeland to Tampa and the I-4 approach to downtown Orlando. Side streets end at the edges of the corridor.
 
 Choose **Menu → Infinite power** to keep the battery full. Breakers and safety interlocks still work.
 

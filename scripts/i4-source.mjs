@@ -18,10 +18,11 @@ async function scan(layer,include,visit){
 }
 // Trace both carriageways and keep a shoulder of adjacent cells.
 const path=new Set();
-await scan("roads",(x,z)=>x>=-214&&x<=10&&z>=-60&&z<=79,(b,x,z)=>{
+await scan("roads",(x,z)=>x>=-214&&x<=25&&z>=-60&&z<=79,(b,x,z)=>{
  for(const run of vectorRuns(inflateSync(b.subarray(16)))){
   const t=new TextDecoder().decode(run.tags);
   if(/(?:^|,)ref=(I%20%4|US%20%192)(,|$)/.test(t)) path.add(x+","+z);
+  if(x>=-21 && z<=20 && /(?:^|,)(?:unsigned_)?ref=SR%20%91(,|$)/.test(t)) path.add(x+","+z);
  }
 });
 for(let x=-208;x<=-190;x++)for(let z=69;z<=73;z++)path.add(x+","+z);
