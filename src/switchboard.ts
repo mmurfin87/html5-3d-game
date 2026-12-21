@@ -74,7 +74,7 @@ export function switchboard(j: Journey) {
         rect(x-5,y-1,10,2,ink);
       }
     }
-    function drawCell(cell:Cell,i:number,state:string,aimed:boolean) {
+    function drawCell(cell:Cell,i:number,state:string,aimed:boolean,reading:string) {
       const {x,y,w,h,label,id}=cell;
       const mini=h<200;
       const color=state==="Connected"?"#65f8a9":state==="Tripped"||state==="Device fault"?
@@ -83,46 +83,60 @@ export function switchboard(j: Journey) {
       rect(x-w/2+5,y-h/2+5,w-10,h-10,"#273033");
       rect(x-w/2+10,y-h/2+11,w-20,mini?32:46,factory?"#c0d6d5":"#e5cda1");
       text(label,x,y-h/2+(mini?36:45),factory?38:mini?26:22,ink);
-      rect(x-w*.2,y-h*.22,w*.4,h*.48,"#080e10");
-      const lampY=y+h/2-(mini?46:65);
+      const meterY=y-h/2+(mini?46:64), meterH=mini?29:factory?53:40;
+      rect(x-w/2+9,meterY,w-18,meterH,"#060f12");
+      const digits=reading.startsWith("+")?"#80ffca":reading==="0 W"?"#99acaf":"#ffcc76";
+      c.font="bold "+(factory?35:mini?20:22)+"px monospace";
+      c.fillStyle=digits;
+      c.fillText(reading,x,meterY+meterH*.74,w-26);
+      const pivot=y+(mini?22:29), travel=mini?17:31;
+      rect(x-w*.2,pivot-travel-16,w*.4,2*travel+32,"#080e10");
+      const lampY=y+h/2-(mini?40:57);
       c.shadowColor=color; c.shadowBlur=16;
       rect(x-w*.26,lampY,w*.52,11,color); c.shadowBlur=0;
       const short=state==="Connected"?"ON":state==="Tripped"?"TRIP":state==="Isolated"?"OFF":state.toUpperCase();
       text(short,x,y+h/2-14,mini?19:factory?36:18,color);
       const pos = j.trips[id] ? 0 : j.circuits[id] ? 1 : -1;
-      const gripY=height+(384-y+pos*h*.115)*scale;
+      const gripY=height+(384-pivot+pos*travel)*scale;
       const gripX=centre+(512-x)*scale;
       const width=w*scale*(factory ? .48 : .72);
       for(let n=0;n<3;n++) {
         const offset=n===0?0:n===1?-1:1;
-        const matrix=new T.Matrix4().makeScale(n?width*.12:width,n ? .075 : mini ? .044 : .071,n ? .065 : .052);
-        matrix.setPosition(gripX+offset*width*.36,gripY,faceZ-(n ? .035 : .083));
+        const matrix=new T.Matrix4().makeScale(n?width*.12:width,mini ? .035 : .062,n ? .032 : .028);
+        matrix.setPosition(gripX+offset*width*.36,gripY,faceZ-(n ? .017 : .046));
         levers.setMatrixAt(i*3+n,matrix);
         levers.setColorAt(i*3+n,new T.Color(n?0x97a2a0:id==="main"?0xe54123:factory?0xebae42:0xe8972d));
       }
     }
-    let last="", lastLine="", nextMeter=0;
+    let last="", lastSwitches="", nextMeter=0;
     function refresh(bus:Journey["bus"], aim?:Cell) {
       const states=cells.map(cell=>j.breakerState(cell.id,bus.auxiliary));
-      const fault=j.trips.main;
-      const line=fault?"F01  OVERLOAD   "+j.peakFaultKW.toFixed(2)+" kW":
-        !j.mainOnline?"F02  MAIN OPEN":bus.load.toFixed(1)+" / "+mainRating+" kW     BAT "+j.batteryLabel+"%";
-      // Throttle meter repaints, but apply aim and switch changes immediately.
-      const now = performance.now();
-      if (factory && (now >= nextMeter || fault || !j.mainOnline || !lastLine || lastLine.startsWith("F"))) {
-        lastLine = line;
-        nextMeter = now + 250;
-      }
-      const key = states.join() + (aim?.id ?? "") + lastLine;
+      const switches=states.join()+"|"+(aim?.id ?? "");
+      const now=performance.now();
+      if (switches===lastSwitches && now<nextMeter) return;
+      lastSwitches=switches;
+      nextMeter=now+250;
 
+      const loads:Record<string,number>={...bus.delivered,main:bus.load};
+      const readings=cells.map(({id})=>{
+        const source=id==="solar" || id.includes(".pv.");
+        const kw=source ? (id==="solar"?bus.solar:j.sectionKW(id)) : loads[id];
+        const watts=Math.round(kw*1000);
+        if (!watts) return "0 W";
+        return (source?"+":"−")+(watts<1000?watts+" W":kw.toFixed(2)+" kW");
+      });
+      const fault=j.trips.main;
+      const line=!factory?"":fault?"F01  OVERLOAD   "+j.peakFaultKW.toFixed(2)+" kW":
+        !j.mainOnline?"F02  MAIN OPEN":bus.load.toFixed(1)+" / "+mainRating+" kW     BAT "+j.batteryLabel+"%";
+      const key=switches+line+readings.join();
       if (key===last) return;
       last=key;
       base();
-      cells.forEach((cell,i)=>drawCell(cell,i,states[i],aim===cell));
+      cells.forEach((cell,i)=>drawCell(cell,i,states[i],aim===cell,readings[i]));
       if(factory) {
         rect(36,520,952,174,"#081819");
         const color=fault?"#ff764a":accent;
-        text(lastLine,512,586,44,color);
+        text(line,512,586,44,color);
         for(let i=0;i<32;i++) rect(66+28*i,619,22,40,
           fault||i<bus.load/mainRating*32 ? i>26?"#ff734a":color:"#213a3c");
       }

@@ -26,12 +26,12 @@ export function connectedCircuits(): Record<string, boolean> {
   return Object.fromEntries([...ids, ...wings.flatMap(w => w.sections)].map(id => [id, true]));
 }
 
-export function solarFraction(power: Record<string, boolean>, cover: readonly number[]) {
+export function solarFraction(power: Record<string, boolean>, cover: readonly number[], section?: string) {
   if (!power.solar) return 0;
   let count = 0, index = 0;
   for (const wing of wings)
     for (const id of wing.sections) {
-      if (power[id]) count += 1 - cover[index];
+      if (power[id] && (!section || id === section)) count += 1 - cover[index];
       index++;
     }
   return count / (wings.length * sectionCount);

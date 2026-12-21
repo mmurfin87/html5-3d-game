@@ -177,12 +177,14 @@ export class Journey {
   get daylight() {
     return this.hour >= this.sunrise && this.hour < this.sunset;
   }
-  get solar() {
+  get solar() { return this.solarOutput(); }
+  private solarOutput(section?: string) {
     return this.extension === 1 && this.daylight
-      ? (this.#sun ? this.#sun.irradiance / 1000 : Math.sin(((this.hour - 6) * Math.PI) / 12)) * 1.6 * solarFraction(this.effective, this.#cover)
+      ? (this.#sun ? this.#sun.irradiance / 1000 : Math.sin(((this.hour - 6) * Math.PI) / 12)) * 1.6 * solarFraction(this.effective, this.#cover, section)
       : 0;
   }
   get storedKWh() { return capacityKWh * this.charge / 100; }
+  sectionKW(id: string) { return this.solarOutput(id) * kwPerPercentPerSecond; }
   get generationKW() { return this.solar * kwPerPercentPerSecond; }
   get driveKW() { return this.draw * kwPerPercentPerSecond + this.#accelerationKW; }
   get bus() {
