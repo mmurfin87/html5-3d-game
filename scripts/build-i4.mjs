@@ -1,0 +1,13 @@
+import {createHash} from "node:crypto";
+import {readFile} from "node:fs/promises";
+globalThis.location={search:"?route=i4west"};
+const {buildDistrict}=await import("./district.mjs");
+const {packets}=await import("./edge-packets.mjs");
+const {publishElevation}=await import("./elevation-tiles.mjs");
+const {publish}=await import("./road-tiles.mjs");
+const source="scripts/i4.blocks",root="public/maps/i4west";
+const district=await buildDistrict(source,["39198909@0","47156128@0"]);
+console.log(district.roads.length,"corridor runs");
+const id=createHash("sha256").update("i4-v1").update(await readFile(source)).digest("hex").slice(0,16);
+await publishElevation(root,district.heights);
+await publish(root,id,await packets(district.tiles,district),district.scenery,district.origin,[]);

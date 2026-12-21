@@ -1,16 +1,17 @@
 // Keep the original highway and Beatty save namespace compatible. Load
 // only the selected street network, including when running offline tests.
 const requested = new URLSearchParams(globalThis.location?.search).get("route");
-export const region = requested==="tampa" ? "tampa" : requested==="orlando" ? "orlando"
+export const region = requested==="i4west" ? "i4west" : requested==="tampa" ? "tampa" : requested==="orlando" ? "orlando"
   : requested==="breckenridge" || requested==="breckinridge" ? "breckenridge"
   : requested==="beatty" ? "beatty" : "highway";
 export const floridaStarts=["offramp","onramp","interchange","downtown","stcloud","i4","turnpike"];
 const start=new URLSearchParams(globalThis.location?.search).get("start") || "";
 export const floridaStart=region==="orlando" && floridaStarts.includes(start) ? start : "";
-export const city = region==="tampa" || region==="orlando" || region==="breckenridge";
-export const place = region==="tampa" ? "I-4 → I-275 · Tampa, FL" : region==="orlando" ? "Kissimmee → Orlando, FL" :
+export const districtDrive=region==="tampa" || region==="i4west";
+export const city = districtDrive || region==="orlando" || region==="breckenridge";
+export const place = region==="i4west" ? "Kissimmee → Lakeland → Tampa" : region==="tampa" ? "I-4 → I-275 · Tampa, FL" : region==="orlando" ? "Kissimmee → Orlando, FL" :
   region==="breckenridge" ? "Breckenridge, CO" : "Beatty, NV";
-export const streaming=region==="tampa" || region==="orlando" && new URLSearchParams(globalThis.location?.search).get("stream")==="1";
+export const streaming=districtDrive || region==="orlando" && new URLSearchParams(globalThis.location?.search).get("stream")==="1";
 type Start={street:number;distance:number};
 export type Atlas={root:string;version:string;size:number;keys:string[];origin:[string,number,number];junction:number;
   chart:{key:string;name:string;kind:string;length:number;line:[number,number][]}[];

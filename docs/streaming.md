@@ -69,7 +69,7 @@ The I-4 interchange window contains water polygons but no building or tree sampl
 
 ## Tampa district from the Florida archive
 
-Open `/?route=tampa` or select Tampa to drive west on I-4 and transfer onto southbound I-275 in the van. The game computes the itinerary at startup. The paper map, saves, terrain, road batches and routing requests use the Tampa district. This extract is separate from Orlando. Roads end at the outermost included original nodes. There is no connecting drive between the two districts yet.
+Open `/?route=tampa` or select Tampa to drive west on I-4 and transfer onto southbound I-275 in the van. The game computes the itinerary at startup. The paper map, saves, terrain, road batches and routing requests use the Tampa district. This extract is separate from Orlando. Roads end at the outermost included original nodes. Use the I-4 corridor map below for through travel.
 
 The input `scripts/tampa.blocks` contains selected zlib blocks from the Florida sizing archive, packaged using MessagePack. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), distributed under ODbL 1.0, from [Geofabrik Florida](https://download.geofabrik.de/north-america/us/florida.html) snapshot 2026-12-20. Terrain comes from USGS 3DEP 1 arc second samples resampled onto the archive’s 75 m grid. To reproduce the input with the same archive, run `node scripts/extract-florida.mjs /path/to/archive`. Only the selected blocks are required by the normal build.
 
@@ -78,3 +78,15 @@ The extractor takes a 17 by 11 window of 512 m road and scenery blocks with addi
 Bridge tags select raised road sections, with positive layers capped at two and a default of one. Lane counts use OSM tags or estimates. The builder propagates approach heights through connected nodes and generates deck collision spans and supports. These are gameplay estimates. The planner accounts for direction but does not resolve turn restrictions or guarantee vehicle clearance.
 
 After `npm run build`, run `node scripts/check-tampa.mjs` to replay the complete transfer against generated terrain, streamed building footprints and deck clearances. The test rejects requests outside Tampa and checks that navigation uses the routing directory, follows a motorway ramp, crosses multiple windows and arrives on I-275.
+
+## I-4 corridor
+
+Open `/?route=i4west` to travel from Kissimmee to Tampa. The camper starts on westbound US 192 and plans to southbound I-275. The selected route goes through Celebration, SR 417 and I-4 north of central Lakeland. The corridor also includes the I-4 approach from downtown Orlando. The standalone city maps retain their own save slots and coverage. Use the corridor map for continuous driving between cities.
+
+The source file `scripts/i4.blocks` uses the same Geofabrik Florida snapshot, ODbL attribution and USGS source as Tampa. Regenerate it with `node scripts/i4-source.mjs /path/to/archive`. Road coverage follows I-4 and US 192 with two neighboring tiles on each side and an extension to I-275. Scenery uses a one-tile margin. This is a strip map and local side streets can end at its edges.
+
+The build compiles all districts together with the archive’s Kissimmee origin and 75 m USGS grid. It indexes each source way by its original node ordinals across all selected blocks before deriving curves and approach grades. No runtime origin switch, city reload or synthetic road connector is required. Routing uses the same shared nodes across 4,096 m regions. The westbound grid has 1,985 columns and 1,473 rows. Streaming retains the same 7 by 7 road window and 13 by 13 terrain mesh limit as the shorter drives. The chart and current itinerary remain in memory. Planning temporarily loads routing data along the selected path.
+
+After building, run `node --expose-gc scripts/check-i4.mjs dist` for the full headless drive. The replay waits for each new window, checks ownership and position continuity, compares ground plus deck height, and drives with the game's road meshes, buildings and collision checks enabled. The sampled heap is Node’s live JavaScript heap after collection. Geometry counts sum scene attribute and index byte lengths. Neither measures GPU memory or total browser memory. Network delays and rendering frame rates require separate browser tests.
+
+Infinite power is off by default. Enabling it fills the battery, including a depleted one, and holds it at 100%. Switching it off resumes consumption from full. The setting is stored locally outside individual saves.

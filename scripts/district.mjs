@@ -61,6 +61,18 @@ function elevation(data){
   const c=Math.cos(28.291974*Math.PI/180);
   const ox=(data.lon+81.4078027)*111195*c/75,oz=(28.291974-data.lat)*111195/75;
   const ratio=c/Math.cos(data.lat*Math.PI/180);
+  // The westbound corridor uses the source projection and native grid.
+  if(ox===0 && oz===0){
+    for(const block of data.terrain){
+      const b=Buffer.from(block),x=b.readInt32LE()+eastOrigin,z=b.readInt32LE(4)+southOrigin;
+      const w=b.readUInt16LE(8),h=b.readUInt16LE(10),samples=inflateSync(b.subarray(16));
+      for(let j=0;j<h;j++) for(let i=0;i<w;i++){
+        if(x+i<0 || x+i>=columns || z+j<0 || z+j>=rows) continue;
+        heights[(z+j)*columns+x+i]=Math.max(0,samples.readInt16LE(2*(j*w+i)));
+      }
+    }
+    return heights;
+  }
   const blocks=data.terrain.map(b=>{
     const header=Buffer.from(b);
     return {x:header.readInt32LE(),z:header.readInt32LE(4),w:header.readUInt16LE(8),
@@ -79,10 +91,9 @@ function elevation(data){
   return heights;
 }
 
-export async function tampa(){
-  const {roads,data,project}=await district("scripts/tampa.blocks");
-  // I-4 westbound to I-275 southbound. Retain every original way boundary.
-  const ends=["26764476@0","47156128@0"];
+export async function buildDistrict(path,ends){
+  const {roads,data,project}=await district(path);
+
   for(const [i,key] of ends.entries()){
     const j=roads.findIndex(r=>r.key===key);
     if(j<0) throw Error("Missing Tampa road "+key);

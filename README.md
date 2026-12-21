@@ -212,6 +212,7 @@ Each per-frame value includes mean, 95th percentile and peak. Simulation include
 
 Use **Menu → Map → Start drive**. Save before changing maps. The Florida starts share three local slots, Breckenridge has its own three, and the original highway and Beatty retain their existing slots.
 
+- [Kissimmee to Tampa via Lakeland](https://mmurfin87.github.io/html5-3d-game/?route=i4west) starts the camper van on West Vine Street. Choose **Menu → Infinite power** to keep the battery full. This preference carries over to other drives. Breakers and safety interlocks still work.
 - [Kissimmee to Orlando](https://mmurfin87.github.io/html5-3d-game/?route=orlando) starts on Broadway Avenue in Kissimmee and follows a 30.9 km northbound route via the Orange Blossom Trail, Osceola Parkway and Orange Avenue to downtown Orlando. The map table cycles between Kissimmee, St. Cloud, downtown Orlando and the regional overview.
 - [St. Cloud](https://mmurfin87.github.io/html5-3d-game/?route=orlando&start=stcloud) approaches New York Avenue eastbound on US 192 (13th Street).
 - [I-4 east](https://mmurfin87.github.io/html5-3d-game/?route=orlando&start=i4) and [Florida’s Turnpike north](https://mmurfin87.github.io/html5-3d-game/?route=orlando&start=turnpike) start on the local freeway sections. Both directions and connecting ramps are mapped. Most crossings outside the interchange still render at ground level.

@@ -1,5 +1,5 @@
 import {horizontalScale} from "./worldScale.ts";
-import {streaming,region,floridaStart,floridaStarts} from "./region.ts";
+import {districtDrive,streaming,region,floridaStart,floridaStarts} from "./region.ts";
 import {roofCamera,tornadoTarget} from "./roofCamera.ts";
 import {security} from "./security.ts";
 import {loadLandscape} from "./relief.ts";
@@ -389,6 +389,13 @@ function togglePerspective(mouse: boolean) {
 el("perspective").onclick = (e) => togglePerspective(e.pointerType === "mouse");
 const healthy = journey.healthy;
 const panelSnow: number[] = [];
+const infinitePower=document.querySelector<HTMLInputElement>("#infinitePower")!;
+try { infinitePower.checked=localStorage.getItem("homeship-infinite-power")==="on"; } catch {}
+journey.infinitePower=infinitePower.checked;
+infinitePower.onchange=()=>{
+  journey.infinitePower=infinitePower.checked;
+  try { localStorage.setItem("homeship-infinite-power",infinitePower.checked?"on":"off"); } catch {}
+};
 const enemyMode = document.getElementById("enemies") as HTMLSelectElement;
 try { enemyMode.value = localStorage.getItem("homeship-enemies") === "on" ? "on" : "off"; } catch {}
 const lab = weatherLab(weather, journey, (single) => single ? zombies.spawnSkitter() : zombies.spawnGroup(),healthy);
@@ -1282,7 +1289,7 @@ function render() {
       pad(minutes % 60),
   );
   setText(el("state"), journey.faultAlert ? journey.faultAlert + " · Engineering" : journey.state);
-  setText(el("charge"), journey.batteryLabel + "%");
+  setText(el("charge"), journey.infinitePower ? "∞" : journey.batteryLabel + "%");
   el("fill").style.transform = "scaleX(" + journey.charge / 100 + ")";
   setText(el("pilot"), journey.autopilot ? "Autopilot on" : "Autopilot off");
   setText(el("perspective"), eyes ? "Top down" : "First person");
@@ -1334,7 +1341,7 @@ function applyLayout(plan:Layout){
   }
 }
 if(mappedRoad?.preload) await mappedRoad.preload(journey);
-const crossRegion=region==="tampa" || streaming && !floridaStart && new URLSearchParams(location.search).get("trip")==="turnpike";
+const crossRegion=districtDrive || streaming && !floridaStart && new URLSearchParams(location.search).get("trip")==="turnpike";
 const startVehicle=crossRegion ? "van" : demo ? "semi" : new URLSearchParams(location.search).get("vehicle");
 if(startVehicle==="van" || startVehicle==="semi"){
   applyLayout(startVehicle==="semi" ? semiLayout() : camperVan());
@@ -1343,7 +1350,7 @@ if(startVehicle==="van" || startVehicle==="semi"){
 }
 if(crossRegion){
   introSeconds=null;
-  const trip=region==="tampa" ? requestDestination(journey,true,rampDrive("transfer").goal) : downtownViaTurnpike(journey);
+  const trip=districtDrive ? requestDestination(journey,true,rampDrive("transfer").goal) : downtownViaTurnpike(journey);
   const route=await trip.catch(error=>console.warn("Trip unavailable",error));
   if(!route) journey.command("stop");
 }
@@ -1358,6 +1365,7 @@ const management=menu(new LocalStore(),walker,
     applyLayout(save.layout);
     clearRoute(journey);
     Object.assign(journey,save.journey);
+    journey.infinitePower=infinitePower.checked;
     habitat.rebuild();
     if(journey.destinationRoad>=0 && journey.destinationBeatty!==beatty) {
       clearRoute(journey);

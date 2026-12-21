@@ -89,7 +89,20 @@ export function interchange(world:T.Group,network:Road[],grades:Map<number,Profi
     const out=batches.get(color)!;
     for(const p of [a,b,c,a,c,d]) out.push(p.x,p.y,p.z);
   }
-  const decks:{p:T.Vector3;half:number;lift:number}[]=[];
+  // A long corridor has hundreds of thousands of deck slices. Index the
+  // full footprint so each pier checks only nearby lower carriageways.
+  type Deck={p:T.Vector3;half:number;lift:number};
+  const decks=new Map<string,Deck[]>();
+  const cell=(v:number)=>Math.floor(v/24);
+  function indexDeck(d:Deck){
+    const radius=d.half+.9;
+    for(let i=cell(d.p.x-radius);i<=cell(d.p.x+radius);i++)
+      for(let j=cell(d.p.z-radius);j<=cell(d.p.z+radius);j++){
+        const key=i+","+j;
+        if(!decks.has(key)) decks.set(key,[]);
+        decks.get(key)!.push(d);
+      }
+  }
   const supports:{p:T.Vector3;lift:number;angle:number;half:number}[]=[];
   for(const [index,g] of grades){
     const selected=ranges?.get(index);
@@ -144,7 +157,7 @@ export function interchange(world:T.Group,network:Road[],grades:Map<number,Profi
           const x=(lane-lanes/2)*3.65*metre;
           ribbon(edge,x-.045,.02,x+.045,.02);
         }
-        if(!ranges) decks.push({p:cur.p,half:width,lift:cur.lift});
+        if(!ranges) indexDeck({p:cur.p,half:width,lift:cur.lift});
         if(cur.lift>.12 || prev.lift>.12){
           ribbon(0x645f5b,half,-slab,-half,-slab);
           for(let j=1;j<=lanes;j++){
@@ -174,7 +187,7 @@ export function interchange(world:T.Group,network:Road[],grades:Map<number,Profi
   let last:T.Vector3|undefined;
   for(const {p,lift,angle,half} of supports){
     if(last && last.distanceToSquared(p)<17**2) continue;
-    if(decks.some(d=>d.lift<lift-.8 && p.distanceToSquared(d.p)<(d.half+.9)**2)) continue;
+    if(decks.get(cell(p.x)+","+cell(p.z))?.some(d=>d.lift<lift-.8 && p.distanceToSquared(d.p)<(d.half+.9)**2)) continue;
     last=p;
     emit({type:"pier",x:p.x,z:p.z,lift,angle,half});
   }

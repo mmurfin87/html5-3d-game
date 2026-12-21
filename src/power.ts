@@ -108,6 +108,12 @@ export class Journey {
   hour = 14;
   day = 1;
   charge = 52;
+  #infinitePower=false;
+  get infinitePower(){return this.#infinitePower;}
+  set infinitePower(enabled:boolean){
+    this.#infinitePower=enabled;
+    if(enabled) this.charge=100;
+  }
   reserve = false;
   #accelerationKW = 0;
   distance = 0;
@@ -264,11 +270,11 @@ export class Journey {
       Math.min(1, this.extension + ((this.requested ? 1 : -1) * dt) / travel),
     );
     // Limit the last stride to the energy remaining in this tick.
-    const poweredTime = Math.min(dt, bus.runtime * secondsPerHour);
+    const poweredTime = this.infinitePower ? dt : Math.min(dt, bus.runtime * secondsPerHour);
     this.distance += this.speed * poweredTime;
     this.odometer += Math.abs(this.speed) * poweredTime;
     const energy = this.storedKWh + bus.battery * dt / secondsPerHour;
-    this.charge = 100 * Math.min(capacityKWh, Math.max(0, energy)) / capacityKWh;
+    this.charge = this.infinitePower ? 100 : 100 * Math.min(capacityKWh, Math.max(0, energy)) / capacityKWh;
     if (!this.charge) this.command("stop");
     return bus.air.output;
   }

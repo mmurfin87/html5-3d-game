@@ -3,7 +3,7 @@ import {streamRoads,type Ranges} from "./streamRoads.ts";
 import {horizontalScale,verticalScale} from "./worldScale.ts";
 import {alignedRoad,grades,pavementLift} from "./route.ts";
 import {interchange,placeFixture} from "./interchange.ts";
-import {region,city,place,streaming} from "./region.ts";
+import {districtDrive,region,city,place,streaming} from "./region.ts";
 import {drape,type Land} from "./relief.ts";
 import {buildingModel,townBuildings} from "./architecture.ts";
 import {mergeGeometries} from "three/addons/utils/BufferGeometryUtils.js";
@@ -59,7 +59,7 @@ function townStreets(tile:T.Group,ranges?:Ranges,groundOnly=false,layers=terrain
     tile.add(new T.Mesh(mergeGeometries(batch),new T.MeshLambertMaterial({color})));
   }
   if(groundOnly) return;
-  if(ranges && region!=="tampa"){
+  if(ranges && !districtDrive){
     for(const [a,b] of ranges.get(0)??[]){
       tile.add(strip(mainRoad,0,roads[0].width+2,0,0x89796b,a,b),strip(mainRoad,0,roads[0].width,.02,0x615f62,a,b));
       for(const side of [-1,1]) tile.add(strip(mainRoad,side*5.4,.14,.04,0xeee5cf,a,b),
@@ -67,7 +67,7 @@ function townStreets(tile:T.Group,ranges?:Ranges,groundOnly=false,layers=terrain
     }
     for(const [a,b] of ranges.get(1)??[]) tile.add(strip(branch,0,9,.029,0x716b65,a,b));
   }
-  const streets=ranges?[...ranges.keys()].filter(i=>i>=2).map(i=>roads[i]):roads.slice(2);
+  const streets=ranges?[...ranges.keys()].filter(i=>districtDrive || i>=2).map(i=>roads[i]):roads.slice(2);
   for(const kind of ["motorway","trunk","primary","secondary","tertiary","residential","service","track"]) {
     const surfaces=streets.filter(r=>(r.kind==="unclassified"?"residential":r.kind.replace("_link",""))===kind);
     if(!surfaces.length) continue;

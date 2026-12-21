@@ -42,15 +42,15 @@ if(import.meta.main){
     await writeFile(dir+"/chart-"+(i+1)+".json",JSON.stringify({outlines,ground}));
   }
   await publish(dir,version,{payload,pages,chart,starts,junction},scenery,us95.points[0],layers.filter(l=>l.kind==="waterway"));
-  const {tampa}=await import("./district.mjs");
-  const district=await tampa();
+  const {buildDistrict}=await import("./district.mjs");
+  const district=await buildDistrict("scripts/tampa.blocks",["26764476@0","47156128@0"]);
   const id=createHash("sha256").update("tampa-v1").update(await readFile("scripts/tampa.blocks")).digest("hex").slice(0,16);
   const path="public/maps/tampa";
   await publishElevation(path,district.heights);
   await publish(path,id,await packets(district.tiles,district),district.scenery,district.origin,[]);
 }
 
-async function publish(dir,version,{payload,pages,chart,starts,junction},scenery,origin,layers){
+export async function publish(dir,version,{payload,pages,chart,starts,junction},scenery,origin,layers){
   await mkdir(dir+"/"+version,{recursive:true});
   const {files:regionsByKey,index}=regions(pages);
   const publish=(key,data)=>writeFile(dir+"/"+version+"/"+key+".bin",packMap(version,key,data));

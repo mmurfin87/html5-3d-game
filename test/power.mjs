@@ -207,3 +207,24 @@ test("charging tracks the covered area of each section and recovers after cyclin
   refresh();
   assert.equal(j.solar,1.6);
 });
+
+test("infinite power restores an empty pack, respects isolation and can be switched off",()=>{
+  const j=readyTruck();
+  assert.equal(j.infinitePower,false);
+  j.charge=0;
+  j.hour=0;
+  j.infinitePower=true;
+  j.command("nav");
+  run(j,8);
+  assert.ok(j.distance>0);
+  assert.equal(j.charge,100);
+  j.circuits.main=false;
+  run(j,2);
+  assert.equal(j.speed,0);
+  assert.equal(j.charge,100);
+  j.circuits.main=true;
+  j.infinitePower=false;
+  j.command("nav");
+  run(j,3);
+  assert.ok(j.charge<100);
+});
