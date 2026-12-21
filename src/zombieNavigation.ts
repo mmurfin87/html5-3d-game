@@ -56,7 +56,7 @@ function deckRoutes(overhead = false) {
   let layout = interiorStairs();
   const edges = new Map<Position, Position[]>();
   const searches = new Map<Position, Map<Position, Hop>>();
-  const goals = new Map<string, Position>();
+  const goals = new Map<string, Position | undefined>();
   function rebuild() {
     layout = interiorStairs();
     edges.clear();
@@ -122,9 +122,9 @@ function deckRoutes(overhead = false) {
     const deck = overhead ? target?.deck ?? cell.deck : 0;
     const id = deck + "," + x + "," + z;
     let goal = goals.get(id);
-    if (!goal) {
+    if (!goals.has(id)) {
+      // Stays undefined between decks, where there is nowhere to stand.
       let best = Infinity;
-      goal = ladderTop;
       for (const option of edges.keys()) {
         if (option.deck!==deck) continue;
         const d = Math.hypot(x - option.x, z - option.z);
@@ -135,7 +135,7 @@ function deckRoutes(overhead = false) {
       }
       goals.set(id, goal);
     }
-    return { goal, deck, exact: goal.deck===deck && goal.x===x && goal.z===z };
+    return { goal, exact: !!goal && goal.x===x && goal.z===z };
   }
   function hop(cell: Position, goal: Position) {
     const found = search(goal);
@@ -146,14 +146,13 @@ function deckRoutes(overhead = false) {
     return found.get(cell);
   }
   function route(cell: Position, target?: Point & {deck?:number}, anchor = false) {
-    const { goal, deck } = goalFor(cell, target);
-    if (anchor) return goal.deck===deck ? goal : undefined;
-    return hop(cell, goal)?.to;
+    const { goal } = goalFor(cell, target);
+    return anchor || !goal ? goal : hop(cell, goal)?.to;
   }
   // Steps to someone standing on this floor graph, or Infinity if they are off it.
   function steps(cell: Position, target: Position) {
     const { goal, exact } = goalFor(cell, target);
-    return exact ? hop(cell, goal)?.steps ?? Infinity : Infinity;
+    return goal && exact ? hop(cell, goal)?.steps ?? Infinity : Infinity;
   }
   return Object.assign(route, { steps });
 }

@@ -348,7 +348,7 @@ export class Pack {
       get effort() { return (cat ? 0.09 : 0.06) + 0.08 * pack.personality(i).confidence; },
       exposed: () => {
         const t = pack.tasks[i];
-        return pack.able(i) && !t.shelter && (t.waypoint?.deck ?? pack.dogs[i].deck) === pack.dogs[i].deck;
+        return pack.able(i) && !t.shelter && Number.isInteger(pack.dogs[i].deck) && (t.waypoint?.deck ?? pack.dogs[i].deck) === pack.dogs[i].deck;
       },
       seized: (hold) => {
         const t = pack.tasks[i];

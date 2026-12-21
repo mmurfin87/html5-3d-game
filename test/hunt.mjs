@@ -199,3 +199,22 @@ test("Skitters take whoever is nearest, crew or animal", () => {
     assert.equal(first, expected);
   }
 });
+
+test("An animal on the stairs is off the menu and never breaks the chase", async () => {
+  const { navigation } = await import("../src/zombieNavigation.ts");
+  const f = fixture();
+  f.put("Soot", 0, 0);
+  const d = f.pack.dogs.find((d) => d.name === "Soot");
+  const a = f.skitter(0, -5);
+  f.run(0.2);
+  d.deck = 7 / 3;
+  f.pack.tasks[4].waypoint = { x: d.x, z: d.z, deck: 7 / 3 };
+  assert.equal(f.hunt.prey.length, 0);
+  // Even a target between decks only leaves the skitter waiting.
+  const nav = navigation(), from = { deck: 0, x: 0, z: -5 };
+  assert.equal(nav.ceilingRoute(from, d), undefined);
+  assert.equal(nav.ceilingRoute.steps(from, d), Infinity);
+  for (let i = 0; i < 120; i++)
+    f.h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, undefined, f.pack.doors, undefined, undefined, undefined, [d]);
+  assert.ok(!a.delay);
+});
