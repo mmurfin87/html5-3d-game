@@ -77,6 +77,22 @@ export function walkCover(scene:T.Scene) {
     geo.setAttribute("color",colors);
     const normal=new T.BufferAttribute(new Float32Array(source.length*3),3);
     geo.setAttribute("normal",normal);
+    // Cache the horizontal stencil once. A missing slope uses two equal
+    // indices, including the vertical aprons below each stair.
+    const stride=n+1;
+    const neighbors=new Uint16Array(source.length*4);
+    for(let i=0;i<source.length;i++){
+      if(skirt[i]) continue;
+      const l=i%stride ? i-1 : i, r=(i+1)%stride ? i+1 : i;
+      const axis=xyz[3*l]===xyz[3*r] ? 2 : 0;
+      neighbors[4*i+axis]=l;
+      neighbors[4*i+axis+1]=r;
+      if(i>=stride && i+stride<source.length && !skirt[i-stride] && !skirt[i+stride] &&
+          xyz[3*(i+stride)+2]-xyz[3*(i-stride)+2]===2/n){
+        neighbors[4*i+2]=i-stride;
+        neighbors[4*i+3]=i+stride;
+      }
+    }
     const seams=[...edges.values()].filter(edge=>edge.length>1);
     // Interpolate tile boundaries in world space, including raised stripes.
     const heights=new Float32Array(source.length);
@@ -120,20 +136,10 @@ export function walkCover(scene:T.Scene) {
           colors.setW(i,covered ? 1 : 0);
         }
       }
-      // Derive smooth normals only along the horizontal surface. The
-      // vertical aprons below each stair keep a softer baked shade.
-      const stride=n+1;
       for(let i=0;i<source.length;i++){
-        const l=i%stride ? i-1 : i, r=(i+1)%stride ? i+1 : i;
-        let nx=0,nz=0;
-        if(!skirt[i]){
-          const slope=(position.getY(l)-position.getY(r))*n*.5;
-          if(xyz[3*l]===xyz[3*r]) nz=slope;
-          else nx=slope;
-          if(i>=stride && i+stride<source.length && !skirt[i-stride] && !skirt[i+stride] &&
-              xyz[3*(i+stride)+2]-xyz[3*(i-stride)+2]===2/n)
-            nz=(position.getY(i-stride)-position.getY(i+stride))*n*.5;
-        }
+        const j=4*i;
+        const nx=(position.getY(neighbors[j])-position.getY(neighbors[j+1]))*n*.5;
+        const nz=(position.getY(neighbors[j+2])-position.getY(neighbors[j+3]))*n*.5;
         const k=1/Math.sqrt(1+nx*nx+nz*nz);
         normal.setXYZ(i,nx*k,k,nz*k);
       }

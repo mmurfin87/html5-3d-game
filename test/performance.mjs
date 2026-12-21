@@ -9,12 +9,18 @@ test("performance snapshots count rendered intervals, skip pauses and retain rar
   frame(20);
   stats.pause();
   frame(10000);
+  stats.groundTrackMs=.75;
+  stats.groundPrepMs=.25;
   stats.snowPhysicsMs=1;
   stats.snowTicks=2;
   frame(10020);
   stats.begin();
   const report=stats.snapshot();
   assert.equal(report.fps,50);
+  assert.equal(report.perFrame.groundTrackMs.peak,.75);
+  assert.equal(report.perFrame.groundPrepMs.mean,.125);
+  assert.equal(stats.groundTrackMs,0);
+  assert.equal(stats.groundPrepMs,0);
   assert.equal(report.snowTicks,2);
   assert.equal(report.perFrame.snowPhysicsMs.mean,.5);
   assert.equal(report.perFrame.snowPhysicsMs.peak,1);

@@ -10,11 +10,13 @@ export class FrameStats {
   private cursor=0;
   private count=0;
   private rows=Array.from({length:180},()=>({
-    frameMs:0, simulationMs:0, weatherMs:0, snowPhysicsMs:0,
+    frameMs:0, simulationMs:0, weatherMs:0, snowPhysicsMs:0, groundTrackMs:0, groundPrepMs:0,
     renderCpuMs:0, snowPrepMs:0, snowTicks:0, calls:0, triangles:0
   }));
   weatherMs=0;
   snowPhysicsMs=0;
+  groundTrackMs=0;
+  groundPrepMs=0;
   snowPrepMs=0;
   snowTicks=0;
 
@@ -24,6 +26,7 @@ export class FrameStats {
     this.cursor=this.count=0;
   }
   begin() {
+    this.groundTrackMs=this.groundPrepMs=0;
     this.weatherMs=this.snowPhysicsMs=this.snowPrepMs=this.snowTicks=0;
   }
   record(now:number, simulationMs:number, renderCpuMs:number, calls:number, triangles:number) {
@@ -38,6 +41,8 @@ export class FrameStats {
     row.triangles=triangles;
     row.weatherMs=this.weatherMs;
     row.snowPhysicsMs=this.snowPhysicsMs;
+    row.groundTrackMs=this.groundTrackMs;
+    row.groundPrepMs=this.groundPrepMs;
     row.snowPrepMs=this.snowPrepMs;
     row.snowTicks=this.snowTicks;
     this.cursor=(this.cursor+1)%this.rows.length;
@@ -59,6 +64,7 @@ export class FrameStats {
       perFrame:rows.length ? {
         frameMs:stats("frameMs"), simulationMs:stats("simulationMs"), weatherMs:stats("weatherMs"),
         snowPhysicsMs:stats("snowPhysicsMs"), renderCpuMs:stats("renderCpuMs"),
+        groundTrackMs:stats("groundTrackMs"), groundPrepMs:stats("groundPrepMs"),
         snowPrepMs:stats("snowPrepMs"), drawCalls:stats("calls"), triangles:stats("triangles")
       } : null,
       snowTicks:sum("snowTicks"), snowGpuMs:null, snowMemoryMB:null

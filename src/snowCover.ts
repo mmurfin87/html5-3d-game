@@ -86,6 +86,16 @@ function gangway(scene:T.Scene) {
   // local normals and depth shading instead.
   mesh.frustumCulled=false;
   scene.add(mesh);
+  // The rim, sample indices and grain stay fixed as the pack rises.
+  const source=new Int16Array(position.count);
+  const grain=new Float64Array(position.count);
+  for(let r=-1;r<=rows;r++) for(let c=-1;c<=width;c++){
+    const i=(r+1)*(width+2)+c+1;
+    source[i]=c<0 || c===width || r<0 || r===rows ? -1 : r*width+c;
+    grain[i]=.98+.02*Math.sin(173*i);
+    position.setXYZ(i,.9*(Math.max(0,Math.min(1,(c+.5)/width))-.5),
+      0,Math.max(-7.5,Math.min(7.5,(r+.5)/width-7.5)));
+  }
   let previous:Deposit|undefined, revision=-1, lastDepth=-1;
   return (d:Deposit,roof:boolean)=>{
     mesh.visible=roof && d.depth>.0001;
@@ -95,13 +105,12 @@ function gangway(scene:T.Scene) {
     previous=d;
     revision=version;
     lastDepth=d.depth;
-    for(let r=-1;r<=rows;r++) for(let c=-1;c<=width;c++){
-      const i=(r+1)*(width+2)+c+1;
-      const rim=c<0 || c===width || r<0 || r===rows;
-      const h=rim ? 0 : d.grid?.depth[r*width+c] ?? d.depth;
-      position.setXYZ(i,.9*(Math.max(0,Math.min(1,(c+.5)/width))-.5),
-        Math.min(h,1.2)/1.8,Math.max(-7.5,Math.min(7.5,(r+.5)/width-7.5)));
-      const shade=(.59+.41*Math.min(1,h/Math.max(.01,d.depth)))*(.98+.02*Math.sin(173*i));
+    const mean=Math.max(.01,d.depth);
+    for(let i=0;i<position.count;i++){
+      const cell=source[i];
+      const h=cell<0 ? 0 : d.grid?.depth[cell] ?? d.depth;
+      position.setY(i,Math.min(h,1.2)/1.8);
+      const shade=(.59+.41*Math.min(1,h/mean))*grain[i];
       colors.setXYZ(i,shade,shade,shade);
     }
     position.needsUpdate=colors.needsUpdate=true;
@@ -182,7 +191,9 @@ export function snowCover(scene:T.Scene,tracks:GroundTracks,cars:CarSurface[],la
   }
   return (snow:Deposit[],extension:number,distance:number,roof:boolean,decks:boolean,rear:boolean,top=rear,scaleY=1,dt=0)=>{
     falling(snow,roof && !reduced?.matches,dt);
+    const start=performance.now();
     updateGround(snow.at(-1)!.depth,distance);
+    const groundPrepMs=performance.now()-start;
     updateWalks(snow,decks,rear,top,scaleY);
     updateRoof(snow[roofIndex],roof);
     const pose=solarPose(extension);
@@ -231,5 +242,6 @@ export function snowCover(scene:T.Scene,tracks:GroundTracks,cars:CarSurface[],la
     mesh.count=n;
     mesh.visible=n>0;
     mesh.instanceMatrix.needsUpdate=coverage.needsUpdate=true;
+    return groundPrepMs;
   };
 }

@@ -13,6 +13,21 @@ export function groundDepth(d:Deposit,x:number,z:number){
   return fields.get(d)?.depthAt(x,z) ?? d.depth;
 }
 
+// The chevron repeats every .365 terrain units, so 200 periods span
+// exactly 73 whole cells. Both wheels share the same two-cell-wide stamp.
+const repeat=73;
+function treadPattern(n:number){
+  const pattern=new Uint8Array(repeat*n*2*n);
+  for(let r=0;r<repeat*n;r++){
+    const z=(r+.5)/n-.5;
+    for(let c=0;c<2*n;c++){
+      const lateral=Math.abs((c+.5)/n-1);
+      pattern[r*2*n+c]=Math.cos((z-lateral*.28)*Math.PI*2/.365)>0 ? 8 : 50;
+    }
+  }
+  return pattern;
+}
+
 // Packed by detail level. A slot is also an instance ID in the terrain mesh.
 // Reserve bounded pools once, with no per-footstep arrays or objects.
 export class Patches {
@@ -20,9 +35,12 @@ export class Patches {
   count=0;
   centers:Float32Array;
   samples:Uint8Array;
+  readonly tread:Uint8Array;
+  centersDirty=false;
   dirty=false;
   constructor(n:number,capacity:number){
     this.n=n;
+    this.tread=treadPattern(n);
     this.centers=new Float32Array(capacity*2);
     this.samples=new Uint8Array(capacity*n*n);
   }
@@ -31,7 +49,7 @@ export class Patches {
     this.centers[2*i]=x;
     this.centers[2*i+1]=z;
     this.samples.fill(128,i*size,(i+1)*size);
-    this.dirty=true;
+    this.centersDirty=this.dirty=true;
     return i;
   }
   remove(i:number,slots:Uint16Array){
@@ -43,7 +61,7 @@ export class Patches {
       this.centers[2*i+1]=z;
       this.samples.copyWithin(i*size,last*size,(last+1)*size);
     }
-    this.dirty=true;
+    this.centersDirty=this.dirty=true;
   }
 }
 
@@ -55,6 +73,9 @@ export class GroundTracks {
   middle=new Patches(4,56*56);
   far=new Patches(2,width*height);
   batches=[this.near,this.middle,this.far];
+  // Reuse scratch space across origin shifts. Only cells changing level
+  // need a copy while the destination pools are still being compacted.
+  private transfers:{x:number;z:number;n:number;data:Uint8Array}[]=[];
   private ground?:Deposit;
   private mass=0;
   private origin=0;
@@ -86,7 +107,7 @@ export class GroundTracks {
     this.slots.fill(0);
     this.changed=true;
     for(const b of this.batches){
-      b.dirty=true;
+      b.centersDirty=b.dirty=true;
       for(let i=0;i<b.count;i++){
         const x=b.centers[2*i];
         const z=b.centers[2*i+1]+shift;
@@ -96,20 +117,25 @@ export class GroundTracks {
     }
     // Compact all three pools before inserting transfers. Their capacity
     // is bounded by area, so a full pool cannot accept incoming cells yet.
-    const transfers:{x:number;z:number;n:number;data:Uint8Array}[]=[];
+    let count=0;
     for(const b of this.batches){
       const size=b.n*b.n;
       for(let i=b.count-1;i>=0;i--){
         const x=b.centers[2*i],z=b.centers[2*i+1];
         if(z>=-height/2 && z<height/2){
           if(this.batch(x,z)===b) continue;
-          transfers.push({x,z,n:b.n,data:b.samples.slice(i*size,(i+1)*size)});
+          const t=this.transfers[count++] ??= {x,z,n:b.n,data:new Uint8Array(this.near.n**2)};
+          t.x=x;
+          t.z=z;
+          t.n=b.n;
+          for(let k=0;k<size;k++) t.data[k]=b.samples[i*size+k];
           this.slots[index(x,z)]=0;
         }
         b.remove(i,this.slots);
       }
     }
-    for(const {x,z,n,data} of transfers){
+    for(let j=0;j<count;j++){
+      const {x,z,n,data}=this.transfers[j];
       const b=this.batch(x,z),offset=this.ensure(b,x,z);
       const size=Math.max(n,b.n);
       for(let r=0;r<size;r++) for(let c=0;c<size;c++){
@@ -227,23 +253,23 @@ export class GroundTracks {
       const first=center+Math.min(0,travel)-.32;
       const last=center+Math.max(0,travel)+.32;
       for(let z=Math.max(-height/2,Math.round(first));z<=Math.min(height/2-1,Math.round(last));z++){
+        // All three cells beneath a tire share the same level of detail.
+        const b=this.batch(tire.x,z),n=b.n;
+        const start=Math.max(0,Math.ceil((first-z+.5)*n-.5));
+        const end=Math.min(n,Math.floor((last-z+.5)*n-.5)+1);
+        if(start>=end) continue;
+        const phase=((z-this.origin)%repeat+repeat)%repeat;
         for(let x=tire.minX;x<=tire.maxX;x++){
-          const b=this.batch(x,z), n=b.n;
-          for(let r=0;r<n;r++){
-            const pz=z+(r+.5)/n-.5;
-            if(pz<first || pz>last) continue;
-            const row=this.ensure(b,x,z)+r*n;
-            for(let c=0;c<n;c++){
-              const lateral=Math.abs(x+(c+.5)/n-.5-tire.x);
-              if(lateral>1) continue;
-              // Successive simulation steps often touch the same tread.
-              // Only upload the patch texture when a sample actually falls.
-              const k=row+c;
-              if(b.samples[k]<=8) continue;
-              const groove=Math.cos((pz-this.origin-lateral*.28)*Math.PI*2/.365);
-              const pressed=groove>0 ? 8 : 50;
-              if(b.samples[k]>pressed){
-                b.samples[k]=pressed;
+          const base=this.ensure(b,x,z);
+          const offset=(x-tire.x)*n+n/2;
+          const left=Math.max(0,-offset),right=Math.min(n,2*n-offset);
+          for(let r=start;r<end;r++){
+            const stamp=(phase*n+r)*2*n+offset;
+            const row=base+r*n;
+            for(let c=left;c<right;c++){
+              const pressed=b.tread[stamp+c];
+              if(b.samples[row+c]>pressed){
+                b.samples[row+c]=pressed;
                 b.dirty=true;
               }
             }

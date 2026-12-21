@@ -170,10 +170,14 @@ export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTextur
       mesh.visible=flat.visible && b.count>0;
       geo.instanceCount=b.count;
       if(!b.dirty || !mesh.visible) continue;
-      const centers=geo.getAttribute("centerXZ") as T.InstancedBufferAttribute;
-      centers.clearUpdateRanges();
-      centers.addUpdateRange(0,b.count*2);
-      centers.needsUpdate=true;
+      // Compaction and snowfall change samples without moving the patches.
+      if(b.centersDirty){
+        const centers=geo.getAttribute("centerXZ") as T.InstancedBufferAttribute;
+        centers.clearUpdateRanges();
+        centers.addUpdateRange(0,b.count*2);
+        centers.needsUpdate=true;
+        b.centersDirty=false;
+      }
       map.needsUpdate=true;
       b.dirty=false;
     }

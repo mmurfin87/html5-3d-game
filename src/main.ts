@@ -714,7 +714,9 @@ function step(dt: number) {
   const trackStart=performance.now();
   tracks.update(weather.snow.at(-1)!,(journey.reversed ? -1 : 1)*journey.distance);
   tracks.roll(cabTravel);
-  stats.snowPhysicsMs+=performance.now()-trackStart;
+  const trackMs=performance.now()-trackStart;
+  stats.groundTrackMs+=trackMs;
+  stats.snowPhysicsMs+=trackMs;
   const {surface,gust} = weather.local;
   const wind = {east:surface.east*gust,forward:surface.forward*gust};
   const indoorDeck = player.deck>=-1 && player.deck<=2 && Number.isInteger(player.deck);
@@ -877,7 +879,7 @@ function render() {
     (eyes || outside || rearFlight || (d === 2 && Math.abs(x) > 1.25));
   const roadRotation = road(journey.distance,journey);
   const snowStart=performance.now();
-  deposits(weather.snow,journey.extension,(journey.reversed ? -1 : 1)*journey.distance,canopy.visible,levels[0].visible,rear.base.visible,rear.top.visible,stairs.scale.y,frameSeconds);
+  stats.groundPrepMs=deposits(weather.snow,journey.extension,(journey.reversed ? -1 : 1)*journey.distance,canopy.visible,levels[0].visible,rear.base.visible,rear.top.visible,stairs.scale.y,frameSeconds);
   stats.snowPrepMs=performance.now()-snowStart;
   wheels.forEach((w) => (w.rotation.x = (journey.reversed ? 1 : -1)*journey.distance / tireRadius));
   const light = daylightFactor(journey.hour, weather.local.hours) * (1-.45*weather.local.cloud);

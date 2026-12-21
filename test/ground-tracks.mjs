@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {Scene} from "three";
-import {flatGeometry,patchGeometry} from "../src/groundCover.ts";
+import {Scene,DataTexture} from "three";
+import {flatGeometry,patchGeometry,groundCover} from "../src/groundCover.ts";
 import {groundDepth,GroundTracks,width,height} from "../src/groundTracks.ts";
 import {horde} from "../src/horde.ts";
 import {newSnow,seedExterior} from "../src/snow.ts";
@@ -149,4 +149,45 @@ test("repeated tire contact skips uploads until snow changes",()=>{
   tracks.roll(.01);
   assert.ok(near.dirty);
   assert.deepEqual(near.samples,pressed);
+});
+
+test("sample changes leave the centers buffer alone until a patch moves",()=>{
+  const scene=new Scene(),tracks=new GroundTracks(),ground={mass:10,depth:.1};
+  const update=groundCover(scene,tracks,new DataTexture());
+  tracks.update(ground,0);
+  tracks.roll(.1);
+  update(.1,0);
+  const near=scene.children[1].geometry.attributes.centerXZ;
+  const version=near.version;
+  ground.mass+=.25;
+  tracks.update(ground,0);
+  assert.ok(tracks.near.dirty);
+  update(.1,0);
+  assert.equal(near.version,version);
+  tracks.update(ground,8);
+  update(.1,8);
+  assert.equal(near.version,version+1);
+});
+
+test("cached tire imprints match terrain phase in both directions across detail levels",()=>{
+  for(const distance of [-160,0,160]){
+    const tracks=new GroundTracks();
+    tracks.update({mass:10,depth:.1},distance);
+    tracks.roll(distance<0 ? -90 : 90);
+    for(const {n,count,centers,samples} of tracks.batches){
+      let checked=0;
+      for(let i=0;i<count;i++){
+        const x=centers[2*i],z=centers[2*i+1];
+        if(Math.abs(x)>5 || Math.abs(z)<8 || Math.abs(z)>80) continue;
+        for(let r=0;r<n;r++) for(let c=0;c<n;c++){
+          const lateral=Math.abs(x+(c+.5)/n-.5-Math.sign(x)*4);
+          const pz=z+(r+.5)/n-.5-distance;
+          const groove=Math.cos((pz-lateral*.28)*Math.PI*2/.365);
+          assert.equal(samples[i*n*n+r*n+c],lateral>1 ? 128 : groove>0 ? 8 : 50);
+          checked++;
+        }
+      }
+      assert.ok(checked>0);
+    }
+  }
 });
