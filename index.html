@@ -685,6 +685,9 @@
       #petReadout details .petRow {margin-bottom:9px}
       #petBonds .petRow>* {flex:1;text-align:right;font-size:12px}
       #petBonds .petRow>*:first-child {text-align:left}
+      #exportBehavior {width:100%;margin:6px 0}
+      #exportStatus {color:#93ead6;font-size:13px}
+      #behaviorText {width:100%;box-sizing:border-box;user-select:text}
       #petNotice {
         position:fixed;z-index:11;bottom:18%;left:50%;transform:translateX(-50%);
         pointer-events:none;font:600 14px system-ui;color:#fff4cf;background:#10272df5;
@@ -901,6 +904,9 @@
         <details><summary>Relationships</summary><div id="petBonds"></div></details>
         <details><summary>Recent learning</summary><div id="petLearning"></div></details>
         <details><summary>Decision scores</summary><div id="petScores"></div></details>
+        <button id="exportBehavior">Export Behavior</button>
+        <div id="exportStatus" role="status"></div>
+        <textarea hidden readonly id="behaviorText" aria-label="Behavior report for all dogs"></textarea>
       </div>
       <div id="petActions">
         <button id="callDogs"><kbd>J</kbd>Call all</button>

@@ -75,6 +75,22 @@ function create(i: number, p: Position) {
   };
 }
 type Dog = ReturnType<typeof create>;
+function observations() {
+  return {
+    activitySeconds: {} as Record<string, number>,
+    deckSeconds: {} as Record<string, number>,
+    sleepSecondsByTile: {} as Record<string, number>,
+    closeSeconds: {} as Record<string, number>,
+    barks: 0, bites: 0, pets: 0,
+    recentDecisions: [] as {
+      time: number; tile: string; action: Action; target: string;
+      energy: number; fear: number; topScores: Choice[];
+    }[],
+  };
+}
+function countSample(times: Record<string, number>, id: string) {
+  times[id] = (times[id] ?? 0) + 0.25;
+}
 function task() {
   return {
     action: "Rest" as Action,
@@ -134,6 +150,8 @@ export class Pack {
   time = 0;
   day = 1;
   tick = 0;
+  recordingStart = 0;
+  stats = traits.map(observations);
   previous: Position[] = [];
   doors: CabDoors;
   boarders: Boarder[] = [];
@@ -148,6 +166,8 @@ export class Pack {
     this.day = save?.day ?? 1;
     this.time = save?.time ?? 0;
     this.tick = 0;
+    this.recordingStart = this.time;
+    this.stats = traits.map(observations);
     this.boarders = [];
     this.lastAlert = -Infinity;
     this.previous = [];
@@ -179,6 +199,19 @@ export class Pack {
           return copy;
         })
       : [];
+  }
+  behaviorReport() {
+    return JSON.stringify({
+      format: "homeship-dogs-v1", day: this.day, timeSeconds: this.time,
+      recordingStartSeconds: this.recordingStart,
+      tileKey: "[deck:]x,z (omitted deck is 0)",
+      pillows: [...this.map.beds].map(key),
+      boarders: this.boarders.length,
+      dogs: this.dogs.map((d, i) => ({
+        innate: traits[i], personality: this.personality(i),
+        state: d, task: this.tasks[i], session: this.stats[i],
+      })),
+    }, (_, v) => typeof v === "number" ? Math.round(v * 10000) / 10000 : v);
   }
   save() {
     return structuredClone({ dogs: this.dogs, time: this.time, day: this.day });
@@ -241,6 +274,7 @@ export class Pack {
     remember(d, "Pet", "Player", before, b.affection);
     if (t.target === "Player" || t.target === "Call")
       reinforce(d, t.action, t.target, 1);
+    this.stats[i].pets++;
     return d.name;
   }
   finish(i: number, interrupted = false) {
@@ -295,6 +329,7 @@ export class Pack {
       if (newcomer && this.time - this.lastAlert >= 5 && this.dogs.length) {
         const i = this.dogs.indexOf(nearest(this.dogs, newcomer) as Dog);
         this.tasks[i].lastBark = this.lastAlert = this.time;
+        this.stats[i].barks++;
         this.alert?.(i, newcomer.deck);
       }
       this.boarders = aboard;
@@ -315,7 +350,18 @@ export class Pack {
       }
       const t = this.tasks[i];
       t.age += dt;
-      if (sample) this.observe(i, actors, player.deck >= -1, defense);
+      if (sample) {
+        const previous = t.action;
+        this.observe(i, actors, player.deck >= -1, defense);
+        if (t.target && (t.age === 0 || previous !== t.action)) {
+          const log = this.stats[i].recentDecisions;
+          log.push({
+            time: this.time, tile: d.anchor, action: t.action, target: t.target,
+            energy: d.energy, fear: d.fear, topScores: t.choices.slice(0, 3),
+          });
+          if (log.length > 12) log.shift();
+        }
+      }
       if (!t.waypoint) return;
       const to = t.waypoint,
         from = this.map.cells.get(d.anchor)!;
@@ -459,6 +505,7 @@ export class Pack {
       t.facing = Math.atan2(enemy.x - d.x, enemy.z - d.z);
       if (this.time - t.lastBite >= 0.95) {
         t.lastBite = this.time;
+        this.stats[i].bites++;
         defense.bite(enemy);
         if (enemy.delay) d.evidence.brave++;
       }
@@ -506,6 +553,12 @@ export class Pack {
     t.noticed = near.map((a) => a.name);
     const friends = near.filter((a) => distance(a, d) < 1.5);
     const resting = t.action === "Rest" && t.arrived > 0;
+    const stats = this.stats[i];
+    countSample(stats.activitySeconds, !t.target ? "Idle" : t.waiting ? "Blocked" :
+      t.action === "Rest" && !resting ? "Going to rest" : t.action);
+    countSample(stats.deckSeconds, String(d.deck));
+    if (resting) countSample(stats.sleepSecondsByTile, d.anchor);
+    for (const a of friends) countSample(stats.closeSeconds, a.name);
     d.energy = clamp(
       d.energy + (resting ? 0.016 : -0.004 * (1.3 - p.activity)),
     );

@@ -75,6 +75,29 @@ export function companions(vehicle: T.Group, walker: Walker) {
   const toggle = document.getElementById("pets")!;
   const toast = document.getElementById("petNotice")!;
   const readout = document.getElementById("petReadout")!;
+  const exportButton = document.querySelector<HTMLButtonElement>("#exportBehavior")!;
+  const status = document.getElementById("exportStatus")!;
+  const report = document.querySelector<HTMLTextAreaElement>("#behaviorText")!;
+  report.onkeydown = (event) => event.stopPropagation();
+  exportButton.onclick = async () => {
+    const text = pack.behaviorReport();
+    report.hidden = true;
+    report.value = "";
+    exportButton.disabled = true;
+    try {
+      await navigator.clipboard.writeText(text);
+      status.textContent = "Behavior copied for all dogs.";
+    } catch {
+      status.textContent = "Clipboard unavailable. Copy the selected report below.";
+      report.hidden = false;
+      report.value = text;
+      report.focus();
+      report.select();
+    } finally {
+      exportButton.disabled = false;
+      status.scrollIntoView({ block: "nearest" });
+    }
+  };
   toggle.onclick = () => key("F7");
   document.getElementById("closePets")!.onclick = () => key("F7");
   document.getElementById("nextDog")!.onclick = () => key("BracketRight");
@@ -343,6 +366,8 @@ export function companions(vehicle: T.Group, walker: Walker) {
     restore(save: Parameters<Pack["reset"]>[0], strike: Strike) {
       last = strike;
       pack.reset(save);
+      report.hidden = true;
+      report.value = status.textContent = "";
       refresh = until = 0;
     },
   };
