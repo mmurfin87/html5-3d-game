@@ -759,6 +759,8 @@
         pointer-events:none;font:600 14px system-ui;color:#fff4cf;background:#10272df5;
         padding:8px 16px;border-radius:18px;text-align:center;
       }
+      /* Keep a call for help readable when a dog barks at the same moment. */
+      #crewNotice:not([hidden]) ~ #petNotice {bottom:calc(18% + 48px)}
       #pets {display:none}
       #hudActions {display:flex;justify-content:flex-end;gap:5px;white-space:nowrap}
       #pets, #crew, #menu {position:static;padding:5px 10px;margin-top:6px;font-size:12px}

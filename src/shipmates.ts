@@ -2,7 +2,7 @@ import * as T from "three";
 import type { Sky } from "./animalWeather.ts";
 import { mixer } from "./audio.ts";
 import type { coop } from "./coop.ts";
-import { Crew, onShift, roster, skills, traits } from "./crew.ts";
+import { Crew, hurt, onShift, roster, skills, traits } from "./crew.ts";
 import { animalJobs, breakerJobs, gunJobs } from "./crewJobs.ts";
 import type { Defense, Pack } from "./dogs.ts";
 import { fillRows, meter, pct } from "./inspector.ts";
@@ -27,9 +27,16 @@ function model(name: string) {
   const { actor, limbs } = person({ ...outfit, ...clothes[name] });
   const cube = new T.BoxGeometry();
   const blanket = new T.Mesh(cube, new T.MeshStandardMaterial({ color: 0x33898c }));
+  // A bandage around the brow until the wound heals.
+  const bandage = new T.Mesh(cube, new T.MeshStandardMaterial({ color: 0xf1ece0 }));
+  bandage.position.set(0, 0.875, -0.005);
+  bandage.scale.set(0.32, 0.055, 0.31);
+  actor.add(bandage);
+  // Turn before leaning, so people always bend forward.
+  actor.rotation.order = "YXZ";
   const ball = new T.Mesh(new T.SphereGeometry(0.055, 10, 8), new T.MeshStandardMaterial({ color: 0xff6a4d }));
   actor.traverse((o) => { if (o instanceof T.Mesh && !o.material.transparent) o.castShadow = true; });
-  return { actor, limbs, blanket, ball };
+  return { actor, limbs, blanket, ball, bandage };
 }
 type Limb = ReturnType<typeof person>["limbs"][number];
 // Swing from the shoulder and hip rather than the middle of each box.
@@ -73,6 +80,13 @@ export function shipmates(
   }
   crew.say = (i, line) => tell(crew.members[i].name + ": “" + line + "”", 6);
   crew.notice = (message) => tell(message);
+  // Struggles on other decks are muffled by the floors between.
+  const near = (i: number) => {
+    const m = crew.members[i];
+    return m.deck === walker.p.deck && Math.hypot(walker.p.x - m.x, walker.p.z - m.z) < 9;
+  };
+  crew.bitten = (i) => { if (near(i)) mixer?.bite(); };
+  const heard = new WeakSet<object>();
 
   const tabs = roster.map(({ name }) => {
     const button = document.createElement("button"), status = document.createElement("small");
@@ -85,13 +99,15 @@ export function shipmates(
     field("Tabs").append(button);
     return { name, button, status };
   });
-  const meters = ["Energy", "Fear", "Wants company", "Wants to explore", "Wants animals", "Wants to work"]
+  const meters = ["Health", "Energy", "Fear", "Wants company", "Wants to explore", "Wants animals", "Wants to work"]
     .map((label) => meter(field("Vitals"), label));
   const place = (deck: number) => deck === -1 ? "Engineering" : (decks[deck] ?? "Stairs");
   const text = (node: Element, value: string) => { if (node.textContent !== value) node.textContent = value; };
   const clock = (h: number) => String(h).padStart(2, "0") + ":00";
   function activity(i: number) {
-    const t = crew.tasks[i];
+    const t = crew.tasks[i], hold = crew.held(i);
+    if (hold) return "In a " + (hold.attacker.skitter ? "skitter" : "zombie") + "’s grip!";
+    if (crew.members[i].down) return "Knocked out";
     if (!t.job) return "Thinking it over";
     if (t.arrived || ["Shelter", "Defend"].includes(t.job.kind)) return t.job.label;
     return t.job.kind === "Sleep" ? "Heading to bed" : "On the way · " + t.job.label;
@@ -100,7 +116,7 @@ export function shipmates(
     for (const { name, button, status } of tabs) {
       const i = crew.members.findIndex((m) => m.name === name);
       button.setAttribute("aria-pressed", String(name === selected));
-      text(status, i < 0 ? "No bunk" : crew.tasks[i].job?.kind === "Gun" ? "On a gun" : crew.asleep(i) ? "Asleep"
+      text(status, i < 0 ? "No bunk" : crew.held(i) ? "Grabbed!" : crew.members[i].down ? "Down" : crew.members[i].health < hurt ? "Injured" : crew.tasks[i].job?.kind === "Gun" ? "On a gun" : crew.asleep(i) ? "Asleep"
         : crew.tasks[i].job?.critical ? "Responding" : onShift(roster.findIndex((r) => r.name === name), journey.hour) ? "On shift" : "Off shift");
     }
     hold.setAttribute("aria-pressed", String(crew.holdFire));
@@ -118,9 +134,9 @@ export function shipmates(
     }
     const t = crew.tasks[i], bed = crew.bed(i)!;
     text(field("Activity"), activity(i));
-    field("Activity").classList.toggle("alert", !!t.job?.critical);
+    field("Activity").classList.toggle("alert", !!t.job?.critical || crew.helpless(i));
     text(field("Nearby"), "Bunk · " + place(bed.deck) + " (" + bed.x + "," + bed.z + ") · Sleeps " + clock(r.bed) + "–" + clock(r.wake));
-    [m.energy, m.fear, m.social, m.explore, m.play, m.duty].forEach((v, j) => meters[j](v));
+    [m.health, m.energy, m.fear, m.social, m.explore, m.play, m.duty].forEach((v, j) => meters[j](v));
     const title = (s: string) => s[0].toUpperCase() + s.slice(1);
     fillRows(field("Skills"), skills.map((s) => [title(s), pct(m.skills[s])]));
     fillRows(field("Traits"), traits.map((s) => [title(s), pct(r[s])]));
@@ -152,7 +168,7 @@ export function shipmates(
 
   function pose(i: number) {
     const m = crew.members[i], t = crew.tasks[i];
-    const { actor, limbs, blanket, ball } = models.get(m.name)!;
+    const { actor, limbs, blanket, ball, bandage } = models.get(m.name)!;
     const time = crew.time + i * 1.7, scale = eyes ? eyeScale : 1;
     const kind = t.arrived > 0 && !t.waypoint ? t.job?.kind : undefined;
     const talking = t.paused > crew.time && !t.waypoint;
@@ -160,6 +176,7 @@ export function shipmates(
     actor.position.set(m.x, elevation(crew.height(i)) + 0.045, m.z);
     actor.rotation.x = actor.rotation.z = 0;
     blanket.visible = ball.visible = false;
+    bandage.visible = m.health < 0.85;
     for (const l of limbs) {
       l.leg.visible = l.arm.visible = true;
       stepLeg(l, 0);
@@ -169,6 +186,30 @@ export function shipmates(
       if (Math.hypot(p.x - m.x, p.z - m.z) < 0.05) return;
       actor.rotation.y = Math.atan2(m.x - p.x, m.z - p.z);
     }
+    const hold = crew.held(i);
+    if (hold) {
+      hold.scale = scale;
+      hold.stance(actor);
+      const skitter = hold.attacker.skitter;
+      // Look up and freeze, then claw at the jaws and stamp for balance.
+      for (const l of limbs) {
+        if (!hold.latched) { raise(l, 0.5); continue; }
+        stepLeg(l, l.s * 0.38 * Math.sin(time * 9));
+        raise(l, (skitter ? 2.65 : 1.5) + 0.28 * Math.sin(time * 15 + l.s * 1.3), skitter ? 0.02 : 0.05);
+      }
+      return;
+    }
+    if (m.down) {
+      // Flat out, then propped up as they come round.
+      const rise = Math.max(0, 1 - m.down / 1.5);
+      actor.rotation.x = Math.PI / 2 * (1 - rise);
+      const back = 0.5 * scale * (1 - rise);
+      actor.position.x -= back * Math.sin(actor.rotation.y);
+      actor.position.z -= back * Math.cos(actor.rotation.y);
+      actor.position.y += 0.2 * scale * (1 - rise);
+      raise(limbs[0], 0.5);
+      return;
+    }
     if (t.moving && t.waypoint) {
       look(t.waypoint);
       const run = !!t.job?.critical;
@@ -176,6 +217,13 @@ export function shipmates(
       for (const l of limbs) {
         stepLeg(l, l.s * swing);
         raise(l, -l.s * swing);
+      }
+      if (m.health < hurt) {
+        // Hold the sore head and favor one leg.
+        stepLeg(limbs[0], -0.25 * swing);
+        raise(limbs[1], 2.5);
+        actor.rotation.z = 0.09 * Math.sin(time * 6);
+        actor.rotation.x = -0.12;
       }
       return;
     }
@@ -253,6 +301,11 @@ export function shipmates(
         hour: journey.hour, jobs: () => providers.flatMap((p) => p()), defense, snow, sky, gust,
       });
       crew.members.forEach((_, i) => pose(i));
+      for (const h of crew.holds) {
+        if (!h.attacker.skitter || heard.has(h)) continue;
+        heard.add(h);
+        if (near(crew.members.indexOf(h.victim))) mixer?.shriek();
+      }
       if (crew.time >= until) toast.hidden = true;
       if (!panel.hidden && crew.time >= refresh) {
         inspect();
@@ -267,7 +320,20 @@ export function shipmates(
       }
       return true;
     },
-    targets(): AnimalTarget[] {
+    // Urgent targets only: someone nearby who needs pulling free.
+    targets(urgent = false): AnimalTarget[] {
+      if (crew.holds.length) {
+        const rescues = crew.members.flatMap((m, i) => crew.canRescue(walker.p, i) ? [{
+          name: m.name, body: models.get(m.name)!.actor, distance: 0,
+          prompt: "Pull the " + (crew.held(i)!.attacker.skitter ? "skitter" : "zombie") + " off " + m.name + " · " + pct(crew.held(i)!.grip),
+          pet: () => {
+            crew.rescue(walker.p, i);
+            mixer?.hit(170, 0.14, 0.12);
+            mixer?.hit(900, 0.12, 0.09, true);
+          },
+        }] : []);
+        if (rescues.length || urgent) return rescues;
+      } else if (urgent) return [];
       return crew.members.flatMap((m, i) => crew.canTalk(walker.p, i) ? [{
         name: m.name, prompt: "Talk to " + m.name, body: models.get(m.name)!.actor,
         distance: Math.hypot(walker.p.x - m.x, walker.p.z - m.z),

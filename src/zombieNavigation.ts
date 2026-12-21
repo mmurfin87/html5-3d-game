@@ -49,17 +49,19 @@ function walk(a: Agent, x: number, z: number, step: number) {
   return d <= step;
 }
 
+type Hop = { to: Position; steps: number };
 // Share one reverse breadth-first search across all boarders. Cell centers
 // alone miss bulkheads, so test the crossing between centers as well.
 function deckRoutes(overhead = false) {
   let layout = interiorStairs();
   const edges = new Map<Position, Position[]>();
-  const next = new Map<Position, Position>();
-  let goal: Position | undefined;
+  const searches = new Map<Position, Map<Position, Hop>>();
+  const goals = new Map<string, Position>();
   function rebuild() {
     layout = interiorStairs();
     edges.clear();
-    goal = undefined;
+    searches.clear();
+    goals.clear();
     const cockpit = entrances.find(d=>d.name==="Cockpit")!;
     const grille = entrances.find(d=>d.name==="Engineering")!;
     const start = overhead ? {deck:cockpit.deck, x:cockpit.x, z:Math.ceil(cockpit.z)} : ladderTop;
@@ -103,17 +105,24 @@ function deckRoutes(overhead = false) {
       }
     }
   }
-  let targetDeck = NaN, targetX = NaN,
-    targetZ = NaN;
-  return (cell: Position, player?: Point & {deck?:number}, anchor = false) => {
+  // Boarders can chase different people, so keep one search per goal cell.
+  function search(goal: Position) {
+    const old = searches.get(goal);
+    if (old) return old;
+    const found = new Map<Position, Hop>([[goal, { to: goal, steps: 0 }]]);
+    for (const [from, { steps }] of found)
+      for (const neighbor of edges.get(from)!)
+        if (!found.has(neighbor)) found.set(neighbor, { to: from, steps: steps + 1 });
+    searches.set(goal, found);
+    return found;
+  }
+  function goalFor(cell: Position, target?: Point & {deck?:number}) {
     if (!edges.size || layout !== interiorStairs()) rebuild();
-    const x = Math.round(player?.x ?? 0),
-      z = Math.round(player?.z ?? -7);
-    const deck = overhead ? player?.deck ?? cell.deck : 0;
-    if (!goal || deck !== targetDeck || x !== targetX || z !== targetZ) {
-      targetDeck = deck;
-      targetX = x;
-      targetZ = z;
+    const x = Math.round(target?.x ?? 0), z = Math.round(target?.z ?? -7);
+    const deck = overhead ? target?.deck ?? cell.deck : 0;
+    const id = deck + "," + x + "," + z;
+    let goal = goals.get(id);
+    if (!goal) {
       let best = Infinity;
       goal = ladderTop;
       for (const option of edges.keys()) {
@@ -124,19 +133,29 @@ function deckRoutes(overhead = false) {
           goal = option;
         }
       }
-      next.clear();
-      next.set(goal, goal);
-      for (const from of next.keys())
-        for (const neighbor of edges.get(from)!)
-          if (!next.has(neighbor)) next.set(neighbor, from);
+      goals.set(id, goal);
     }
-    if (anchor) return goal.deck===deck ? goal : undefined;
+    return { goal, deck, exact: goal.deck===deck && goal.x===x && goal.z===z };
+  }
+  function hop(cell: Position, goal: Position) {
+    const found = search(goal);
     // A layout edit replaces cell objects.
-    if (!next.has(cell))
+    if (!found.has(cell))
       for (const option of edges.keys())
-        if (option.deck===cell.deck && option.x === cell.x && option.z === cell.z) return next.get(option);
-    return next.get(cell);
-  };
+        if (option.deck===cell.deck && option.x === cell.x && option.z === cell.z) return found.get(option);
+    return found.get(cell);
+  }
+  function route(cell: Position, target?: Point & {deck?:number}, anchor = false) {
+    const { goal, deck } = goalFor(cell, target);
+    if (anchor) return goal.deck===deck ? goal : undefined;
+    return hop(cell, goal)?.to;
+  }
+  // Steps to someone standing on this floor graph, or Infinity if they are off it.
+  function steps(cell: Position, target: Position) {
+    const { goal, exact } = goalFor(cell, target);
+    return exact ? hop(cell, goal)?.steps ?? Infinity : Infinity;
+  }
+  return Object.assign(route, { steps });
 }
 
 // Local steering in truck coordinates. Resolve close neighbors once per pair.
@@ -379,5 +398,5 @@ export function navigation() {
     a.yaw +=
       Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-8 * dt));
   }
-  return { begin, advance, release, ceilingRoute: deckRoutes(true) };
+  return { begin, advance, release, deckRoute: route, ceilingRoute: deckRoutes(true) };
 }

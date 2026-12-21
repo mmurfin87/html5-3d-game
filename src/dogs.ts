@@ -20,7 +20,8 @@ import { keepSleeping, restScore } from "./rest.ts";
 import { CabDoors } from "./doors.ts";
 import { distance, flat, key, nearest, floor } from "./dogRoutes.ts";
 import type { horde } from "./horde.ts";
-export type Defense = Pick<ReturnType<typeof horde>, "voices" | "bite">;
+import { vulnerable } from "./struggle.ts";
+export type Defense = Pick<ReturnType<typeof horde>, "voices" | "bite" | "gnaw">;
 type Boarder = Defense["voices"][number];
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const walkingSpeed = (activity: number) => 1 + activity;
@@ -1177,7 +1178,7 @@ export class Pack {
       (a) => a.deck === d.deck && flat(a, d) < (t.defending ? 6 : 5),
     );
     const candidates = live
-      .filter((a) => !a.grabbed && (!a.skitter || a.grounded))
+      .filter(vulnerable)
       .sort((a, b) => distance(d, a) - distance(d, b));
     let enemy: Boarder | undefined, goal: Position | undefined;
     for (const a of candidates) {

@@ -263,9 +263,17 @@ Urgent work goes to whoever suits it best:
 - **Zombies in range.** Mara, Dez and Imogen take the guns covering them. Skill affects reaction time, aim and overheating. The roof guns answer eagle attacks. Crew never fire at zombies already aboard. Use an occupied gun yourself to relieve its gunner.
 - **Tripped breaker.** An electrician walks to Engineering and resets it. Main power is worth waking up for. Circuits you isolated stay isolated.
 - **Frightened pet.** Theo or Dez comes to comfort it.
-- **Boarder.** Confident crew fight it. Others get clear. Crew cannot be injured in this prototype.
+- **Boarder.** Confident crew fight it. Others get clear. A friend in trouble brings out courage.
 
-Press **P** or tap **Crew** to see what everyone is doing, their skills, friendships and decision scores. **Fire at will / Holding fire** controls whether they shoot. Gunfire draws more zombies and scares the pets. Stand near someone and press **E** or tap **Talk**. Saves keep the crew. Older saves gain all four automatically.
+Boarders hunt whoever is closest to reach, you or the crew. A zombie grabs people face to face. A Skitter crouches on the ceiling, pounces from up to two cells away, wraps its legs around its victim and gnaws at their head. The victim struggles free eventually, but every bite costs health. To help:
+
+- Stand beside them and press **E** or tap the prompt five times to pull the attacker off.
+- Shoot it. A wound or a lost leg loosens its grip and a kill ends it.
+- Leave it to nearby crew and dogs, who pry it off a leg at a time.
+
+Nobody dies. At zero health someone is knocked out and boarders lose interest in them. They come round after 14 seconds. Below 45% health crew stop working and limp to their bunk, where a full recovery takes about half a day. Lighter injuries slow them down until they heal. A bandage marks anyone hurt.
+
+Press **P** or tap **Crew** to see what everyone is doing, their health, skills, friendships and decision scores. **Fire at will / Holding fire** controls whether they shoot. Gunfire draws more zombies and scares the pets. Stand near someone and press **E** or tap **Talk**. Saves keep the crew. Older saves gain all four automatically.
 
 ### Homeship cats
 

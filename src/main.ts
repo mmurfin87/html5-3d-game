@@ -565,6 +565,8 @@ function loungeSeat(){
 }
 // A console, gun or breaker within reach keeps E for itself.
 function crewTargets(){
+  const rescues = crew.targets(true);
+  if (rescues.length) return rescues;
   return el("station").hidden && el("mount").hidden && !inEngineering() ? crew.targets() : [];
 }
 function animalTargets():AnimalTarget[]{
@@ -824,7 +826,8 @@ function step(dt: number) {
       mixer?.hit(750,.17,.16,true,0,pan);
     },
   },motion,
-    overview || walkingLook() || guns.active || walker.side ? Infinity : Math.floor(walker.height));
+    overview || walkingLook() || guns.active || walker.side ? Infinity : Math.floor(walker.height),
+    crew.crew.prey);
   const heldBefore = struggle.active;
   struggle.step(dt,zombies.voices,indoorDeck && !walker.route && !walker.side &&
     !guns.active && !cabUI.seated && !document.querySelector("dialog[open]"));

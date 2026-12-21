@@ -8,7 +8,28 @@ type Predator = {
   skitter: boolean; aboard: boolean; attacking: boolean; surface: number;
   delay: number; grabbed: boolean; grounded: boolean; stun: number;
   deck: number; y: number; tuck: number; strike: number;
+  prey?: unknown;
 };
+
+// Anything clinging to a crew member can be pulled off or shot. One on the
+// player's own face can only be thrown off, and the ceiling is out of reach.
+export const vulnerable = (a: Pick<Predator,"grabbed"|"prey"|"skitter"|"grounded">) =>
+  a.grabbed ? !!a.prey : !a.skitter || a.grounded;
+
+// Leave a living attacker dazed on the floor.
+export function throwOff(a: Predator) {
+  a.grabbed = false;
+  if (a.delay) return;
+  if (a.skitter) {
+    a.grounded = true;
+    a.surface = 0;
+    a.tuck = 0.54;
+    a.y = elevation(a.deck)+0.65;
+  }
+  a.stun = 3;
+  a.strike = 0;
+  a.attacking = false;
+}
 
 export class Struggle {
   attacker?: Predator;
@@ -35,7 +56,7 @@ export class Struggle {
     this.impact = Math.max(0, this.impact-dt*7);
     if (!this.attacker) {
       if (!available || this.cooldown) return;
-      const a = crowd.find(a => a.skitter && a.aboard && a.attacking &&
+      const a = crowd.find(a => a.skitter && !a.prey && a.aboard && a.attacking &&
         !a.delay && !a.grounded && a.surface === Math.PI);
       if (!a) return;
       this.attacker = a;
@@ -47,15 +68,7 @@ export class Struggle {
     this.elapsed += dt;
     if (this.recoil) this.recoil = Math.max(0,this.recoil-dt);
     if (a.delay || !available || (this.presses === requiredPresses && !this.recoil)) {
-      a.grabbed = false;
-      if (!a.delay) {
-        a.grounded = true;
-        a.stun = 3;
-        a.surface = a.strike = 0;
-        a.tuck = 0.54;
-        a.y = elevation(a.deck)+0.65;
-        a.attacking = false;
-      }
+      throwOff(a);
       this.attacker = undefined;
       this.cooldown = 4;
       return;

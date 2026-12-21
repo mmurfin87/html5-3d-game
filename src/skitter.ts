@@ -4,7 +4,7 @@ import { nearbyTarget } from "./roaming.ts";
 import type { approach } from "./zombieNavigation.ts";
 import { shaftGuards } from "./staircase.ts";
 import { entrances, type CabDoors } from "./doors.ts";
-import { interiorStairs, type Position } from "./ship.ts";
+import { interiorStairs, tile, type Position } from "./ship.ts";
 import { rise, elevation } from "./model.ts";
 import { roadHeight } from "./exterior.ts";
 
@@ -85,12 +85,26 @@ type Crawler = ReturnType<typeof approach> & {
   leap?: Leap;
   runTime?: number;
   wallTurn: number;
+  prey?: Position;
 };
+export const pounceRange = 2.3;
 type Route = (cell: Position, target?: DeckTarget, anchor?: boolean) => Position | undefined;
 
 const shut = (d: CabDoors["leaves"][number]) =>
   d.mode==="Manual" && !d.manualOpen;
 const inCab = (p: Point) => p.z < -7.5 && p.x > -3.5 && p.x < .5;
+// Walls, bulkheads and shut doors spoil a leap. Furniture is safely below it.
+function clearLeap(a: Crawler, prey: Position, route: Route, doors?: CabDoors) {
+  if (a.grounded || a.surface!==Math.PI || inCab(a)!==inCab(prey) ||
+      doors?.blocksSkitter(a,prey,.12,a.deck)) return false;
+  const cell = route(a.waypoint,prey,true);
+  if (cell?.x!==Math.round(prey.x) || cell.z!==Math.round(prey.z)) return false;
+  for (let i=0;i<=8;i++) {
+    const type = tile(a.deck,Math.round(a.x+(prey.x-a.x)*i/8),Math.round(a.z+(prey.z-a.z)*i/8));
+    if (type==="void" || type==="wall" || type==="walk" || type==="patio") return false;
+  }
+  return true;
+}
 const cabEntry = (p: Stop) => p.door==="Port" || p.door==="Patio";
 function landing(stop: Stop, axis: "x"|"z") {
   const p = {x:stop.x,z:stop.z};
@@ -351,8 +365,9 @@ export function climb(a: Crawler, step: number, scroll: number, player: Point | 
   }
   const dx = a.waypoint.x-a.x, dz = a.waypoint.z-a.z;
   doors?.sense({deck:a.deck,x:a.x,z:a.z},dx,dz,true);
-  if (target && a.deck===wanted && Math.hypot(target.x-a.x,target.z-a.z) < 0.53 &&
-      !doors?.blocksSkitter(a,target,0.12,a.deck)) {
+  if (target && a.deck===wanted && (a.prey
+    ? Math.hypot(target.x-a.x,target.z-a.z) < pounceRange && clearLeap(a,a.prey,route,doors)
+    : Math.hypot(target.x-a.x,target.z-a.z) < 0.53 && !doors?.blocksSkitter(a,target,0.12,a.deck))) {
     a.attacking = true;
     a.yaw = Math.atan2(target.x-a.x,target.z-a.z);
   } else if (dx || dz) {

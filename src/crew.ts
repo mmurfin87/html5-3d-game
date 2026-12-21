@@ -3,12 +3,17 @@ import { distance, flat, key, nearest } from "./dogRoutes.ts";
 import type { Defense, Pack } from "./dogs.ts";
 import { adjust, journal, record, validJournal } from "./experiences.ts";
 import { exposed } from "./exposure.ts";
+import { Hold } from "./holds.ts";
 import { nearbySofa } from "./lounge.ts";
 import { keepSleeping, restScore } from "./rest.ts";
 import { tile, type Position } from "./ship.ts";
 import { footing, snowPace, type Deposit } from "./snow.ts";
+import { vulnerable } from "./struggle.ts";
 import { beside, depart, flightHeight, settleTraveler, travel, type FloorMap } from "./travel.ts";
 
+// Below this someone is in no state to work, and heads for their bunk.
+export const hurt = 0.45;
+const mended = 0.9;
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 // Gardening and repair can join this list along with the jobs that use them.
 export const skills = ["gunnery", "animals", "electrical"] as const;
@@ -51,6 +56,7 @@ export type Job = {
   at?: Position; // A cell to stand on, or
   near?: Position; // someone to stand beside,
   reach?: number; // following if they move out of reach.
+  beside?: boolean; // Keep off the cell itself, even in a fight.
   face?: Position;
   urgency: number;
   seconds: number;
@@ -72,6 +78,8 @@ function create(i: number, p: Position) {
     anchor: key(p), transit: "",
     bed: "",
     energy: 0.85, fear: 0,
+    health: 1,
+    down: 0, // Seconds left out cold.
     social: 0.3 + 0.4 * r.sociability,
     explore: 0.3 + 0.4 * r.curiosity,
     play: 0.3 + 0.5 * r.skills.animals,
@@ -138,11 +146,15 @@ export class Crew {
   holdFire = false;
   say?: (i: number, line: string) => void;
   notice?: (message: string, i: number) => void;
+  bitten?: (i: number) => void;
   private pack: Pack;
   private snow?: Deposit[];
   private boarders = new WeakMap<object, number>();
   private boarderCount = 0;
   private strikes = roster.map(() => 0);
+  // Skitters let go of someone for a moment before trying again.
+  private spared = new Map<string, number>();
+  holds: Hold<Member>[] = [];
   // Someone whose bunk was removed keeps their memories until there is room again.
   private waiting: Member[] = [];
 
@@ -154,6 +166,9 @@ export class Crew {
   get absent() { return roster.filter((r) => !this.members.some((m) => m.name === r.name)); }
 
   reset(save?: ReturnType<Crew["save"]>, hour = 14) {
+    this.holds.forEach((h) => h.release());
+    this.holds = [];
+    this.spared.clear();
     this.tasks.forEach((_, i) => this.finish(i, false));
     this.time = save?.time ?? 0;
     this.tick = 0;
@@ -166,7 +181,12 @@ export class Crew {
     this.tasks = roster.map(task);
     const free = new Set(this.beds.map((b) => b.id));
     // Returning crew keep their own bunks before anyone picks a new one.
-    for (const m of saved) if (!free.delete(m.bed)) m.bed = "";
+    for (const m of saved) {
+      if (!free.delete(m.bed)) m.bed = "";
+      // Crew saved before injuries existed are in good shape.
+      m.health ??= 1;
+      m.down ??= 0;
+    }
     roster.forEach((r, i) => {
       const old = saved.find((m) => m.name === r.name);
       const m = old ?? create(i, { x: 0, z: 0, deck: 0 });
@@ -217,6 +237,14 @@ export class Crew {
     const t = this.tasks[i];
     return t.job?.kind === "Sleep" && t.arrived > 0;
   }
+  held(i: number) { return this.holds.find((h) => h.victim === this.members[i]); }
+  // Incapable of doing anything until someone helps or they come round.
+  helpless(i: number) { return !!this.held(i) || this.members[i].down > 0; }
+  // Boarders go for whoever is on their feet and not already in another's grip.
+  get prey(): Position[] {
+    return this.members.filter((m, i) => !this.helpless(i) && Number.isInteger(m.deck) &&
+      !(this.spared.get(m.name)! > this.time));
+  }
   height(i: number) { return flightHeight(this.map, this.members[i], this.tasks[i].waypoint); }
   sound(kind: string, intensity: number) {
     if (kind !== "Thunder") return;
@@ -234,9 +262,9 @@ export class Crew {
     } };
   }
   private sleepJob(i: number, off: boolean): Job {
-    const bed = this.bed(i)!;
+    const bed = this.bed(i)!, { health } = this.members[i];
     return {
-      id: "bed:" + bed.id, kind: "Sleep", label: off ? "Sleeping in their bunk" : "Napping in their bunk",
+      id: "bed:" + bed.id, kind: "Sleep", label: health < 0.8 ? "Recovering in their bunk" : off ? "Sleeping in their bunk" : "Napping in their bunk",
       at: bed.entry, face: bed, urgency: 0, seconds: Infinity,
     };
   }
@@ -306,6 +334,7 @@ export class Crew {
       0.8 * (skill - 0.5) +
       0.5 * ((m.values[job.kind]?.reward ?? 0.5) - 0.5) -
       0.02 * seconds -
+      0.8 * (1 - m.health) -
       (job.critical ? 0.4 - 0.4 * p.diligence : 1) * this.discomfort(at, w) -
       (exposed(at) ? 0.6 * m.fear : 0) -
       (job.critical ? 0 : lately(job.id, 0.35, 90) + lately(job.kind, 0.3, 30));
@@ -316,7 +345,7 @@ export class Crew {
     const end = nearest(this.map.nodes, target);
     if (!hops.has(end) || end.deck !== target.deck) return;
     // An intruder is met head on. Everyone else gets some room.
-    if (job.kind === "Defend") return end;
+    if (job.kind === "Defend" && !job.beside) return end;
     const options = beside(this.map, hops, target, end, distance)
       .filter((n) => !this.tasks.some((o, j) => j !== i && o.goal === n));
     const { goal } = this.tasks[i];
@@ -346,7 +375,7 @@ export class Crew {
     }
     this.members.forEach((other, j) => {
       const o = this.tasks[j];
-      if (j === i || this.asleep(j) || o.job?.critical || o.job?.kind === "Sleep" || o.job?.kind === "Talk" ||
+      if (j === i || this.asleep(j) || this.helpless(j) || o.job?.critical || o.job?.kind === "Sleep" || o.job?.kind === "Talk" ||
         o.paused > this.time || !Number.isInteger(other.deck) || o.waypoint?.deck !== undefined && o.waypoint.deck !== other.deck ||
         this.bond(m, other.name).nextVisit > this.time) return;
       jobs.push({
@@ -354,7 +383,7 @@ export class Crew {
         near: other, reach: 1.7, face: other,
         urgency: 0.1 + 0.25 * p.sociability + 0.5 * (this.bond(m, other.name).affection - 0.5),
         need: "social", seconds: 5,
-        start: () => { if (this.tasks[j].job?.critical || this.asleep(j)) return; this.tasks[j].paused = this.time + 5; this.tasks[j].facing = m; },
+        start: () => { if (this.tasks[j].job?.critical || this.asleep(j) || this.helpless(j)) return; this.tasks[j].paused = this.time + 5; this.tasks[j].facing = m; },
         end: (_, done) => { if (done) this.converse(i, j); },
       });
     });
@@ -389,32 +418,101 @@ export class Crew {
     this.practice(a.skills[topic] < b.skills[topic] ? i : j, topic, 0.01);
   }
 
+  // Let boarders seize people, then play out each struggle.
+  private grapple(dt: number, w: World) {
+    const voices = w.defense?.voices ?? [];
+    for (const a of voices) {
+      if (!a.prey || !a.attacking || a.grabbed || a.delay || a.stun || !a.aboard) continue;
+      const i = this.members.findIndex((m) => m === a.prey);
+      const m = this.members[i];
+      if (!m || !this.prey.includes(m) || (a.skitter ? a.surface !== Math.PI
+        : flat(a, m) > 1 || this.pack.doors.blocksSkitter(a, m, 0.14, m.deck))) continue;
+      this.finish(i, false);
+      const t = this.tasks[i];
+      t.goal = null;
+      t.moving = false;
+      t.paused = 0;
+      this.holds.push(new Hold(a, m));
+      m.fear = Math.max(m.fear, 0.8);
+      this.notice?.("A " + (a.skitter ? "skitter" : "zombie") + " has " + m.name + "!", i);
+    }
+    this.holds = this.holds.filter((h) => {
+      const m = h.victim, a = h.attacker, i = this.members.indexOf(m), p = this.profile(i);
+      const alive = voices.includes(a) && !a.delay;
+      if (alive) {
+        const effort = (0.05 + 0.06 * p.confidence) * (0.5 + 0.5 * m.energy) * (a.skitter ? 1 : 1.6);
+        if (h.step(dt, effort)) {
+          m.health = Math.max(0, m.health - (a.skitter ? 0.065 : 0.045));
+          this.bitten?.(i);
+          if (a.skitter) w.defense!.gnaw(a);
+        }
+        if (h.grip > 0 && m.health > 0) return true;
+      }
+      h.release();
+      this.spared.set(m.name, this.time + 5);
+      const kind = a.skitter ? "skitter" : "zombie";
+      if (!m.health) {
+        m.down = 14;
+        this.notice?.(m.name + " is down!", i);
+        record(m.journal, { time: this.time, actor: m.name, kind: "Knocked out", other: "By a " + kind, at: m.anchor, changes: {} });
+        return false;
+      }
+      const k = this.members.findIndex((o) => o.name === h.helper);
+      if (h.helper) {
+        this.experience(i, h.helper, "Rescued by", 0.25);
+        if (k >= 0) this.experience(k, m.name, "Rescued", 0.12);
+      } else record(m.journal, { time: this.time, actor: m.name, kind: "Escaped", other: "Escaped a " + kind, at: m.anchor, changes: {} });
+      const hero = h.helper === "Player" ? "You" : h.helper;
+      this.notice?.(hero ? hero + " got the " + kind + " off " + m.name : m.name + " is free of the " + kind, i);
+      return false;
+    });
+  }
+  // The player pulls at whatever is holding someone nearby.
+  canRescue(player: Position, i: number) {
+    const h = this.held(i), m = this.members[i];
+    return !!h?.latched && player.deck === m.deck && flat(player, m) < 1.7 &&
+      !this.pack.doors.blocksSkitter(player, m, 0.15, m.deck);
+  }
+  rescue(player: Position, i: number) {
+    if (this.canRescue(player, i)) this.held(i)!.loosen(0.2, "Player");
+  }
+  private fight(i: number, enemy: Defense["voices"][number], w: World): Job {
+    const m = this.members[i], hold = this.holds.find((h) => h.attacker === enemy);
+    if (!this.boarders.has(enemy)) this.boarders.set(enemy, this.boarderCount++);
+    const target: Position = hold?.victim ?? enemy, reach = hold ? 1.5 : 1.05;
+    return {
+      id: "boarder:" + this.boarders.get(enemy), kind: "Defend", critical: true,
+      label: hold ? "Pulling a " + (enemy.skitter ? "skitter" : "zombie") + " off " + hold.victim.name : "Fighting off a boarder",
+      near: { x: target.x, z: target.z, deck: target.deck }, reach: hold ? reach : 0.95, face: target, beside: !!hold,
+      urgency: hold ? 2.6 : 3, seconds: Infinity,
+      work: () => {
+        if (this.time - this.strikes[i] < 1.2 || flat(m, target) > reach || (hold && !hold.latched) ||
+          this.pack.doors.blocksSkitter(m, target, 0.14, m.deck)) return;
+        this.strikes[i] = this.time;
+        hold?.loosen(0.06, m.name);
+        w.defense!.bite(enemy, "CREW");
+        return enemy.delay > 0;
+      },
+    };
+  }
+
   // Meet a boarder or get clear of it, weighing nerve against the odds.
   private threat(i: number, hops: Map<Position, Position>, w: World): Job | undefined {
     const m = this.members[i], t = this.tasks[i], p = this.profile(i);
     const live = w.defense?.voices.filter((a) => a.aboard && !a.delay && !a.climbing) ?? [];
+    if (this.helpless(i)) return;
     const defending = t.job?.kind === "Defend" || t.job?.kind === "Shelter";
     const local = live.filter((a) => a.deck === m.deck && flat(a, m) < (defending ? 6.5 : 5));
     if (!local.length) return;
-    const enemy = local.filter((a) => !a.grabbed && (!a.skitter || a.grounded))
-      .sort((a, b) => flat(a, m) - flat(b, m)).find((a) => hops.has(nearest(this.map.nodes, a)));
-    const nerve = p.confidence + 0.15 * p.diligence - 0.4 * m.fear;
+    const enemy = local.filter(vulnerable)
+      // Help a friend before picking a new fight.
+      .sort((a, b) => flat(a, m) - flat(b, m) - 6 * (Number(a.grabbed) - Number(b.grabbed))).find((a) => hops.has(nearest(this.map.nodes, a)));
+    // Seeing a friend in trouble brings out courage. An injury saps it.
+    const friend = this.holds.find((h) => h.attacker === enemy)?.victim.name;
+    const nerve = p.confidence + 0.15 * p.diligence - 0.4 * m.fear - 0.5 * (1 - m.health) +
+      (friend ? 0.15 + 0.4 * this.bond(m, friend).affection : 0);
     const caution = 0.45 + 0.4 * p.sensitivity + 0.12 * (local.length - 1);
-    if (enemy && nerve > caution) {
-      if (!this.boarders.has(enemy)) this.boarders.set(enemy, this.boarderCount++);
-      return {
-        id: "boarder:" + this.boarders.get(enemy), kind: "Defend", critical: true,
-        label: "Fighting off a boarder", near: { x: enemy.x, z: enemy.z, deck: enemy.deck }, reach: 0.95, face: enemy,
-        urgency: 3, seconds: Infinity,
-        work: () => {
-          if (this.time - this.strikes[i] < 1.2 || flat(m, enemy) > 1.05 ||
-            this.pack.doors.blocksSkitter(m, enemy, 0.14, m.deck)) return;
-          this.strikes[i] = this.time;
-          w.defense!.bite(enemy, "CREW");
-          return enemy.delay > 0;
-        },
-      };
-    }
+    if (enemy && m.health >= hurt && nerve > caution) return this.fight(i, enemy, w);
     m.fear = Math.max(m.fear, 0.3 + 0.4 * p.sensitivity);
     const clearance = (n: Position) => Math.min(...live.map((a) => distance(n, a)));
     const old = t.job?.kind === "Shelter" ? t.job.at! : undefined;
@@ -436,11 +534,23 @@ export class Crew {
       const job = this.threat(i, routes[i], w);
       if (job) orders.set(i, job);
     });
+    // Call for help beyond the people who can see it happening.
+    for (const { attacker } of this.holds) {
+      let best = -1, high = 0.9;
+      this.members.forEach((m, i) => {
+        if (orders.has(i) || this.helpless(i) || m.health < hurt || m.fear > 0.8) return;
+        const job = this.fight(i, attacker, w), at = this.place(i, job, routes[i]);
+        if (!at) return;
+        const score = this.score(i, job, seconds[i].get(at) ?? 99, at, w) + 0.5 * this.profile(i).confidence;
+        if (score > high) { best = i; high = score; }
+      });
+      if (best >= 0) orders.set(best, this.fight(best, attacker, w));
+    }
     for (const job of jobs.filter((j) => j.critical).sort((a, b) => b.urgency - a.urgency)) {
       const holder = this.tasks.findIndex((t) => t.job?.id === job.id);
       let best = -1, high = 0;
       this.members.forEach((m, i) => {
-        if (orders.has(i) || m.fear > 0.8 || m.energy < 0.06 ||
+        if (orders.has(i) || this.helpless(i) || m.health < hurt || m.fear > 0.8 || m.energy < 0.06 ||
           (job.skill && m.skills[job.skill] < (job.minSkill ?? 0))) return;
         const at = this.place(i, job, routes[i]);
         if (!at) return;
@@ -460,6 +570,7 @@ export class Crew {
   step(dt: number, w: World) {
     this.time += dt;
     this.tick += dt;
+    this.grapple(dt, w);
     const sample = this.tick >= 0.25 - 1e-8;
     if (sample) {
       this.tick -= 0.25;
@@ -467,6 +578,12 @@ export class Crew {
     }
     this.members.forEach((m, i) => {
       const t = this.tasks[i];
+      if (this.helpless(i)) {
+        t.moving = false;
+        // Come round slowly, then limp to a bunk.
+        if (m.down && !(m.down = Math.max(0, m.down - dt))) m.health = Math.max(m.health, 0.12);
+        return;
+      }
       t.age += dt;
       if (this.asleep(i)) t.moving = false;
       if (t.paused > this.time && !t.waypoint && !t.job?.critical) {
@@ -481,7 +598,7 @@ export class Crew {
       }
       if (t.waypoint) {
         const p = this.profile(i);
-        const speed = (1.45 + 0.55 * p.activity) * (t.job?.critical ? 1.7 : 1) * (m.energy < 0.15 ? 0.7 : 1);
+        const speed = (1.45 + 0.55 * p.activity) * (t.job?.critical ? 1.7 : 1) * (m.energy < 0.15 ? 0.7 : 1) * (0.45 + 0.55 * m.health);
         if (travel(this.map, this.pack.doors, m, t, speed, dt, w.snow)) t.stuck = 0;
         // Turn back from a drift or a door held shut, then pick something else.
         else if (t.waypoint && (t.stuck += dt) > 2.5) {
@@ -498,7 +615,8 @@ export class Crew {
       const job = t.job;
       if (!job || t.goal !== at) return;
       if (!t.arrived) job.start?.(i);
-      t.arrived += dt;
+      // Injuries slow down ordinary work, but not a nap.
+      t.arrived += dt * (job.kind === "Sleep" ? 1 : 0.5 + 0.5 * m.health);
       if (job.work?.(i, dt) || t.arrived >= job.seconds) this.finish(i, true);
     });
     this.pack.people = this.members;
@@ -515,6 +633,7 @@ export class Crew {
       const { needs } = this.rest(i, w.hour);
       m.energy = clamp(m.energy + 0.25 * (asleep ? 0.012 : t.job?.kind === "Relax" && t.arrived ? 0.001
         : -needs.drainPerSecond * (t.job?.critical ? 1.6 : 1)));
+      if (!this.helpless(i)) m.health = clamp(m.health + 0.25 * (asleep ? 0.009 : 0.0008));
       m.fear = Math.max(0, m.fear - 0.25 * 0.04 * (1 + p.confidence));
       if (asleep) return;
       m.social = clamp(m.social + 0.25 * 0.012 * p.sociability);
@@ -525,6 +644,7 @@ export class Crew {
     const orders = this.assign(jobs, routes, seconds, w);
     this.members.forEach((m, i) => {
       const t = this.tasks[i];
+      if (this.helpless(i)) return;
       const { off, needs } = this.rest(i, w.hour);
       const order = orders.get(i);
       if (order) this.begin(i, order);
@@ -537,8 +657,9 @@ export class Crew {
         else {
           t.job = fresh;
           if (t.job.kind === "Sleep") {
-            if (t.arrived && !keepSleeping(needs, t.arrived, 6, 0.9)) this.finish(i, true);
-          } else if (t.age > 45 && !t.arrived) this.finish(i, false);
+            if (t.arrived && m.health >= mended && !keepSleeping(needs, t.arrived, 6, 0.9)) this.finish(i, true);
+          } else if (m.health < hurt && !["Relax", "Talk"].includes(t.job.kind)) this.finish(i, false);
+          else if (t.age > 45 && !t.arrived) this.finish(i, false);
         }
       }
       if (!t.job && t.paused <= this.time) this.choose(i, jobs, routes[i], seconds[i], w, off);
@@ -559,9 +680,15 @@ export class Crew {
     const m = this.members[i], t = this.tasks[i];
     const options: { job: Job; score: number }[] = [];
     const bed = this.sleepJob(i, off), bedAt = this.place(i, bed, hops);
-    if (bedAt && (off || m.energy < 0.6)) options.push({ job: bed, score: restScore(this.rest(i, w.hour).needs, off ? 0.6 : 0.1, seconds.get(bedAt)!) });
+    // Nothing heals an injury like a bunk, so a bad one goes straight there.
+    if (bedAt && m.health < hurt) {
+      t.choices = [{ label: bed.label, score: 3 }];
+      return this.begin(i, bed);
+    }
+    if (bedAt && (off || m.energy < 0.6 || m.health < 0.8))
+      options.push({ job: bed, score: restScore(this.rest(i, w.hour).needs, off ? 0.6 : 0.1, seconds.get(bedAt)!) + 1.2 * (1 - m.health) });
     for (const job of [...offers, ...this.leisure(i, w)]) {
-      if (job.critical || (job.skill && m.skills[job.skill] < (job.minSkill ?? 0)) ||
+      if (job.critical || (m.health < hurt && !["Relax", "Talk"].includes(job.kind)) || (job.skill && m.skills[job.skill] < (job.minSkill ?? 0)) ||
         this.tasks.some((o, j) => j !== i && o.job?.id === job.id)) continue;
       const at = this.place(i, job, hops);
       if (at) options.push({ job, score: this.score(i, job, seconds.get(at)!, at, w) });
@@ -575,7 +702,7 @@ export class Crew {
 
   canTalk(player: Position, i: number) {
     const m = this.members[i];
-    return !!m && !this.asleep(i) && player.deck === m.deck && flat(player, m) < 1.4 &&
+    return !!m && !this.asleep(i) && !this.helpless(i) && player.deck === m.deck && flat(player, m) < 1.4 &&
       !this.pack.doors.blocksSkitter(player, m, 0.15, m.deck);
   }
   talk(player: Position, i: number) {
@@ -595,6 +722,8 @@ export class Crew {
     if (t.job?.kind === "Defend") return "One got aboard! I'm on it!";
     if (t.job?.kind === "Shelter") return "It's inside! Stay back!";
     if (t.job?.kind === "Breaker") return "Lost a breaker. Give me a second.";
+    if (m.health < hurt) return "It went for my head. I just need my bunk.";
+    if (m.health < 0.8) now.push("Still sore. It could have been worse.");
     if (m.fear > 0.35) now.push("That one rattled me. I'll be all right.");
     if (m.energy < 0.3) now.push("I'm running on fumes. My bunk's calling.");
     if (t.job?.kind === "Watch") now.push(this.holdFire ? "Holding fire, like you asked. Still watching." : "All quiet from up here.");
@@ -623,6 +752,7 @@ export function validCrew(s: ReturnType<Crew["save"]>) {
       Number.isFinite(m.x) && Number.isFinite(m.z) && Number.isFinite(m.deck) && m.deck >= -1 && m.deck <= 3 &&
       [m.anchor, m.transit, m.bed].every((v) => typeof v === "string") &&
       [m.energy, m.fear, ...needs.map((n) => m[n])].every(unit) &&
+      (m.health === undefined || unit(m.health)) && (m.down === undefined || count(m.down)) &&
       skills.every((k) => unit(m.skills?.[k])) && Object.keys(m.skills).length === skills.length &&
       all(m.bonds, (b) => unit(b?.trust) && unit(b.affection) && count(b.nextVisit)) &&
       all(m.values, (v) => unit(v?.reward) && count(v.count)) &&

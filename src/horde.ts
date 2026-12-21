@@ -2,7 +2,9 @@ import { clearFlight, type Eagle } from "./birds.ts";
 import { strikeDust } from "./strikeDust.ts";
 import type { Strike } from "./severe.ts";
 import { elevation } from "./model.ts";
-import { tile, interiorStairs } from "./ship.ts";
+import { tile, interiorStairs, type Position } from "./ship.ts";
+import { vulnerable } from "./struggle.ts";
+import type { Clasp } from "./holds.ts";
 import { climb, roofSlope, type Leap, type DeckTarget, type WallPoint, type Search } from "./skitter.ts";
 import { windStep, windThreshold } from "./exposure.ts";
 import { wind, touchdown, projectile, obstacle, type Flight, type Storm } from "./tornadoPhysics.ts";
@@ -41,6 +43,10 @@ function spawn(i: number, group: Encounter) {
     ),
     skitter,
     grabbed: false,
+    // The crew member being hunted or held. Undefined means the player.
+    prey: undefined as Position | undefined,
+    hunting: false,
+    clasp: undefined as Clasp | undefined,
     grounded: false,
     stun: 0,
     deck: 0,
@@ -152,27 +158,8 @@ export function horde(
     timer = 0.6;
   }
 
-  function drawSkitter(a: Zombie, scroll: number) {
-    const frame = new T.Matrix4().makeRotationY(a.yaw);
-    const angle = a.surface * (1-a.fall);
-    const fold = a.tuck * (1-a.fall);
-    // Pitch into the climb, then roll underneath the overhead slab.
-    const corner = Math.max(0,angle-Math.PI/2);
-    frame.multiply(new T.Matrix4().makeRotationX(corner-Math.min(angle,Math.PI/2)));
-    frame.multiply(new T.Matrix4().makeRotationZ(2*corner*Math.sign(a.x || 1)));
-    if (a.wallTurn) frame.multiply(new T.Matrix4().makeRotationY(a.wallTurn));
-    frame.scale(new vector(1-0.58*fold,1-0.73*fold,1-0.53*fold));
-    if (a.deck===2 && a.surface===Math.PI && !a.fall)
-      frame.premultiply(new T.Matrix4().makeRotationZ(-Math.sign(a.x)*Math.atan(roofSlope)));
-    if (a.leap?.rolling)
-      frame.multiply(new T.Matrix4().makeRotationX(Math.PI*(-.5+2.5*a.leap.elapsed/.62)));
-    const bound = a.hop/.38;
-    frame.setPosition(a.x,a.y+3.2*bound*(1-bound),a.z);
-    const shell = 0x292332, joint = 0x674339, ivory = 0xe0c398;
-    const live = 1 - a.fall;
-    const snap = a.strike * Math.max(0, Math.sin(a.cycle * 11)) ** 5;
-    const twitch = Math.sin(a.cycle * 64) * Math.max(0, Math.sin(a.cycle * 16)) ** 8;
-    const belly = 0.12 + live * (0.34 + 0.04 * Math.sin(a.phase * 2) + snap * 0.18);
+  // Place parts in a skitter's own frame and record where bullets can hit them.
+  function builder(a: Zombie, frame: T.Matrix4, scroll = 0) {
     function plate(x: number, y: number, z: number, w: number, h: number,
       d: number, color: number, index = -1, turn = 0, pitch = 0) {
       pose.position.set(x,y,z);
@@ -197,6 +184,66 @@ export function horde(
       plate((x+u)/2, (y+v)/2, (z+w)/2, width, width, Math.hypot(dx,dy,dz),
         color, index, Math.atan2(dx,dz), -Math.atan2(dy,Math.hypot(dx,dz)));
     }
+    return { plate, bone };
+  }
+
+  // Clinging to someone's back, in their frame: feet at zero, facing -Z. Four
+  // pairs of legs meet across the chest and the jaws reach over the crown.
+  function drawClasp(a: Zombie, { frame, wrap, snap, time }: Clasp) {
+    const { plate, bone } = builder(a,frame);
+    const shell = a.wounded ? blood : 0x292332, joint = 0x674339, ivory = 0xe0c398;
+    const open = 1-wrap, gape = 1-snap;
+    plate(0,.6,.36,.36,.42,.2,shell,0);
+    plate(0,.32,.39,.26,.2,.22,joint);
+    const y = 1.19-.08*snap, z = .11-.07*snap;
+    bone(0,.76,.37,0,y,.27,.17,joint);
+    plate(0,y,z,.32,.17,.34,joint,1);
+    plate(0,y+.09,z+.03,.35,.06,.27,shell);
+    for (const s of [-1,1]) {
+      plate(s*.065,y+.03,z-.18,.07,.065,.03,0xff612b);
+      plate(s*.135,y+.06,z-.18,.04,.04,.03,0xffb344);
+      // Sickles sweep down past the ears and cross in front of the throat.
+      const wide = s*(.23+.17*gape), low = s*(.2+.16*gape);
+      bone(s*.13,y-.03,z-.05,wide,y-.13,-.12,.08,joint);
+      bone(wide,y-.13,-.12,low,y-.33,-.22,.065,ivory);
+      bone(low,y-.33,-.22,s*(.24*gape-.03),y-.37,-.3,.045,ivory);
+      for (let i=0;i<4;i++) {
+        const index = 2+i*2+Number(s>0);
+        if (a.missing & (1 << index)) continue;
+        const h = .29+.14*i, squeeze = .02*Math.sin(time*7+i*1.9+s);
+        const flail = open*.12*Math.sin(time*31+i*2.4+s);
+        const knee = s*(.39+.27*open+squeeze), bend = s*(.29+.42*open);
+        const rise = h+.09+.22*open+flail, reach = -.21-.16*open;
+        bone(s*.15,.45+.09*i,.34,knee,rise,.1,.075,joint,index);
+        bone(knee,rise,.1,bend,h+.02+flail,reach,.06,shell);
+        bone(bend,h+.02+flail,reach,s*(.52*open-.05),h-.05,-.27-.3*open,.045,ivory);
+      }
+    }
+  }
+
+  function drawSkitter(a: Zombie, scroll: number) {
+    if (a.clasp) return drawClasp(a,a.clasp);
+    const frame = new T.Matrix4().makeRotationY(a.yaw);
+    const angle = a.surface * (1-a.fall);
+    const fold = a.tuck * (1-a.fall);
+    // Pitch into the climb, then roll underneath the overhead slab.
+    const corner = Math.max(0,angle-Math.PI/2);
+    frame.multiply(new T.Matrix4().makeRotationX(corner-Math.min(angle,Math.PI/2)));
+    frame.multiply(new T.Matrix4().makeRotationZ(2*corner*Math.sign(a.x || 1)));
+    if (a.wallTurn) frame.multiply(new T.Matrix4().makeRotationY(a.wallTurn));
+    frame.scale(new vector(1-0.58*fold,1-0.73*fold,1-0.53*fold));
+    if (a.deck===2 && a.surface===Math.PI && !a.fall)
+      frame.premultiply(new T.Matrix4().makeRotationZ(-Math.sign(a.x)*Math.atan(roofSlope)));
+    if (a.leap?.rolling)
+      frame.multiply(new T.Matrix4().makeRotationX(Math.PI*(-.5+2.5*a.leap.elapsed/.62)));
+    const bound = a.hop/.38;
+    frame.setPosition(a.x,a.y+3.2*bound*(1-bound),a.z);
+    const shell = 0x292332, joint = 0x674339, ivory = 0xe0c398;
+    const live = 1 - a.fall;
+    const snap = a.strike * Math.max(0, Math.sin(a.cycle * 11)) ** 5;
+    const twitch = Math.sin(a.cycle * 64) * Math.max(0, Math.sin(a.cycle * 16)) ** 8;
+    const belly = 0.12 + live * (0.34 + 0.04 * Math.sin(a.phase * 2) + snap * 0.18);
+    const { plate, bone } = builder(a,frame,scroll);
     plate(0, 0.006, 0, 1.06, 0.01, 1.18, 0x332933);
     plate(0, belly, -0.1, 0.71, 0.26+0.2*live, 0.81, a.wounded ? blood : shell, 0);
     const neck = belly + live * (0.05 + twitch*0.085);
@@ -505,6 +552,7 @@ export function horde(
     storm?: Storm,
     motion?: T.Matrix4,
     visibleDeck = Infinity,
+    crew: Position[] = [],
   ) {
     if (motion) moveGround(motion,scroll);
     dust.step(dt,scroll,motion);
@@ -518,6 +566,32 @@ export function horde(
     const core = touchdown(storm);
     const gust = storm?.gust;
     const windy = gust && Math.hypot(gust.east,gust.forward)>windThreshold;
+    // Hunt whoever is closest to reach, with a little loyalty to the current chase.
+    function quarry(a: Zombie): DeckTarget | undefined {
+      const old = a.prey, fresh = !a.hunting;
+      a.prey = undefined;
+      const walker = !a.skitter && deckPlayer?.deck ? undefined : deckPlayer;
+      if (!crew.length || (!a.aboard && !a.climbing)) return walker;
+      a.hunting = true;
+      const route = a.skitter ? nav.ceilingRoute : nav.deckRoute;
+      function cost(p: DeckTarget) {
+        const at = {deck:p.deck ?? 0,x:p.x,z:p.z};
+        const steps = a.climbing ? Infinity : route.steps(a.waypoint,at);
+        // Outside, or off the floor graph, fall back on the direct distance.
+        return Number.isFinite(steps) ? steps
+          : (a.climbing ? 0 : 40)+Math.hypot(p.x-a.x,p.z-a.z)+6*Math.abs(at.deck-a.deck);
+      }
+      let best = walker ? cost(walker)-(old || fresh ? 0 : 2) : Infinity;
+      for (const p of crew) {
+        if (!a.skitter && p.deck) continue;
+        const c = cost(p)-(p===old ? 2 : 0);
+        if (c<best) {
+          best = c;
+          a.prey = p;
+        }
+      }
+      return a.prey ?? walker;
+    }
     nav.begin(crowd);
     boxes.count = 0;
     owners.length = 0;
@@ -585,7 +659,8 @@ export function horde(
       const x = a.x,
         z = a.z + (a.aboard ? 0 : scroll);
       const oldY = a.y;
-      const attached = a.skitter && climb(a,dt*speed*(1-0.45*a.tuck),scroll,player,range,deckPlayer,nav.ceilingRoute,doors,dt);
+      const target = quarry(a);
+      const attached = a.skitter && climb(a,dt*speed*(1-0.45*a.tuck),scroll,player,range,target,nav.ceilingRoute,doors,dt);
       if (!attached) nav.advance(
         a,
         dt * speed,
@@ -595,7 +670,7 @@ export function horde(
         dt,
         player,
         range,
-        deckPlayer?.deck ? undefined : deckPlayer,
+        target?.deck ? undefined : target,
         doors,
       );
       if (a.skitter) {
@@ -657,7 +732,7 @@ export function horde(
       if (stats) stats.snowPhysicsMs += performance.now() - start;
     }
     if (storm) throwDebris(dt, scroll, storm, core);
-    for (const a of crowd) if (!a.delay && !a.grabbed) drawVisible(a);
+    for (const a of crowd) if (!a.delay && (!a.grabbed || a.prey)) drawVisible(a);
     for (let i = debris.length - 1; i >= 0; i--) {
       const f = debris[i];
       f.life -= dt;
@@ -853,9 +928,23 @@ export function horde(
       return spawnGroup({x: 0, z: -13, heading: 0, count: 1, skitter: true});
     },
     get voices() { return crowd; },
+    // A few drops where the jaws close.
+    gnaw(a: Zombie) { burst(a.centers[1],downward,3); },
     bite(a: Zombie, source = "DOG") {
-      if (!crowd.includes(a) || !a.aboard || a.climbing || a.delay || a.grabbed ||
-          (a.skitter && !a.grounded)) return;
+      if (!crowd.includes(a) || !a.aboard || a.climbing || a.delay || !vulnerable(a) ||
+          (a.clasp && a.clasp.wrap<1)) return;
+      if (a.clasp && a.wounded) {
+        // Pry a clinging skitter off one leg at a time.
+        const leg = a.centers.findIndex((_,i)=>i>=2 && !(a.missing & (1 << i)));
+        if (leg>=0) {
+          a.missing |= 1 << leg;
+          burst(a.centers[leg],downward,6);
+          burst(a.centers[leg],downward,1,new vector(.05,.3,.05),0x292332);
+          feedback = "LEG OFF";
+          timer = 0.6;
+          return;
+        }
+      }
       if (a.wounded) kill(a, source + " DEFENSE");
       else {
         a.wounded = true;
