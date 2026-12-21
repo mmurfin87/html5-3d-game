@@ -1,3 +1,4 @@
+import {region,downtownStart} from "./region.ts";
 import {roofCamera,tornadoTarget} from "./roofCamera.ts";
 import {security} from "./security.ts";
 import {loadLandscape} from "./relief.ts";
@@ -15,7 +16,7 @@ import { switchboard } from "./switchboard.ts";
 import {Obstacles} from "./obstacles.ts";
 import {highwayTileLength} from "./exterior.ts";
 import { modes } from "./doors.ts";
-import {driveStep,routeSpeed,clearRoute,roadFrame,roadMotion} from "./route.ts";
+import {length as routeLength,driveStep,routeSpeed,clearRoute,roadFrame,roadMotion} from "./route.ts";
 import { Struggle } from "./struggle.ts";
 import { grabView } from "./grabView.ts";
 import { beattyDrive } from "./beattyDrive.ts";
@@ -85,10 +86,23 @@ renderer.info.autoReset=false;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.BasicShadowMap;
 const cars:CarSurface[]=[], footprints:CarFootprint[]=[];
-const beatty = new URLSearchParams(location.search).get("route") === "beatty";
+const beatty = region!=="highway";
+const regionSelect=document.querySelector<HTMLSelectElement>("#region")!;
+regionSelect.value=downtownStart?"downtown":region;
+document.getElementById("startRegion")!.onclick=()=>{
+  if(!confirm("Start a new drive here? Unsaved changes will be lost.")) return;
+  const url=new URL(location.href);
+  url.searchParams.delete("start");
+  if(regionSelect.value==="downtown") {
+    url.searchParams.set("route","orlando");
+    url.searchParams.set("start","downtown");
+  } else if(regionSelect.value==="highway") url.searchParams.delete("route");
+  else url.searchParams.set("route",regionSelect.value);
+  location.assign(url.href);
+};
 const obstacles=new Obstacles(beatty ? 0 : highwayTileLength);
-const land=beatty ? await loadLandscape().catch(error=>{
-  console.warn("Using flat Beatty fallback",error);
+const land=region!=="highway" ? await loadLandscape(region).catch(error=>{
+  console.warn("Using flat map fallback",error);
   return undefined;
 }) : undefined;
 if(land) {
@@ -100,6 +114,7 @@ const sky = atmosphere(scene,!!land),
 const tracks=new GroundTracks(footprints);
 const deposits=snowCover(scene,tracks,cars,land);
 const journey = new Journey();
+if(downtownStart) journey.distance=routeLength-975;
 // Fresh journeys are already underway. Loading replaces all four drive settings.
 journey.stepsRequestedUp = true;
 journey.stairLift = 1;

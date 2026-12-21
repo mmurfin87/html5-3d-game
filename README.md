@@ -208,13 +208,23 @@ Run `gamePerf()` in the browser console to get the mobile and desktop targets, r
 
 Each per-frame value includes mean, 95th percentile and peak. Simulation includes weather and snow physics. Weather includes the snow surface solver. `groundTrackMs` measures ground updates and tire contact within `snowPhysicsMs`. Rendering CPU time includes `snowPrepMs`, which includes ground mesh and texture preparation in `groundPrepMs`. Avoid adding nested timings. Check snowTicks and peak cost because most frames have no snow update. At 8×, snowTicks counts two snow updates for every eight climate seconds. Each update combines four successive weather readings. Browser timing precision can round short work to zero. Snow GPU time and total snow memory are unavailable (null). Measure those budgets separately with a profiler.
 
+### City drives
+
+Use **Menu → Map → Start drive**. Save before changing maps. The Florida starts share three local slots, Breckenridge has its own three, and the original highway and Beatty retain their existing slots.
+
+- [Kissimmee to Orlando](https://mmurfin87.github.io/html5-3d-game/?route=orlando) starts on Broadway Avenue in Kissimmee and follows a 30.9 km northbound route via the Orange Blossom Trail, Osceola Parkway and Orange Avenue to downtown Orlando. The map table cycles between Kissimmee, downtown Orlando and the full corridor.
+- [Downtown Orlando](https://mmurfin87.github.io/html5-3d-game/?route=orlando&start=downtown) starts on the same route about 1.8 km before its northern endpoint, approaching the skyline and Lake Eola.
+- [Breckenridge](https://mmurfin87.github.io/html5-3d-game/?route=breckenridge) follows Main Street through town. Select a destination on Ski Hill Road to head into the mountains.
+
+The new drives stop at their route ends on autopilot. Coverage focuses on the town centres and driving corridors. Roads are widened for the homeship and the game models selected streets, footprints and land features. Some streets and buildings overlap. Bridge levels, turn restrictions and elevated interchanges are not simulated.
+
 ### Beatty road experiment
 
 [Drive US 95](https://mmurfin87.github.io/html5-3d-game/?route=beatty) or append `?route=beatty` locally. The normal highway remains the default.
 
 The [map maintenance guide](docs/maps.md) covers installation, the source snapshot, selection rules, output schema, save compatibility, validation and rollback. After installing the importer dependencies, run `npm run import-map -- --region beatty` to refresh from Geofabrik's Nevada extract. Gameplay and normal builds use the checked-in map offline.
 
-Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The extracted database in src/beatty.ts is available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The extracted databases in src/beatty.ts, src/orlando.ts and src/breckenridge.ts are available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 
 The regional map covers 12.27 km of US 95, Airport Road, NV 374 and the Beatty street grid. Select **Town streets** at the map table for a close-up and **Region** to return. Both views support developer dragging. With developer mode off, tap a road to mark a destination. Check the green route and red pin, raise the steps and select **Start autopilot**. The cab shows the next turn. Autopilot slows at junctions and stops at the pin. **Stop** keeps the destination for resuming. **Clear route**, manual driving or developer repositioning cancels it. Long routes may require recharging.
 

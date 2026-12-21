@@ -101,3 +101,23 @@ The importer bilinearly samples 385 columns by 465 rows every 75 metres in the r
 The Beatty renderer uses a single terrain mesh at 1.8 metres per unit. Roads, paint, waterways and land polygons are split at cell boundaries and diagonals to match the terrain triangles. Buildings sit level at their centre elevation with foundations extending into the slope. Near snow patches sample the same triangles. Further out, snow tints the ground and pavement. Beyond 340 units groups of buildings switch to simplified roofs and walls.
 
 Clear air can have 30 km of meteorological visibility. Beatty fades at about 11 km to stay inside the elevation extract. The default procedural highway retains its shorter rendering distance. The vehicle follows the elevation at its centre, but collision tests, mileage, suspension and energy use still assume level driving. The map origin resets on each route repeat, so distant terrain can change at the boundary. If elevation loading fails, the route falls back to flat ground and the procedural skyline.
+
+## Kissimmee, Orlando and Breckenridge
+
+The city importer reads the [Florida](https://download.geofabrik.de/north-america/us/florida.html) and [Colorado](https://download.geofabrik.de/north-america/us/colorado.html) Geofabrik state files. Install osmium-tool 1.18, the Python packages in scripts/requirements.txt, NumPy and Rasterio. The checked-in files use the 2026-12-20 snapshot. The first lines of each generated TypeScript file record the replication time, attribution and state file SHA-256. Run these commands from the repository root, substituting the paths to the downloaded states.
+
+```sh
+python scripts/import-cities.py orlando /path/to/florida.osm.pbf --check
+python scripts/import-cities.py breckenridge /path/to/colorado.osm.pbf --check
+python scripts/import-elevation.py /tmp/elevation orlando
+python scripts/import-elevation.py /tmp/elevation breckenridge
+```
+
+Remove `--check` to update the street data. The importer joins directed OSM edges between fixed node IDs, favoring major roads. The Florida through route is treated as one northbound road for planning because it includes divided streets. The two town centres have denser coverage than the connector. The Colorado route follows Main Street, with Ski Hill Road as a branch. The importer accepts individual closed building ways and closed outer rings of water relations. It omits islands, complex multipolygon buildings and many minor access roads. Heights and levels come from OSM where available. Facades and vegetation are illustrative.
+
+| Map | Streets including main and branch | Buildings | USGS 1 arc-second tiles | Grid and origin column, row |
+| --- | ---: | ---: | --- | --- |
+| Florida | 998 | 2,641 | n29w082 | 385 × 721, 160, 560 |
+| Colorado | 214 | 1,473 | n40w107 and n40w106 | 385 × 465, 160, 304 |
+
+The elevation script samples every 75 m and prints source hashes. The grid origin must match the first point of the main drive. Florida's longer northward extent covers downtown Orlando. The game fetches the selected region's street and terrain assets on startup. Each new region has a separate save prefix. Both Florida entry points use the same region. Check the main route, branch and chart with `node --test test/cities.mjs` after a refresh.

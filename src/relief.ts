@@ -1,10 +1,11 @@
 import * as T from "three";
 
-const columns = 385, rows = 465, spacing = 75;
-const eastOrigin = 160, southOrigin = 304;
+const columns = 385, spacing = 75;
+const eastOrigin = 160;
 
-export function elevationGrid(buffer: ArrayBuffer) {
-  if (buffer.byteLength !== columns*rows*2) throw new Error("Incomplete Beatty elevation grid");
+export function elevationGrid(buffer: ArrayBuffer, southOrigin=304) {
+  const rows=southOrigin+161;
+  if (buffer.byteLength !== columns*rows*2) throw new Error("Incomplete Beatty elevation grid or city map");
   const heights = new Uint16Array(buffer);
   function elevation(east: number, south: number) {
     const x = T.MathUtils.clamp(east/spacing+eastOrigin,0,columns-1);
@@ -13,7 +14,7 @@ export function elevationGrid(buffer: ArrayBuffer) {
     const at = (row:number) => T.MathUtils.lerp(heights[row*columns+i],heights[row*columns+i+1],x-i);
     return T.MathUtils.lerp(at(j),at(j+1),z-j);
   }
-  return {heights,elevation};
+  return {heights,elevation,rows,southOrigin};
 }
 
 const step = spacing/1.8;
@@ -21,8 +22,8 @@ export type Land = ReturnType<typeof landscape>;
 
 // The plane's index buffer divides each square along its NE–SW diagonal.
 // Use the same two planes for everything resting on the mesh.
-export function landscape(buffer:ArrayBuffer) {
-  const {heights}=elevationGrid(buffer);
+export function landscape(buffer:ArrayBuffer,color=0xb59a78,origin=304) {
+  const {heights,rows,southOrigin}=elevationGrid(buffer,origin);
   const y=(i:number,j:number)=>(heights[j*columns+i]-heights[southOrigin*columns+eastOrigin])/1.8;
   function height(x:number,z:number) {
     const u=T.MathUtils.clamp(x/step+eastOrigin,0,columns-1);
@@ -38,7 +39,7 @@ export function landscape(buffer:ArrayBuffer) {
   for(let j=0;j<rows;j++) for(let i=0;i<columns;i++)
     p.setXYZ(j*columns+i,(i-eastOrigin)*step,y(i,j),(j-southOrigin)*step);
   geometry.computeVertexNormals();
-  const material=new T.MeshLambertMaterial({color:0xb59a78,side:T.DoubleSide});
+  const material=new T.MeshLambertMaterial({color,side:T.DoubleSide});
   material.onBeforeCompile=shader=>{
     shader.vertexShader='varying vec3 land;\n'+shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\nland=position;');
@@ -83,10 +84,13 @@ export function landscape(buffer:ArrayBuffer) {
   return {height,mesh,samples,toMap:new T.Matrix4(),surfaces,snowCover};
 }
 
-export async function loadLandscape() {
-  const response=await fetch(new URL("./beatty-dem.bin",import.meta.url));
+export async function loadLandscape(region:"beatty"|"orlando"|"breckenridge"="beatty") {
+  const url=region==="orlando" ? new URL("./orlando-dem.bin",import.meta.url)
+    : region==="breckenridge" ? new URL("./breckenridge-dem.bin",import.meta.url)
+    : new URL("./beatty-dem.bin",import.meta.url);
+  const response=await fetch(url);
   if(!response.ok) throw new Error(response.statusText);
-  return landscape(await response.arrayBuffer());
+  return landscape(await response.arrayBuffer(),region==="orlando"?0x799255:region==="breckenridge"?0x61704c:undefined,region==="orlando"?560:304);
 }
 
 // Cut each OSM triangle at every grid edge and diagonal it crosses. Merely
@@ -133,8 +137,9 @@ export const snowTerrainGLSL=`
   uniform sampler2D heights;
   uniform mat4 toMap;
   float landY(vec2 p) {
-    vec2 uv=clamp(p/${step}+vec2(${eastOrigin},${southOrigin}),vec2(0.),vec2(${columns-1},${rows-1}));
-    ivec2 i=min(ivec2(uv),ivec2(${columns-2},${rows-2}));
+    ivec2 size=textureSize(heights,0);
+    vec2 uv=clamp(p/${step}+vec2(${eastOrigin},size.y-161),vec2(0.),vec2(size-1));
+    ivec2 i=min(ivec2(uv),size-2);
     vec2 f=uv-vec2(i);
     float a=texelFetch(heights,i+ivec2(1,0),0).r;
     float b=texelFetch(heights,i+ivec2(0,1),0).r;

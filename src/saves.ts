@@ -1,3 +1,4 @@
+import {city,region} from "./region.ts";
 import { modes as climateModes } from "./hvac.ts";
 import {validFlock,type Flock} from "./chickens.ts";
 import {validPack} from "./dogs.ts";
@@ -35,7 +36,7 @@ export interface SaveStore {
   write(slot: string, data: string): Promise<void>;
 }
 export class LocalStore implements SaveStore {
-  readonly prefix = "sanctuary-in-transit:";
+  readonly prefix = "sanctuary-in-transit:"+(city?region+":":"");
   async read(slot: string) {
     return localStorage.getItem(this.prefix + slot);
   }
@@ -167,7 +168,7 @@ function restoreMap(s:Save) {
   }
   let lost=false;
   if(j.street || j.airportRoad) {
-    const lap=Math.floor(j.distance/oldLength);
+    const lap=city ? 0 : Math.floor(j.distance/oldLength);
     const at=j.distance-lap*oldLength-j.spurOrigin;
     check(!j.street || (!j.airportRoad && j.street>=2));
     const hit=j.airportRoad ? {road:roads[1],at,flip:false} : resolve(j.street,s.map?.street,at);

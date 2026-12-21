@@ -1,3 +1,4 @@
+import {region,city,place} from "./region.ts";
 import {drape,type Land} from "./relief.ts";
 import {townBuildings} from "./architecture.ts";
 import {mergeGeometries} from "three/addons/utils/BufferGeometryUtils.js";
@@ -41,7 +42,7 @@ function townStreets(tile:T.Group) {
       const parking=kind==="parking", natural=kind==="natural";
       color=parking ? 0x968b7e : tags.natural==="water" ? 0x628d91 :
         ["scrub","wood","grass"].includes(tags.natural || tags.landuse) ? 0x959361 :
-        natural ? 0xb79570 : tags.landuse==="residential" ? 0xd1b388 : 0xc5a57d;
+        city ? 0x73864e : natural ? 0xb79570 : tags.landuse==="residential" ? 0xd1b388 : 0xc5a57d;
       const shape=new T.Shape(points.map(p=>new T.Vector2(p.x,-p.z)));
       geometry=new T.ShapeGeometry(shape).rotateX(-Math.PI/2).translate(0,parking?-.009:natural?-.015:-.022,0);
     }
@@ -52,8 +53,8 @@ function townStreets(tile:T.Group) {
   for(const [color,batch] of surfaces) {
     tile.add(new T.Mesh(mergeGeometries(batch),new T.MeshLambertMaterial({color})));
   }
-  for(const kind of ["primary","secondary","tertiary","residential","service","track"]) {
-    const surfaces=roads.slice(2).filter(r=>(r.kind==="unclassified"?"residential":r.kind)===kind);
+  for(const kind of ["trunk","primary","secondary","tertiary","residential","service","track"]) {
+    const surfaces=roads.slice(2).filter(r=>(r.kind==="unclassified"?"residential":r.kind.replace("_link",""))===kind);
     if(!surfaces.length) continue;
     const color=kind==="track"?0xa68359:kind==="service"?0x91857c:kind==="secondary"?0x655f60:0x807878;
     const y=kind==="track"?.006:kind==="service"?.01:kind==="secondary"?.018:.014;
@@ -108,26 +109,40 @@ export function beattyDrive(scene: T.Scene, obstacles:Obstacles, land?:Land) {
   const credit = document.createElement("a");
   credit.href = "https://www.openstreetmap.org/copyright";
   credit.target = "_blank";
-  credit.textContent = "US 95 · Beatty, NV · "+(land?"USGS 3DEP · ":"")+"© OpenStreetMap contributors";
+  credit.textContent = (city ? place : "US 95 · Beatty, NV")+" · "+(land?"USGS 3DEP · ":"")+"© OpenStreetMap contributors";
   credit.style.cssText = "position:fixed;bottom:4px;right:6px;background:#151923cc;color:white;font:11px sans-serif;padding:4px;z-index:5";
   document.body.append(credit);
 
   const tile = new T.Group();
   // Retain oversized clearances for the homeship.
-  tile.add(strip(mainRoad,0,23,0,0x89796b),strip(mainRoad,0,21,.02,0x615f62),
-    strip(branch,0,15,.029,0x716b65));
+  tile.add(strip(mainRoad,0,roads[0].width+2,0,0x89796b),strip(mainRoad,0,roads[0].width,.02,0x615f62),
+    strip(branch,0,city?9:15,.029,0x716b65));
   townStreets(tile);
   const parts = new Parts();
   const buildings=townBuildings(obstacles);
   const scrub = sceneryRandom();
   const rock = new T.IcosahedronGeometry(1);
   const junction = branch.getPointAt(0);
+  const pine=new T.ConeGeometry(1,1,7);
+  const lots=buildings.children.map(building=>new T.Box3().setFromObject(building).expandByScalar(1.5));
   for (const side of [-1,1]) {
-    tile.add(strip(mainRoad,side*9,.14,.04,0xeee5cf),
+    tile.add(strip(mainRoad,side*(city?5.4:9),.14,.04,0xeee5cf),
       strip(mainRoad,side*.18,.12,.04,0xe7b644));
     const count=Math.ceil(mainRoad.getLength()/17);
     for (let i=0; i<count; i++) {
       const pose = frame(mainRoad,i/count);
+      if(city) {
+        // Keep the urban corridor free of the Nevada rock obstacles.
+        const p=new T.Vector3(side*(12+random()*8),0,-random()*12).applyMatrix4(pose);
+        if(!clearOfRoads(p,1) || lots.some(box=>box.containsPoint(p))) continue;
+        const h=3+random()*3;
+        parts.box(p.x,h*.36,p.z,.23,h*.76,.23,0x624731);
+        if(region==="breckenridge") {
+          parts.box(p.x,h*.72,p.z,1.6,h,1.6,0x254638,0,pine);
+          parts.box(p.x,h,p.z,1.15,h*.85,1.15,0x305b43,0,pine);
+        } else parts.box(p.x,h*.81,p.z,2.3,1.9,2.3,0x547f3b,0,rock);
+        continue;
+      }
       // Leave open sand between groups of sage and dry grass.
       if (scrub()<.65) {
         const patch = new T.Vector3(side*(17+scrub()*16),0,0).applyMatrix4(pose);
@@ -160,6 +175,7 @@ export function beattyDrive(scene: T.Scene, obstacles:Obstacles, land?:Land) {
   const point=new T.Vector3(),matrix=new T.Matrix4();
   const height=land?.height ?? (()=>0);
   for(const [index,transform] of [new T.Matrix4(),repeat,repeat.clone().invert()].entries()) {
+    if(city && index) break;
     if(index) obstacles.repeat(transform,count);
     const props=scenery.clone();
     const town=placeTown(buildings,transform,height);

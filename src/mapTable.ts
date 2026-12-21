@@ -1,11 +1,18 @@
-import {buildings} from "./beatty.ts";
+import {buildings,city,downtownStart,region as mapId,place as mapName,mainWay} from "./region.ts";
 import * as T from "three";
 import { activeRoute,clearRoute,selectDestination,onRoad,terrain,blocks, roads, closestRoad, viewAt, length, type Alignment } from "./route.ts";
 import type { Journey } from "./power.ts";
 
 // North points right on the landscape paper. East points down.
-const region={scale:.039,x:139,y:155};
-export const town={scale:.218,x:-447,y:192};
+const florida=mapId==="orlando";
+function centered(lon:number,lat:number,scale:number) {
+  const [,x,y]=mainWay.points[0];
+  const factor=111195/1.8*scale;
+  return {scale,x:256-(lat-y)*factor,y:147-(lon-x)*factor*Math.cos(y*Math.PI/180)};
+}
+const region=florida ? centered(-81.388,28.421,.028) : city ? centered(-106.053,39.48,.121) : {scale:.039,x:139,y:155};
+export const town=florida ? centered(-81.4065,28.296,.21) : city ? centered(-106.046,39.481,.235) : {scale:.218,x:-447,y:192};
+const downtown=centered(-81.376,28.542,.235);
 type Sheet=typeof region;
 function paper(p:T.Vector3,sheet:Sheet) {
   return {x:sheet.x-p.z*sheet.scale,y:sheet.y+p.x*sheet.scale};
@@ -32,8 +39,8 @@ function tableMarker(position:Placement,beatty:boolean,sheet:Sheet) {
 type Placement = Alignment & {distance:number; airportRoad:boolean};
 export function snap(x:number,y:number,current:number,beatty:boolean,sheet=region):Placement {
   const period = beatty ? length : 5000/1.8;
-  const start = Math.floor(current/period)*period;
-  const end = start+period-.0001;
+  const start = city ? 0 : Math.floor(current/period)*period;
+  const end = city ? Infinity : start+period-.0001;
   if(!beatty) return {
     distance:T.MathUtils.clamp(start+(x-40)*period/432,start,end),airportRoad:false
   };
@@ -112,7 +119,7 @@ function editor(canvas:HTMLCanvasElement,beatty:boolean,getSheet:()=>Sheet) {
     const p=point(e);
     const target=snap(p.x,p.y,journey.distance,beatty,getSheet());
     const road=target.street || (target.airportRoad ? 1 : 0);
-    const at=T.MathUtils.euclideanModulo(target.distance,beatty ? length : 5000/1.8);
+    const at=city ? target.distance : T.MathUtils.euclideanModulo(target.distance,beatty ? length : 5000/1.8);
     if(!onRoad(journey,beatty)) {
       message="Drive onto a road before planning a route.";
       return;
@@ -202,7 +209,7 @@ function chart(beatty: boolean,sheet=region) {
     c.lineWidth = width;
     c.stroke();
   }
-  const detail=sheet===town;
+  const detail=sheet!==region;
   if(beatty) {
     c.save();
     c.beginPath();
@@ -270,7 +277,15 @@ function chart(beatty: boolean,sheet=region) {
       }
     }
     c.restore();
-    if(detail) {
+    if(city) {
+      if(!detail && florida) {
+        label("Kissimmee",25,87,13);
+        label("Orlando",404,202,13);
+      } else if(detail && florida) {
+        if(sheet===town) label("Broadway Ave",145,142,12);
+        else label("Lake Eola",254,189,12);
+      } else if(!florida) label("Main Street",148,178,12);
+    } else if(detail) {
       label("NV 374",112,65);
       label("US 95",82,222);
       label("Main St",302,183,12);
@@ -282,7 +297,8 @@ function chart(beatty: boolean,sheet=region) {
       label("US 95",66,162,14);
     }
   } else road([marker(0,false),{x:472,y:152}],"#a43721",8);
-  label(beatty?(detail?"BEATTY  /  STREETS":"BEATTY, NV"):"HIGHWAY  /  5 KM",22,36,19);
+  const title=florida && detail ? (sheet===town?"Kissimmee, FL":"Downtown Orlando, FL") : mapName;
+  label(city?title.toUpperCase():beatty?(detail?"BEATTY  /  STREETS":"BEATTY, NV"):"HIGHWAY  /  5 KM",22,36,19);
   label("N →",440,37,21);
   c.fillStyle=ink;
   c.fillRect(24,268,beatty ? sheet.scale*(detail?500:2000)/1.8 : 432/5,4);
@@ -342,15 +358,20 @@ export function mapTable(width:number,depth:number,beatty:boolean) {
   camera.position.set(0,-.55,1);
   camera.lookAt(0,0,0);
   let renderer:T.WebGLRenderer|undefined;
-  let sheet=region;
+  let sheet=florida ? (downtownStart?downtown:town) : region;
   const zoom=document.querySelector<HTMLButtonElement>("#townMap")!;
   zoom.hidden=!beatty;
   const overview=face.material.map;
-  let detail:T.CanvasTexture|undefined;
+  const sheets=florida ? [region,town,downtown] : [region,town];
+  const textures=new Map([[region,overview]]);
+  function zoomLabel(){
+    zoom.textContent=sheet===region ? (florida?"Kissimmee":"Town streets") :
+      florida && sheet===town ? "Downtown Orlando" : "Region";
+  }
+  zoomLabel();
   zoom.onclick=()=>{
-    sheet=sheet===town ? region : town;
-
-    zoom.textContent=sheet===town ? "Region" : "Town streets";
+    sheet=sheets[(sheets.indexOf(sheet)+1)%sheets.length];
+    zoomLabel();
   };
   let previousPlan:ReturnType<typeof activeRoute>;
   let previousSheet:Sheet|undefined;
@@ -359,8 +380,9 @@ export function mapTable(width:number,depth:number,beatty:boolean) {
     if(state===previousPlan && previousSheet===sheet) return;
     previousPlan=state;
     previousSheet=sheet;
-    const base=sheet===town ? (detail??=chart(true,town)) : overview;
-    if(face.material.map!==overview && face.material.map!==detail) face.material.map?.dispose();
+    if(!textures.has(sheet)) textures.set(sheet,chart(true,sheet));
+    const base=textures.get(sheet)!;
+    if(![...textures.values()].includes(face.material.map)) face.material.map?.dispose();
     face.material.map=base;
     if(!state || !base) return;
     const drawing=document.createElement("canvas");

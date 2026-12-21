@@ -1,5 +1,5 @@
 import * as T from "three";
-import { buildings } from "./beatty.ts";
+import { buildings,city } from "./region.ts";
 import { blocks, clearOfRoads, closestRoad } from "./route.ts";
 import type { Obstacles } from "./obstacles.ts";
 
@@ -47,7 +47,8 @@ export function model(index:number,obstacles?:Obstacles) {
   const distance=(p:Point)=>p.dot(longest.n)-low-half;
   const rise=pitched ? Math.min(church?2:1.25,half*(church?.65:.32)) : 0;
   const top=(p:Point)=>new T.Vector3(p.x,height+rise*(1-Math.abs(distance(p))/half),p.z);
-  const wall=tags["building:colour"] || stucco[seed%stucco.length];
+  const tower=city && height>=10;
+  const wall=tags["building:colour"] || (tower ? [0x96abb3,0xd7c6aa,0xabb8c0,0xd4d2c8][seed%4] : stucco[seed%stucco.length]);
   const roof=tags["roof:colour"] || (pitched?(seed%2?0x944635:0x505b61):0xa29481);
   const trim=canopy?0xb44229:0xf8e5b9;
   const positions:number[]=[],colors:number[]=[];
@@ -71,7 +72,7 @@ export function model(index:number,obstacles?:Obstacles) {
     detail=false;
     const {p,q,u,n,length}=edge;
     const at=(x:number,y:number,d=0)=>new T.Vector3(p.x+u.x*x+n.x*d,y,p.z+u.z*x+n.z*d);
-    function panel(x:number,w:number,y:number,h:number,d:number,color:number) {
+    function panel(x:number,w:number,y:number,h:number,d:number,color:T.ColorRepresentation) {
       face(color,at(x,y,d),at(x+w,y,d),at(x+w,y+h,d),at(x,y+h,d));
     }
     // Closely spaced collision samples leave the oversized driving corridor open.
@@ -96,6 +97,18 @@ export function model(index:number,obstacles?:Obstacles) {
       const l=line[i-1],r=line[i],tl=top(l),tr=top(r);
       face(wall,l.clone().setY(-3),r.clone().setY(-3),tr.clone().setY(tr.y-.16),tl.clone().setY(tl.y-.16));
       face(roof,tl.clone().setY(tl.y-.16),tr.clone().setY(tr.y-.16),tr,tl);
+    }
+    if(tower) {
+      // Tall downtown facades remain legible in the batched skyline.
+      const levels=Number(tags["building:levels"]) || Math.round(height/1.95);
+      const pitch=height/levels;
+      for(let k=0;k<levels;k++)
+        panel(.12,Math.max(.01,length-.24),pitch*(k+.22),pitch*.58,.045,
+          [0x345468,0x46697c,0x53768a][seed%3]);
+      detail=true;
+      for(let x=1.8;x<length;x+=1.8) panel(x,.09,0,height,.055,wall);
+      if(edge===frontage) panel(length*.5-.7,1.4,0,1.65,.08,0x253744);
+      continue;
     }
     detail=true;
     panel(0,length,0,.19,.01,0x82705b);

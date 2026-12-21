@@ -1,10 +1,10 @@
 import {network,straightPlan,type Itinerary,type Stop} from "./planner.ts";
 import * as T from "three";
-import { us95, airportRoad, streets, buildings, layers } from "./beatty.ts";
+import {mainWay,spurWay,streets,buildings,layers,mainName,spurName,city} from "./region.ts";
 
 // Local east / south coordinates in the game's 1.8 metre units.
 type Point = [string, number, number];
-const [, lon, lat] = us95.points[0];
+const [, lon, lat] = mainWay.points[0];
 const scale = 111195 / 1.8;
 function project([,x,y]: Point) {
   return new T.Vector3((x-lon)*scale*Math.cos(lat*Math.PI/180), 0, (lat-y)*scale);
@@ -14,8 +14,8 @@ function path(points: Point[]) {
   curve.arcLengthDivisions = points.length * 80;
   return curve;
 }
-export const mainRoad = path(us95.points);
-export const branch = path(airportRoad.points);
+export const mainRoad = path(mainWay.points);
+export const branch = path(spurWay.points);
 export const terrain=layers.map(({points,kind,tags})=>({
   kind,tags,points:points.map(([x,y])=>project(["",x,y]))
 }));
@@ -31,7 +31,7 @@ export function frame(curve: T.Curve<T.Vector3>, t: number) {
 export const repeat = frame(mainRoad,1).multiply(frame(mainRoad,0).invert());
 type Journey = import("./power.ts").Journey;
 export type Alignment = Partial<Pick<Journey,"street"|"turnStart"|"spurOrigin"|"lateral"|"longitudinal"|"yaw"|"reversed">>;
-const junctionIndex = us95.points.findIndex(([id]) => id === airportRoad.points[0][0]);
+const junctionIndex = mainWay.points.findIndex(([id]) => id === spurWay.points[0][0]);
 // Invert Three's arc-length mapping at the shared OSM node.
 function junctionDistance() {
   const t=junctionIndex/(mainRoad.points.length-1);
@@ -56,16 +56,16 @@ export function roadLabel(j:Journey,beatty:boolean) {
     return Math.round((state.plan.total-state.progress)*1.8)+" m to go";
   }
   if(!onRoad(j,beatty)) return "Off road";
-  if(j.turnStart) return j.reversed ? "↱ Airport Rd" : "↰ Airport Rd";
+  if(j.turnStart) return (j.reversed ? "↱ " : "↰ ")+spurName;
   if(j.street) return roads[j.street].name;
-  if(j.airportRoad) return "Airport Rd";
+  if(j.airportRoad) return spurName;
   if(beatty) {
-    const ahead=(junction-T.MathUtils.euclideanModulo(j.distance,length))*(j.reversed ? -1 : 1);
+    const ahead=(junction-(city ? j.distance : T.MathUtils.euclideanModulo(j.distance,length)))*(j.reversed ? -1 : 1);
     const arrow=j.reversed ? "→" : "←";
-    if(ahead>turnCutoff && ahead<=turnLead) return arrow+" Airport Rd now";
-    if(ahead>turnLead && ahead<90) return arrow+" Airport Rd "+Math.round(ahead*1.8)+" m";
+    if(ahead>turnCutoff && ahead<=turnLead) return arrow+" "+spurName+" now";
+    if(ahead>turnLead && ahead<90) return arrow+" "+spurName+" "+Math.round(ahead*1.8)+" m";
   }
-  return Math.abs(j.lateral-center(j,beatty))>4 ? "Shoulder" : beatty ? "US 95" : "Highway";
+  return Math.abs(j.lateral-center(j,beatty))>4 ? "Shoulder" : beatty ? mainName : "Highway";
 }
 const exitDistance = 22;
 
@@ -84,7 +84,7 @@ function connector(start:number, offset:number, yaw:number, sign:number) {
 export function viewAt(distance:number, airportRoad=false, alignment:Alignment={}) {
   const {turnStart=0,spurOrigin=0,lateral=0,yaw=0}=alignment;
   const sign=alignment.reversed ? -1 : 1;
-  const local=T.MathUtils.euclideanModulo(distance,length);
+  const local=city ? distance : T.MathUtils.euclideanModulo(distance,length);
   if(turnStart) {
     const turn=connector(turnStart,lateral,yaw,sign);
     return frame(turn,T.MathUtils.clamp(sign*(local-turnStart)/turn.getLength(),0,1)).invert();
@@ -92,23 +92,53 @@ export function viewAt(distance:number, airportRoad=false, alignment:Alignment={
   const side=alignment.street ? roads[alignment.street].curve : branch;
   const pose=airportRoad || alignment.street
     ? frame(side,T.MathUtils.clamp((local-spurOrigin)/side.getLength(),0,1))
-    : frame(mainRoad,local/length);
+    : frame(mainRoad,T.MathUtils.clamp(local/length,0,1));
   return pose.multiply(new T.Matrix4().makeTranslation(lateral,0,alignment.longitudinal??0))
     .multiply(new T.Matrix4().makeRotationY((alignment.reversed ? Math.PI : 0)-yaw)).invert();
 }
 
 // Project onto a road only to identify pavement and provide a reference for
 // the map and autopilot. Retain both residual coordinates, including at ends.
-export const roads=[us95,airportRoad,...streets].map((way,index)=>{
+export const roads=[mainWay,spurWay,...streets].map((way,index)=>{
   const curve=index===0 ? mainRoad : index===1 ? branch : path(way.points);
   const kind=way.tags.highway;
-  const width=index===0 ? 21 : kind==="track" ? 10 : kind==="service" ? 11 : ["primary","secondary"].includes(kind) ? 17 : 15;
-  const name=index===0 ? "US 95" : way.tags.name || (kind==="track" ? "Dirt track" : "Service road");
+  const width=city ? (index===0 ? 12 : kind==="residential" ? 7 : 9) : index===0 ? 21 : kind==="track" ? 10 : kind==="service" ? 11 : ["primary","secondary"].includes(kind) ? 17 : 15;
+  const name=index===0 ? mainName : way.tags.name || (kind==="track" ? "Dirt track" : "Service road");
   const samples=curve.getSpacedPoints(Math.max(2,Math.ceil(curve.getLength()/3)));
-  const key=index===0 ? "us95" : index===1 ? "airport" : way.id+"@"+way.points[0][0]+"@"+way.points[way.points.length-1][0];
+  const key=!city && index===0 ? "us95" : !city && index===1 ? "airport" : way.id+"@"+way.points[0][0]+"@"+way.points[way.points.length-1][0];
   return {curve,index,key,way,kind,width,name,samples,bounds:new T.Box3().setFromPoints(samples)};
 });
+// Dense towns query the pavement tens of thousands of times while placing
+// buildings. Include every sampled segment within 24 units of a grid cell.
+type Segment={road:typeof roads[number]; i:number};
+const nearby=new Map<string,Segment[]>();
+const cell=(value:number)=>Math.floor(value/32);
+if(city) for(const road of roads) for(let i=1;i<road.samples.length;i++){
+  const a=road.samples[i-1],b=road.samples[i];
+  const segment={road,i};
+  for(let x=cell(Math.min(a.x,b.x)-24);x<=cell(Math.max(a.x,b.x)+24);x++)
+    for(let z=cell(Math.min(a.z,b.z)-24);z<=cell(Math.max(a.z,b.z)+24);z++){
+      const key=x+","+z;
+      if(!nearby.has(key)) nearby.set(key,[]);
+      nearby.get(key)!.push(segment);
+    }
+}
+function localRoad(p:T.Vector3,current:number) {
+  let best=Infinity,index=0,t=0;
+  for(const {road,i} of nearby.get(cell(p.x)+","+cell(p.z))??[]) {
+    const {samples}=road;
+    const a=samples[i-1],b=samples[i],x=b.x-a.x,z=b.z-a.z;
+    const f=T.MathUtils.clamp(((p.x-a.x)*x+(p.z-a.z)*z)/(x*x+z*z||1),0,1);
+    const gap=Math.sqrt((p.x-a.x-f*x)**2+(p.z-a.z-f*z)**2)-(road.index===current?.3:0);
+    if(gap<best-1e-8) {best=gap;index=road.index;t=(i-1+f)/(samples.length-1);}
+  }
+  return {index,t,gap:best+(index===current?.3:0)};
+}
 export function closestRoad(p:T.Vector3, current=-1) {
+  if(city){
+    const local=localRoad(p,current);
+    if(local.gap<23) return local;
+  }
   let best=Infinity, index=0, t=0;
   for(const road of roads) {
     const bias=road.index===current ? .3 : 0;
@@ -125,6 +155,7 @@ export function closestRoad(p:T.Vector3, current=-1) {
 
 // Keep scenery clear of every street, including driveways through town.
 export function clearOfRoads(p:T.Vector3,radius:number) {
+  if(city && radius<=12) return localRoad(p,-1).gap>radius+11.3;
   return roads.every(road=>{
     const clearance=radius+Math.max(11.3,road.width/2+1);
     return road.bounds.distanceToPoint(p)>clearance || nearest(p,road).gap>clearance;
@@ -147,11 +178,11 @@ const startPlane=frame(mainRoad,0).invert(), endPlane=frame(mainRoad,1).invert()
 const backwards=repeat.clone().invert();
 
 function locate(j:Journey, previous:number, p:T.Vector3, heading:number) {
-  let lap=Math.floor(previous/length);
+  let lap=city ? 0 : Math.floor(previous/length);
   // Rebase into the neighboring copy without changing world heading.
   const seam=p.clone().applyMatrix4(endPlane).z<0 ? 1 :
     p.clone().applyMatrix4(startPlane).z>0 ? -1 : 0;
-  if(seam) {
+  if(!city && seam) {
     const transform=seam>0 ? backwards : repeat;
     p.applyMatrix4(transform);
     heading-=Math.atan2(transform.elements[8],transform.elements[0]);
@@ -188,7 +219,7 @@ function poseAt(j:Journey,distance:number,beatty:boolean) {
   return {p:new T.Vector3().setFromMatrixPosition(pose),heading:Math.atan2(-pose.elements[8],pose.elements[10])};
 }
 
-export const planRoute=network([us95,airportRoad,...streets],roads);
+export const planRoute=network([mainWay,spurWay,...streets],roads);
 const straightLength=5000/1.8;
 type Guidance={
   plan:Itinerary;
@@ -203,7 +234,7 @@ const guidance=new WeakMap<Journey,Guidance>();
 
 function routeStart(j:Journey,beatty:boolean) {
   const road=beatty ? j.street || (j.airportRoad ? 1 : 0) : 0;
-  const at=T.MathUtils.euclideanModulo(j.distance,beatty ? length : straightLength)-(beatty ? j.spurOrigin : 0);
+  const at=(city ? j.distance : T.MathUtils.euclideanModulo(j.distance,beatty ? length : straightLength))-(beatty ? j.spurOrigin : 0);
   return {road,at:T.MathUtils.clamp(at,0,roads[road].curve.getLength())};
 }
 
@@ -268,7 +299,7 @@ function follow(j:Journey, beatty:boolean, travel:number, blocked:(p:T.Vector3,h
   p.addScaledVector(state.origin.clone().sub(plan.points[0]),1-blend);
   heading+=wrap(state.initialHeading-heading)*(1-blend);
   const previous=j.distance;
-  const lap=Math.floor(previous/(beatty ? length : straightLength));
+  const lap=city ? 0 : Math.floor(previous/(beatty ? length : straightLength));
   if(!beatty) p.z-=lap*straightLength;
   if(blocked(p,heading)) return 0;
   if(beatty) locate(j,previous,p,heading);
@@ -283,7 +314,7 @@ function follow(j:Journey, beatty:boolean, travel:number, blocked:(p:T.Vector3,h
     if(beatty) {
       j.street=goal.road>1 ? goal.road : 0;
       j.airportRoad=goal.road===1;
-      j.distance=lap*length+Math.min(length-.0001,goal.at);
+      j.distance=city ? goal.at : lap*length+Math.min(length-.0001,goal.at);
       j.spurOrigin=j.lateral=j.longitudinal=j.yaw=0;
       const tangent=roads[goal.road].curve.getTangentAt(goal.at/roads[goal.road].curve.getLength());
       j.reversed=tangent.x*Math.sin(heading)-tangent.z*Math.cos(heading)<0;
@@ -356,9 +387,9 @@ export function driveStep(j:Journey,previous:number,beatty:boolean,obstacles?:im
 
 // Airport Road is a finite spur within each repeated highway section.
 export function limitSpur(j: import("./power.ts").Journey, previous: number) {
-  if (!j.airportRoad && !j.street) return;
-  const start = Math.floor(previous/length)*length+j.spurOrigin;
-  const end = start + roads[j.street || 1].curve.getLength();
+  if (!city && !j.airportRoad && !j.street) return;
+  const start = (city ? 0 : Math.floor(previous/length)*length)+j.spurOrigin;
+  const end = start + roads[j.street || (j.airportRoad ? 1 : 0)].curve.getLength();
   const bounded = T.MathUtils.clamp(j.distance,start,end);
   if (bounded !== j.distance) {
     j.odometer -= Math.abs(j.distance-bounded);
@@ -380,12 +411,12 @@ export function roadMotion(previous:ReturnType<typeof roadFrame>, j:Journey, bea
   const delta=j.distance-previous.distance;
   const current=roadFrame(j,beatty).view;
   if (!delta && previous.view.equals(current)) return;
-  if (beatty) {
+  if (beatty && !city) {
     // At a seam the next (or previous) cloned tile becomes the central one.
     const crossing=Math.floor(j.distance/length)-Math.floor(previous.distance/length);
     if (crossing>0) current.multiply(repeat.clone().invert());
     if (crossing<0) current.multiply(repeat);
-  } else {
+  } else if(!beatty) {
     current.multiply(new T.Matrix4().makeTranslation(0,0,delta));
   }
   return current.multiply(previous.view.clone().invert());
