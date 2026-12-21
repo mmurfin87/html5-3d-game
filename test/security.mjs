@@ -146,3 +146,24 @@ test("weather takes priority on Motion and follows a moving center until the war
   const direction=right.lens.getWorldDirection(new T.Vector3());
   assert.ok(direction.x>0 && direction.y>0 && direction.z<0);
 });
+
+test("the expanded toggle mirrors the selected cab lever and leaves the other alone",t=>{
+  const {monitor,element,left,right}=setup(t);
+  const toggle=element("feedToggle");
+  assert.equal(toggle.value,"1");
+  element("feedRight").onclick();
+  assert.equal(toggle.value,"2");
+  toggle.value="0";
+  toggle.oninput();
+  assert.equal(right.mode,"Stay");
+  assert.ok(right.lever.rotation.x<0);
+  assert.equal(left.mode,"Tour");
+  monitor.setMode(left,"Motion");
+  assert.equal(toggle.value,"0");
+  element("feedLeft").onclick();
+  assert.equal(toggle.value,"2");
+  assert.ok(left.lever.rotation.x>0);
+  monitor.setMode(left,"Tour");
+  assert.equal(toggle.value,"1");
+  assert.equal(left.lever.rotation.x,0);
+});

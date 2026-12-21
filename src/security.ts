@@ -29,11 +29,41 @@ function receiver(overhead:T.Group,side:number) {
   screen.position.set(-.04,.018,.002);
   monitor.add(screen);
   const dial=new T.Mesh(new T.CylinderGeometry(.037,.037,.035,24).rotateX(Math.PI/2),metal);
-  dial.position.set(.185,0,.016);
+  dial.position.set(.185,.079,.016);
   monitor.add(dial);
   const tick=new T.Mesh(new T.BoxGeometry(.006,.026,.004),new T.MeshBasicMaterial({color:0xffc45e}));
   tick.position.set(0,.018,.019);
   dial.add(tick);
+  // A pivoting bat handle sits beside three individually selectable legends.
+  const chrome=new T.MeshStandardMaterial({color:0xcbd4d6,roughness:.34,metalness:.26});
+  const bezel=new T.Mesh(new T.CylinderGeometry(.022,.023,.012,6).rotateX(Math.PI/2),chrome);
+  bezel.position.set(.161,-.053,.006);
+  monitor.add(bezel);
+  const lever=new T.Group();
+  lever.position.set(.161,-.053,.013);
+  monitor.add(lever);
+  const shaft=new T.Mesh(new T.CylinderGeometry(.008,.006,.044,12).rotateX(Math.PI/2),chrome);
+  shaft.position.z=.022;
+  const tip=new T.Mesh(new T.CapsuleGeometry(.012,.018,4,12).rotateX(Math.PI/2),
+    new T.MeshBasicMaterial({color:0xffb542}));
+  tip.position.z=.05;
+  lever.add(shaft,tip);
+  const legends=modes.map((name,i)=>{
+    const canvas=document.createElement("canvas");
+    canvas.width=192; canvas.height=104;
+    const ctx=canvas.getContext("2d")!;
+    ctx.fillStyle="#172124";
+    ctx.fillRect(0,0,192,104);
+    ctx.fillStyle="#fff5d9";
+    ctx.font="bold 45px monospace";
+    ctx.fillText(name.toUpperCase(),10,68,172);
+    const map=new T.CanvasTexture(canvas);
+    map.colorSpace=T.SRGBColorSpace;
+    const face=new T.Mesh(new T.PlaneGeometry(.052,.041),new T.MeshBasicMaterial({map}));
+    face.position.set(.207,-.053+(1-i)*.046,.003);
+    monitor.add(face);
+    return {name,face};
+  });
   const strip=document.createElement("canvas");
   strip.width=512; strip.height=56;
   const ink=strip.getContext("2d")!;
@@ -43,7 +73,7 @@ function receiver(overhead:T.Group,side:number) {
   display.position.set(-.04,-.106,.003);
   monitor.add(display);
 
-  return {monitor,screen,dial,ink,texture,video,target,lens,
+  return {monitor,screen,dial,lever,bezel,legends,ink,texture,video,target,lens,
     side,index:side===0?0:3,mode:(side===0?"Tour":"Motion") as Mode,
     next:0,advance:performance.now()+tourMs,online:true};
 }
@@ -130,6 +160,7 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
       if(active.mode!=="Stay")configure(active,"Stay");
     };
   });
+  const toggle=document.getElementById("feedToggle") as HTMLInputElement;
   const buttons=modes.map(name=>document.getElementById("feed"+name)!);
   const sides=["Left","Right"].map(name=>document.getElementById("feed"+name)!);
   const eventLabel=document.getElementById("feedEvent")!;
@@ -139,6 +170,9 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
     label.textContent=channel.name;
     source.textContent=channel.source+" · Live";
     document.getElementById("noSignal")!.hidden=active.online;
+    toggle.value=String(modes.indexOf(active.mode));
+    toggle.setAttribute("aria-valuetext",active.mode);
+    toggle.parentElement?.setAttribute("data-mode",active.mode);
     buttons.forEach((b,i)=>b.setAttribute("aria-pressed",String(active.mode===modes[i])));
     sides.forEach((b,i)=>b.setAttribute("aria-pressed",String(active.side===i)));
     pad.hidden=active.index!==roofIndex || !!warning || !ptz?.available();
@@ -148,6 +182,8 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
   }
   function tune(r:Receiver,index:number){
     r.index=index;
+    r.lever.rotation.x=(modes.indexOf(r.mode)-1)*1.03;
+    for(const {name,face} of r.legends)face.material.color.setHex(name===r.mode?0xffc35a:0xabb9bc);
     r.next=0;
     r.advance=performance.now()+tourMs;
     r.dial.rotation.z=Math.PI*.75-1.5*Math.PI*index/(channels.length-1);
@@ -212,6 +248,7 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
     } catch { /* Use factory settings */ }
     tune(r,r.index);
   });
+  toggle.oninput=()=>configure(active,modes[Number(toggle.value)]);
   buttons.forEach((button,i)=>button.onclick=()=>configure(active,modes[i]));
   sides.forEach((button,i)=>button.onclick=()=>focus(i));
   try {
@@ -236,7 +273,7 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
   };
   document.getElementById("previousFeed")!.onclick=()=>select(-1);
   panel.onkeydown=e=>{
-    if(e.key==="ArrowLeft"||e.key==="ArrowRight"){
+    if(e.target!==toggle && (e.key==="ArrowLeft"||e.key==="ArrowRight")){
       e.preventDefault();
       if(!e.repeat) select(e.key==="ArrowLeft"?-1:1);
     }
@@ -292,6 +329,9 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
     return online;
   }
   return {receivers,panel,select,activity,weatherAlert,update,due,
+    setMode(r:Receiver,mode:Mode=modes[(modes.indexOf(r.mode)+1)%modes.length]){
+      configure(r,mode);
+    },
     reset(){
       latest=undefined;
       weatherAlert();

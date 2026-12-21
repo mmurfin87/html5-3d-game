@@ -885,10 +885,30 @@
       #cctv form {display:flex;align-items:center;gap:6px}
       #cctv button {margin:0;min-width:36px;background:#293133;border:2px outset #778185;border-radius:5px}
       #cctv #ptzPad[hidden] {display:none}
-      #cctv nav {display:flex;align-items:center;gap:4px;margin-bottom:8px}
-      #cctv nav button {font:600 12px system-ui;padding:7px 4px;flex:1;margin:0}
-      #cctv nav button[aria-pressed=true] {background:#182a27;color:#9cf3d7;border-style:inset;box-shadow:inset 0 -3px #69d6b4}
+      #cctv .feedRow {display:flex;align-items:center;gap:4px;margin-bottom:8px}
+      #cctv .feedRow button {font:600 12px system-ui;padding:7px 4px;flex:1;margin:0}
+      #cctv .feedRow button[aria-pressed=true] {background:#182a27;color:#9cf3d7;border-style:inset;box-shadow:inset 0 -3px #69d6b4}
       #cctv #feedRight {margin-right:8px}
+      #modeGate {container-type:inline-size;position:relative;display:grid;grid-template-columns:repeat(3,1fr);flex:4;padding-top:36px;
+        border-radius:5px;background:linear-gradient(#242b2d,#111719);box-shadow:inset 0 2px 4px #000,0 1px #687374}
+      #modeGate::before {content:"";position:absolute;inset:15px 15% auto;height:8px;
+        border-radius:6px;background:#06090a;box-shadow:0 1px #657174,inset 0 2px 3px #000}
+      #feedToggle {position:absolute;inset:0;width:100%;height:37px;opacity:0;cursor:ew-resize;margin:0;z-index:1}
+      #modeGate:has(input:focus-visible) {outline:2px solid #9cf3d7}
+      #modeGate i {position:absolute;top:8px;left:50%;margin-left:-11px;width:22px;height:22px;border-radius:50%;
+        background:radial-gradient(circle,#15191a 42%,#7f8989 45%,#f3f4ed 56%,#636b69 67%,#12191a 70%);box-shadow:0 2px 3px #000}
+      #modeGate i::before,#modeGate i::after {content:"";position:absolute;top:50%;left:50%;transition:transform .12s}
+      #modeGate i::before {height:9px;width:33cqw;margin-top:-5px;transform-origin:left;transform:scaleX(0);
+        background:linear-gradient(#646d70,#e9f0f1 28%,#a9b3b4 55%,#374042);box-shadow:0 3px 4px #0009}
+      #modeGate i::after {width:20px;height:25px;margin:-14px -10px;border-radius:5px;
+        background:linear-gradient(90deg,#0005,transparent 40%,#0006),repeating-linear-gradient(#ffc467 0 3px,#be741e 3px 4px);
+        border:1px solid #231607;box-shadow:inset 0 2px #ffe7b1,0 3px 4px #000b}
+      #modeGate[data-mode=Stay] i::before {transform:scaleX(-1)}
+      #modeGate[data-mode=Motion] i::before {transform:scaleX(1)}
+      #modeGate[data-mode=Stay] i::after {transform:translateX(-33cqw) skewY(8deg)}
+      #modeGate[data-mode=Motion] i::after {transform:translateX(33cqw) skewY(-8deg)}
+      #cctv #modeGate button {background:none;border:0;box-shadow:none;padding:2px 1px 6px;color:#b8c3c4;font:700 11px monospace;text-transform:uppercase}
+      #cctv #modeGate button[aria-pressed=true] {color:#ffd489;text-shadow:0 0 7px #ffc15d80}
       #feedEvent:not(:empty) {display:block;color:#ffce71;text-align:center;padding-bottom:6px}
       #cctv button:active {border-style:inset}
       #cctv #selector {width:54px;height:54px;border-radius:50%;touch-action:none;background:radial-gradient(circle at 38% 33%,#697273,#212729 60%,transparent 62%),repeating-conic-gradient(#71787a 0 4deg,#191d1e 4deg 10deg);box-shadow:0 0 0 3px #111,0 4px 7px #000;position:relative}
@@ -1144,17 +1164,21 @@
     <script type="module" src="/src/main.ts"></script>
     <dialog id="cctv" aria-label="Security monitor">
       <strong id="feedEvent" aria-live="polite"></strong>
-      <nav aria-label="Monitor and mode">
+      <div class="feedRow" role="group" aria-label="Monitor and mode">
         <button id="feedLeft">Left</button><button id="feedRight">Right</button>
-        <button id="feedStay" title="Hold this channel">Stay</button>
-        <button id="feedTour" title="Cycle channels every 8 seconds">Tour</button>
-        <button id="feedMotion" title="Follow the latest animal activity">Motion</button>
-      </nav>
-      <nav id="ptzPad" aria-label="Roof camera controls" hidden>
+        <div id="modeGate" data-mode="Stay">
+          <input type="range" id="feedToggle" min="0" max="2" step="1" aria-label="Camera mode">
+          <i aria-hidden="true"></i>
+          <button id="feedStay" title="Hold this channel">Stay</button>
+          <button id="feedTour" title="Cycle channels every 8 seconds">Tour</button>
+          <button id="feedMotion" title="Follow animal activity and weather alerts">Motion</button>
+        </div>
+      </div>
+      <div class="feedRow" role="group" id="ptzPad" aria-label="Roof camera controls" hidden>
         <button id="ptz0" aria-label="Pan left">◀</button><button id="ptz1" aria-label="Pan right">▶</button>
         <button id="ptz2" aria-label="Tilt up">▲</button><button id="ptz3" aria-label="Tilt down">▼</button>
         <button id="ptz4" aria-label="Zoom out">−</button><button id="ptz5" aria-label="Zoom in">+</button>
-      </nav>
+      </div>
       <span id="noSignal" hidden>NO SIGNAL</span>
       <form method="dialog">
         <output aria-live="polite"><span id="feedName"></span><span id="feedSource"></span></output>

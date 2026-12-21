@@ -452,6 +452,12 @@ export function cabControls(
       cctv.focus(r.side);
       el("cameras").click();
     });
+    for(const {face,name} of r.legends){
+      bank.receiverControl(face,"radio",()=>"Camera · "+name,()=>cctv.setMode(r,name));
+    }
+    for(const part of [r.bezel,r.lever]){
+      bank.receiverControl(part,"radio",()=>"Camera mode · "+r.mode,()=>cctv.setMode(r));
+    }
     const key=bank.receiverControl(r.dial,"radio",()=>"Next camera",()=>cctv.select(1,r));
     key.rotary=cctv.rotary(r);
     return {group:r.dial,key};
