@@ -21,7 +21,7 @@ Start parked at 14:00 on a cleared stretch of interstate with the solar wings de
 
 | Button | Key | Action |
 | --- | --- | --- |
-| Solar controls | E | Amber station or driver HUD. Stow or extend both arrays. |
+| Solar controls | E | Amber station or driver HUD. Stow or extend both solar panels. |
 | Navigation controls | E | Cyan station or driver HUD. Set cruise speed and toggle autopilot. |
 | First person / Top down | F | Switch walking cameras. Move the mouse to look around. Esc frees the cursor. Click the game to resume. On touchscreens, drag to look. I/J/K/L also work. Movement follows your view. |
 | Walk / Truck view | V | Switch between the full truck and the character. Moving also enters walking mode. |
@@ -86,7 +86,7 @@ Each sliding door has a rotating brass thumbturn on the frame. A small window in
 
 Click or tap the raised cockpit keys from close by in top-down or first-person view. With mouse look active, aim the white dot and click. Press Esc for a free cursor. Click an instrument screen for the full popup. Green keys indicate active settings and gray keys are unavailable.
 
-- On the Survivor console, turn **DOOR** to select an entrance and **MODE** to choose Locked, Manual or Auto. Drag either knob or tap or press **E** to cycle. The mode takes effect on release. In Manual, flip **OPEN** to open or close the door. The display shows the actual door position alongside solar output and deployment percentage. **ARRAY** deploys or retracts the panels. Use the display for the full security map.
+- On the Survivor console, **SOLAR** deploys or retracts the solar panels. Press **LOCKDOWN** to lock every door. Pressing it again keeps them locked. The display counts locked and open doors separately. Open the security map on the display to manage individual doors or restore Auto mode.
 - On the center console, raise **STEPS** before engaging **PILOT** on a road. Green rocker lights indicate an active request and amber indicates an unavailable control. Turn the **KM/H** knob by dragging with a mouse or touch. Tap or press **E** to step the setting (reverses at either limit). Read the set speed beside the knob. Use **STOP** for an emergency stop. Drag the joystick with a free cursor.
 - On the left console, **LIGHTS** cycles the headlights and **CAB** cycles Off, White and Red. Press **B** while seated to cycle the same selector. Red dims the instruments for night driving.
 - On the overhead radio, press the large dial to advance channels or the six lower presets for channels 1–6. The red key mutes sound. The left dials raise and lower volume. The smaller right dials adjust squelch and the key between them toggles adaptive squelch.
@@ -148,7 +148,7 @@ Walk toward the port, patio or Cockpit door from either side. It slides open aut
 
 Open **Menu** or press **M** to pause. Choose **Save** in one of three slots, then **Resume**. On a later visit, open Menu and **Load** a slot to replace the current game. Saving is manual. Slots belong to this browser profile and site. Clearing site data removes them.
 
-Each slot includes your deck edits, position and stair progress, stamina, day and time, journey, battery, arrays, autopilot, cruise speed, weather, cockpit view and lights. Held inputs are released on pause. A manually driven truck brakes when resumed unless you apply throttle again.
+Each slot includes your deck edits, position and stair progress, stamina, day and time, journey, battery, solar panels, autopilot, cruise speed, weather, cockpit view and lights. Held inputs are released on pause. A manually driven truck brakes when resumed unless you apply throttle again.
 
 ## Deck editor
 

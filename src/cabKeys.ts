@@ -1,8 +1,5 @@
 import * as T from "three";
 import { cabItems } from "./furniture.ts";
-import type { CabDoors } from "./doors.ts";
-import { positionText } from "./doorPlan.ts";
-
 type Console = "dash" | "nav" | "solar";
 export type Key = {
   station: Console;
@@ -13,52 +10,13 @@ export type Key = {
   rotary?: Rotary;
 };
 
-type Rotary = {
+export type Rotary = {
   angle:()=>number;
   min:number;
   max:number;
   turn:(angle:number)=>void;
   readout?:()=>string;
-  // Security changes commit only when the user releases the dial.
-  commit?:(accept:boolean)=>void;
 };
-
-export function securityKeys(system: CabDoors) {
-  const doors=system.leaves;
-  let index=doors.findIndex(d=>d.name==="Cockpit");
-  const selected=()=>doors[index];
-  const stops=["Locked","Manual","Auto"] as const;
-  let preview:typeof stops[number] | undefined;
-  const mode=()=>preview ?? selected().mode;
-  const span=3*Math.PI/4;
-  const step=Math.PI/3;
-  const station="solar";
-  return {
-    status:()=>({name:selected().name,mode:mode(),position:positionText(selected())}),
-    select:{station,label:()=>"Door · "+selected().name,
-      press(){index=(index+1)%doors.length;},
-      rotary:{
-        min:-span,max:span,
-        angle:()=>2*span*index/(doors.length-1)-span,
-        turn(angle){index=Math.round((angle+span)*(doors.length-1)/(2*span));},
-      }},
-    mode:{station,label:()=>selected().name+" · "+mode(),
-      press(){selected().setMode(stops[(stops.indexOf(selected().mode)+1)%3]);},
-      rotary:{
-        min:-step,max:step,
-        angle:()=>(stops.indexOf(mode())-1)*step,
-        turn(angle){preview=stops[Math.round(angle/step)+1];},
-        commit(accept){
-          if (preview && accept) selected().setMode(preview);
-          preview=undefined;
-        },
-      }},
-    manual:{station,label:()=>selected().mode==="Manual"
-      ? (selected().manualOpen ? "Close " : "Open ")+selected().name : "Set mode to Manual",
-      disabled:()=>selected().mode!=="Manual", active:()=>selected().manualOpen,
-      press:()=>selected().toggleManual()},
-  } satisfies {status:()=>unknown,select:Key,mode:Key,manual:Key};
-}
 
 export const speedAngle=(value:number)=>(value-2.75)*Math.PI/3;
 

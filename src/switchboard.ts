@@ -6,7 +6,7 @@ import type { Journey } from "./power.ts";
 
 // Pixel coordinates on the face, viewed looking aft. The centre aisle stays clear.
 const scale = 1.92 / 1024, height = .94, faceZ = -7.55;
-const labels = { main:"MAIN BUS", traction:"TRACTION", solar:"ARRAYS", actuator:"MOTORS",
+const labels = { main:"MAIN BUS", traction:"TRACTION", solar:"SOLAR", actuator:"MOTORS",
   radar:"RADAR", weather:"WEATHER", radio:"RADIO", hvac:"HVAC", lamps:"LAMPS", dome:"CAB" };
 function layout(factory: boolean) {
   const ids = factory ? ["main","traction","dome"] as const : ["solar","actuator","radar","weather","radio","hvac","lamps"] as const;
