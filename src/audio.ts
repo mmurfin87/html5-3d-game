@@ -13,19 +13,25 @@ function createMixer() {
   const output = ctx.createGain();
   output.gain.value = 0;
   output.connect(ctx.destination);
+  // Turret fire bypasses the background gain but still follows master volume.
+  const world = ctx.createGain(), guns = ctx.createWaveShaper();
+  world.connect(output);
+  guns.curve = Float32Array.from({length: 4097}, (_, i) => 0.78 * Math.tanh(2.1 * (i / 2048 - 1)));
+  guns.oversample = "2x";
+  guns.connect(output);
   const storm = ctx.createBiquadFilter(), shelter = ctx.createGain();
   storm.Q.value = -3;
-  storm.connect(shelter).connect(output);
+  storm.connect(shelter).connect(world);
   const noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
   const samples = noise.getChannelData(0);
   for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
 
   // Filtered air and resonant tones share the same envelope controls.
-  function voice(air: boolean, q = 0.7) {
+  function voice(air: boolean, q = 0.7, destination: AudioNode = world) {
     const level = ctx.createGain();
     level.gain.value = 0;
     const stereo = ctx.createStereoPanner();
-    level.connect(stereo).connect(output);
+    level.connect(stereo).connect(destination);
     const pan = stereo.pan;
     if (air) {
       const source = ctx.createBufferSource();
@@ -53,8 +59,8 @@ function createMixer() {
     };
   }
 
-  function hit(hz: number, volume: number, length: number, air = false, delay = 0, position = 0, attack = 0.006) {
-    const {source, frequency, gain, pan} = voice(air);
+  function hit(hz: number, volume: number, length: number, air = false, delay = 0, position = 0, attack = 0.006, destination: AudioNode = world) {
+    const {source, frequency, gain, pan} = voice(air, 0.7, destination);
     pan.value = position;
     const t = ctx.currentTime + delay;
     frequency.value = hz * (0.95 + Math.random() * 0.1);
@@ -216,13 +222,23 @@ function createMixer() {
 
   function shot(twin: boolean, barrel: number) {
     // A slow render frame can deliver several fixed ticks together.
-    if (ctx.currentTime - lastShot < 0.035) return;
-    lastShot = ctx.currentTime;
+    const now = ctx.currentTime;
+    if (now - lastShot < 0.025) return;
+    lastShot = now;
+    // Hold through the gaps at 10–30 rounds/s. Each shot postpones release
+    // on the audio clock, even if the next game frame arrives late.
+    const bed = world.gain;
+    bed.cancelScheduledValues(now);
+    bed.setTargetAtTime(0.16, now, 0.002);
+    bed.setTargetAtTime(1, now + 0.14, 0.14);
+
     const pan = twin ? (barrel ? 0.28 : -0.28) : 0;
-    hit(twin ? 92 : 132, 0.22, 0.19, false, 0, pan);
-    hit(twin ? 1250 : 2200, 0.62, 0.125, true, 0, pan);
-    hit(450, 0.19, 0.36, true, 0.12, -pan);
-    hit(2880, 0.04, 0.095, false, 0.18 + Math.random()*0.08, 0.66);
+    // Muzzle blast, sharp report, pressure wave and a short reflected tail.
+    hit(twin ? 920 : 1280, 1.65, 0.21, true, 0, pan, 0.002, guns);
+    hit(3400, 1.1, 0.084, true, 0, pan, 0.001, guns);
+    hit(twin ? 92 : 132, 0.57, 0.28, false, 0, pan, 0.004, guns);
+    hit(450, 0.42, 0.42, true, 0.065, -pan, 0.008, guns);
+    hit(2880, 0.04, 0.095, false, 0.18 + Math.random()*0.08, 0.66, 0.006, guns);
   }
 
   function threats(ear: Listener, crowd: readonly Threat[], openness: number) {
@@ -478,7 +494,7 @@ function createMixer() {
     hit(snow > 0.01 ? 2850 : metal ? 1600 : deck === -2 ? 2100 : 690, 0.19, snow > 0.01 ? 0.29 : 0.13, true);
     if (metal && snow < 0.01) hit(493, 0.026, 0.23, false, 0.015);
   }
-  return {storm,tornadoAlarm,radio:radioAudio(ctx,output,noise), ctx, output, noise, update, step, hit, bark, meow, purr, poultry, shriek, bite, shot, turn};
+  return {storm,tornadoAlarm,radio:radioAudio(ctx,world,noise), ctx, output, noise, update, step, hit, bark, meow, purr, poultry, shriek, bite, shot, turn};
 }
 
 export let mixer: ReturnType<typeof createMixer> | undefined;
