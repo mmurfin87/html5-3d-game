@@ -1,3 +1,4 @@
+import { fade } from "./affection.ts";
 import { refugeSeconds } from "./refuges.ts";
 import { pillowAt } from "./lounge.ts";
 import * as T from "three";
@@ -211,7 +212,7 @@ export function companions(
         } else {
           const name = pack.pet(player, index);
           const pet = pack.dogs.findIndex((d) => d.name === name);
-          if (isCat(pet)) mixer?.purr();
+          if (isCat(pet)) mixer?.purr(pack.tasks[pet].delight);
           message = name
             ? "♥  " + name
             : "Get close to a pet or wait for its next activity";
@@ -396,6 +397,7 @@ export function companions(
         ]),
     ]);
   }
+  const baseYaw = models.map(() => 0);
   function step(
     dt: number,
     day: number,
@@ -426,6 +428,8 @@ export function companions(
         elevation(pack.height(i)) + (pillowAt(d) ? 0.165 : 0.025),
         d.z,
       );
+      body.rotation.y = baseYaw[i];
+      body.rotation.z = 0;
       if (t.moving && t.waypoint)
         body.rotation.y = Math.atan2(t.waypoint.x - d.x, t.waypoint.z - d.z);
       if (isCat(i) && t.action === "Watch" && t.arrived && t.goal) {
@@ -472,14 +476,45 @@ export function companions(
             ? Math.sin(13 * pack.time) * (j === 0 || j === 3 ? 0.5 : -0.5)
             : 0),
       );
+      baseYaw[i] = body.rotation.y;
+      const age = pack.time - t.lastPet;
+      const joy =
+        dispute || t.defending || t.shelter || t.action === "Escape"
+          ? 0
+          : t.delight * fade(age, 1.1 + 1.6 * t.delight);
+      const wag = joy ? Math.sin(age * (12 + 13 * t.delight)) : 0;
       tail.rotation.z =
-        Math.sin(pack.time * (t.pet ? 19 : 6)) * (t.pet ? 1 : 0.3);
+        wag * joy * 1.35 + (1 - joy) * 0.25 * Math.sin(pack.time * 6);
+      if (joy && !isCat(i)) {
+        body.rotation.z = 0.085 * joy * wag;
+        body.rotation.x -= 0.14 * joy;
+        body.position.y += 0.04 * joy * Math.abs(wag);
+      }
       tail.rotation.x = -d.fear * 2;
       if (isCat(i)) {
         tail.rotation.x = rest ? -1.23 : -0.23 - d.fear;
         tail.rotation.z =
           (rest ? 0.1 : 0.36) *
           Math.sin(pack.time * (t.action === "Watch" ? 5 : 2) + i);
+        if (joy) {
+          tail.rotation.x += 0.35 * joy;
+          tail.rotation.z += 0.24 * joy * Math.sin(age * 8);
+          const dx = player.x - d.x,
+            dz = player.z - d.z,
+            r = Math.hypot(dx, dz);
+          if (!t.moving && r > 0.01 && r < 1.35 && player.deck === d.deck) {
+            const rub = fade(age, 1.6) * Math.min(1, t.delight * 1.65);
+            const turn = Math.atan2(dx, dz) + Math.PI / 2 - baseYaw[i];
+            body.rotation.y += rub * Math.atan2(Math.sin(turn), Math.cos(turn));
+            const lean =
+              rub * Math.min(Math.max(0, r - 0.29), 0.24 + 0.62 * t.delight);
+            const brush = 0.16 * joy * rub * Math.sin(5 * age);
+            body.position.x += (dx * lean + dz * brush) / r;
+            body.position.z += (dz * lean - dx * brush) / r;
+            body.rotation.z = 0.21 * joy * rub;
+            body.scale.y *= 1 + 0.13 * joy * rub;
+          }
+        }
         const site = t.shelter;
         if (site) {
           const elapsed =

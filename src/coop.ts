@@ -1,3 +1,4 @@
+import { fade, clucks } from "./affection.ts";
 import { inReach, type AnimalTarget } from "./petting.ts";
 import type { Walker } from "./ship.ts";
 import * as T from "three";
@@ -5,6 +6,7 @@ import { Parts, elevation } from "./model.ts";
 import {
   names,
   petBird,
+  birdResponse,
   newFlock,
   upgradeFlock,
   settle,
@@ -100,8 +102,11 @@ export function coop(vehicle: T.Group) {
     crowUntil = 0,
     lastTweet = -10,
     lastSquawk = -10;
-  const pending = new Map<FlockSound, { x: number; y: number; z: number }>();
-  function sound(kind: FlockSound, p: { x: number; z: number }) {
+  const pending = new Map<
+    FlockSound,
+    { x: number; y: number; z: number; strength: number }
+  >();
+  function sound(kind: FlockSound, p: { x: number; z: number }, strength = 1) {
     if (kind === "tweet" && flock.elapsed - lastTweet < 2.5) return;
     if (kind === "squawk" && flock.elapsed - lastSquawk < 0.65) return;
     if (kind === "tweet") lastTweet = flock.elapsed;
@@ -117,9 +122,18 @@ export function coop(vehicle: T.Group) {
       });
       if (flock.recentSounds.length > 20) flock.recentSounds.shift();
     }
-    pending.set(kind, { x: p.x, y: root.position.y + 0.48, z: p.z });
+    pending.set(kind, { x: p.x, y: root.position.y + 0.48, z: p.z, strength });
   }
-  const pets = new Map<number, number>();
+  const pets = new Map<number, { start: number; strength: number }>();
+  function bob(id: number, head: T.Group) {
+    const pet = pets.get(id);
+    if (!pet) return;
+    const age = flock.elapsed - pet.start;
+    const lift = pet.strength * fade(age, 0.65 + 0.35 * clucks(pet.strength));
+    const nod = Math.sin((2 * Math.PI * age) / 0.21);
+    head.position.y += lift * (0.07 + 0.035 * nod);
+    head.rotation.z += lift * (0.32 + 0.24 * nod);
+  }
   function position() {
     pets.clear();
     pending.clear();
@@ -198,7 +212,7 @@ export function coop(vehicle: T.Group) {
         z: number,
       ) {
         if (
-          (pets.get(id) ?? 0) > flock.elapsed ||
+          flock.elapsed - (pets.get(id)?.start ?? -Infinity) < 4 ||
           !inReach(walker.p, { deck, x, z }, walker.doors, true)
         )
           return;
@@ -207,8 +221,10 @@ export function coop(vehicle: T.Group) {
           body,
           distance: Math.hypot(walker.p.x - x, walker.p.z - z),
           pet: () => {
-            if (id >= 0 && !petBird(flock, id)) return;
-            pets.set(id, flock.elapsed + 4);
+            const strength = birdResponse(flock, id);
+            if (!petBird(flock, id)) return;
+            pets.set(id, { start: flock.elapsed, strength });
+            sound("cluck", { x, z }, strength);
             heart(name);
           },
         });
@@ -260,7 +276,8 @@ export function coop(vehicle: T.Group) {
       }
     },
     listen(ear: Listener) {
-      for (const [kind, at] of pending) mixer?.poultry(kind, ear, at);
+      for (const [kind, at] of pending)
+        mixer?.poultry(kind, ear, at, at.strength);
       pending.clear();
     },
     render(levels: T.Group[]) {
@@ -283,6 +300,7 @@ export function coop(vehicle: T.Group) {
         : wasNight
           ? -0.6
           : 0.1 * Math.sin(flock.elapsed * 1.5);
+      bob(-1, rooster.head);
       egg.visible = flock.brood > 0;
       models.forEach(({ body, head }, i) => {
         const b = flock.birds[i];
@@ -323,6 +341,7 @@ export function coop(vehicle: T.Group) {
           sleep ? 0.27 : 0.35 - 0.19 * peck + 0.01 * Math.sin(t * 0.3),
           0,
         );
+        if (b.fightUntil <= flock.elapsed) bob(i, head);
       });
     },
   };

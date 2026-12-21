@@ -1,3 +1,4 @@
+import { response } from "./affection.ts";
 import { adjust, journal, record, validJournal } from "./experiences.ts";
 import { keepSleeping, restScore } from "./rest.ts";
 import { pens, type Run } from "./pen.ts";
@@ -15,7 +16,7 @@ export const names = [
   "Bean",
   "Mochi",
 ];
-export type FlockSound = "crow" | "squawk" | "crack" | "tweet";
+export type FlockSound = "crow" | "squawk" | "crack" | "tweet" | "cluck";
 type Sound = (kind: FlockSound, point: Point) => void;
 const defaultRun = pens()[0];
 const actions = [
@@ -151,7 +152,31 @@ function experience(
     48,
   );
 }
+// Journal totals survive saves, including pets from before clucking was added.
+export function birdResponse(f: Flock, id: number) {
+  const b = f.birds[id];
+  const count =
+    f.journal.counts[(id === -1 ? "Rooster" : names[id]) + " / Pet / Player"] ??
+    0;
+  const trust = 1 - 0.65 * Math.pow(0.8, count);
+  return response(b?.social ?? 0.55, b?.bold ?? 0.9, trust);
+}
 export function petBird(f: Flock, id: number) {
+  if (id === -1) {
+    record(
+      f.journal,
+      {
+        actor: "Rooster",
+        kind: "Pet",
+        other: "Player",
+        time: f.elapsed,
+        at: "Pen",
+        changes: {},
+      },
+      48,
+    );
+    return "Rooster";
+  }
   const bird = f.birds[id];
   if (!bird || bird.fightUntil > f.elapsed) return;
   experience(f, bird, undefined, "Pet", 0.05, 0.012);
@@ -437,7 +462,7 @@ export function validFlock(f: Flock) {
             between(s.deck, 0, 2) &&
             Number.isFinite(s.x) &&
             Number.isFinite(s.z) &&
-            ["crow", "tweet", "crack", "squawk"].includes(s.kind),
+            ["crow", "tweet", "crack", "squawk", "cluck"].includes(s.kind),
         ))) &&
     between(f.birds.length, 3, names.length) &&
     Number.isInteger(f.seed) &&

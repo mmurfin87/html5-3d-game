@@ -1,3 +1,4 @@
+import { response } from "./affection.ts";
 import { inReach } from "./petting.ts";
 import {
   refugeSeconds,
@@ -176,6 +177,8 @@ function task() {
     lastWatch: -100,
     lastBite: -Infinity,
     lastBark: -Infinity,
+    lastPet: -Infinity,
+    delight: 0,
     facing: 0,
     goal: null as Position | null,
     waypoint: null as Position | null,
@@ -808,6 +811,7 @@ export class Pack {
       !!this.dogs[i] &&
       !t.shelter &&
       !t.pet &&
+      this.time - t.lastPet > 2 &&
       inReach(player, this.dogs[i], this.doors)
     );
   }
@@ -819,6 +823,14 @@ export class Pack {
     const d = this.dogs[i],
       t = this.tasks[i];
     t.pet = true;
+    const personality = this.personality(i);
+    t.lastPet = this.time;
+    t.delight = response(
+      personality.sociability,
+      personality.confidence,
+      bond(d, "Player").trust,
+      d.fear,
+    );
     const scared = d.fear > 0.25;
     this.experience(
       i,
@@ -1042,6 +1054,22 @@ export class Pack {
         }
       }
       if (!t.waypoint) return;
+      // A short nuzzle can pause a walk, but never a flight or urgent response.
+      if (
+        isCat(i) &&
+        t.delight > 0.5 &&
+        this.time - t.lastPet < 1.6 &&
+        !t.defending &&
+        !t.signal &&
+        ["Approach", "Wander", "Follow", "Rest", "Watch", "Lookout"].includes(
+          t.action,
+        ) &&
+        player.deck === d.deck &&
+        distance(d, player) < 1.35
+      ) {
+        t.moving = false;
+        return;
+      }
       const to = t.waypoint,
         from = this.map.cells.get(d.anchor)!;
       const n = flat(to, d);

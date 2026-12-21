@@ -244,6 +244,8 @@ Energetic, curious dogs sometimes chase a nearby cat with a clear escape route. 
 
 While walking, press **E** or tap **Pet [name]** for the closest available animal. Tap a specific animal directly with your weapon holstered to choose it in a group. You can reach over the pen fence to pet hens, chicks and the rooster. Focused switches and controls take priority over the pet prompt.
 
+Dogs wag and wiggle when petted. Cats purr and can pause to rub against your legs. Birds bob their heads and cluck. Sociability, confidence and trust shape the response. Each bird remembers past pets through its saved journal totals.
+
 **Pets → Next** cycles through all five companions. **Call all** (J) calls both species and **Pet nearest** (K) pets the closest companion. Older saves gain both cats automatically. **Export Behavior** lists them under `cats`.
 
 ### Homeship dogs

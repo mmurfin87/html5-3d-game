@@ -1,3 +1,4 @@
+import {clucks} from "./affection.ts";
 import { roomAt } from "./thermal.ts";
 import { wildlife } from "./wildlife.ts";
 import {radioAudio} from "./radioAudio.ts";
@@ -71,19 +72,20 @@ function createMixer() {
       call(hz*h*.77,hz*h*1.25,hz*h*.67,.49,.085/h,0,0);
     }
   }
-  function purr(){
+  function purr(strength:number){
+    const pulses=Math.round(22+26*strength);
     // Low harmonics with a pulsing, breathy envelope.
     for(const h of [1,2,3]){
       const v=voice(h===3,2);
       v.frequency.value=94*h;
       const now=ctx.currentTime;
-      for(let j=0;j<40;j++){
+      for(let j=0;j<pulses;j++){
         const t=now+j*.043;
-        v.gain.linearRampToValueAtTime(.055*Math.sin(Math.PI*j/40)/h,t+.015);
+        v.gain.linearRampToValueAtTime((.018+.063*strength)*Math.sin(Math.PI*j/pulses)/h,t+.015);
         v.gain.linearRampToValueAtTime(.003,t+.04);
       }
-      v.gain.linearRampToValueAtTime(0,now+1.74);
-      v.source.stop(now+1.75);
+      v.gain.linearRampToValueAtTime(0,now+pulses*.043+.02);
+      v.source.stop(now+pulses*.043+.03);
     }
   }
   function bark(dog: number) {
@@ -271,12 +273,20 @@ function createMixer() {
     source.stop(t + length);
   }
 
-  function poultry(kind:import("./chickens.ts").FlockSound, ear:Listener, at:{x:number,y:number,z:number}){
+  function poultry(kind:import("./chickens.ts").FlockSound, ear:Listener, at:{x:number,y:number,z:number},strength=1){
     const {gain,pan}=locate(ear,at,kind==="crow"?8:3.6);
     const level=gain*(Math.abs(ear.y-at.y)>1.6?.48:1);
     const shift=.96+Math.random()*.08;
     function note(delay:number,length:number,start:number,peak:number,end:number,volume:number){
       call(start*shift,peak*shift,end*shift,length,volume*level,delay,pan);
+    }
+    if(kind==="cluck"){
+      for(let i=0;i<clucks(strength);i++){
+        const pitch=310+strength*105-i*23;
+        for(const h of [1,2,3])
+          note(.21*i,.113,pitch*h,pitch*1.22*h,pitch*.71*h,(.035+.048*strength)/h);
+      }
+      return;
     }
     if(kind==="crack"){
       for(const t of [0,.047,.146,.177,.245]){
