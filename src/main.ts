@@ -295,7 +295,8 @@ for (const event of ["resize", "scroll"])
 addEventListener("resize", resize);
 addEventListener("pageshow", resize);
 // Only a fresh journey gets a camera move. Saves keep their ordinary view mode.
-const introDuration = 5;
+const introHold = 2;
+const introDuration = introHold + 8;
 let introSeconds: number | null = reducedMotion.matches ? null : 0;
 let overview = true,
   fast = false;
@@ -889,7 +890,7 @@ function render() {
       .add(focus);
     if (introSeconds !== null) {
       // Orbit from behind the port shoulder, staying below the wing until clear.
-      const t = T.MathUtils.smoothstep(introSeconds, 0, introDuration);
+      const t = T.MathUtils.smoothstep(introSeconds, introHold, introDuration);
       const reveal = T.MathUtils.smoothstep(t, 0.35, 1);
       const orbit = new T.Spherical().setFromVector3(wide.sub(focus));
       orbit.theta = T.MathUtils.lerp(-0.12, orbit.theta, t);
