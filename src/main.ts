@@ -803,7 +803,8 @@ function step(dt: number) {
     motion.elements[14]*=travelScale;
   }
   const exposed = walker.exposed && !cabUI.seated && (!guns.active || guns.active.weapon.aa) && !struggle.active;
-  const strike = skyBirds.step(dt,exposed ? new T.Vector3(player.x,elevation(walker.height),player.z) : undefined,motion);
+  const vortex = {funnel:weather.local.funnel,distance:journey.distance};
+  const strike = skyBirds.step(dt,exposed ? new T.Vector3(player.x,elevation(walker.height),player.z) : undefined,motion,vortex);
   scratched = Math.max(0,scratched-dt);
   if (strike==="call") {
     mixer?.hit(1380,.085,.7,false,0,0,.07);
@@ -819,7 +820,7 @@ function step(dt: number) {
   }
   talons.style.opacity=String(Math.min(1,scratched*2.5));
   zombies.step(dt, cabTravel, journey.stairLift === 0 && journey.speed === 0,tracks,weather.snow,stats, player.deck === -2 ? player : undefined, journey.speed, indoorDeck ? player : undefined, walker.doors, {
-    funnel: weather.local.funnel, distance: journey.distance, cars, gust: wind,
+    ...vortex, cars, gust: wind,
     impact(x) {
       const pan = T.MathUtils.clamp(x/6,-1,1);
       mixer?.hit(98,.31,.36,false,0,pan);
