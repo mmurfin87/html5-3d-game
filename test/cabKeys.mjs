@@ -11,30 +11,37 @@ import {cab,elevation} from "../src/model.ts";
 test("security keys share every leaf with the popup and respect locks", () => {
   const doors = new CabDoors();
   const keys = securityKeys(doors);
-  assert.match(keys.status.label(),/^Cockpit/);
-  const names = new Set();
+  assert.equal(keys.status().name,"Cockpit");
+  const names=new Set();
   for (const d of doors.leaves) {
-    names.add(keys.status.label().split("\n")[0]);
-    keys.next.press();
+    names.add(keys.status().name);
+    keys.select.press();
   }
-  assert.deepEqual(names,new Set(doors.leaves.map(d => d.name)));
-  keys.previous.press();
-  const patio = doors.leaves[1];
-  patio.setMode("Locked");
+  assert.deepEqual(names,new Set(doors.leaves.map(d=>d.name)));
+  const dial=keys.select.rotary;
+  dial.turn(dial.max);
+  assert.equal(keys.status().name,doors.leaves.at(-1).name);
+  dial.turn(dial.min);
+  const port=doors.leaves[0];
+  keys.mode.press();
+  assert.equal(port.mode,"Locked");
   keys.manual.press();
-  assert.equal(patio.mode,"Locked");
-  assert.equal(patio.manualOpen,false);
-  keys.auto.press();
+  assert.equal(port.manualOpen,false);
+  const mode=keys.mode.rotary;
+  mode.turn(0);
+  assert.equal(keys.status().mode,"Manual");
+  assert.equal(port.mode,"Locked");
+  mode.commit(false);
+  assert.equal(keys.status().mode,"Locked");
+  keys.mode.press();
   keys.manual.press();
-  assert.equal(patio.mode,"Manual");
-  assert.equal(patio.manualOpen,true);
-  assert.equal(keys.manual.label(),"CLOSE");
+  assert.equal(port.manualOpen,true);
+  mode.turn(mode.max);
+  mode.commit(true);
+  assert.equal(port.mode,"Auto");
+  assert.equal(port.manualOpen,false);
   keys.manual.press();
-  assert.equal(patio.manualOpen,false);
-  keys.lock.press();
-  assert.equal(patio.mode,"Locked");
-  keys.auto.press();
-  assert.equal(patio.mode,"Auto");
+  assert.equal(port.mode,"Auto");
 });
 
 test("real cockpit geometry routes overhead, mouse-look and seated clicks", async t => {
@@ -397,7 +404,7 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
     if (mesh.geometry?.parameters?.width===.211 && mesh.geometry.parameters.height===.067)
       legends.push(mesh);
   });
-  assert.equal(legends.length,6);
+  assert.equal(legends.length,10);
   for (const face of legends) {
     const x=Math.round(face.getWorldPosition(new T.Vector3()).x);
     for (const eye of [new T.Vector3(x,1.24,-8.02),new T.Vector3(-1.5,5.081,-6.3035)]) {
@@ -409,14 +416,34 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
       }
     }
   }
+  const screen=cockpit.root.getObjectByName("Survivor display");
+  for (const eye of [new T.Vector3(-2,1.24,-8.02),new T.Vector3(-1,1.35,-8.2),new T.Vector3(-1.5,5,-6.3)]) {
+    for (const x of [-.29,.16]) for (const y of [-.12,.11]) {
+      const point=screen.localToWorld(new T.Vector3(x,y,0));
+      const ray=new T.Raycaster(eye,point.sub(eye).normalize());
+      const hit=ray.intersectObject(cockpit.root).find(h=>h.object.isMesh && h.object.visible);
+      assert.ok(hit?.object===screen,"visible Survivor readout at "+eye.toArray());
+    }
+  }
   walker.p.x=-1;
   click(-1.115);
+  assert.equal(cockpit.survivor.status().name,"Engineering");
+  click(-1.115,-9.029,.828,["pointerdown"],"touch");
+  assert.ok(ui.twisting);
+  click(-1.115,-9.029,.828,["pointercancel"],"touch");
+  for(let i=1;i<walker.doors.leaves.length;i++) click(-1.115);
+  assert.equal(cockpit.survivor.status().name,"Cockpit");
+  click(-.885);
   assert.equal(door.mode,"Locked");
   aim = true;
   for (const unit of cockpit.overhead.children) unit.rotation.x=.15;
   camera.position.set(-1,1.35,-8.2);
-  click(-.885);
-  assert.equal(door.mode,"Auto");
+  armed=true;
+  click(-.885,-9.029,.828,["pointermove"]);
+  ui.update(false);
+  assert.ok(ui.useFocusedControl());
+  assert.equal(door.mode,"Manual");
+  armed=false;
   click(-.66);
   assert.equal(door.manualOpen,true);
   aim = false;

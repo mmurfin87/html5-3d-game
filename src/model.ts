@@ -5,7 +5,7 @@ import { connections, shaftGuards, guards, type Landing, type Staircase, type St
 import { faces, fittings as depths, mount, slots } from "./walls.ts";
 import { entrances, type CabDoors } from "./doors.ts";
 import {cabItems,targets,type Target} from "./furniture.ts";
-import {instruments} from "./instruments.ts";
+import {instruments,type SurvivorDisplay} from "./instruments.ts";
 import type {Journey} from "./power.ts";
 import * as T from "three";
 import {
@@ -990,6 +990,7 @@ export function cab(beatty = false) {
 
 function furnishCab(root: T.Group, beatty: boolean) {
   const stick=new T.Group();
+  const survivor:SurvivorDisplay={};
   const updates: ((j: Journey) => void)[] = [];
   const faces:T.MeshBasicMaterial[]=[];
   const groups = new Map<Target, T.Group>();
@@ -1030,10 +1031,17 @@ function furnishCab(root: T.Group, beatty: boolean) {
     const display = instruments(
       id,
       table ? 0.81 : nav ? 0.76 : 0.85,
-      table ? 0.47 : nav ? 0.28 : solar ? 0.19 : 0.37,
-      beatty,
+      table ? 0.47 : nav ? 0.28 : solar ? 0.31 : 0.37,
+      beatty, solar ? survivor : undefined,
     );
-    display.face.position.set(0, 0.75, nav ? -0.01 : solar ? -0.165 : table ? 0 : -0.05);
+    if (solar) {
+      display.face.rotation.x+=.62;
+      const bezel=new T.Mesh(new T.BoxGeometry(.88,.34,.035),new T.MeshStandardMaterial({color:dark}));
+      bezel.position.z=-.019;
+      display.face.add(bezel);
+      display.face.name="Survivor display";
+    }
+    display.face.position.set(0, solar ? .935 : .75, nav ? -0.01 : solar ? -.105 : table ? 0 : -0.05);
     updates.push(display.update);
     if(!table) faces.push(display.face.material);
     if (table) {
@@ -1051,6 +1059,7 @@ function furnishCab(root: T.Group, beatty: boolean) {
       cover.userData.target = id;
       root.add(cover);
     } else if (solar) {
+      b(0,.839,-.16,.65,.188,.065,dark);
       for (const i of [-1, 0, 1]) {
         b(
           0.32 + i * 0.045,
@@ -1168,5 +1177,5 @@ function furnishCab(root: T.Group, beatty: boolean) {
       if (id === selected) outline.box.setFromObject(g).expandByScalar(0.012);
     }
   }
-  return { root, update, stick, overhead, speaker, radarMap, radioMap, barometer:groups.get("weather")! };
+  return { root, survivor, update, stick, overhead, speaker, radarMap, radioMap, barometer:groups.get("weather")! };
 }

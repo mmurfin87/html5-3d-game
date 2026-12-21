@@ -10,53 +10,63 @@ export type Key = {
   press: () => void;
   active?: () => boolean;
   disabled?: () => boolean;
-  danger?: boolean;
+  rotary?: Rotary;
+};
+
+type Rotary = {
+  angle:()=>number;
+  min:number;
+  max:number;
+  turn:(angle:number)=>void;
+  readout?:()=>string;
+  // Security changes commit only when the user releases the dial.
+  commit?:(accept:boolean)=>void;
 };
 
 export function securityKeys(system: CabDoors) {
-  const doors = system.leaves;
-  let index = doors.findIndex(d => d.name === "Cockpit");
-  const selected = () => doors[index];
-  const station = "solar";
-  function step(delta: number) {
-    index = (index + delta + doors.length) % doors.length;
-  }
+  const doors=system.leaves;
+  let index=doors.findIndex(d=>d.name==="Cockpit");
+  const selected=()=>doors[index];
+  const stops=["Locked","Manual","Auto"] as const;
+  let preview:typeof stops[number] | undefined;
+  const mode=()=>preview ?? selected().mode;
+  const span=3*Math.PI/4;
+  const step=Math.PI/3;
+  const station="solar";
   return {
-    previous: {station, label: () => "◀", press: () => step(-1)},
-    next: {station, label: () => "▶", press: () => step(1)},
-    status: {station, label: () => {
-      const d = selected();
-      return d.name + "\n" + d.mode + " · " + positionText(d);
-    }, press: () => step(1)},
-    lock: {station, label: () => "LOCK", danger: true,
-      active: () => selected().mode === "Locked", press: () => selected().setMode("Locked")},
-    auto: {station, label: () => "AUTO",
-      active: () => selected().mode === "Auto", press: () => selected().setMode("Auto")},
-    manual: {station, label: () => selected().manualOpen ? "CLOSE" : "OPEN",
-      disabled: () => selected().mode === "Locked",
-      active: () => selected().manualOpen,
-      press() {
-        const d = selected();
-        if (d.mode === "Locked") return;
-        d.setMode("Manual");
-        d.toggleManual();
+    status:()=>({name:selected().name,mode:mode(),position:positionText(selected())}),
+    select:{station,label:()=>"Door · "+selected().name,
+      press(){index=(index+1)%doors.length;},
+      rotary:{
+        min:-span,max:span,
+        angle:()=>2*span*index/(doors.length-1)-span,
+        turn(angle){index=Math.round((angle+span)*(doors.length-1)/(2*span));},
       }},
-  } satisfies Record<string, Key>;
+    mode:{station,label:()=>selected().name+" · "+mode(),
+      press(){selected().setMode(stops[(stops.indexOf(selected().mode)+1)%3]);},
+      rotary:{
+        min:-step,max:step,
+        angle:()=>(stops.indexOf(mode())-1)*step,
+        turn(angle){preview=stops[Math.round(angle/step)+1];},
+        commit(accept){
+          if (preview && accept) selected().setMode(preview);
+          preview=undefined;
+        },
+      }},
+    manual:{station,label:()=>selected().mode==="Manual"
+      ? (selected().manualOpen ? "Close " : "Open ")+selected().name : "Set mode to Manual",
+      disabled:()=>selected().mode!=="Manual", active:()=>selected().manualOpen,
+      press:()=>selected().toggleManual()},
+  } satisfies {status:()=>unknown,select:Key,mode:Key,manual:Key};
 }
 
-// The cap itself is the hit target. Its local coordinates follow the console
-// in both camera views, including while the driver sits down.
 export const speedAngle=(value:number)=>(value-2.75)*Math.PI/3;
 
 export function keyBank(root: T.Group) {
   const keys = new Map<T.Object3D, Key>();
   const draws: (() => void)[] = [];
-  function add(x: number, z: number, width: number, depth: number, key: Key) {
-    const base = cabItems[key.station];
-    mount(root, base.x+x, .779, base.z+z, width, depth, key);
-  }
   let focus: T.Object3D | undefined;
-  function panelControl(x:number, z:number, title:string, action:Key, kind:"rocker"|{speed:()=>number}|"stop"|(()=>string)="rocker") {
+  function panelControl(x:number, z:number, title:string, action:Key, kind:"rocker"|"stop"|(()=>string)="rocker") {
     const base=cabItems[action.station];
     const beam=typeof kind==="function" ? kind : undefined;
     let until=0;
@@ -106,9 +116,9 @@ export function keyBank(root: T.Group) {
     plaque(0,.094,-.048,.211,.067,.72)(title);
     part(.208,.065,.018,0x192930,.048,-.061);
     if (beam) plaque(0,.019,.05,.207,.032,.32)(title==="CAB"?"OFF WHITE RED":"OFF  AUTO  ON");
-    const speed=typeof kind==="object" ? kind.speed : undefined;
+    const rotary=action.rotary;
     const outline=new T.Box3Helper(new T.Box3(
-      new T.Vector3(-.106,0,-.079),new T.Vector3(speed ? .307 : .106,.125,.069)),0xfff191);
+      new T.Vector3(-.106,0,-.079),new T.Vector3(rotary?.readout ? .307 : .106,.125,.069)),0xfff191);
     const line=outline.material as T.LineBasicMaterial;
     line.depthTest=false;
     line.depthWrite=false;
@@ -125,7 +135,7 @@ export function keyBank(root: T.Group) {
         grip.position.x=mode==="Off" ? -.066 : mode==="Auto" || mode==="White" ? 0 : .066;
         grip.material.emissive.setHex(mode==="Red"?0xff1504:mode==="White"?0xffca83:0);
       };
-    } else if (kind==="stop" || speed) {
+    } else if (kind==="stop" || rotary) {
       const stop=kind==="stop";
       function disc(radius:number,height:number,y:number,color:number) {
         const mesh=new T.Mesh(new T.CylinderGeometry(radius,radius,height,32),
@@ -137,18 +147,16 @@ export function keyBank(root: T.Group) {
       }
       disc(.049,.015,.025,stop ? 0xffc129 : 0xb18b52);
       const cap=disc(.043,stop ? .029 : .05,stop ? .045 : .056,stop ? 0xe32618 : 0x243945);
-      if (speed) {
+      if (rotary) {
         const stripe=part(.008,.003,.036,0xffda86,.026,-.02,cap);
         stripe.material.emissive.setHex(0x99702c);
-        const display=plaque(.208,.068,0,.196,.1,.72);
-        part(.196,.045,.074,0x14222c,.035,0).position.x=.208;
-        let last=-1;
+        const display=rotary.readout && plaque(.208,.068,0,.196,.1,.72);
+        if (display) part(.196,.045,.074,0x14222c,.035,0).position.x=.208;
+        let last="";
         sync=()=>{
-          const value=speed();
-          if (value===last) return;
-          last=value;
-          cap.rotation.y=-speedAngle(value);
-          display((value*6.48).toFixed(1),"#78ffbe");
+          cap.rotation.y=-rotary.angle();
+          const value=rotary.readout?.();
+          if (display && value && value!==last) display(last=value,"#78ffbe");
         };
       } else sync=()=>{cap.position.y=performance.now()<until ? .033 : .045;};
     } else {
@@ -168,59 +176,7 @@ export function keyBank(root: T.Group) {
     });
     return {key,group};
   }
-  function mount(parent:T.Object3D, x:number, y:number, z:number, width:number, depth:number, key:Key) {
-    const canvas = document.createElement("canvas");
-    canvas.width = 256;
-    canvas.height = Math.round(256 * depth / width);
-    const ctx = canvas.getContext("2d")!;
-    const map = new T.CanvasTexture(canvas);
-    map.colorSpace = T.SRGBColorSpace;
-    const top = new T.MeshBasicMaterial({map});
-    // Sample the dark border on the sides so each key takes one draw call.
-    const geometry = new T.BoxGeometry(width,.046,depth);
-    const uv = geometry.attributes.uv;
-    for (let i=0; i<uv.count; i++)
-      if (geometry.attributes.normal.getY(i) !== 1) uv.setXY(i,0,0);
-    const cap = new T.Mesh(geometry,top);
-    cap.position.set(x,y,z);
-    parent.add(cap);
-    let until = 0, last = "";
-    keys.set(cap, {...key, press() {
-      if (key.disabled?.()) return;
-      until = performance.now()+160;
-      key.press();
-    }});
-    draws.push(() => {
-      if (!parent.visible) return;
-      const label = key.label(), disabled = key.disabled?.(), active = key.active?.();
-      const down = performance.now() < until;
-      const lit = cap === focus && !disabled;
-      const state = [label,disabled,active,down,lit].join();
-      if (last === state) return;
-      last = state;
-      cap.position.y = down ? y-.016 : y;
-      const h = canvas.height;
-      ctx.fillStyle = lit ? "#fff4c0" : "#10232c";
-      ctx.fillRect(0,0,256,h);
-      ctx.fillStyle = disabled ? "#829098" : down ? "#ffffff" : key.danger ?
-        (active ? "#ff6242" : "#ed8765") : active ? "#73ffab" : "#80dbdf";
-      const inset = lit ? 10 : 5;
-      ctx.fillRect(inset,inset,256-2*inset,h-2*inset);
-      if (lit) {
-        ctx.fillStyle = "rgba(255,255,255,.22)";
-        ctx.fillRect(inset,inset,256-2*inset,h-2*inset);
-      }
-      ctx.fillStyle = "#0c2028";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      const lines = label.split("\n");
-      const row = h / lines.length;
-      ctx.font = "bold "+Math.round(row*.69)+"px sans-serif";
-      lines.forEach((line,i) => ctx.fillText(line,128,row*(i+.53),230));
-      map.needsUpdate = true;
-    });
-  }
-  return {add, panelControl, keys, update(target?:T.Object3D) {
+  return {panelControl, keys, update(target?:T.Object3D) {
     focus = target;
     for (const draw of draws) draw();
   }};

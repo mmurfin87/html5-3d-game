@@ -2,7 +2,9 @@ import { mapTable } from "./mapTable.ts";
 import * as T from "three";
 import type { Journey } from "./power.ts";
 
-export function instruments(id: string, width: number, depth: number, beatty = false) {
+export type SurvivorDisplay = {status?:()=>{name:string,mode:string,position:string}};
+
+export function instruments(id: string, width: number, depth: number, beatty = false, survivor?:SurvivorDisplay) {
   if (id === "map") return mapTable(width,depth,beatty);
   const canvas = document.createElement("canvas");
   canvas.width = 512;
@@ -64,11 +66,12 @@ export function instruments(id: string, width: number, depth: number, beatty = f
   }
   let last = "";
   function update(j: Journey) {
+    const door=survivor?.status?.();
     const key =
       id === "dash"
         ? [j.speed, j.batteryLabel].join()
         : id === "solar"
-          ? j.generationKW.toFixed(1)
+          ? [j.generationKW.toFixed(1),Math.round(j.extension*100),door?.name,door?.mode,door?.position].join()
           : id === "nav"
             ? [j.autopilot,j.cruise].join()
             : id;
@@ -93,11 +96,17 @@ export function instruments(id: string, width: number, depth: number, beatty = f
       label("N ↑", 435, 56, 42);
       label((j.autopilot ? "AUTO " : "SET ") + (j.cruise*6.48).toFixed(1) + " KM/H", 256, 268, 41);
     } else if (id === "solar") {
-      c.fillStyle = "#ffd251";
-      c.fillRect(0, 0, 512, 300);
-      c.fillStyle = ink;
-      c.fillRect(10, 12, 492, 276);
-      label("+" + key + " kW", 256, 201, 78, "#afff79");
+      line([162,18,162,282],"#40737c",3);
+      label("SOLAR",81,66,34);
+      label(j.generationKW.toFixed(1),81,162,51,"#afff79");
+      label("kW",81,207,30,"#afff79");
+      label(Math.round(j.extension*100)+"%",81,268,34);
+      if (door) {
+        label(door.name.toUpperCase(),337,86,Math.min(47,510/door.name.length));
+        const color=door.mode==="Locked" ? "#ff8566" : door.mode==="Manual" ? cyan : "#afff79";
+        label(door.mode.toUpperCase(),337,181,52,color);
+        label(door.position.toUpperCase(),337,262,40);
+      }
     }
     texture.needsUpdate = true;
   }
