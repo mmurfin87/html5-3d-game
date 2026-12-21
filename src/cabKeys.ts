@@ -1,4 +1,4 @@
-import {rockerFactory} from "./powerRocker.ts";
+import {powerRocker} from "./powerRocker.ts";
 import {weatherSwitch} from "./batSwitch.ts";
 import * as T from "three";
 import { cabItems } from "./furniture.ts";
@@ -219,7 +219,6 @@ export function keyBank(root: T.Group) {
       map.needsUpdate=true;
     });
   }
-  const rocker=rockerFactory();
   function powerSwitch(parent:T.Object3D,x:number,y:number,name:string,label:string,
     on:()=>boolean,press:()=>void,live:()=>boolean){
     const group=new T.Group();
@@ -242,7 +241,7 @@ export function keyBank(root: T.Group) {
       map.colorSpace=T.SRGBColorSpace;
       group.add(new T.Mesh(new T.PlaneGeometry(.08,.059),new T.MeshBasicMaterial({map})));
     }
-    const update=rocker(group,top?-.007:0);
+    const update=powerRocker(group,top?-.007:0,top ? .53 : .39);
     receiverControl(group,name.startsWith("weather.") || top ? "weather" : "radio",()=>label+(on()?" · On":" · Off"),press);
     draws.push(()=>update(on(),live()));
   }

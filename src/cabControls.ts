@@ -452,7 +452,7 @@ export function cabControls(
       ()=>{j.switches[id]=!j.switches[id];},()=>online[id]);
   }
   sensors.forEach(({id,label},i)=>{
-    bank.powerSwitch(cockpit.barometer,.284,sensorY(i),"weather."+id,label,()=>j.switches[id],
+    bank.powerSwitch(cockpit.barometer,.281,sensorY(i),"weather."+id,label,()=>j.switches[id],
       ()=>{j.switches[id]=!j.switches[id];},()=>online[id]);
   });
   bank.powerSwitch(cockpit.overhead.getObjectByName("radio.receiver")!,-.172,.072,"radio.power","Radio power",

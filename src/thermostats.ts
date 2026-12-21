@@ -1,3 +1,4 @@
+import {rocker} from "./powerRocker.ts";
 import { formatTemp } from "./units.ts";
 import * as T from "three";
 import { Parts, rise } from "./model.ts";
@@ -88,16 +89,8 @@ export function climatePlant(j:Journey) {
         knob.add(stripe);
         sync=()=>{knob.rotation.z=-dial.angle();};
       } else if(name) {
-        const rocker=new T.Mesh(new T.BoxGeometry(.093,.054,.033),new T.MeshStandardMaterial({color:steel}));
-        rocker.position.set(.065,0,.024);
-        const lamp=new T.Mesh(new T.BoxGeometry(.012,.041,.003),new T.MeshBasicMaterial());
-        lamp.position.set(.031,0,.018);
-        rocker.add(lamp);
-        base.add(rocker);
-        sync=()=>{
-          rocker.rotation.y=settings().vent ? .24 : -.24;
-          lamp.material.color.setHex(settings().vent ? 0x76ffbf : 0xffa359);
-        };
+        const update=rocker(base,.065);
+        sync=()=>update(settings().vent);
       }
       return {base,box,room,name,press,dial,sync};
     }

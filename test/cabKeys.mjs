@@ -92,14 +92,14 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
     assert.equal(j.switches[id],false,name);
     ui.update(false);
     const handle=radar.getObjectByName(name).getObjectByName("rocker");
-    const lens=handle.getObjectByName("lens");
-    const unlit=lens.material;
+    const indicator=handle.getObjectByName("indicator");
+    assert.equal(indicator.material.color.getHex(),0xffa359);
     assert.ok(handle.rotation.y<0);
     pointRadar(name);
     assert.equal(j.switches[id],true,name);
     ui.update(false);
     assert.ok(handle.rotation.y>0);
-    assert.notEqual(lens.material,unlit);
+    assert.equal(indicator.material.color.getHex(),0x76ffbf);
   }
   ui.update(false);
   const paddle=toggle.getObjectByName("toggle");
@@ -566,9 +566,14 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
     camera.lookAt(p);
     click(p.x,p.z,p.y);
     assert.equal(unit.powered,false);
+    ui.update(false);
+    const light=rocker.getObjectByName("indicator");
+    assert.equal(light.material.color.getHex(),0xffa359);
     assert.equal((unit===left?right:left).powered,true);
     click(p.x,p.z,p.y);
     assert.equal(unit.powered,true);
+    ui.update(false);
+    assert.equal(light.material.color.getHex(),0x76ffbf);
     const other=unit===left?right:left;
     const before=other.mode;
     for(const {name,face} of unit.legends){
@@ -608,14 +613,15 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   assert.equal(j.switches.radio,false);
   ui.update(false);
   const radioRocker=cockpit.overhead.getObjectByName("radio.power").getObjectByName("rocker");
-  const darkLens=radioRocker.getObjectByName("lens").material;
+  const radioLight=radioRocker.getObjectByName("indicator");
+  assert.equal(radioLight.material.color.getHex(),0xffa359);
   assert.ok(radioRocker.rotation.y<0);
   assert.equal(sound.muted,false);
   click(power.x,power.z,power.y);
   assert.equal(j.switches.radio,true);
   ui.update(false);
   assert.ok(radioRocker.rotation.y>0);
-  assert.notEqual(radioRocker.getObjectByName("lens").material,darkLens);
+  assert.equal(radioLight.material.color.getHex(),0x76ffbf);
   const radioScreen=cockpit.overhead.getObjectByName("radio.display").getWorldPosition(new T.Vector3());
   click(radioScreen.x,radioScreen.z,radioScreen.y,["pointermove"]);
   ui.update(false);
