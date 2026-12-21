@@ -75,7 +75,7 @@ function receiver(overhead:T.Group,side:number) {
 
   return {monitor,screen,dial,lever,bezel,legends,ink,texture,video,target,lens,
     side,index:side===0?0:3,mode:(side===0?"Tour":"Motion") as Mode,
-    next:0,advance:performance.now()+tourMs,online:true};
+    detail:0,next:0,advance:performance.now()+tourMs,online:true};
 }
 type Receiver=ReturnType<typeof receiver>;
 
@@ -181,6 +181,7 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
       ?latest.title:"";
   }
   function tune(r:Receiver,index:number){
+    if(r.index!==index)r.detail=0;
     r.index=index;
     r.lever.rotation.x=(modes.indexOf(r.mode)-1)*1.03;
     for(const {name,face} of r.legends)face.material.color.setHex(name===r.mode?0xffc35a:0xabb9bc);
@@ -339,7 +340,10 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
   let preferred=0;
   function pending(camera:T.PerspectiveCamera,near:boolean,moving:boolean,now=performance.now()){
     if(panel.open)return due(active,camera,near)?[active]:[];
-    if(!near)return [];
+    if(!near){
+      for(const r of receivers)r.detail=0;
+      return [];
+    }
     const live=Number(mode.value)===0;
     if(!live && moving){
       resumeAt=now+250;
@@ -355,6 +359,28 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
       return [r];
     }
     return [];
+  }
+  // Approximate projected diameter in pixels from each mesh's world bounds.
+  // Keep whole instance batches together and leave lights and children intact.
+  const sphere=new T.Sphere();
+  const skipped=new Map<T.Mesh,number>();
+  function previewDetail(scene:T.Scene,r:Receiver){
+    const lens=r.lens;
+    lens.updateMatrixWorld();
+    const minPixels=[10,4,1][r.detail];
+    const scale=r.target.height*lens.projectionMatrix.elements[5];
+    scene.traverseVisible(obj=>{
+      if(!(obj instanceof T.Mesh) || !obj.frustumCulled || !obj.layers.test(lens.layers))return;
+      const bounds=obj instanceof T.InstancedMesh || obj instanceof T.SkinnedMesh ||
+        obj instanceof T.BatchedMesh ? obj : obj.geometry;
+      if(!bounds.boundingSphere)bounds.computeBoundingSphere();
+      sphere.copy(bounds.boundingSphere!).applyMatrix4(obj.matrixWorld);
+      const depth=-sphere.center.applyMatrix4(lens.matrixWorldInverse).z;
+      if(sphere.radius*scale < minPixels*(depth-sphere.radius)){
+        skipped.set(obj,obj.layers.mask);
+        obj.layers.disableAll();
+      }
+    });
   }
   return {receivers,panel,select,activity,weatherAlert,update,due,pending,
     setMode(r:Receiver,mode:Mode=modes[(modes.indexOf(r.mode)+1)%modes.length]){
@@ -375,13 +401,35 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
     focus,
     open(){sync();panel.showModal();},
     capture(r:Receiver,renderer:T.WebGLRenderer,scene:T.Scene){
-      for(const unit of receivers)unit.monitor.visible=false;
-      if(ptz && r.index===roofIndex)ptz.mast.visible=false;
-      renderer.setRenderTarget(r.target);
-      renderer.render(scene,r.lens);
-      renderer.setRenderTarget(null);
-      if(ptz && r.index===roofIndex)ptz.mast.visible=true;
-      for(const unit of receivers)unit.monitor.visible=true;
+      const preview=!panel.open;
+      const shadows=renderer.shadowMap.autoUpdate;
+      const matrices=scene.matrixWorldAutoUpdate;
+      const mast=r.index===roofIndex ? ptz?.mast : undefined;
+      const mastVisible=mast?.visible;
+      const monitors=receivers.map(unit=>unit.monitor.visible);
+      const target=renderer.getRenderTarget();
+      try {
+        for(const unit of receivers)unit.monitor.visible=false;
+        if(mast)mast.visible=false;
+        if(preview){
+          // Reuse the last main-view shadow map instead of drawing all casters again.
+          renderer.shadowMap.autoUpdate=false;
+          if(matrices)scene.updateMatrixWorld();
+          scene.matrixWorldAutoUpdate=false;
+          previewDetail(scene,r);
+        }
+        renderer.setRenderTarget(r.target);
+        renderer.render(scene,r.lens);
+        if(preview)r.detail=Math.min(2,r.detail+1);
+      } finally {
+        for(const [mesh,mask] of skipped)mesh.layers.mask=mask;
+        skipped.clear();
+        scene.matrixWorldAutoUpdate=matrices;
+        renderer.shadowMap.autoUpdate=shadows;
+        if(mast)mast.visible=mastVisible!;
+        receivers.forEach((unit,i)=>unit.monitor.visible=monitors[i]);
+        renderer.setRenderTarget(target);
+      }
     },
     present(renderer:T.WebGLRenderer,aspect:number){
       quad.material=active.video;

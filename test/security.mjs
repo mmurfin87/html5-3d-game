@@ -193,3 +193,43 @@ test("walking defers cached previews and stationary frames refresh one at a time
   assert.equal(left.target.width,960);
   assert.equal(left.lens.far,260);
 });
+
+test("each preview brings in smaller meshes independently and reuses shadows",t=>{
+  const {monitor,left,right}=setup(t);
+  const scene=new T.Scene();
+  const meshes=[2,.6,.2,.01].map(radius=>{
+    const mesh=new T.Mesh(new T.SphereGeometry(radius));
+    mesh.position.z=-10;
+    scene.add(mesh);
+    return mesh;
+  });
+  meshes[1].layers.enable(3);
+  let count,shadows;
+  const renderer={
+    shadowMap:{autoUpdate:true},getRenderTarget:()=>null,setRenderTarget(){},
+    render(scene,lens){
+      count=meshes.filter(m=>m.layers.test(lens.layers)).length;
+      shadows=this.shadowMap.autoUpdate;
+    }
+  };
+  function capture(r,expected,expanded=false){
+    monitor.capture(r,renderer,scene);
+    assert.equal(count,expected);
+    assert.equal(shadows,expanded);
+    assert.equal(renderer.shadowMap.autoUpdate,true);
+    assert.equal(scene.matrixWorldAutoUpdate,true);
+    assert.equal(meshes[1].layers.mask,9);
+    assert.ok(meshes.every(m=>m.layers.isEnabled(0)));
+  }
+  capture(left,1);
+  capture(left,2);
+  capture(right,1);
+  capture(left,3);
+  capture(left,3);
+  monitor.select(1,left);
+  capture(left,1);
+  monitor.pending(new T.PerspectiveCamera(),false,false);
+  capture(right,1);
+  monitor.open();
+  capture(left,4,true);
+});
