@@ -62,7 +62,7 @@ function model(i: number) {
   body.scale.setScalar([1, 0.78, 0.92][i]);
   return { body, legs, tail };
 }
-const pct = (x: number) => Math.round(x * 100);
+const pct = (x: number) => Math.round(x * 100) + "%";
 export function companions(vehicle: T.Group, walker: Walker) {
   const player = walker.p,
     pack = new Pack(walker.doors),
@@ -121,88 +121,154 @@ export function companions(vehicle: T.Group, walker: Walker) {
     refresh = 0;
     return true;
   }
+  const field = (id: string) => document.getElementById("pet" + id)!;
+  // Update only changed values so live data never resets scrolling or open sections.
+  function rows(id: string, values: string[][]) {
+    const box = field(id);
+    while (box.childElementCount > values.length)
+      box.lastElementChild!.remove();
+    values.forEach((values, i) => {
+      const row =
+        box.children[i] ?? box.appendChild(document.createElement("div"));
+      row.className = "petRow";
+      while (row.childElementCount > values.length)
+        row.lastElementChild!.remove();
+      values.forEach((value, j) => {
+        const cell =
+          row.children[j] ??
+          row.appendChild(document.createElement(j ? "b" : "span"));
+        if (cell.textContent !== value) cell.textContent = value;
+      });
+    });
+  }
+  const meters = ["Energy", "Fear", "Wants company", "Wants to explore"].map(
+    (label) => {
+      const block = document.createElement("div");
+      block.innerHTML =
+        '<div class="petRow"><span></span><b></b></div><div class="track"><i></i></div>';
+      block.querySelector("span")!.textContent = label;
+      field("Vitals").append(block);
+      return (value: number) => {
+        const percent = pct(value);
+        if (block.querySelector("b")!.textContent !== percent) {
+          block.querySelector("b")!.textContent = percent;
+          block.querySelector("i")!.style.width = percent;
+        }
+      };
+    },
+  );
+  function spot(id: string) {
+    const [deck, cell] = id.includes(":") ? id.split(":") : ["0", id];
+    return (
+      (deck === "-1" ? "Engineering" : (decks[Number(deck)] ?? "Stairs")) +
+      " (" +
+      cell +
+      ")"
+    );
+  }
+  const change = (n: number) =>
+    n === 0 ? "No change" : (n > 0 ? "+" : "") + (n * 100).toFixed(2) + " pts";
+  const who = (name: string) => (name === "Player" ? "You" : name);
   function inspect() {
     const i = selected,
       d = pack.dogs[i],
       t = pack.tasks[i];
-    if (!d) {
-      readout.textContent = "No open floor";
-      return;
+    if (!d) return;
+    if (field("Name").textContent !== d.name) {
+      field("Name").textContent = d.name;
+      panel.style.setProperty(
+        "--fur",
+        "#" + fur[i].toString(16).padStart(6, "0"),
+      );
+      panel.style.setProperty(
+        "--collar",
+        "#" + collars[i].toString(16).padStart(6, "0"),
+      );
+      field("Ears").setAttribute(
+        "d",
+        i === 1 ? "M5 12h6v15H5zm24 0h6v15h-6z" : "M9 5l9 9H9zm22 0v9h-9z",
+      );
     }
+    field("Deck").textContent =
+      d.deck === -1 ? "Engineering" : (decks[d.deck] ?? "Stairs");
+    const target = t.target === "Player" ? "you" : t.target;
+    const activity = {
+      Rest: t.arrived ? "Resting" : "Looking for a resting spot",
+      Wander: "Exploring the ship",
+      Approach: "Walking over to " + target,
+      Follow: "Following " + target,
+      Investigate:
+        t.target === "Call"
+          ? t.arrived
+            ? "Answered your call"
+            : "Coming when called"
+          : "Checking out gunfire",
+      Retreat: t.defending ? "Backing away from a zombie" : "Moving to safety",
+      Attack: "Defending against a zombie",
+    }[t.action];
+    field("Activity").textContent = t.waiting
+      ? "Waiting for a clear route"
+      : activity;
+    field("Activity").classList.toggle("alert", t.defending || t.waiting);
+    field("Nearby").textContent = t.noticed.length
+      ? "Nearby · " + t.noticed.map(who).join(", ")
+      : "No companions nearby";
+    [d.energy, d.fear, d.social, d.explore].forEach((v, j) => meters[j](v));
     const p = pack.personality(i);
-    const best = Object.entries(d.places).sort(
-      (a, b) => b[1].comfort - a[1].comfort,
-    )[0];
-    readout.textContent = [
-      pack.dogs.map((a, j) => (i === j ? "● " : "") + a.name).join("  "),
-      d.name +
-        "  ·  " +
-        t.action +
-        " → " +
-        t.target +
-        (t.waiting ? " (route blocked)" : ""),
-      (d.deck === -1 ? "Engineering" : (decks[d.deck] ?? "Stairs")) +
-        " · " +
-        d.x.toFixed(1) +
-        ", " +
-        d.z.toFixed(1) +
-        "  ·  Nearby " +
-        (t.noticed.join(", ") || "—"),
-      "",
-      "TRAITS    confidence " +
-        pct(p.confidence) +
-        "  social " +
-        pct(p.sociability),
-      "Curious " +
-        pct(p.curiosity) +
-        "   sensitive " +
-        pct(p.sensitivity) +
-        "   active " +
-        pct(p.activity),
-      "Learned Δ   " +
-        d.confidence.toFixed(4) +
-        "  /  " +
-        d.sociability.toFixed(4),
-      "Fear " +
-        pct(d.fear) +
-        "   energy " +
-        pct(d.energy) +
-        "   company " +
-        pct(d.social) +
-        "   explore " +
-        pct(d.explore),
-      "",
-      "LAST CHOICE             score",
+    rows("Traits", [
+      ["Confidence", pct(p.confidence)],
+      ["Sociability", pct(p.sociability)],
+      ["Curiosity", pct(p.curiosity)],
+      ["Sensitivity", pct(p.sensitivity)],
+      ["Activity", pct(p.activity)],
+    ]);
+    rows("Bonds", [
+      ["Name", "Familiarity", "Affection", "Trust"],
+      ...Object.entries(d.bonds).map(([id, b]) => [
+        who(id),
+        pct(b.familiarity),
+        pct(b.affection),
+        pct(b.trust),
+      ]),
+    ]);
+    const best = Object.entries(d.places)
+      .filter(([, v]) => v.familiarity > 0)
+      .sort((a, b) => b[1].comfort - a[1].comfort)[0];
+    const history = d.history
+      .slice(0, 5)
+      .map((h) => [
+        h.action === "Pet"
+          ? "Affection for you"
+          : h.action === "Habituate"
+            ? "Fear of " + h.target.toLowerCase()
+            : h.action === "Rest"
+              ? "Comfort · " + spot(h.target)
+              : h.action + " · " + who(h.target),
+        pct(h.before) + " → " + pct(h.after),
+      ]);
+    rows("Learning", [
+      ...(history.length ? history : [["No experiences recorded yet"]]),
+      [
+        "Favorite spot",
+        best ? spot(best[0]) + " · " + pct(best[1].comfort) : "Still exploring",
+      ],
+      ["Thunder risk", pct(d.sounds.Thunder.danger)],
+      ["Gunfire risk", pct(d.sounds.Gunfire.danger)],
+      ["Confidence change", change(d.confidence)],
+      ["Sociability change", change(d.sociability)],
+    ]);
+    rows("Scores", [
+      ["Position", d.x.toFixed(1) + ", " + d.z.toFixed(1)],
+      ["Last decision", "Score"],
       ...t.choices
         .filter((v, j, a) => a.findIndex((c) => c.action === v.action) === j)
-        .map(
-          (v) => (v.action + " " + v.target).padEnd(24) + v.score.toFixed(2),
-        ),
-      "Favorite spot   " +
-        (best ? best[0] + " · comfort " + pct(best[1].comfort) : "—"),
-      "Expected danger   thunder " +
-        pct(d.sounds.Thunder.danger) +
-        "   shots " +
-        pct(d.sounds.Gunfire.danger),
-      "",
-      "BONDS       familiar / affection / trust",
-      ...Object.entries(d.bonds).map(
-        ([id, b]) =>
-          id.padEnd(12) +
-          [b.familiarity, b.affection, b.trust].map(pct).join("  /  "),
-      ),
-      "",
-      "RECENT LEARNING",
-      ...d.history
-        .slice(0, 5)
-        .map(
-          (h) =>
-            (h.action + " " + h.target).padEnd(24) +
-            pct(h.before) +
-            " → " +
-            pct(h.after),
-        ),
-    ].join("\n");
+        .map((v) => [
+          v.action +
+            " · " +
+            (v.target.includes(",") ? spot(v.target) : who(v.target)),
+          v.score.toFixed(2),
+        ]),
+    ]);
   }
   function step(
     dt: number,
