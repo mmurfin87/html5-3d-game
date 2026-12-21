@@ -162,24 +162,25 @@ Each slot includes your deck edits, position and stair progress, stamina, day an
 
 ## Deck editor
 
-1. Open **Menu → Edit layout**. Use the ↑ and ↓ buttons or arrow keys to switch between Engineering, Level 1 Cockpit, Level 2 Habitat and Level 3 Greenhouse. The bow is at the top. The cyan outline marks your position.
-2. Select a tool from the palette. Engineering automatically selects **Wall fittings**. Tap cells to place partitions, beds, tables, counters, lockers, machines, plants or crops. Use **Clear** to restore floor. Dim cells are fixed.
-3. Use **Undo**, **Redo** or **Reset all** (factory layout on every level). Escape and **Cancel** ask before discarding unapplied changes. Use Ctrl/Cmd+Z to undo and Ctrl/Cmd+Shift+Z to redo. **Apply** updates the game and returns to the save slots. **Save** to keep the new layout after reload.
-4. **Export** downloads the draft as layout-only JSON. **Import** opens an exported layout for review before applying it. This replaces the whole layout, preserving your current journey.
+1. Choose **Menu → Start from scratch** for a bare truck or **Menu → Edit layout** to change the current vehicle. Level 0 contains the fixed chassis, cab and engineering. Use **Add Level** to raise the grid, up to three construction levels. The factory truck already has all three.
+2. Rotate the view in quarter turns. Use the level selector or ↑ and ↓ to move between levels. Higher decks disappear while you work. The cab marks the bow. Cyan outlines your position.
+3. Tap or drag to paint. **Floor** restores walkable floor, **Walled floor** adds walls along exposed edges, **Partition** divides rooms and **Erase** removes the tile. **Wall fittings** edits the bottom, middle and top of fixed perimeter walls. Dim cells are fixed.
+4. **Undo** and **Redo** work across levels. **Reset all** returns to the bare chassis for scratch builds or the factory layout for factory trucks. Escape and **Cancel** ask before discarding changes.
+5. **Apply** updates the truck. Save to a journey slot to keep changes after reload. **Export** downloads the layout as JSON. **Import** opens a layout for review without replacing the journey.
 
-Choose **Wall fittings** and tap a perimeter cell to edit its bottom, middle and top sections. At corners you can choose either face. Engineering has four editable side panels. The grille, equipment racks and service floor stay fixed.
+Connect walkable tiles to the cab door on scratch builds. If your current position disappears, Apply moves you to the cab entrance. Scratch builds omit the factory gangways, turret mounts and solar roof. For a red obstruction or unreachable tile, use **Show cell** to visit its level. Columns run across the truck and rows run from bow to stern.
 
-The editor keeps the cab, main entrances, roof, exterior stairs and gangways fixed. It checks floor connectivity and player clearance before applying an edit. On the three main decks, columns 1–11 run left to right and rows 1–15 run from bow to stern. A red outline marks a reported obstruction or unreachable cell. Use **Show cell** if the issue is on another level.
+For a two-level starter, paint the first two cells directly behind the cab door (column 6, rows 2 and 3). Add Level 2 and paint column 6, rows 3 and 4. Choose **Stairs**, face south toward the rear and tap row 3 in that column.
 
 ### Stairs and platforms
 
-To build a **Switchback**, start on Cockpit or Habitat. Tap the lower platform, then choose three teal arrows. Each arrow places a landing two cells away and raises it by ⅓ of a level. Tap the current platform or use Undo to go back one step. Switch decks to inspect the gold preview, then choose **Continue** to return to the starting deck. Each tread and intermediate platform needs clear space on both decks. **Clear** removes the entire staircase from either deck.
+To build a **Switchback**, start on Cockpit or Habitat. Tap the lower platform, then choose three teal arrows. Each arrow places a landing two cells away and raises it by ⅓ of a level. Tap the current platform or use Undo to go back one step. Switch decks to inspect the gold preview, then choose **Continue** to return to the starting deck. Each tread and intermediate platform needs clear space on both decks. **Floor** removes the entire staircase from either deck.
 
 Try a U-turn on the factory layout. Choose **Habitat, column 5, row 9** and tap **↑ → ↓** (columns and rows 5/7, 7/7, 7/9). Apply the layout. From the lower platform walk toward the bow, turn right, then walk toward the stern to reach Greenhouse.
 
 For a staircase with a stop on every deck, select **Stairs** and tap the same Habitat cell until it shows **◆↕ All levels**. On the factory layout try **Level 2 · Habitat, column 5, row 8**. The other platforms land in column 5 on Cockpit row 10 and Greenhouse row 6. Hold Up or Down to continue, or walk sideways onto Habitat. Clear the shared platform to remove both flights, or clear one tread to remove just that flight. Through stairs skip Habitat.
 
-Choose **Menu → Edit layout → Stairs**. Tap a teal cell to place stairs. With Stairs selected, tap the same **cell** again to cycle through the available connections. Habitat cycles ↑ Up, ↓ Down, ↕ Through, ◆↕ All levels. Cockpit and Greenhouse cycle through one floor, express and All levels. Existing platforms accept matching landings and block treads. Blocked choices are skipped. Each tap is one undo step. Tap a blocked editable cell for the deck and coordinates of the obstruction. The bow is at the top of the grid.
+Choose **Menu → Edit layout → Stairs**. Tap a teal cell to place stairs. With Stairs selected, tap the same **cell** again to cycle through the available connections. Habitat cycles ↑ Up, ↓ Down, ↕ Through, ◆↕ All levels. Cockpit and Greenhouse cycle through one floor, express and All levels. Existing platforms accept matching landings and block treads. Blocked choices are skipped. Each tap is one undo step. Tap a blocked editable cell for the deck and coordinates of the obstruction. The bow is the north end of the grid.
 
 | Direction | Where to start | Result |
 | --- | --- | --- |
@@ -187,9 +188,9 @@ Choose **Menu → Edit layout → Stairs**. Tap a teal cell to place stairs. Wit
 | ↓ Down | Habitat or Greenhouse | Connect to the deck below. |
 | ↕ Bidirectional | Habitat | Connect Cockpit to Greenhouse through Habitat without a middle exit. The second tread extends toward the bow when placed from Habitat. |
 
-Every flight can be walked both ways. For an adjacent flight at row 8, the lower platform is at row 9 and the upper one at row 7. The two platforms and shaft are placed together. For a through flight at row 8, reserve rows 8 and 7 on all three decks and put the upper platform at row 6. All climbs run toward the bow.
+Every flight can be walked both ways. For an adjacent flight at row 8, the lower platform is at row 9 and the upper one at row 7. The two platforms and shaft are placed together. For a through flight at row 8, reserve rows 8 and 7 on all three decks and put the upper platform at row 6. This example assumes a northward climb.
 
-Use **Platform** for a standalone walkable pad or an extension beside a landing. A flight can use a preplaced platform at either end. **Clear** on a linked landing or tread removes the entire connection and preserves any separately placed pads. Undo and redo work across floors. Apply checks connectivity. Save to a slot or export the layout to keep it.
+Use **Platform** for a standalone walkable pad or an extension beside a landing. A flight can use a preplaced platform at either end. **Floor** on a linked landing or tread removes the entire connection and preserves any separately placed pads. Undo and redo work across floors. Apply checks connectivity. Save to a slot or export the layout to keep it.
 
 ### Checking performance
 

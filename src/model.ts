@@ -70,7 +70,7 @@ function perimeterWalls(d: number, parts: Parts, glass: Parts) {
   const height = rise - 0.22;
   const third = height / 3;
   for (const face of faces) {
-    if (face.deck !== d) continue;
+    if (face.deck !== d || tile(d,face.x,face.z) === "void") continue;
     const { side, along, width } = mount(face);
     const lateral = face.axis === "x";
     const center = lateral ? face.z : face.x;
@@ -308,6 +308,21 @@ export function deck(d: number) {
           for (const y of [0.28, 0.64])
             b(side * 0.46, y, z, 0.055, 0.052, 1, gold);
         }
+      // Exposed edges close automatically as the footprint grows. The fixed
+      // outer perimeter already has its own wall fittings.
+      if (t === "room") {
+        for (const side of [-1,1]) {
+          for (const axis of ["x","z"] as const) {
+            const dx = axis === "x" ? side : 0, dz = axis === "z" ? side : 0;
+            if (tile(d,x+dx,z+dz) !== "void" ||
+                faces.some(f => f.deck === d && f.x === x && f.z === z &&
+                  f.axis === axis && Math.sign(f[axis]) === side)) continue;
+            for (const [y,h,color] of [[0.76,1.52,steel],[1.56,0.08,gold]]) {
+              b(x+dx*0.46,y,z+dz*0.46,dx ? 0.08 : 1,h,dz ? 0.08 : 1,color);
+            }
+          }
+        }
+      }
       if (t === "walk") {
         for (let i = -2; i <= 2; i++)
           b(x, 0.01, z + i * 0.18, 0.83, 0.02, 0.04, dark);
@@ -912,6 +927,8 @@ function cabWalls() {
   serviceDoor.position.y = -rise;
   const greenhouseDoor = new T.Group();
   greenhouseDoor.position.y = elevation(2);
+  const sideDoors = new T.Group();
+  group.add(sideDoors);
   const leaves = entrances.map(({ x, z, axis, name, deck }) => {
     const jamb = new T.Group();
     jamb.position.set(x, 0, z);
@@ -955,11 +972,11 @@ function cabWalls() {
     const strip = new T.Mesh(new T.BoxGeometry(.72, .07, .14), lamp);
     strip.position.y = 1.58;
     jamb.add(panel, strip);
-    (deck === -1 ? serviceDoor : deck === 2 ? greenhouseDoor : group).add(jamb);
+    (deck === -1 ? serviceDoor : deck === 2 ? greenhouseDoor : Math.abs(x) === 4.5 ? sideDoors : group).add(jamb);
     return {panel,finish,glass,edge,top,strip};
   });
   return {
-    group, serviceDoor, greenhouseDoor, leaves,
+    group, serviceDoor, greenhouseDoor, sideDoors, leaves,
     update(doors: CabDoors, full: boolean) {
       panes.forEach((pane, i) => { pane.visible = !doors.windows[i]; });
       // Lower the walls in the overhead cutaway so the seat and aisle stay visible.

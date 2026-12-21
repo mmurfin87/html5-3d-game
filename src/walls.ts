@@ -35,7 +35,8 @@ export function wallKey(f: Face) {
   return ["wall", f.deck, f.x, f.z, f.axis].join();
 }
 export function slots(f: Face, plan: Layout): Fitting[] {
-  const standard = f.deck === 2 ? "window,window,window"
+  const standard = plan.levels !== undefined && f.deck >= 0 ? "solid,solid,solid"
+    : f.deck === 2 ? "window,window,window"
     : f.deck === 0 ? "solid,solid,solid"
     : f.axis === "x" && f.z === -4 ? "desk,window,shelf"
     : f.axis === "x" && f.z === 4 ? "bookcase,window,window"

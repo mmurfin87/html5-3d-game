@@ -807,6 +807,40 @@
       #resistTicks i {background:#5b4041;height:8px;flex:1}
       #resistTicks .lit {background:#ffcf82}
       #resist::after {content:"";position:absolute;left:0;bottom:0;width:var(--left);height:4px;background:#ff6246}
+      body:has(#editor:not([hidden])) main > :not(canvas) {visibility:hidden}
+      #manage[open]:has(#editor:not([hidden])) {
+        position:fixed; inset:0; z-index:100; margin:0; border:0; border-radius:0; box-shadow:none;
+        width:100vw; max-width:none; height:100dvh; max-height:none; padding:10px;
+        background:linear-gradient(#06182066,transparent 25%,transparent 70%,#06182099)
+      }
+      #editorBar,.editActions,#editor:not([hidden]) + #notice,#wallPanel,#stairHelp {
+        background:#0b222eef;border-radius:9px;padding:6px 10px;align-self:center;max-width:100%
+      }
+      #editorBar {gap:12px;flex-wrap:wrap;justify-content:center}
+      #editorBar #addLevel {width:auto;padding:0 10px;font-size:13px;color:#93ffe1}
+      #editor:not([hidden]) + #notice {min-height:0;margin-top:4px;text-align:center}
+      #stage {position:relative;min-width:0;min-height:0}
+      #manage #editor #plan {position:absolute;inset:0 auto auto 0;transform-origin:0 0;
+        grid-template-columns:repeat(11,40px);gap:0;padding:0;overflow:visible;touch-action:none}
+      #manage #editor #plan button {
+        width:40px;height:40px;min-height:0;touch-action:none;border-radius:2px;
+        border:1px solid #d6fff983;background:#09324219;visibility:visible;
+        font:bold 20px monospace;color:white;text-shadow:0 1px 4px black
+      }
+      #manage #editor #plan button[data-kind=void] {background:#0d51694d}
+      #manage #editor #plan button:disabled {opacity:.25}
+      #manage #editor #plan button[data-kind=void]:disabled {visibility:hidden}
+      #manage #editor #plan button[data-available=yes] {background:#00c7aa88}
+      #manage #editor #plan button.preview {background:#f0aa3677}
+      #manage #editor #plan button:enabled:is(:hover,:focus-visible) {background:#ffcd6188;outline:2px solid #ffd078}
+      #manage #editor #plan button.problem {background:#de453b99;opacity:1}
+      @media(max-width:680px),(max-height:540px){
+        #editorBar {gap:3px;padding:2px}
+        #editorBar h2 {display:none}
+        #editorBar #editDeck {max-width:32vw}
+        #editorBar button,#editorBar #addLevel {padding:2px;font-size:12px}
+        #editor .editActions {padding:2px;gap:2px}
+      }
     </style>
   </head>
   <body>
@@ -996,11 +1030,13 @@
         <label>Sound volume <input id="volume" type="range" min="0" max="100" value="65"></label>
         <div><label>Enemies <select id="enemies"><option value="off">Off</option><option value="on">On</option></select></label></div>
         <div id="slots"></div>
-        <button id="openWeather">Weather console</button><button id="edit">Edit layout</button><button id="resume">Resume</button>
+        <button id="openWeather">Weather console</button><button id="edit">Edit layout</button><button id="scratch">Start from scratch</button><button id="resume">Resume</button>
       </div>
       <div id="editor" hidden>
         <div id="editorBar">
-          <h2>Deck editor</h2>
+          <h2>Build mode</h2>
+          <div class="levelControls"><button id="leftView" aria-label="Rotate view left">↶</button><button id="rightView" aria-label="Rotate view right">↷</button></div>
+          <button id="addLevel">+ Add Level</button>
           <div class="levelControls">
             <button id="levelDown" aria-label="Lower level" title="Lower level (↓)">↓</button>
             <select id="editDeck" aria-label="Level"></select>
@@ -1011,7 +1047,7 @@
         <div id="stairHelp" hidden></div>
         <div id="workspace">
           <div id="palette" role="group" aria-label="Tile palette"></div>
-          <div id="plan"></div>
+          <div id="stage"><div id="plan"></div></div>
         </div>
         <div class="editActions">
         <button id="undo">Undo</button><button id="redo">Redo</button><button id="resetPlan">Reset all</button>

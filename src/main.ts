@@ -35,7 +35,8 @@ import { weatherLab } from "./weatherLab.ts";
 import { mounts } from "./mounts.ts";
 import {menu} from "./menu.ts";
 import {LocalStore,capture} from "./saves.ts";
-import {setLayout,type Layout} from "./ship.ts";
+import {buildView, disposeDeck} from "./buildView.ts";
+import {setLayout,factoryBody,levelCount,type Layout} from "./ship.ts";
 import {Weather} from "./weather.ts";
 import {storm, windshield} from "./storm.ts";
 import { cabControls } from "./cabControls.ts";
@@ -101,6 +102,7 @@ const habitat=habitatLights(journey);
 vehicle.add(habitat.root);
 vehicle.add(climate.root);
 const rear = rearGangway();
+const gangs = wheelGangs();
 const cockpit = cab(beatty);
 const station=weatherStation(levels[roofDeck],cockpit.barometer,cockpit.radarMap,weather);
 const wetGlass = windshield(cockpit.root);
@@ -110,7 +112,7 @@ vehicle.add(
   cockpit.walls.serviceDoor,
   cockpit.walls.greenhouseDoor,
   details,
-  wheelGangs(),
+  gangs,
   canopy,
   body,
   ...levels,
@@ -772,16 +774,19 @@ function render() {
     d === roofDeck ||
 
     (Math.abs(side) > 0.93 && walker.side !== 0);
-  canopy.visible = eyes || outside;
-  arrays.root.visible = eyes || outside;
+  gangs.visible = cockpit.walls.sideDoors.visible = factoryBody();
+  canopy.visible = factoryBody() && (eyes || outside);
+  arrays.root.visible = canopy.visible;
   arrays.update(journey.extension);
-  levels.forEach(
-    (g, i) => (g.visible = eyes || outside || (!cutaway && i <= Math.floor(walker.height))),
-  );
-  cockpit.walls.greenhouseDoor.visible = levels[2].visible;
+  levels.forEach((g, i) => {
+    // Deck zero also carries the permanent cab doorstep.
+    const present = i === 0 || i < levelCount() || (i === roofDeck && factoryBody());
+    g.visible = present && (eyes || outside || (!cutaway && i <= Math.floor(walker.height)));
+  });
+  cockpit.walls.greenhouseDoor.visible = factoryBody() && levels[2].visible;
+  rear.base.visible = cockpit.walls.greenhouseDoor.visible;
   chickens.render(levels);
   dogs.visibility(levels);
-  rear.base.visible = levels[2].visible;
   rear.top.visible = rear.base.visible &&
     (eyes || outside || rearFlight || (d === 2 && Math.abs(x) > 1.25));
   road(journey.distance,journey);
@@ -790,7 +795,7 @@ function render() {
   stats.snowPrepMs=performance.now()-snowStart;
   wheels.forEach((w) => (w.rotation.x = (journey.reversed ? 1 : -1)*journey.distance / tireRadius));
   const light = daylightFactor(journey.hour, weather.local.hours) * (1-.45*weather.local.cloud);
-  lampsGroup.visible = light < 0.72 && outside;
+  lampsGroup.visible = factoryBody() && light < 0.72 && outside;
   const view=cabUI.view;
   headlights.visible=view.headlights==="Auto"?light<0.72:view.headlights==="On";
   const bus=journey.bus;
@@ -1072,12 +1077,7 @@ function applyLayout(plan:Layout){
     const old = i === -1 ? truck.engineering : levels[i];
     const parent = i === -1 ? shell : vehicle;
     parent.remove(old);
-    old.traverse(obj=>{
-      if(obj instanceof T.InstancedMesh){
-        obj.dispose();
-        if(obj.material instanceof T.MeshBasicMaterial)obj.material.dispose();
-      }
-    });
+    disposeDeck(old);
     const next = i === -1 ? finishDeck(-1) : deck(i);
     next.traverse(obj=>{
       if(obj instanceof T.Mesh)obj.castShadow=obj.receiveShadow=true;
@@ -1135,7 +1135,8 @@ const management=menu(new LocalStore(),walker,
     keys.clear();
     guns.leave();
     cabUI.pause();
-  },()=>lab.open());
+  },()=>lab.open(),buildView(renderer,scene,vehicle,
+    [body,cockpit.root,cockpit.walls.serviceDoor,details],shell,lampsGroup,cockpit.walls.sideDoors));
 management.onclose=()=>{keys.clear();viewportChanged=true;last=performance.now()};
 const stats=new FrameStats();
 Object.assign(window,{

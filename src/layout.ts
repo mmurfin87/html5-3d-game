@@ -1,7 +1,7 @@
 import { straight, type Heading, turns, occupies, turnKey, directions, type Landing } from "./staircase.ts";
 import { crossesWall, turretEntry, faces, wallKey, fittings, slots } from "./walls.ts";
 import {
-  decks,
+  decks, buildCell, levelCount,
   fitsFloor,
   tile,
   links,
@@ -39,7 +39,9 @@ export class CellError extends Error {
 }
 
 export const tools = {
-  floor: "Clear",
+  floor: "Floor",
+  void: "Erase",
+  room: "Walled floor",
   platform: "Platform",
   wall: "Partition",
   bed: "Bed",
@@ -52,7 +54,8 @@ export const tools = {
   pen: "Chicken pen",
   engine: "Machine",
 };
-export function editable(d: number, x: number, z: number) {
+export function editable(d: number, x: number, z: number, plan: Layout = {}) {
+  if (plan.levels !== undefined) return d < levelCount(plan) && buildCell(d,x,z);
   return (
     Number.isInteger(d) &&
     d >= 0 &&
@@ -106,7 +109,7 @@ function clearance(plan: Layout, l: StairLink, others: StairLink[]) {
     for (const { x, z } of [...stairs.shaft, ...stairs.landings.filter(p => p.deck === d)]) {
       const end = stairs.landings.some(p => p.deck === d && p.x === x && p.z === z);
       // The spawn must stay walkable. A landing keeps the full cell clear.
-      if (!editable(d, x, z) && !(end && d === 1 && x === 0 && z === 0))
+      if (!editable(d, x, z, plan) && !(end && d === 1 && x === 0 && z === 0))
         throw new CellError(d, x, z, "Outside editable floor.");
       if (turns(plan).some(s => occupies(s,d,x,z)))
         throw new CellError(d,x,z,"A switchback is here.");
@@ -244,7 +247,7 @@ function validateTurns(plan: Layout) {
       const d = endpoint.deck;
       for (const { x, z } of [...s.shaft, endpoint]) {
         const key = [d, x, z].join();
-        if (!editable(d, x, z)) throw new CellError(d, x, z, "Outside editable floor.");
+        if (!editable(d, x, z, plan)) throw new CellError(d, x, z, "Outside editable floor.");
         if (used.has(key) || flightAt(d, x, z, list))
           throw new CellError(d, x, z, "Staircases cannot overlap.");
         used.add(key);
@@ -291,10 +294,14 @@ function validateFlights(plan: Layout) {
 export function validateLayout(plan: Layout, p?: Position) {
   if (!plan || typeof plan !== "object" || Array.isArray(plan))
     throw Error("Invalid layout.");
+  const custom = Object.hasOwn(plan,"levels");
+  if (custom && (typeof plan.levels !== "string" || !/^[0-3]$/.test(plan.levels)))
+    throw Error("Invalid level count.");
   validateFlights(plan);
   validateTurns(plan);
   const paths = interiorStairs(plan);
   for (const [key, value] of Object.entries(plan)) {
+    if (key === "levels") continue;
     if (key.startsWith("wall,")) {
       const face = faces.find(f => wallKey(f) === key);
       if (!face || typeof value !== "string" || value.split(",").length !== 3 ||
@@ -306,8 +313,8 @@ export function validateLayout(plan: Layout, p?: Position) {
     const [d, x, z] = key.split(",").map(Number);
     if (
       key !== [d, x, z].join() ||
-      !editable(d, x, z) ||
-      (value === "floor" && !!flightAt(d, x, z, links)) ||
+      !editable(d, x, z, plan) ||
+      (!custom && value === "floor" && !!flightAt(d, x, z, links)) ||
       typeof value !== "string" ||
       !Object.hasOwn(tools, value)
     )
@@ -316,15 +323,17 @@ export function validateLayout(plan: Layout, p?: Position) {
   for (const face of faces) {
     const { x, z } = face;
     const kind = tile(face.deck, x, z, plan, paths);
+    if (kind === "void") continue;
     // Beds fit below the middle third. Other floor furniture clears the top third.
-    const occupied = kind === "floor" || kind === "platform" ? 0
+    const occupied = kind === "floor" || kind === "room" || kind === "platform" ? 0
       : kind === "bed" ? 1 : kind === "stairs" || kind === "landing" ? 3 : 2;
     if (slots(face, plan).slice(0, occupied).some(v => fittings[v]))
       throw new CellError(face.deck, x, z, "Clear the floor or remove the wall furniture.");
   }
   if (p && !validPosition(p, plan)) throw Error("Leave room for the player.");
   const seen = new Set<string>();
-  const todo: Position[] = [{ deck: 1, x: 0, z: 0 }];
+  const todo: Position[] = [custom ? { deck: 0, x: 0, z: -7 } : { deck: 1, x: 0, z: 0 }];
+  if (!custom && !open(1,0,0,plan,paths)) throw Error("Keep the Habitat spawn clear.");
   while (todo.length) {
     const point = todo.pop()!;
     const { deck: d, x, z } = point;

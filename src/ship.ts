@@ -84,7 +84,27 @@ export function tile(d: number, x: number, z: number, plan = layout, paths = int
   if (stairs) return connections(stairs, { deck: d, x, z }).length ? "landing" : "stairs";
   return baseTile(d, x, z, plan);
 }
+export function bareChassis(): Layout {
+  const plan: Layout = { levels: "0" };
+  for (const link of links) plan[stairKey(link)] = "remove";
+  return plan;
+}
+export function factoryBody(plan = layout) {
+  return plan.levels === undefined;
+}
+export function levelCount(plan = layout) {
+  return Number(plan.levels ?? 3);
+}
+export function buildCell(d: number, x: number, z: number) {
+  return [0,1,2].includes(d) && Number.isInteger(x) && Number.isInteger(z) &&
+    Math.abs(x) <= 4 && Math.abs(z) <= 7 && !(d === 0 && z === -7 && x === 0);
+}
 export function baseTile(d: number, x: number, z: number, plan: Layout) {
+  if (!factoryBody(plan) && d === -1 && Math.abs(x) === 7) return "void";
+  if (!factoryBody(plan) && d >= 0) {
+    if (buildCell(d,x,z)) return plan[[d,x,z].join()] ?? "void";
+    if (d > 2 || (d === 2 && z === 8) || (Math.abs(x) === 5 && Math.abs(z) <= 7)) return "void";
+  }
   return plan[d + "," + x + "," + z] ?? original(d, x, z);
 }
 export function original(d: number, x: number, z: number) {
@@ -153,7 +173,7 @@ export function original(d: number, x: number, z: number) {
   return "floor";
 }
 export function open(d: number, x: number, z: number, plan=layout, paths = interiorStairs(plan)) {
-  return ["walk", "door", "landing", "platform", "floor", "cab", "patio", "road"].includes(
+  return ["walk", "door", "landing", "platform", "floor", "room", "cab", "patio", "road"].includes(
     tile(d, x, z,plan,paths),
   );
 }
@@ -228,7 +248,7 @@ export function passage(
     return { start: route.start, end: route.end, sign: route.sign, progress: 0 };
   }
   if (
-    wheelStops.includes(z) &&
+    factoryBody(plan) && wheelStops.includes(z) &&
     ((deck === 0 && Math.abs(x) === 5) || (deck === -1 && Math.abs(x) === 7))
   ) {
     const end = deck === 0 ? -1 : 0;

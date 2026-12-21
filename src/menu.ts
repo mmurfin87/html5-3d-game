@@ -3,7 +3,7 @@ import { straight, directions, occupies, turn, turns, type Landing, type Heading
 import { turretEntry, faces, fittings, slots as wallSlots, wallKey } from "./walls.ts";
 import {
 
-  decks, interiorStairs,
+  decks, interiorStairs, bareChassis, levelCount, fitsFloor,
   flightAt,
   stairsFor,
   passage,
@@ -35,6 +35,7 @@ export function menu(
   apply: (plan: Layout) => void,
   pause: () => void,
   openWeather: () => void,
+  previewWorld: (plan?: Layout, d?: number) => void,
 ) {
   const el = (id: string) => document.getElementById(id)!;
   const modal = el("manage") as HTMLDialogElement;
@@ -67,7 +68,7 @@ export function menu(
         '[data-cell="' + x + "," + z + '"]',
       );
       target?.classList.add("problem");
-      target?.scrollIntoView({ block: "nearest" });
+
     }
   }
   async function run(fn: () => Promise<void>) {
@@ -175,7 +176,8 @@ export function menu(
   const legend: Record<string, string> = {
     floor: "·",
     mounts: "▤",
-    void: "",
+    void: "×",
+    room: "▣",
     walk: "–",
     door: "↕",
     platform: "◇",
@@ -199,12 +201,20 @@ export function menu(
   let path = "";
   const up = el("levelUp") as HTMLButtonElement;
   const down = el("levelDown") as HTMLButtonElement;
-  for (let d = -1; d < 3; d++) deck.add(new Option(levelName(d), String(d)));
+  for (let d = -1; d < 3; d++) deck.add(new Option(d === -1 ? "Level 0 · Chassis" : levelName(d), String(d)));
   function switchDeck(d: number) {
-    if (d < -1 || d > 2) return;
+    if (d < -1 || d >= levelCount(draft)) return;
     deck.value = String(d);
     draw();
   }
+  const add = el("addLevel") as HTMLButtonElement;
+  add.onclick = () => {
+    const n = levelCount(draft);
+    if (n >= 3) return;
+    deck.value = String(n);
+    brush = "floor";
+    change({...draft, levels: String(n+1)});
+  };
   up.onclick = () => switchDeck(Number(deck.value) + 1);
   down.onclick = () => switchDeck(Number(deck.value) - 1);
   window.addEventListener("keydown", (e) => {
@@ -229,6 +239,10 @@ export function menu(
     panel.hidden = brush !== "mounts";
     if (panel.hidden) return;
     const { x, z } = selected;
+    if (tile(selected.deck,x,z,draft) === "void") {
+      panel.textContent = "Paint a floor on the outer perimeter to add fittings.";
+      return;
+    }
     const edges = faces.filter(f => f.deck === selected.deck && f.x === x && f.z === z);
     function field(label: string, options: string[], current: number, update: (i: number) => void) {
       const row = document.createElement("label");
@@ -251,7 +265,7 @@ export function menu(
         next[i] = options[j] as typeof values[number];
         const updated = { ...draft };
         const key = wallKey(selected);
-        if (next.join() === wallSlots(selected, {}).join()) delete updated[key];
+        if (next.join() === wallSlots(selected, draft.levels === undefined ? {} : {levels:draft.levels}).join()) delete updated[key];
         else updated[key] = next.join();
         change(updated);
       });
@@ -273,11 +287,6 @@ export function menu(
     icon.setAttribute("aria-hidden", "true");
     item.prepend(icon);
     palette.append(item);
-  }
-  function axis(value: string) {
-    const label = document.createElement("span");
-    label.textContent = value;
-    grid.append(label);
   }
   let facing: Heading = "N";
   const arrows = { N:"↑", E:"→", S:"↓", W:"←" };
@@ -312,8 +321,11 @@ export function menu(
     }));
   }
   function validateDraft() {
-    validateLayout(draft, walker.route ? undefined : walker.p);
+    validateLayout(draft, walker.route || draft.levels !== undefined ? undefined : walker.p);
     const r = walker.route;
+    if (r && draft.levels !== undefined && (Math.max(r.start.deck,r.end.deck) > 2 ||
+        (Math.min(r.start.deck,r.end.deck) === -1 && Math.abs(r.start.x) >= 5)))
+      throw Error("Finish climbing before replacing the exterior.");
     if (r && Math.min(r.start.deck,r.end.deck) >= 0 && Math.max(r.start.deck,r.end.deck) <= 2) {
       const route = passage(r.start, draft, r.sign);
       if (!route || route.end.deck !== r.end.deck || route.end.x !== r.end.x || route.end.z !== r.end.z)
@@ -332,32 +344,42 @@ export function menu(
     const active = document.activeElement;
     const field = Array.from(panel.querySelectorAll("select")).findIndex(s => s === active);
     const focusedCell = active instanceof HTMLElement ? active.dataset.cell : undefined;
-    const scroll = [grid.scrollLeft,grid.scrollTop];
+
     grid.replaceChildren();
     const flights = stairsFor(draft);
     const built = turns(draft);
     const paths = interiorStairs(draft);
+    const count = levelCount(draft);
+    for (const option of deck.options) {
+      const i = Number(option.value);
+      option.disabled = i >= count;
+      if (i >= 0) option.text = draft.levels === undefined ? levelName(i) : "Level " + (i+1);
+    }
+    if (Number(deck.value) >= count) deck.value = String(count-1);
     const d = Number(deck.value);
+    add.disabled = count === 3;
+    add.title = count === 3 ? "All three levels are present" : "Build level " + (count+1);
+    previewWorld(draft,d);
     const inspecting = start && start.deck !== d;
     const preview = start && (d === start.deck || d === start.deck+1) ? turn(start,path) : undefined;
     const current = preview?.landings.at(-1);
     const available = start ? turnOptions(draft,start,path) : [];
-    if (d === -1 && !start) brush = "mounts";
+    palette.style.visibility = d === -1 ? "hidden" : "";
+    if (d === -1) brush = "floor";
     describe();
-    if (selected.deck !== d) selected = faces.find(f => f.deck === d)!;
+    if (selected.deck !== d || tile(d,selected.x,selected.z,draft,paths) === "void")
+      selected = faces.find(f => f.deck === d && tile(d,f.x,f.z,draft,paths) !== "void")
+        ?? faces.find(f => f.deck === d)!;
     wallPanel();
     if (field >= 0) panel.querySelectorAll("select")[field]?.focus({preventScroll:true});
-    up.disabled = d === 2;
+    up.disabled = d === count-1;
     down.disabled = d === -1;
     for (const item of palette.querySelectorAll("button")) {
       item.disabled = d === -1 && item.dataset.tool !== "mounts";
       item.setAttribute("aria-pressed", String(item.dataset.tool === brush));
     }
-    axis("↑");
-    for (let col = 1; col <= 11; col++) axis(String(col));
-    const firstRow = d === -1 ? -9 : -7;
-    for (let z = firstRow; z <= (d === -1 ? -8 : 7); z++) {
-      axis(String(z - firstRow + 1));
+    const firstRow = -7;
+    for (let z = firstRow; d >= 0 && z <= 7; z++) {
       for (let x = -5; x <= 5; x++) {
         const key = [d, x, z].join(),
           kind = tile(d, x, z, draft, paths);
@@ -382,7 +404,7 @@ export function menu(
               const next = { ...draft };
               delete next[existing.key];
               change(next);
-            } else message.textContent = "Select Clear to remove the whole switchback.";
+            } else message.textContent = "Select Floor to remove the whole switchback.";
             return;
           }
           if (brush === "turn") {
@@ -438,7 +460,7 @@ export function menu(
             if (brush === "floor") change(changeFlight(draft, flight, false));
             else
               message.textContent =
-                "Select Clear to remove this whole staircase.";
+                "Select Floor to remove this whole staircase.";
             return;
           }
           if (brush === "stairs") {
@@ -460,7 +482,7 @@ export function menu(
             return;
           }
           const next = { ...draft };
-          if (brush === original(d, x, z)) delete next[key];
+          if (brush === (draft.levels === undefined ? original(d, x, z) : "void")) delete next[key];
           else next[key] = brush;
           change(next);
         });
@@ -469,8 +491,8 @@ export function menu(
           x === 0 &&
           z === 0 &&
           (brush === "stairs" || brush === "rotate" || (brush === "floor" && kind === "landing"));
-        const fixed = !editable(d, x, z) && !spawnLanding;
-        cell.disabled = !!inspecting || (brush === "mounts" ? !edge : fixed);
+        const fixed = !editable(d, x, z, draft) && !spawnLanding;
+        cell.disabled = !!inspecting || (brush === "mounts" ? !edge || kind === "void" : fixed);
         cell.dataset.kind = kind;
         const arrow = shared
           ? "↕"
@@ -522,7 +544,7 @@ export function menu(
           const values = wallSlots(active ? selected : edge, draft);
           cell.textContent = values.some(v => fittings[v]) ? "▤" : values.includes("window") ? "□" : "·";
         }
-        const hatch = turretEntry(d, x, z);
+        const hatch = draft.levels === undefined && turretEntry(d, x, z);
         if (hatch) cell.textContent = x < 0 ? "◀" : "▶";
         cell.title =
           (existing ? "Switchback " + cell.textContent : heading ? "Next landing " + heading : hatch ? "Turret hatch" : kind === "pen" ? "Chicken pen" : kind) +
@@ -544,20 +566,23 @@ export function menu(
           (here ? " · you" : "");
         cell.setAttribute("aria-label", cell.title);
         cell.dataset.cell = x + "," + z;
+        if (kind === "void") cell.textContent = "";
+        if (!flight && !existing && !preview && !hatch && brush !== "mounts") cell.textContent = "";
         grid.append(cell);
       }
     }
-    grid.scrollTo(scroll[0], scroll[1]);
+
     if (focusedCell) grid.querySelector<HTMLElement>('[data-cell="'+focusedCell+'"]')?.focus({preventScroll:true});
     (el("undo") as HTMLButtonElement).disabled = !history.undo.length;
     (el("redo") as HTMLButtonElement).disabled = !history.redo.length;
     message.textContent =
+      d === -1 ? "Fixed chassis · Cab and engineering are built in. " + (count ? "Select a level to edit." : "Add Level to start building.") :
       brush === "pen" ? "Paint adjoining tiles to expand the pen. The flock lives in the largest connected pen."
         : brush === "mounts" ? "Choose a perimeter cell. ▤ Furniture · □ Window · Solid clears a fitting."
         : brush === "turn" ? "Clear the treads and turns on both levels. Select Switchback again to restart."
         : brush === "stairs"
           ? "Teal cells have clearance. Tap another cell to check the obstruction."
-          : "Bow ↑ · ◆ Landing · Cyan marks your position. Dim cells are fixed.";
+          : "Drag to paint · Cyan marks your position · Connect floors to the cab with paths and stairs.";
     if (inspecting) message.textContent = preview
       ? "Gold marks the planned route. Return to the starting deck to continue."
       : "Switchback paused. Return to the starting deck to continue.";
@@ -568,22 +593,51 @@ export function menu(
       fail(e);
     }
   }
-  el("edit").onclick = () => {
+  function enterEditor(scratch: boolean) {
     if (busy) return;
     start = undefined;
-    draft = getLayout();
+    draft = scratch ? bareChassis() : getLayout();
+    facing = draft.levels === undefined ? "N" : "S";
+    brush = "floor";
     history = new EditorHistory();
     path = "";
-    grid.scrollTo(0,0);
-    deck.value = String([-1, 0, 1, 2].includes(walker.p.deck) ? walker.p.deck : 1);
+
+    deck.value = String(scratch ? -1 : [0,1,2].includes(walker.p.deck) ? walker.p.deck : 0);
     el("saves").hidden = true;
+    modal.close();
     el("editor").hidden = false;
+    modal.show();
     draw();
   };
+  el("edit").onclick = () => enterEditor(false);
+  el("scratch").onclick = () => enterEditor(true);
+  let painting = false;
+  function paint(e:PointerEvent) {
+    const cell = document.elementFromPoint(e.clientX,e.clientY);
+    if (cell instanceof HTMLButtonElement && grid.contains(cell) && !cell.disabled &&
+        cell.dataset.kind !== brush && !["stairs","landing"].includes(cell.dataset.kind!)) cell.click();
+  }
+  grid.onpointerdown = e => {
+    if (!e.isPrimary || e.button || !Object.hasOwn(tools,brush)) return;
+    const cell = e.target as HTMLElement;
+    if (!cell.dataset.cell || ["stairs","landing"].includes(cell.dataset.kind!)) return;
+    painting = true;
+    grid.setPointerCapture(e.pointerId);
+    paint(e);
+  };
+  grid.onpointermove = e => { if (painting && grid.hasPointerCapture(e.pointerId)) paint(e); };
+  grid.onlostpointercapture = () => { painting = false; };
+  window.addEventListener("keydown",e => {
+    if (e.key === "Escape" && !el("editor").hidden) {
+      e.preventDefault();
+      el("back").click();
+    }
+  });
   deck.onchange = () => switchDeck(Number(deck.value));
   function navigate(direction: "undo" | "redo") {
     const next = history.move(editorState(),direction);
     if (!next) return;
+    if (levelCount(next.draft) > levelCount(draft)) deck.value = String(levelCount(next.draft)-1);
     ({draft,start,path} = next);
     if (start) {
       brush = "turn";
@@ -593,24 +647,31 @@ export function menu(
   }
   el("undo").onclick = () => navigate("undo");
   el("redo").onclick = () => navigate("redo");
-  modal.addEventListener("keydown", e => {
+  window.addEventListener("keydown", e => {
     if (el("editor").hidden || !(e.ctrlKey || e.metaKey) || e.altKey) return;
     if (e.code === "KeyZ" || e.code === "KeyY") {
       e.preventDefault();
       navigate(e.shiftKey || e.code === "KeyY" ? "redo" : "undo");
     }
   });
-  el("resetPlan").onclick = () => change({});
+  el("resetPlan").onclick = () => change(draft.levels === undefined ? {} : bareChassis());
   function leaveEditor() {
+    previewWorld();
+    modal.close();
     el("editor").hidden = true;
     el("saves").hidden = false;
     message.textContent = "";
+    modal.showModal();
   }
   el("back").onclick = () => { if (canDiscard()) leaveEditor(); };
   el("apply").onclick = () => {
     try {
       if (start) throw Error("Finish the switchback or select another tool to cancel it.");
       validateDraft();
+      if (draft.levels !== undefined && !walker.route && !fitsFloor(walker.p,draft)) {
+        Object.assign(walker.p,{deck:0,x:0,z:-7});
+        walker.resetInput();
+      }
       apply(draft);
       leaveEditor();
       message.textContent = "Layout applied. Save to a slot to keep it.";

@@ -2,7 +2,7 @@ import { mixer } from "./audio.ts";
 import { turretEntries } from "./walls.ts";
 import * as T from "three";
 import { Parts, rise, ridgeRise } from "./model.ts";
-import { roofDeck, switchback, type Position, type Walker } from "./ship.ts";
+import { factoryBody, roofDeck, switchback, type Position, type Walker } from "./ship.ts";
 import { Weapon, capacity, reloadSeconds } from "./weapons.ts";
 
 const dark = 0x172934,
@@ -330,7 +330,7 @@ export function mounts(
   function nearby() {
     const p = walker.p;
     if (walker.route) return;
-    return stations.find((s) => withinReach(p, s.site));
+    return stations.find((s) => factoryBody() && withinReach(p, s.site));
   }
   function release() {
     trigger = false;
@@ -455,7 +455,7 @@ export function mounts(
   }
   function render(camera: T.Camera, overview: boolean) {
     for (const s of stations)
-      s.root.visible = levels[Math.floor(s.site.deck)].visible;
+      s.root.visible = factoryBody() && levels[Math.floor(s.site.deck)].visible;
     const station = nearby();
     enter.hidden = !!active || overview || !station;
     if (station)

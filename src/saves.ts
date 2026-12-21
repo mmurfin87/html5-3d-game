@@ -420,7 +420,7 @@ export function decode(raw: string): Save {
         p.x <= 0.5),
   );
   // Earlier layouts allowed furniture and wall slots across the hatch.
-  if (s.layout && typeof s.layout === "object") {
+  if (s.layout && typeof s.layout === "object" && !Object.hasOwn(s.layout,"levels")) {
     for (const face of turretEntries) {
       delete s.layout[wallKey(face)];
       delete s.layout[[1, face.x, face.z].join()];
