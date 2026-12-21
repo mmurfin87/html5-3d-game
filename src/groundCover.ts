@@ -127,7 +127,7 @@ export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTextur
           `}
           ${land ? `
             vec2 mapXZ=(toMap*vec4(transformed,1.)).xz;
-            transformed.y=-4.39+${verticalScale.toFixed(1)}*(landY(mapXZ)-landY(toMap[3].xz));
+            transformed.y=-4.39+${verticalScale.toFixed(8)}*(landY(mapXZ)-landY(toMap[3].xz));
           ` : ""}
           transformed.y+=snow.x+relief*min(.12/1.8,snow.x*.65);
           groundUV=vec3(transformed.xz,relief);

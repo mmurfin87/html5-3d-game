@@ -125,7 +125,7 @@ The elevation script samples every 75 m and prints source hashes. The grid origi
 
 ### Vehicle and map scale
 
-Routes, elevation data, navigation, odometers and saved positions use 1.8 metres per map unit. The renderer converts that space to the vehicle grid at 0.50 m per horizontal cell and 0.90 m per vertical unit. This makes the camper body 2.12 m wide and 2.67 m high including its vent. Fixed steps increase its overall width to 2.51 m. A 3.65 m lane leaves about 57 cm on each side. Mapped cameras compensate for the different axes by multiplying vertical distances by 1.8 before projecting the view. A metre now has equal visual scale in all directions. Axle mounts compensate for this transformation so the tires stay circular. The procedural highway keeps its hand-built dimensions.
+Routes, elevation data, navigation, odometers and saved positions use 1.8 metres per map unit. The renderer scales imported terrain, roads, bridge decks and buildings around the unchanged camper mesh. Its 4.24-unit body width represents 2.12 m and its 2.97-unit height through the roof vent represents 2.25 m. These are independent reference dimensions. Fixed steps increase its overall width to 2.51 m. A 3.65 m lane leaves about 57 cm on each side and a 5 m bridge leaves 2.75 m above the vent. Vehicles, animals and cameras keep their native proportions. The procedural highway keeps its hand-built dimensions.
 
 The same conversion applies to every vehicle on imported maps. Collision checks convert vehicle dimensions back to map units. The interchange start accepts `&vehicle=van` for a direct comparison with the homeship.
 
