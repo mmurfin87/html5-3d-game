@@ -247,6 +247,11 @@ export function weatherLab(w: Weather, j: Journey, spawnGroup: (single?: boolean
     else clearInterval(timer);
   };
   return {
+    setEnemies(enabled: boolean) {
+      for (const button of panel.querySelectorAll<HTMLButtonElement>(".spawn, .skitter"))
+        button.disabled = !enabled;
+      panel.querySelector(".spawn-result")!.textContent = enabled ? "" : "Turn on Enemies in the game menu to spawn enemies.";
+    },
     panel,
     startStrike: panel.querySelector<HTMLButtonElement>(".strike")!,
     stopStrike,

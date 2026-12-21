@@ -107,7 +107,9 @@ The **roof gangway** has a quad AA machine gun midway along the walkway and a tw
 
 A nearby live mutant eagle provokes the flock to dive at exposed players, including roof gunners. Shooting calm birds does not provoke them. Take shelter or shoot down the eagle to stop the attacks. Fallen eagles stay on the ground during the session.
 
-Zombie groups of 30–90 appear at random intervals along the highway, up to 420 zombies at once. Each zombie chases the nearest detectable target and resumes roaming when both leave range. A player on the road draws attention within 36 world units. A parked truck draws attention within 14 units, rising to 40–70 while driving depending on speed. Each shot reaches 115 units for 12 seconds, then fades over 8 seconds. Press **F8 → Spawn zombie group** to spawn a group nearby.
+**Enemies** defaults to **Off** in the game menu. Switching it off clears zombies, Skitters and mutant eagles. The flock stays calm and weather continues normally. Your browser remembers this setting across journeys.
+
+With enemies on, zombie groups of 30–90 appear at random intervals along the highway, up to 420 zombies at once. Each zombie chases the nearest detectable target and resumes roaming when both leave range. A player on the road draws attention within 36 world units. A parked truck draws attention within 14 units, rising to 40–70 while driving depending on speed. Each shot reaches 115 units for 12 seconds, then fades over 8 seconds. Press **F8 → Spawn zombie group** to spawn a group nearby.
 
 Aim down from a gun and lead moving targets. Headshots and crushed heads kill instantly. Moving tires stamp snow and crush individual body parts in either direction. A crushed torso forces a crawl. Arm loss leaves speed unchanged. Losing either leg forces a crawl. Zombies strike the truck and sometimes climb the lowered front steps while parked. Once aboard, they cross the patio and pursue you on the engineering deck, heading for the cab entrance when you leave that deck. The gun display tracks kills for the session. Attacks do not deal damage.
 

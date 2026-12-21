@@ -62,10 +62,21 @@ export class Eagle {
   v = new V();
   goal = new V();
   escape = new V();
-  phase: "circle"|"lineup"|"dive"|"climb"|"down" = "circle";
+  phase: "circle"|"lineup"|"dive"|"climb"|"down"|"disabled" = "circle";
   time = 0;
   angle = 0;
   hp = 4;
+
+  setEnabled(enabled:boolean) {
+    if (enabled === (this.phase !== "disabled")) return;
+    this.phase = enabled ? "circle" : "disabled";
+    this.hp = enabled ? 4 : 0;
+    this.angry = this.grounded = false;
+    this.time = this.angle = 0;
+    this.p.set(18,13,-12);
+    this.v.set(0,0,0);
+    this.remains.length = 0;
+  }
 
   damage(amount:number) {
     if (!this.hp) return false;
@@ -78,6 +89,7 @@ export class Eagle {
   }
 
   step(dt:number, feet?:T.Vector3) {
+    if (this.phase==="disabled") return;
     this.time += dt;
     this.angle += dt*.44;
     if (this.phase==="down") {
@@ -287,9 +299,9 @@ export function birds(scene:T.Scene) {
     }
     for (const body of visible) draw(body.p,body.heading,0,true,true);
     wingPhase+=dt*(eagle.phase==="climb" ? 9 : eagle.phase==="dive" ? 1.6 : 5);
-    if (eagle.p.y>-5) draw(eagle.p,eagle.v,wingPhase,true,!eagle.hp);
+    if (eagle.phase!=="disabled" && eagle.p.y>-5) draw(eagle.p,eagle.v,wingPhase,true,!eagle.hp);
     mesh.instanceMatrix.needsUpdate=true;
-    mesh.instanceColor!.needsUpdate=true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate=true;
     return event ?? (peck ? "peck" : undefined);
   }
   mesh.count=0;

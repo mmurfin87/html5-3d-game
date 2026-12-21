@@ -93,7 +93,9 @@ export function horde(
 ) {
   const nav = navigation();
   const crowd: Zombie[] = [];
+  let enemies = true;
   function spawnGroup(group = encounter(true)) {
+    if (!enemies) return 0;
     const count = Math.min(group.count, capacity - crowd.length);
     for (let i = 0; i < count; i++) crowd.push(spawn(i, group));
     return count;
@@ -502,7 +504,7 @@ export function horde(
     dust.step(dt,scroll,motion);
     shotAge += dt;
     const range = hearingRange(speedNow, shotAge);
-    nextSpawn -= dt + Math.abs(scroll) / 6;
+    if (enemies) nextSpawn -= dt + Math.abs(scroll) / 6;
     if (nextSpawn <= 0) {
       spawnGroup(encounter(false, scroll > 0));
       nextSpawn = 10 + rand() * 15;
@@ -785,6 +787,17 @@ export function horde(
   step(0, 0);
   return {
     step,
+    setEnemies(enabled: boolean) {
+      if (enemies === enabled) return;
+      enemies = enabled;
+      eagle?.setEnabled(enabled);
+      if (enabled) {
+        nextSpawn = 10 + rand() * 15;
+        spawnGroup(encounter());
+      } else {
+        crowd.length = debris.length = boxes.count = 0;
+      }
+    },
     spawnGroup,
     eagle,
     groundStrike,

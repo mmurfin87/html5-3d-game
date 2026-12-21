@@ -95,3 +95,29 @@ test("an airburst downs an eagle and several nearby flock members",()=>{
   assert.ok(eagle.flock.filter(b=>b.gone).length>1);
   assert.ok(eagle.flock.some(b=>!b.gone));
 });
+
+test("disabling enemies clears encounters, keeps the flock and blocks respawns until re-enabled",()=>{
+  const scene=new Scene();
+  const sky=birds(scene);
+  const {eagle}=sky;
+  const enemies=horde(scene,[],undefined,eagle);
+  enemies.spawnSkitter();
+  eagle.phase="dive";
+  eagle.angry=true;
+  enemies.setEnemies(false);
+  assert.equal(enemies.spawnSkitter(),0);
+  assert.equal(enemies.spawnGroup(),0);
+  for(let i=0;i<600;i++){
+    enemies.step(.1,0);
+    assert.equal(sky.step(.1,new V()),undefined);
+  }
+  assert.equal(enemies.voices.length,0);
+  assert.equal(eagle.hp,0);
+  assert.equal(eagle.angry,false);
+  assert.equal(eagle.flock.length,24);
+  enemies.setEnemies(true);
+  assert.ok(enemies.voices.length);
+  assert.equal(eagle.phase,"circle");
+  assert.equal(eagle.hp,4);
+  assert.equal(enemies.spawnSkitter(),1);
+});

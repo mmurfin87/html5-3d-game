@@ -325,7 +325,24 @@ function togglePerspective(mouse: boolean) {
 el("perspective").onclick = (e) => togglePerspective(e.pointerType === "mouse");
 const healthy = journey.healthy;
 const panelSnow: number[] = [];
+const enemyMode = document.getElementById("enemies") as HTMLSelectElement;
+try { enemyMode.value = localStorage.getItem("homeship-enemies") === "on" ? "on" : "off"; } catch {}
 const lab = weatherLab(weather, journey, (single) => single ? zombies.spawnSkitter() : zombies.spawnGroup(),healthy);
+function applyEnemyMode() {
+  const enabled = enemyMode.value === "on";
+  if (!enabled) {
+    struggle.step(0,zombies.voices,false);
+    scratched = 0;
+    talons.style.opacity = "0";
+  }
+  zombies.setEnemies(enabled);
+  lab.setEnemies(enabled);
+}
+applyEnemyMode();
+enemyMode.onchange = () => {
+  applyEnemyMode();
+  try { localStorage.setItem("homeship-enemies",enemyMode.value); } catch {}
+};
 function weatherAlert(){
   const {online,forecast}=station.rx;
   if(!online.receiver) return "Weather receiver offline";
