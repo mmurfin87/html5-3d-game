@@ -57,15 +57,8 @@ export const tools = {
 export function editable(d: number, x: number, z: number, plan: Layout = {}) {
   if (plan.levels !== undefined) return d < levelCount(plan) && buildCell(d,x,z);
   return (
-    Number.isInteger(d) &&
-    d >= 0 &&
-    d <= 2 &&
-    Number.isInteger(x) &&
-    Math.abs(x) <= 4 &&
-    Number.isInteger(z) &&
-    Math.abs(z) <= 7 &&
+    buildCell(d, x, z) &&
     !turretEntry(d, x, z) &&
-    !(d === 0 && z === -7) &&
     !(d === 2 && z === 7) &&
     !(d === 1 && x === 0 && z === 0) &&
     Object.hasOwn(tools, original(d, x, z))

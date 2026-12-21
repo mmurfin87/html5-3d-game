@@ -43,3 +43,16 @@ test("scratch decks connect through the cab and survive a journey save", () => {
     setLayout({});
   }
 });
+
+test("the first row is editable on both sides of the permanent cab doorway", () => {
+  for (const plan of [{}, {...bareChassis(), levels:"1"}]) {
+    for (let x = -4; x <= 4; x++) {
+      assert.equal(editable(0,x,-7,plan), x !== 0);
+      if (x !== 0) plan[[0,x,-7]] = "floor";
+    }
+    validateLayout(plan);
+    assert.equal(tile(0,-3,-7,plan),"floor");
+    assert.equal(tile(0,0,-7,plan),"door");
+    assert.throws(() => validateLayout({...plan,"0,0,-7":"wall"}), /protected/);
+  }
+});

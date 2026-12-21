@@ -568,6 +568,11 @@ export function menu(
         cell.dataset.cell = x + "," + z;
         if (kind === "void") cell.textContent = "";
         if (!flight && !existing && !preview && !hatch && brush !== "mounts") cell.textContent = "";
+        if (d === 0 && x === 0 && z === -7) {
+          cell.textContent = "↕";
+          cell.title = "Cab doorway · Fixed";
+          cell.setAttribute("aria-label",cell.title);
+        }
         grid.append(cell);
       }
     }
