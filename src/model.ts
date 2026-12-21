@@ -714,7 +714,20 @@ export function person() {
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 0.032;
   actor.add(shadow);
-  return { actor, limbs };
+  // Held at the waist with the blade reaching ahead of the feet.
+  const parts = new Parts();
+  parts.box(0, 0, 0, 0.035, 0.62, 0.035, 0x9a6a3c);
+  parts.box(0, 0.31, 0, 0.16, 0.04, 0.05, 0x212e32);
+  parts.box(0, -0.38, -0.02, 0.3, 0.24, 0.03, 0x4aa3b5);
+  const blade = parts.finish(new T.MeshStandardMaterial());
+  blade.position.set(0, -0.1, -0.35);
+  blade.rotation.x = 0.8;
+  const spade = new T.Group();
+  spade.position.y = 0.56;
+  spade.add(blade);
+  spade.visible = false;
+  actor.add(spade);
+  return { actor, limbs, spade };
 }
 
 export function rearGangway() {

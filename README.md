@@ -153,7 +153,7 @@ Watch snow travel down the glass onto the inboard solar sections. Retract the wi
 
 Deep snow spills through open exterior entrances and fans across three interior floor tiles per doorway. Sliding doors admit snow as they open. Tracks and drifts persist after the door closes and gradually melt indoors. Select **Doorway drifts** in the weather console for mean and peak depth.
 
-Snow deeper than 5 cm slows you on the road and exterior walkways. At 1 m, the route closes. If snow builds up around you, wait for settling or thaw. The deck readout shows snow underfoot and the weather console shows mean and peak depths for mapped surfaces.
+Snow deeper than 5 cm slows you on the road and exterior walkways. At 1 m, the route closes. Walk into the buried cell, then hold **E** or the on-screen prompt to shovel it. You stay braced in place while digging. Release at any time and keep walking once the depth drops below 1 m, or hold on to clear the cell down to 25 cm. The same works if snow buries you where you stand. Nearby banks can slump back into the gap. Pits dug on the road last until you drive away or load a save. The deck readout shows snow underfoot and the weather console shows mean and peak depths for mapped surfaces.
 
 ## Cab doors
 

@@ -33,7 +33,7 @@ import { horde } from "./horde.ts";
 import {weatherStation} from "./weatherStation.ts";
 import {spillDoors} from "./walkSnow.ts";
 import { FrameStats, ticksDue, tickSeconds } from "./performance.ts";
-import { wingLoad, sectionCover, solarCover, roofIndex, leaveTracks, footing, snowPace, snowReport } from "./snow.ts";
+import { wingLoad, sectionCover, solarCover, roofIndex, leaveTracks, footing, shovel, snowLimit, snowPace, snowReport } from "./snow.ts";
 import { snowCover } from "./snowCover.ts";
 import { shelterFog } from "./shelterFog.ts";
 import { reading } from "./atmosphere.ts";
@@ -136,7 +136,7 @@ const boards = switchboard(journey);
 truck.service.add(boards.root);
 const { body, wheels, stairs, shell } = truck;
 const levels = decks.map((_, i) => deck(i));
-const { actor, limbs } = person();
+const { actor, limbs, spade } = person();
 const canopy = roof(),
   details = fittings();
 const vehicle = new T.Group();
@@ -621,6 +621,28 @@ function useLever() {
   return true;
 }
 lever.onclick = useLever;
+
+// Hold E, or the prompt, to dig out the cell that stopped the player.
+const shovelButton = el("shovel");
+let shovelHeld = false, scrape = 0;
+function buriedCell() {
+  const target = walker.snowTarget;
+  if (!target || overview || cabUI.seated || reclining || guns.active || struggle.active ||
+      document.querySelector("dialog[open]")) return;
+  // A stroke continues below the walking limit until the cell is clear.
+  if (shovelHeld || footing(weather.snow, target) >= snowLimit) return target;
+}
+function startShoveling() {
+  if (!buriedCell()) return false;
+  shovelHeld = true;
+  return true;
+}
+function stopShoveling() { shovelHeld = false; }
+shovelButton.onpointerdown = (e) => {
+  if (startShoveling()) shovelButton.setPointerCapture(e.pointerId);
+};
+shovelButton.onlostpointercapture = stopShoveling;
+shovelButton.oncontextmenu = (e) => e.preventDefault();
 const action = document.querySelector<HTMLElement>("#action")!;
 const footer = document.querySelector("footer")!;
 const status = document.querySelector("#deck")!,
@@ -668,7 +690,7 @@ addEventListener("keydown", (e) => {
     if (e.code === "KeyO") nearbyDoor()?.toggleManual();
     if (e.code === "KeyL") cycleDoor();
     if (e.code === "KeyE") {
-      if (useLever() || cabUI.useFocusedControl()) return;
+      if (startShoveling() || useLever() || cabUI.useFocusedControl()) return;
       if (inEngineering()) return openCabinet();
       const handled = !overview && guns.use();
       if (!handled) cabUI.use();
@@ -692,8 +714,14 @@ addEventListener("keydown", (e) => {
   if ((canLook() || (!overview && !cabUI.seated)) && e.code === "Space") e.preventDefault();
   keys.add(e.key.toLowerCase());
 });
-addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
-addEventListener("blur", () => keys.clear());
+addEventListener("keyup", (e) => {
+  if (e.code === "KeyE") stopShoveling();
+  keys.delete(e.key.toLowerCase());
+});
+addEventListener("blur", () => {
+  stopShoveling();
+  keys.clear();
+});
 document.querySelectorAll<HTMLButtonElement>("nav button").forEach((button) => {
   button.onpointerdown = (e) => {
     button.setPointerCapture(e.pointerId);
@@ -802,6 +830,7 @@ function step(dt: number) {
   if(struggle.active)standUp();
   if (heldBefore !== struggle.active) {
     keys.clear();
+    stopShoveling();
     walker.running = false;
     if (struggle.active) releaseMouse();
   }
@@ -828,12 +857,31 @@ function step(dt: number) {
     cabUI.facing.z = vertical;
   }
   walker.trailerAngle=journey.trailerAngle;
+  // Digging takes both hands. Brace in place until the cell is clear or E is
+  // released, then any held direction carries on into the opening.
+  const digging = shovelHeld ? buriedCell() : undefined;
+  if (digging) {
+    horizontal = vertical = 0;
+    const start = performance.now();
+    if (!shovel(weather.snow, digging, dt*.6)) walker.snowTarget = undefined;
+    stats.snowPhysicsMs += performance.now()-start;
+    const from = walker.doorPosition, to = isVan() ? vanLocal(digging) : digging;
+    const dx = to.x-from.x, dz = to.z-from.z;
+    // Hold an automatic door open while working through it.
+    walker.doors.sense(from, dx, dz);
+    if (Math.hypot(dx,dz) > .01) actor.rotation.y = Math.atan2(-dx, -dz);
+    if ((scrape -= dt) <= 0) {
+      scrape = .7;
+      mixer?.hit(2300,.24,.34,true,0,0,.06);
+      mixer?.hit(620,.09,.12,true,.38);
+    }
+  } else scrape = 0;
   const { x, z, climbing } = walker.step(
     horizontal, vertical,
     dt,
     isVan() ? journey.canToggleSteps : journey.stairLift === 0 && journey.speed === 0,
     runEnabled || keys.has("shift"),
-    cabUI.seated ? undefined : wind,
+    cabUI.seated || digging ? undefined : wind,
     weather.snow,
   );
   const walking = x !== 0 || z !== 0;
@@ -861,7 +909,13 @@ function step(dt: number) {
     leg.position.y = 0.43 - Math.cos(a) * 0.215;
     arm.rotation.x = -a;
     arm.position.z = Math.sin(a) * 0.16;
+    if (digging) {
+      arm.rotation.x = .75 + .35*Math.cos(scrape/.7*2*Math.PI);
+      arm.position.z = -Math.sin(arm.rotation.x) * .16;
+    }
   }
+  spade.visible = !!digging;
+  spade.rotation.x = .3 - .4*Math.cos(scrape/.7*2*Math.PI);
   if (cabUI.seated) {
     actor.rotation.y = 0;
     for (const { leg } of limbs) {
@@ -1133,6 +1187,13 @@ function render() {
     setText(lever, blocked ? "Reset blocked · Check snow and wind" : "E · " + op + " " + aim.label);
   }
   if(reclining)setText(lever,"E · Stand up");
+  const bank=buriedCell();
+  shovelButton.hidden=!bank;
+  if(bank) {
+    lever.hidden=true;
+    setText(shovelButton,shovelHeld ? "Shoveling · "+Math.ceil(footing(weather.snow,bank)*100)+" cm"
+      : compactControls.matches ? "Hold · Shovel snow" : "Hold E · Shovel snow");
+  }
   climate.root.visible = !compact;
   if (compact) {
     for (const obj of [vehicle,camera,dome,diffuser]) obj.position.add(vanOffset);
@@ -1230,7 +1291,7 @@ function render() {
               ? "Wheel gangway"
               : "0" + (d + 1) + " / " + (tractor ? "Sleeper cab" : compact ? "Camper van" : walker.side ? "Catwalk" : decks[d]);
   setText(status, journey.blocked && journey.clearance ? "Low bridge · "+journey.clearance.toFixed(1)+" m" : !pace ? "Blocked · "+Math.floor(depth*100)+" cm snow" :
-    walker.snowBlocked ? "Snow blocks path" :
+    walker.snowBlocked || bank ? "Snow blocks path" :
     location + (overview ? "" : " · " + formatTemp(degrees, 0)) + (pace<1 ? " · "+Math.floor(depth*100)+" cm snow" : ""));
   const nearby = cabUI.focusedDoor ?? nearbyDoor();
   localLock.hidden = !nearby;

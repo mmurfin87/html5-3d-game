@@ -40,6 +40,35 @@ export function balance(g:RoofGrid,i:number,j:number,limit:number) {
   else transfer(g,j,i,excess*.5);
 }
 
+// Shoveling stops at a packed layer that is easy to walk over.
+export const shovelFloor=.25;
+// Lift columns down to the floor. The removed snow is thrown clear of the
+// vehicle. Mass leaves with depth so the remaining pack keeps its density.
+export function scoop(d:Deposit,g:RoofGrid,columns:Iterable<number>,amount:number) {
+  let removed=false;
+  for(const i of columns){
+    const lift=Math.min(amount,g.depth[i]-shovelFloor);
+    if(lift<=1e-9) continue;
+    const mass=g.mass[i]*lift/g.depth[i];
+    g.depth[i]-=lift;
+    g.mass[i]-=mass;
+    d.depth-=lift/g.depth.length;
+    d.mass-=mass/g.depth.length;
+    removed=true;
+  }
+  if(removed) g.revision++;
+  return removed;
+}
+export function shovelRoof(d:Deposit,z:number,amount:number) {
+  if(!d.grid && d.depth<=shovelFloor) return false;
+  // Clear two extra rows at each end. Footing blends across cell edges.
+  const start=Math.round(z+7)*width;
+  const columns:number[]=[];
+  for(let r=Math.max(0,start-2);r<Math.min(rows,start+width+2);r++)
+    for(let c=0;c<width;c++) columns.push(r*width+c);
+  return scoop(d,gridFor(d),columns,amount);
+}
+
 const paneFraction=dx*dz/(4.68*1.5*1.8**2);
 function spill(g:RoofGrid,i:number,pane:Deposit,limit:number) {
   if(g.depth[i]<=limit) return;

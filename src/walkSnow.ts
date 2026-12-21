@@ -1,8 +1,8 @@
-import {groundDepth} from "./groundTracks.ts";
+import {groundDepth,shovelGround} from "./groundTracks.ts";
 import type {CabDoors} from "./doors.ts";
 import {sectionCount} from "./solarGeometry.ts";
 import {frontStairs,rearStairs,wheelStops} from "./exterior.ts";
-import {balance,transfer,weatherSurface,type RoofGrid} from "./roofSnow.ts";
+import {balance,transfer,scoop,shovelFloor,weatherSurface,type RoofGrid} from "./roofSnow.ts";
 import type {Deposit} from "./snow.ts";
 import type {Landing} from "./staircase.ts";
 
@@ -244,6 +244,15 @@ export function walkStep(s:Zone,snow:Deposit[],added:number,density:number,melt:
   d.depth=h/s.count;
   g.revision++;
   if(!m) delete d.grid;
+}
+
+// Clear one floor tile, or all treads of one flight.
+export function shovelWalk(snow:Deposit[],p:Landing,amount:number) {
+  const entry=at.get(key(p.deck,Math.round(p.x),Math.round(p.z)));
+  if(!entry) return p.deck===-2 && shovelGround(snow.at(-1)!,p.x,p.z,amount);
+  const {zone:s,tile:t}=entry,d=snow[s.index];
+  if(!d.grid && d.depth<=shovelFloor) return false;
+  return scoop(d,grid(d,s),Array.from({length:n*t.rows},(_,i)=>t.offset+i),amount);
 }
 
 const bound=(v:number,max:number)=>Math.max(0,Math.min(max-1,v));

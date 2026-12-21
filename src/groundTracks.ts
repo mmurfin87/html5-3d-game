@@ -1,4 +1,5 @@
 import { tires } from "./tires.ts";
+import {shovelFloor} from "./roofSnow.ts";
 import type {Deposit} from "./snow.ts";
 import {highwayTileLength as tileLength} from "./exterior.ts";
 import type {CarFootprint} from "./highway.ts";
@@ -12,6 +13,13 @@ const fields=new WeakMap<Deposit,GroundTracks>();
 export function groundDepth(d:Deposit,x:number,z:number){
   return fields.get(d)?.depthAt(x,z) ?? d.depth;
 }
+export function shovelGround(d:Deposit,x:number,z:number,amount:number){
+  return fields.get(d)?.shovel(x,z,amount) ?? false;
+}
+
+// Relief of -128 is a full footprint, which is 12 cm in a deep pack. Values
+// beyond it are shoveled pits, always at 12 cm per 128 units.
+const deepest=.12,perMetre=128/deepest,cutSize=8;
 
 // The chevron repeats every .365 terrain units, so 200 periods span
 // exactly 73 whole cells. Both wheels share the same two-cell-wide stamp.
@@ -76,6 +84,9 @@ export class GroundTracks {
   // Reuse scratch space across origin shifts. Only cells changing level
   // need a copy while the destination pools are still being compacted.
   private transfers:{x:number;z:number;n:number;data:Uint8Array}[]=[];
+  // Shoveled depth in metres, 8 × 8 per cell at every level of detail.
+  // Keys use landscape rows, so pits stay put when the origin shifts.
+  private cuts=new Map<number,Float32Array>();
   private ground?:Deposit;
   private mass=0;
   private origin=0;
@@ -90,6 +101,46 @@ export class GroundTracks {
     // to four cells of travel either side of the last origin shift.
     if(Math.abs(x)<10 && z>=-23 && z<=15) return this.near;
     return d<28 ? this.middle : this.far;
+  }
+  private cutKey(x:number,z:number){ return (z-this.origin)*width+x+width/2; }
+  // u and v are fractions across the cell. Returned in sample units.
+  private cut(x:number,z:number,u:number,v:number){
+    if(!this.cuts.size) return 0;
+    const cell=this.cuts.get(this.cutKey(x,z));
+    if(!cell) return 0;
+    const at=(t:number)=>Math.max(0,Math.min(cutSize-1,Math.floor(t*cutSize)));
+    return cell[at(v)*cutSize+at(u)]*perMetre;
+  }
+  // Clear the cell and a margin beyond it. Edges between cells are averaged,
+  // so an untouched neighbour would otherwise leave a wall along the seam.
+  shovel(px:number,pz:number,amount:number){
+    const depth=this.ground?.depth ?? 0;
+    const cx=Math.round(px),cz=Math.round(pz-this.scroll),reach=.75;
+    const unit=Math.min(deepest,depth*.65);
+    let removed=false;
+    for(let z=cz-1;z<=cz+1;z++) for(let x=cx-1;x<=cx+1;x++){
+      if(x< -width/2 || x>=width/2 || z< -height/2 || z>=height/2) continue;
+      const b=this.batch(x,z),n=b.n;
+      const key=this.cutKey(x,z);
+      let cell=this.cuts.get(key);
+      for(let r=0;r<cutSize;r++) for(let c=0;c<cutSize;c++){
+        const u=(c+.5)/cutSize,v=(r+.5)/cutSize;
+        if(Math.abs(x+u-.5-cx)>reach || Math.abs(z+v-.5-cz)>reach) continue;
+        const slot=this.slots[index(x,z)];
+        const sample=slot ? b.samples[(slot-1)*n*n+Math.floor(v*n)*n+Math.floor(u*n)] : 128;
+        const k=r*cutSize+c;
+        const lift=Math.min(amount,depth+(sample-128)/128*unit-(cell?.[k] ?? 0)-shovelFloor);
+        if(lift<=1e-6) continue;
+        if(!cell) this.cuts.set(key,cell=new Float32Array(cutSize*cutSize));
+        cell[k]+=lift;
+        removed=true;
+      }
+      if(cell){
+        this.ensure(b,x,z);
+        b.dirty=true;
+      }
+    }
+    return removed;
   }
   private ensure(b:Patches,x:number,z:number){
     const k=index(x,z);
@@ -144,6 +195,10 @@ export class GroundTracks {
         if(Math.abs(v-128)>Math.abs(b.samples[k]-128)) b.samples[k]=v;
       }
     }
+    for(const key of this.cuts.keys()){
+      const z=Math.floor(key/width)+this.origin;
+      if(z< -height/2 || z>=height/2) this.cuts.delete(key);
+    }
   }
 
   // Positive relief beside the barriers and parked vehicles. The landscape
@@ -190,12 +245,16 @@ export class GroundTracks {
       this.ground=ground;
       fields.set(ground,this);
       this.slots.fill(0);
+      this.cuts.clear();
       this.changed=true;
       for(const b of this.batches){ b.count=0; b.dirty=true; }
       this.strides=new WeakMap();
     }
     if(!ground.mass){ this.mass=0; return; }
     if(shift && !reset) this.move(shift);
+    // Once the surroundings melt to the bottom of a pit, new snow fills both.
+    for(const cell of this.cuts.values()) for(let k=0;k<cell.length;k++)
+      if(cell[k]>ground.depth) cell[k]=ground.depth;
     if(reset || shift || !this.mass) this.obstacles();
     const fade=Math.round((ground.mass-this.mass)*32);
     if(!reset && fade>0) this.bury(fade);
@@ -206,7 +265,7 @@ export class GroundTracks {
     for(const b of this.batches){
       const size=b.n*b.n;
       for(let i=b.count-1;i>=0;i--){
-        let flat=true;
+        let flat=!this.cuts.has(this.cutKey(b.centers[2*i],b.centers[2*i+1]));
         for(let k=i*size;k<(i+1)*size;k++){
           if(b.samples[k]<128){
             b.samples[k]=Math.min(128,b.samples[k]+fade);
@@ -230,7 +289,8 @@ export class GroundTracks {
     const slot=this.slots[index(x,z)];
     if(!slot) return NaN;
     const b=this.batch(x,z),n=b.n;
-    return b.samples[(slot-1)*n*n+Math.min(n-1,Math.floor(v*n))*n+Math.min(n-1,Math.floor(u*n))]-128;
+    return b.samples[(slot-1)*n*n+Math.min(n-1,Math.floor(v*n))*n+Math.min(n-1,Math.floor(u*n))]-128
+      -this.cut(x,z,u,v);
   }
 
   private corner(x:number,z:number){
@@ -243,7 +303,8 @@ export class GroundTracks {
   // a straight segment between corners to avoid cracks at T-junctions.
   vertex(x:number,z:number,n:number,c:number,r:number){
     const edgeX=c<0 || c>=n,edgeZ=r<0 || r>=n;
-    if(!edgeX && !edgeZ) return this.batch(x,z).samples[(this.slots[index(x,z)]-1)*n*n+r*n+c]-128;
+    if(!edgeX && !edgeZ) return this.batch(x,z).samples[(this.slots[index(x,z)]-1)*n*n+r*n+c]-128
+      -this.cut(x,z,(c+.5)/n,(r+.5)/n);
     if(c>=n) x++;
     if(r>=n) z++;
     if(edgeX && edgeZ) return this.corner(x,z);
@@ -272,7 +333,8 @@ export class GroundTracks {
     const fz=r<0 ? 2*v+1 : r===n-1 ? 2*(v-r) : v-r;
     const relief=sample(a,r)*(1-Math.max(fx,fz))+sample(a+1,r+1)*Math.min(fx,fz)
       + (fx>fz ? sample(a+1,r)*(fx-fz) : sample(a,r+1)*(fz-fx));
-    return depth+relief/128*Math.min(.12,depth*.65);
+    return Math.max(0,depth+Math.max(-128,relief)/128*Math.min(deepest,depth*.65)
+      +Math.min(0,relief+128)/perMetre);
   }
 
   // Sweep the contact strip between frames. The tread phase is fixed to

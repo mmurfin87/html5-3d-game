@@ -457,3 +457,117 @@ test("relief includes bare columns after a partial thaw",()=>{
   assert.equal(range,g.depth[0]);
   assert.ok(range>.2);
 });
+
+import {shovel,snowLimit} from "../src/snow.ts";
+import {GroundTracks} from "../src/groundTracks.ts";
+
+const bury=(name,depth,snow=newSnow())=>{
+  Object.assign(snow[at(name)],{depth,mass:depth*150});
+  return snow;
+};
+const dig=(snow,p)=>{
+  let steps=0;
+  while(shovel(snow,p,.01)) assert.ok(++steps<1000);
+  return steps;
+};
+
+test("walking into a buried cell offers it for shoveling until the player leaves",()=>{
+  const snow=bury("Patio",1.4), w=new Walker({deck:0,x:0,z:-8});
+  const walk=(x,z,steps=60)=>{for(let i=0;i<steps;i++) w.step(x,z,1/60,true,false,undefined,snow);};
+  assert.equal(w.snowTarget,undefined);
+  walk(1,0);
+  assert.ok(w.snowBlocked);
+  assert.equal(Math.round(w.snowTarget.x),1);
+  walk(0,0);
+  assert.ok(!w.snowBlocked && w.snowTarget,"survives releasing the direction");
+  walk(-1,0,3);
+  assert.equal(w.snowTarget,undefined);
+  walk(1,0);
+  const {depth,mass}=snow[at("Patio")];
+  assert.ok(dig(snow,w.snowTarget)>50);
+  const patio=snow[at("Patio")];
+  assert.ok(patio.depth<depth && patio.mass<mass);
+  assert.ok(Math.abs(patio.mass/patio.depth-150)<1e-6);
+  assert.ok(Math.abs(footing(snow,w.snowTarget)-.25)<1e-6);
+  assert.equal(footing(snow,{deck:0,x:3,z:-8}),1.4);
+  walk(1,0);
+  assert.ok(w.p.x>.5);
+  assert.equal(Math.round(w.snowTarget.x),2,"the next buried cell blocks in turn");
+});
+
+test("walls and wind never offer shoveling",()=>{
+  const w=new Walker({deck:0,x:-3,z:-9});
+  for(let i=0;i<60;i++) w.step(-1,0,1/60,true,false,undefined,newSnow());
+  assert.equal(w.snowTarget,undefined);
+  const snow=bury("Roof gangway",1.2), roof=new Walker({deck:3,x:0,z:0});
+  roof.step(0,0,.1,true,false,{east:0,forward:-110},snow);
+  assert.ok(roof.snowBlocked && !roof.snowTarget);
+  roof.step(0,1,.1,true,false,undefined,snow);
+  assert.deepEqual(roof.snowTarget,{deck:3,x:0,z:0});
+  // Raised road stairs are blocked by more than the snow at their foot.
+  const stairs=new Walker({...midpoint});
+  const road=bury("Stair landings",0,bury("Ground",1.5));
+  road[at("Stair landings")].grid=undefined;
+  Object.assign(road[at("Stair landings")],{depth:.9,mass:100});
+  for(let i=0;i<60;i++) stairs.step(-1,0,1/60,false,false,undefined,road);
+  assert.equal(stairs.snowTarget,undefined);
+});
+
+test("a player can dig along the roof and through a buried flight",()=>{
+  const snow=bury("Roof gangway",3), w=new Walker({deck:3,x:0,z:0});
+  for(let i=0;i<3000 && w.p.z<3;i++){
+    w.step(0,1,1/60,true,false,undefined,snow);
+    if(w.snowBlocked) assert.ok(dig(snow,w.snowTarget),"no progress at "+w.p.z);
+  }
+  assert.ok(w.p.z>=3);
+  const flight=bury("Front flight 2",1.5), climber=new Walker({...midpoint});
+  for(let i=0;i<600 && climber.p.deck!==0;i++){
+    climber.step(1,0,1/60,true,false,undefined,flight);
+    if(climber.snowBlocked) assert.ok(dig(flight,climber.snowTarget));
+  }
+  assert.equal(climber.p.deck,0);
+});
+
+test("road pits open a path, survive scrolling and keep their depth in fresh snow",()=>{
+  const snow=bury("Ground",1.6), ground=snow.at(-1), tracks=new GroundTracks();
+  tracks.update(ground,0);
+  const w=new Walker({deck:-2,x:-2,z:-11});
+  let digs=0;
+  for(let i=0;i<4000 && w.p.z>-14;i++){
+    w.step(0,-1,1/60,true,false,undefined,snow);
+    if(w.snowBlocked) { digs++; assert.ok(dig(snow,w.snowTarget),"no progress at "+w.p.z); }
+  }
+  assert.ok(w.p.z<=-14 && digs>=3 && digs<8);
+  const pit=()=>tracks.depthAt(-2,-13+tracksShift);
+  let tracksShift=0;
+  assert.ok(Math.abs(pit()-.25)<1e-4);
+  assert.equal(tracks.depthAt(4,-13),1.6);
+  tracks.update(ground,40);
+  tracksShift=40;
+  assert.ok(Math.abs(pit()-.25)<1e-4);
+  tracks.update(ground,0);
+  tracksShift=0;
+  ground.depth+=.2; ground.mass+=20;
+  tracks.update(ground,0);
+  assert.ok(Math.abs(pit()-.45)<1e-4);
+  // Level off when the pack melts to the floor of the pit.
+  ground.depth=.1; ground.mass=20;
+  tracks.update(ground,0);
+  assert.ok(pit()<.05);
+  ground.depth=.5; ground.mass=60;
+  tracks.update(ground,0);
+  assert.ok(Math.abs(pit()-.4)<1e-4);
+  tracks.update(ground,1000);
+  tracks.update(ground,0);
+  assert.equal(pit(),.5);
+});
+
+test("banks slump toward a shoveled cell without closing it",()=>{
+  const snow=bury("Patio",2), p={deck:0,x:2,z:-9};
+  const total=()=>snow[at("Patio")].mass;
+  dig(snow,p);
+  const before=footing(snow,p), mass=total();
+  for(let i=0;i<30;i++) snowStep(snow,{...calm,mm:0},0);
+  assert.ok(footing(snow,p)>before && footing(snow,p)<snowLimit);
+  assert.ok(total()<=mass+1e-9);
+});

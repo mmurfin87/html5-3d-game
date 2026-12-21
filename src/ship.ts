@@ -358,12 +358,17 @@ export class Walker {
     return r.start.deck + (r.end.deck-r.start.deck)*t;
   }
   snowBlocked = false;
+  // The buried cell the player last tried to enter. It outlives the key press
+  // until they walk off, so one hand can release the movement and shovel.
+  snowTarget?: Position;
+  private snowFrom?: Position;
   stamina = 1;
   running = false;
   exhausted = false;
   recoveryDelay = 0;
   resetInput(){
     this.snowBlocked=false;
+    this.snowTarget=undefined;
     this.previous="";
     this.frame=this.side;
     this.running=false;
@@ -380,6 +385,10 @@ export class Walker {
     this.snowBlocked = false;
     const canRun = run && !this.exhausted && !!(horizontal || vertical);
     const result = this.travel(horizontal, vertical, dt, parked, canRun, this.exposed ? wind : undefined, snow);
+    const from = this.snowFrom;
+    if (!this.snowBlocked && (horizontal || vertical) && (result.x || result.z || result.climbing) ||
+        from && (from.deck !== this.p.deck || Math.hypot(this.p.x-from.x,this.p.z-from.z) > .6))
+      this.snowTarget = this.snowFrom = undefined;
     // Only actual strides on flat ground cost stamina.
     this.running = canRun && result.stride;
     if (this.running) {
@@ -399,8 +408,13 @@ export class Walker {
   }
 
   private travel(horizontal: number, vertical: number, dt: number, parked: boolean, run: boolean, wind?: Wind, snow?: Deposit[]) {
-    const stop = () => {
+    const stop = (at: Position) => {
       this.snowBlocked = true;
+      // Wind alone can press the player against a bank without them asking.
+      if (horizontal || vertical) {
+        this.snowTarget = {deck:at.deck,x:at.x,z:at.z};
+        this.snowFrom = {...this.p};
+      }
       return {x:0,z:0,climbing:false,stride:false};
     };
     const p = this.p;
@@ -413,7 +427,7 @@ export class Walker {
     const z = this.frame ? -horizontal * this.frame : vertical;
     this.doors.step(this.doorPosition,x,z,dt);
     const pace = snowPace(footing(snow,p));
-    if (!this.route && !pace) return stop();
+    if (!this.route && !pace) return stop(p);
     // On flights, apply the destination pace after resolving wind so
     // reversing toward a clear landing remains possible during snowfall.
     const elapsed = this.route ? dt : dt*pace;
@@ -428,9 +442,9 @@ export class Walker {
         : passage(p, layout, Math.sign(vertical));
       if (candidate && (candidate.direction || vertical * candidate.sign > 0.5)) {
         const { start, end } = candidate;
-        if (footing(snow,end)>=snowLimit) return stop();
         const road = start.deck === roadDeck || end.deck === roadDeck;
         if (!parked && road) return { x: 0, z: 0, climbing: false, stride: false };
+        if (footing(snow,end)>=snowLimit) return stop(end);
 
         // Walk freely on the platform until the leading edge meets the flight.
         const alongX = start.x !== end.x;
@@ -476,14 +490,14 @@ export class Walker {
         advance = (alongX ? step.dx : step.dz)*Math.sign(span);
       }
       if (advance) {
-        const landingPace = snowPace(footing(snow,advance>0 ? end : start));
-        if (!landingPace) return stop();
+        const landing = advance>0 ? end : start;
+        if (footing(snow,landing)>=snowLimit) return stop(landing);
         // Sample ahead on the actual flight so a clear landing cannot
         // bypass a buried tread. Backing away samples the opposite side.
         const ahead={...this.snowPosition};
         ahead[axis]+=advance*Math.sign(span);
         const treadPace=snowPace(footing(snow,ahead));
-        if(!treadPace) return stop();
+        if(!treadPace) return stop(ahead);
         advance *= treadPace;
       }
       const distance = (p[axis] - start[axis]) * Math.sign(span) + advance;
@@ -501,7 +515,7 @@ export class Walker {
         if (footing(snow,landing)>=snowLimit) {
           Object.assign(p,before);
           r.progress = Math.max(0,(before[axis]-start[axis])/span);
-          return stop();
+          return stop(landing);
         }
         p.deck = landing.deck;
         if (!edge || distance < 0) p[axis] = landing[axis];
@@ -514,15 +528,20 @@ export class Walker {
     if (isVan() && (p.deck === roadDeck || p.z < -7)) {
       const start = vanLocal(before);
       const local = {...start};
+      let buried: Position | undefined;
       const attempt = (nx:number,nz:number) => {
         const crossing = vanDoorway(nx,nz);
         const outside = crossing ? nx < -3.5 || nx > .5 : p.deck === roadDeck;
         if (outside !== (p.deck === roadDeck) && !parked) return false;
         if ((!outside || crossing) && this.doors.blocks(nx,nz,radius)) return false;
         const next = outside ? vanRoad(nx,nz) : {deck:0,x:nx,z:nz};
-        if (!fitsFloor(next,layout,this.trailerAngle) || footing(snow,next)>=snowLimit) return false;
+        if (!fitsFloor(next,layout,this.trailerAngle)) return false;
         if(isSemi() && outside && p.deck===roadDeck &&
           Math.abs(cargoHeight(p,this.trailerAngle)-cargoHeight(next,this.trailerAngle))>.35) return false;
+        if (footing(snow,next)>=snowLimit) {
+          buried = next;
+          return false;
+        }
         Object.assign(p,next);
         local.x=nx;
         local.z=nz;
@@ -538,6 +557,7 @@ export class Walker {
       }
       attempt(local.x,local.z+motion.dz);
       const dx=local.x-start.x, dz=local.z-start.z;
+      if (buried && !dx && !dz) return stop(buried);
       return {x:dx,z:dz,climbing:false,stride:dx*x+dz*z>0};
     }
     // If the player turns along the gangway while still straddling the
@@ -554,8 +574,9 @@ export class Walker {
       if (!this.frame && this.side && Math.abs(p.x) > 5) p.x = 5 * this.side;
     }
     if (footing(snow,p)>=snowLimit) {
+      const buried = {...p};
       Object.assign(p,before);
-      return stop();
+      return stop(buried);
     }
     const dx = p.x - before.x, dz = p.z - before.z;
     return { x: dx, z: dz, climbing: false, stride: dx * x + dz * z > 0 };

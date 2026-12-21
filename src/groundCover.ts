@@ -66,7 +66,7 @@ export function flatGeometry(tracks:GroundTracks,mapped=false){
 }
 
 export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTexture,land?:Land){
-  const snow=new T.Vector4();
+  const snow=new T.Vector4(),pack={value:0};
   function material(b?:Patches,map?:T.DataTexture){
     const mat=new T.MeshLambertMaterial({color:0xe3f0ff,flatShading:true});
     const stride=b ? b.n+2 : 0,count=stride*stride;
@@ -78,9 +78,10 @@ export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTextur
         shader.uniforms.gridOrigin={value:land.gridOrigin};
       }
       shader.uniforms.snow={value:snow};
+      shader.uniforms.pack=pack;
       shader.uniforms.grain={value:grain};
       if(map) shader.uniforms.field={value:map};
-      const common="uniform vec4 snow; varying vec3 groundUV; varying vec3 basePosition; varying vec2 slope;\n";
+      const common="uniform vec4 snow; uniform float pack; varying vec3 groundUV; varying vec3 basePosition; varying vec2 slope;\n";
       shader.vertexShader=common+(land?snowTerrainGLSL:"")+(b ? "attribute vec2 centerXZ; uniform highp sampler2D field; float sampleHeight(int k){return texelFetch(field,ivec2(k%256,k/256),0).r/128.;}\n" : "attribute vec4 bounds;\n")+
         shader.vertexShader.replace("#include <begin_vertex>",`
           #include <begin_vertex>
@@ -113,7 +114,11 @@ export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTextur
             transformed.y=-4.39+${verticalScale.toFixed(8)}*(landY(mapXZ)-landY(toMap[3].xz));
           ` : ""}
           basePosition=transformed;
-          transformed.y+=snow.x+relief*min(.12/1.8,snow.x*.65);
+          // Tracks press into the visible surface. Shoveled pits are measured
+          // from the true surface, which can be higher than the visible limit.
+          float press=max(relief,-1.)*min(.12/1.8,snow.x*.65);
+          float pit=min(relief+1.,0.)*.12/1.8;
+          transformed.y+=pit<0. ? min(snow.x+press,max(0.,pack+press+pit)) : snow.x+press;
           groundUV=vec3(transformed.xz,relief);
         `);
       shader.fragmentShader=common+"uniform sampler2D grain;\n"+
@@ -128,7 +133,7 @@ export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTextur
           float mottling=texture2D(grain,p*.125).r;
           float mask=.45*texture2D(grain,p*.03125).r+.35*mottling+.2*texture2D(grain,p*.5).r;
           if(mask>snow.y) discard;
-          diffuseColor.rgb*=(.87+.18*mottling)*(1.+.32*min(0.,groundUV.z));
+          diffuseColor.rgb*=(.87+.18*mottling)*(1.+.32*clamp(groundUV.z,-1.,0.));
         `);
     };
     return mat;
@@ -151,6 +156,7 @@ export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTextur
   return (depth:number,distance:number)=>{
     land?.snowCover(depth);
     flat.visible=depth>=.0001;
+    pack.value=depth/1.8;
     snow.set(Math.min(depth,1.2)/1.8,Math.min(1,.15+Math.sqrt(depth/.085)*.86),tracks.scroll,distance%32);
     if(tracks.changed){
       rows.rebuild();

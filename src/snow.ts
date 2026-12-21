@@ -1,6 +1,6 @@
 import {eaveStep,slideGlass,eaveCount} from "./eaveSnow.ts";
-import {zones,walkStep,localSnow,drifts} from "./walkSnow.ts";
-import {gridFor,tread,roofDepth,roofStep,type RoofGrid} from "./roofSnow.ts";
+import {zones,walkStep,localSnow,shovelWalk,drifts} from "./walkSnow.ts";
+import {gridFor,tread,shovelRoof,roofDepth,roofStep,type RoofGrid} from "./roofSnow.ts";
 import type { Conditions } from "./fronts.ts";
 import { sectionCount, solarPose } from "./solarGeometry.ts";
 
@@ -229,6 +229,13 @@ export function leaveTracks(snow:Deposit[],p:{deck:number;x:number;z:number},dx:
   const travel=Math.hypot(dx,dz)*1.8;
   if(p.deck===3 && p.z<7.5) tread(snow[roofIndex],p.x,p.z,travel);
   else localSnow(snow,p,travel,dx,dz);
+}
+
+// Dig up to this many metres from the cell containing p. Returns false once
+// the cell is down to its walkable floor.
+export function shovel(snow:Deposit[],p:{deck:number;x:number;z:number},amount:number) {
+  if(p.deck===3 && p.z<7.5) return shovelRoof(snow[roofIndex],p.z,amount);
+  return shovelWalk(snow,p,amount);
 }
 
 export function footing(snow:Deposit[] | undefined, p:{deck:number;x:number;z:number}) {
