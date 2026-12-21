@@ -828,7 +828,7 @@ function step(dt: number) {
     },
   },motion,
     overview || walkingLook() || guns.active || walker.side ? Infinity : Math.floor(walker.height),
-    crew.crew.prey);
+    crew.prey);
   const heldBefore = struggle.active;
   struggle.step(dt,zombies.voices,indoorDeck && !walker.route && !walker.side &&
     !guns.active && !cabUI.seated && !document.querySelector("dialog[open]"));
@@ -1389,6 +1389,7 @@ function applyLayout(plan:Layout){
     journey.stairLift = 1;
   }
   hull = envelope(plan);
+  crew.release();
   habitat.rebuild();
   chickens.rebuild();
   penFights=[];
@@ -1441,6 +1442,7 @@ const management=menu(new LocalStore(),walker,
     weather.flushSnow();
     weather.clearBoltTails();
     Object.assign(weather,save.weather);
+    crew.release();
     chickens.restore(save.flock);
     dogs.restore(save.dogs,weather.strike);
     crew.restore(save.crew);

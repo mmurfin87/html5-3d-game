@@ -1,7 +1,9 @@
 import { Matrix4, Object3D, Quaternion, Vector3 } from "three";
 import type { Defense } from "./dogs.ts";
+import type { CabDoors } from "./doors.ts";
 import { elevation } from "./model.ts";
 import type { Position } from "./ship.ts";
+import { underside } from "./skitter.ts";
 import { throwOff } from "./struggle.ts";
 
 type Boarder = Defense["voices"][number];
@@ -14,9 +16,18 @@ const landing = coil + leap;
 const chest = new Vector3(0, 0.6, 0.36);
 // Belly to the ceiling and head toward the victim, from upright on their back.
 const inverted = new Quaternion().setFromAxisAngle(new Vector3(0, 1, -1).normalize(), Math.PI);
+// A skitter lies along an animal's spine with its head toward theirs.
+const astride = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 1).normalize(), Math.PI);
+export type Mount = { size: number; spine: number }; // Skitter scale, and height of the back.
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 
-// One attacker holding one crew member, who cannot walk until it lets go.
+export function seizable(a: Boarder, victim: Position, doors: CabDoors) {
+  if (!a.attacking || a.grabbed || a.delay || a.stun || !a.aboard || a.climbing || a.deck !== victim.deck) return false;
+  return a.skitter ? a.surface === Math.PI
+    : Math.hypot(a.x - victim.x, a.z - victim.z) <= 1 && !doors.blocksSkitter(a, victim, 0.14, a.deck);
+}
+
+// One attacker holding one victim, who cannot walk until it lets go.
 export class Hold<V extends Position = Position> {
   attacker: Boarder;
   victim: V;
@@ -27,10 +38,14 @@ export class Hold<V extends Position = Position> {
   // First-person view draws the crew a little larger.
   scale = 1;
   helper?: string;
+  // Seconds spent eating, once the victim is dead.
+  meal = 0;
+  private mount?: Mount;
   private from: Vector3;
   private wounds: number;
 
-  constructor(attacker: Boarder, victim: V) {
+  constructor(attacker: Boarder, victim: V, mount?: Mount) {
+    this.mount = mount;
     this.attacker = attacker;
     this.victim = victim;
     attacker.grabbed = true;
@@ -67,6 +82,37 @@ export class Hold<V extends Position = Position> {
       0.13 * fight * Math.sin(t * 5.2), "YXZ");
     body.scale.setScalar(this.scale);
   }
+  // Animals thrash on the floor under a skitter, or dangle from a zombie's hands.
+  brace(body: Object3D) {
+    const { victim: v, attacker: a, elapsed: t } = this;
+    const heading = this.yaw + (a.skitter ? Math.PI : 0);
+    const fight = this.latched && !this.meal ? 1 : 0;
+    body.position.set(v.x, elevation(v.deck) + 0.025, v.z);
+    if (!a.skitter) {
+      body.position.x = a.x + 0.42 * Math.sin(a.yaw);
+      body.position.z = a.z + 0.42 * Math.cos(a.yaw);
+      body.position.y += 1.05;
+    }
+    body.rotation.set(0, heading + 0.22 * fight * Math.sin(t * 11), 0.2 * fight * Math.sin(t * 17), "YXZ");
+  }
+  // Where the skitter's body ends up, and which way round.
+  private get perch() {
+    const body = new Object3D();
+    if (!this.mount) {
+      this.stance(body);
+      body.updateMatrix();
+      return { at: chest.clone().applyMatrix4(body.matrix), turn: body.quaternion, size: this.scale };
+    }
+    const { size, spine } = this.mount;
+    this.brace(body);
+    body.rotation.x = -0.32;
+    const turn = body.quaternion.clone().multiply(astride);
+    const at = body.position.clone().add(new Vector3(0, spine, 0))
+      .add(new Vector3(0, 0, chest.z * size).applyQuaternion(turn));
+    return { at, turn, size };
+  }
+  // How much of the meal is left to draw.
+  get remains() { return 1 - 0.85 * Math.min(1, this.meal / 5); }
   loosen(amount: number, helper?: string) {
     if (!this.latched) return;
     this.grip -= amount;
@@ -97,10 +143,7 @@ export class Hold<V extends Position = Position> {
   private pose() {
     const a = this.attacker;
     if (!a.skitter || a.delay) return;
-    const body = new Object3D();
-    this.stance(body);
-    body.updateMatrix();
-    const end = chest.clone().applyMatrix4(body.matrix), turn = body.quaternion;
+    const { at: end, turn, size: full } = this.perch;
     const t = clamp((this.elapsed - coil) / leap), arc = 4 * t * (1 - t);
     const at = this.from.clone().lerp(end, t);
     // Shudder and sink on bent legs, then spring.
@@ -108,15 +151,16 @@ export class Hold<V extends Position = Position> {
     at.y += 0.1 * arc - 0.09 * ready + 0.012 * ready * Math.sin(this.elapsed * 70);
     const start = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), this.yaw).multiply(inverted);
     const spin = start.slerp(turn, t * t * (3 - 2 * t));
-    const size = body.scale;
-    const frame = new Matrix4().compose(at, spin, size)
+    const size = this.mount ? 0.85 + (full - 0.85) * t : full;
+    const frame = new Matrix4().compose(at, spin, new Vector3(size, size, size))
       .multiply(new Matrix4().makeTranslation(-chest.x, -chest.y, -chest.z));
     a.clasp = {
       frame, time: this.elapsed, snap: this.snap,
       wrap: this.latched ? clamp((this.elapsed - landing) / embrace) : 0.55 * (1 - t) * (1 - ready),
     };
   }
-  release() {
+  // A skitter that has eaten its fill springs back to the ceiling.
+  release(fed = false) {
     const a = this.attacker;
     a.clasp = undefined;
     if (a.skitter && !a.delay) {
@@ -129,5 +173,11 @@ export class Hold<V extends Position = Position> {
       a.y = elevation(a.deck) + 0.5;
     }
     throwOff(a);
+    if (fed && a.skitter && !a.delay) {
+      a.grounded = false;
+      a.stun = 0;
+      a.tuck = 1;
+      a.transit = [{ x: a.waypoint.x, z: a.waypoint.z, y: underside(a.waypoint.deck, a.waypoint.x), yaw: a.yaw, tilt: Math.PI, turn: 0 }];
+    }
   }
 }

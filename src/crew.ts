@@ -3,7 +3,8 @@ import { distance, flat, key, nearest } from "./dogRoutes.ts";
 import type { Defense, Pack } from "./dogs.ts";
 import { adjust, journal, record, validJournal } from "./experiences.ts";
 import { exposed } from "./exposure.ts";
-import { Hold } from "./holds.ts";
+import { Hold, seizable } from "./holds.ts";
+import type { Hunt } from "./hunt.ts";
 import { nearbySofa } from "./lounge.ts";
 import { keepSleeping, restScore } from "./rest.ts";
 import { tile, type Position } from "./ship.ts";
@@ -155,6 +156,11 @@ export class Crew {
   // Skitters let go of someone for a moment before trying again.
   private spared = new Map<string, number>();
   holds: Hold<Member>[] = [];
+  // Animals in trouble are worth helping too.
+  hunt?: Hunt;
+  private get grips(): Hold<Position & { name: string }>[] {
+    return [...this.holds, ...(this.hunt?.holds ?? [])];
+  }
   // Someone whose bunk was removed keeps their memories until there is room again.
   private waiting: Member[] = [];
 
@@ -242,7 +248,9 @@ export class Crew {
   helpless(i: number) { return !!this.held(i) || this.members[i].down > 0; }
   // Boarders go for whoever is on their feet and not already in another's grip.
   get prey(): Position[] {
-    return this.members.filter((m, i) => !this.helpless(i) && Number.isInteger(m.deck) &&
+    return this.members.filter((m, i) => !this.helpless(i) &&
+      // Nobody gets caught halfway up a flight of stairs.
+      (this.tasks[i].waypoint?.deck ?? m.deck) === m.deck &&
       !(this.spared.get(m.name)! > this.time));
   }
   height(i: number) { return flightHeight(this.map, this.members[i], this.tasks[i].waypoint); }
@@ -422,11 +430,10 @@ export class Crew {
   private grapple(dt: number, w: World) {
     const voices = w.defense?.voices ?? [];
     for (const a of voices) {
-      if (!a.prey || !a.attacking || a.grabbed || a.delay || a.stun || !a.aboard) continue;
+      if (!a.prey || !a.attacking) continue;
       const i = this.members.findIndex((m) => m === a.prey);
       const m = this.members[i];
-      if (!m || !this.prey.includes(m) || (a.skitter ? a.surface !== Math.PI
-        : flat(a, m) > 1 || this.pack.doors.blocksSkitter(a, m, 0.14, m.deck))) continue;
+      if (!m || !this.prey.includes(m) || !seizable(a, m, this.pack.doors)) continue;
       this.finish(i, false);
       const t = this.tasks[i];
       t.goal = null;
@@ -477,7 +484,7 @@ export class Crew {
     if (this.canRescue(player, i)) this.held(i)!.loosen(0.2, "Player");
   }
   private fight(i: number, enemy: Defense["voices"][number], w: World): Job {
-    const m = this.members[i], hold = this.holds.find((h) => h.attacker === enemy);
+    const m = this.members[i], hold = this.grips.find((h) => h.attacker === enemy);
     if (!this.boarders.has(enemy)) this.boarders.set(enemy, this.boarderCount++);
     const target: Position = hold?.victim ?? enemy, reach = hold ? 1.5 : 1.05;
     return {
@@ -508,9 +515,9 @@ export class Crew {
       // Help a friend before picking a new fight.
       .sort((a, b) => flat(a, m) - flat(b, m) - 6 * (Number(a.grabbed) - Number(b.grabbed))).find((a) => hops.has(nearest(this.map.nodes, a)));
     // Seeing a friend in trouble brings out courage. An injury saps it.
-    const friend = this.holds.find((h) => h.attacker === enemy)?.victim.name;
+    const friend = this.grips.find((h) => h.attacker === enemy)?.victim.name;
     const nerve = p.confidence + 0.15 * p.diligence - 0.4 * m.fear - 0.5 * (1 - m.health) +
-      (friend ? 0.15 + 0.4 * this.bond(m, friend).affection : 0);
+      (friend ? 0.15 + 0.4 * (m.bonds[friend]?.affection ?? 0.5) : 0);
     const caution = 0.45 + 0.4 * p.sensitivity + 0.12 * (local.length - 1);
     if (enemy && m.health >= hurt && nerve > caution) return this.fight(i, enemy, w);
     m.fear = Math.max(m.fear, 0.3 + 0.4 * p.sensitivity);
@@ -535,7 +542,7 @@ export class Crew {
       if (job) orders.set(i, job);
     });
     // Call for help beyond the people who can see it happening.
-    for (const { attacker } of this.holds) {
+    for (const { attacker } of this.grips) {
       let best = -1, high = 0.9;
       this.members.forEach((m, i) => {
         if (orders.has(i) || this.helpless(i) || m.health < hurt || m.fear > 0.8) return;

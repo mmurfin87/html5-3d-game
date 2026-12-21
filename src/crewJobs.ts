@@ -95,6 +95,7 @@ export function breakerJobs(crew: Crew, journey: Journey) {
 export function animalJobs(crew: Crew, pack: Pack, flock: Flock, night: () => boolean) {
   return (): Job[] => {
     const jobs: Job[] = pack.dogs.flatMap((d, k) => {
+      if (!pack.able(k)) return [];
       const scared = d.fear > 0.35;
       const mine = crew.tasks.some((t) => t.job?.id === "pet:" + d.name && t.arrived > 0);
       if (!mine && !pack.canPlay(k, scared ? 8 : 35)) return [];

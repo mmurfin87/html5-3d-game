@@ -5,6 +5,8 @@ import type { coop } from "./coop.ts";
 import { Crew, hurt, onShift, roster, skills, traits } from "./crew.ts";
 import { animalJobs, breakerJobs, gunJobs } from "./crewJobs.ts";
 import type { Defense, Pack } from "./dogs.ts";
+import { Hunt, type Animal } from "./hunt.ts";
+import type { Hold } from "./holds.ts";
 import { fillRows, meter, pct } from "./inspector.ts";
 import { nearbySofa } from "./lounge.ts";
 import { elevation, outfit, person } from "./model.ts";
@@ -58,6 +60,8 @@ export function shipmates(
   journey: Journey,
 ) {
   const crew = new Crew(pack);
+  const hunt = new Hunt(() => [...pack.prey, ...flock.prey]);
+  crew.hunt = hunt;
   const providers = [
     gunJobs(crew, guns),
     breakerJobs(crew, journey),
@@ -87,6 +91,22 @@ export function shipmates(
   };
   crew.bitten = (i) => { if (near(i)) mixer?.bite(); };
   const heard = new WeakSet<object>();
+  const close = (a: Animal) => a.deck === walker.p.deck && Math.hypot(walker.p.x - a.x, walker.p.z - a.z) < 9;
+  hunt.onSeize = (a, by) => tell("A " + by + " has " + a.name + "!");
+  hunt.onBite = (a) => { if (close(a)) mixer?.bite(); };
+  hunt.onFree = (a, by, helper) => {
+    tell(helper ? (helper === "Player" ? "You" : helper) + " saved " + a.name : a.name + " got away from the " + by);
+    const k = crew.members.findIndex((m) => m.name === helper);
+    if (k >= 0) crew.experience(k, a.name, "Rescued", 0.12);
+  };
+  hunt.onKill = (a, by) => {
+    tell(a.name + " was killed by a " + by, 8);
+    crew.members.forEach((m, i) => {
+      const love = m.bonds[a.name]?.affection ?? 0.4;
+      m.fear = Math.min(1, m.fear + 0.4 * love);
+      if (love > 0.5) crew.experience(i, a.name, "Lost", 0);
+    });
+  };
 
   const tabs = roster.map(({ name }) => {
     const button = document.createElement("button"), status = document.createElement("small");
@@ -294,17 +314,22 @@ export function shipmates(
   }
   return {
     crew,
+    get prey() { return [...crew.prey, ...hunt.prey]; },
+    // Before the pack, flock or crew are rebuilt underneath a struggle.
+    release() { hunt.clear(); },
     step(dt: number, defense: Defense, snow: Deposit[], sky: Sky, gust: number, firstPerson: boolean) {
       eyes = firstPerson;
+      hunt.step(dt, walker.doors, defense);
       crew.step(dt, {
         player: walker.p.deck >= -1 ? walker.snowPosition : undefined,
         hour: journey.hour, jobs: () => providers.flatMap((p) => p()), defense, snow, sky, gust,
       });
       crew.members.forEach((_, i) => pose(i));
-      for (const h of crew.holds) {
+      for (const h of [...crew.holds, ...hunt.holds]) {
         if (!h.attacker.skitter || heard.has(h)) continue;
         heard.add(h);
-        if (near(crew.members.indexOf(h.victim))) mixer?.shriek();
+        const { victim } = h;
+        if (victim.deck === walker.p.deck && Math.hypot(walker.p.x - victim.x, walker.p.z - victim.z) < 9) mixer?.shriek();
       }
       if (crew.time >= until) toast.hidden = true;
       if (!panel.hidden && crew.time >= refresh) {
@@ -322,7 +347,20 @@ export function shipmates(
     },
     // Urgent targets only: someone nearby who needs pulling free.
     targets(urgent = false): AnimalTarget[] {
-      if (crew.holds.length) {
+      if (crew.holds.length || hunt.holds.length) {
+        const pull = (h: Hold) => {
+          h.loosen(0.2, "Player");
+          mixer?.hit(170, 0.14, 0.12);
+          mixer?.hit(900, 0.12, 0.09, true);
+        };
+        const pets = hunt.holds.filter((h) => h.latched && !h.meal && h.victim.deck === walker.p.deck &&
+          Math.hypot(walker.p.x - h.victim.x, walker.p.z - h.victim.z) < 1.8 &&
+          !walker.doors.blocksSkitter(walker.p, h.victim, 0.15, walker.p.deck))
+          .map((h) => ({
+            name: h.victim.name, body: root, distance: 0,
+            prompt: "Pull the " + (h.attacker.skitter ? "skitter" : "zombie") + " off " + h.victim.name + " · " + pct(h.grip),
+            pet: () => pull(h),
+          }));
         const rescues = crew.members.flatMap((m, i) => crew.canRescue(walker.p, i) ? [{
           name: m.name, body: models.get(m.name)!.actor, distance: 0,
           prompt: "Pull the " + (crew.held(i)!.attacker.skitter ? "skitter" : "zombie") + " off " + m.name + " · " + pct(crew.held(i)!.grip),
@@ -332,7 +370,7 @@ export function shipmates(
             mixer?.hit(900, 0.12, 0.09, true);
           },
         }] : []);
-        if (rescues.length || urgent) return rescues;
+        if (rescues.length || pets.length || urgent) return [...rescues, ...pets];
       } else if (urgent) return [];
       return crew.members.flatMap((m, i) => crew.canTalk(walker.p, i) ? [{
         name: m.name, prompt: "Talk to " + m.name, body: models.get(m.name)!.actor,

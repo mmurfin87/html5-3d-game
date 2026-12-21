@@ -20,6 +20,8 @@ import { keepSleeping, restScore } from "./rest.ts";
 import { CabDoors } from "./doors.ts";
 import { distance, flat, key, nearest, floor } from "./dogRoutes.ts";
 import type { horde } from "./horde.ts";
+import type { Animal } from "./hunt.ts";
+import type { Hold } from "./holds.ts";
 import { vulnerable } from "./struggle.ts";
 export type Defense = Pick<ReturnType<typeof horde>, "voices" | "bite" | "gnaw">;
 type Boarder = Defense["voices"][number];
@@ -118,6 +120,8 @@ function create(i: number, p: Position) {
     confidence: 0,
     sociability: 0,
     fear: 0,
+    health: 1,
+    dead: false,
     energy: isCat(i) ? 0.72 : 0.64 + i * 0.12,
     social: i === 3 ? 0.85 : i === 1 ? 0.95 : 0.3,
     explore: i === 4 ? 0.95 : i === 2 ? 0.95 : 0.4,
@@ -192,6 +196,7 @@ function task() {
     facing: 0,
     goal: null as Position | null,
     waypoint: null as Position | null,
+    held: undefined as Hold<Animal> | undefined,
     shot: null as Position | null,
     signal: "" as Sound | "",
     quiet: { Thunder: 0, Gunfire: 0, Call: 0 },
@@ -320,11 +325,58 @@ export class Pack {
           copy.coat ??= dryCoat();
           copy.journal ??= journal();
           copy.deck ??= 0;
+          copy.health ??= 1;
+          copy.dead ??= false;
           this.tasks[i].waypoint = settleTraveler(this.map, copy, nearest(nodes, copy));
           return copy;
         })
       : [];
   }
+  // Alive, and not in something's jaws.
+  able(i: number) { return !!this.dogs[i] && !this.dogs[i].dead && !this.tasks[i].held; }
+  // Cats up a tree or under a table are out of reach.
+  private quarry = traits.map((_, i): Animal => {
+    const pack = this, cat = isCat(i);
+    return {
+      name: traits[i].name, size: cat ? 0.68 : 0.8, spine: cat ? 0.2 : 0.27,
+      damage: cat ? 0.15 : 0.13,
+      get x() { return pack.dogs[i].x; },
+      get z() { return pack.dogs[i].z; },
+      get deck() { return pack.dogs[i].deck; },
+      get health() { return pack.dogs[i].health; },
+      set health(n) { pack.dogs[i].health = n; },
+      get effort() { return (cat ? 0.09 : 0.06) + 0.08 * pack.personality(i).confidence; },
+      exposed: () => {
+        const t = pack.tasks[i];
+        return pack.able(i) && !t.shelter && (t.waypoint?.deck ?? pack.dogs[i].deck) === pack.dogs[i].deck;
+      },
+      seized: (hold) => {
+        const t = pack.tasks[i];
+        if (pack.chase && [pack.chase.dog, pack.chase.cat].includes(i)) pack.endChase();
+        pack.finish(i, true);
+        Object.assign(t, { held: hold, action: "Rest", target: "", goal: null, arrived: 0, moving: false,
+          defending: false, displayUntil: 0, signal: "", choices: [] });
+        pack.dogs[i].fear = 1;
+      },
+      freed: (helper) => {
+        pack.tasks[i].held = undefined;
+        if (helper) pack.experience(i, helper, "Rescued by", 0.3, 0.5);
+      },
+      killed: () => {
+        const d = pack.dogs[i];
+        d.dead = true;
+        // Friends notice.
+        pack.dogs.forEach((o, j) => {
+          if (j === i || o.dead) return;
+          const love = o.bonds[d.name]?.affection ?? 0.5;
+          o.fear = clamp(o.fear + 0.5 * love);
+          record(o.journal, { time: pack.time, actor: o.name, kind: "Lost", other: d.name, at: o.anchor, changes: {} });
+        });
+      },
+      finished: () => { Object.assign(pack.tasks[i], { held: undefined, waypoint: null }); },
+    };
+  });
+  get prey() { return this.dogs.length ? this.quarry : []; }
   chaseNotice?: (dog: string, cat: string, site: Refuge) => void;
   private chase?: {
     dog: number;
@@ -366,6 +418,7 @@ export class Pack {
         hunter = this.tasks[dog];
       if (
         this.time >= until ||
+        !this.able(dog) || !this.able(cat) ||
         this.boarders.length ||
         hunter.signal ||
         runner.signal
@@ -421,6 +474,7 @@ export class Pack {
         t = this.tasks[i],
         p = this.personality(i);
       if (
+        !this.able(i) ||
         !["Wander", "Approach", "Follow"].includes(t.action) ||
         t.target === "Player" ||
         t.signal ||
@@ -435,6 +489,7 @@ export class Pack {
         const cat = this.dogs[j],
           u = this.tasks[j];
         if (
+          !this.able(j) ||
           cat.deck !== dog.deck ||
           distance(cat, dog) > 3.2 ||
           u.truce > this.time ||
@@ -497,6 +552,7 @@ export class Pack {
   }
   territory(i: number) {
     const d = this.dogs[i];
+    if (d.dead) return;
     let best = "",
       strength = 0;
     for (const [id, l] of Object.entries(d.places)) {
@@ -544,9 +600,10 @@ export class Pack {
     const companions = [...this.dogs, { ...player, name: "Player" }, ...this.people];
     this.dogs.forEach((d, i) => {
       const t = this.tasks[i];
+      if (!this.able(i)) return;
       const nap = t.action === "Rest" && t.arrived > 0;
       for (const [j, a] of companions.entries()) {
-        if (i === j || t.shelter || this.tasks[j]?.shelter) continue;
+        if (i === j || t.shelter || this.tasks[j]?.shelter || (j < this.dogs.length && !this.able(j))) continue;
         const u = this.tasks[j];
         const close =
           d.deck === a.deck &&
@@ -794,6 +851,7 @@ export class Pack {
   ) {
     this.heard?.(s, intensity);
     this.dogs.forEach((d, i) => {
+      if (!this.able(i)) return;
       const t = this.tasks[i],
         p = this.personality(i);
       if (t.quiet[s] <= 0) {
@@ -819,7 +877,7 @@ export class Pack {
   canPet(player: Position, i: number) {
     const t = this.tasks[i];
     return (
-      !!this.dogs[i] &&
+      this.able(i) &&
       !t.shelter &&
       !t.pet &&
       this.time >= t.displayUntil &&
@@ -828,7 +886,7 @@ export class Pack {
     );
   }
   pet(player: Position, index?: number) {
-    const candidates = this.dogs.filter((_, j) => !this.tasks[j].shelter);
+    const candidates = this.dogs.filter((_, j) => this.able(j) && !this.tasks[j].shelter);
     if (!candidates.length) return;
     const i = index ?? this.dogs.indexOf(nearest(candidates, player) as Dog);
     if (!this.canPet(player, i)) return;
@@ -863,7 +921,7 @@ export class Pack {
   canPlay(i: number, rest = 0) {
     const t = this.tasks[i];
     return (
-      !!this.dogs[i] &&
+      this.able(i) &&
       !t.shelter &&
       !t.defending &&
       !t.signal &&
@@ -888,7 +946,7 @@ export class Pack {
   // The same evidence as petting, credited to a crew member's bond.
   playWith(i: number, person: Position & { name: string }, skill: number) {
     const d = this.dogs[i], t = this.tasks[i];
-    if (!d || t.shelter || !inReach(person, d, this.doors)) return;
+    if (!this.able(i) || t.shelter || !inReach(person, d, this.doors)) return;
     const { sociability, confidence } = this.personality(i);
     const scared = d.fear > 0.25;
     t.delight = response(sociability, confidence, bond(d, person.name).trust, d.fear);
@@ -978,9 +1036,10 @@ export class Pack {
         [];
       // Alert on a boarding edge, combining a rush of enemies into one warning.
       const newcomer = aboard.find((a) => !this.boarders.includes(a));
-      if (newcomer && this.time - this.lastAlert >= 5 && this.dogs.length) {
+      const guards = this.dogs.slice(0, dogCount).filter((_, i) => this.able(i));
+      if (newcomer && this.time - this.lastAlert >= 5 && guards.length) {
         const i = this.dogs.indexOf(
-          nearest(this.dogs.slice(0, dogCount), newcomer) as Dog,
+          nearest(guards, newcomer) as Dog,
         );
         this.tasks[i].lastBark = this.lastAlert = this.time;
         this.stats[i].barks++;
@@ -994,6 +1053,7 @@ export class Pack {
     }
     const actors = [{ ...player, name: "Player" }, ...this.dogs, ...this.people];
     this.dogs.forEach((d, i) => {
+      if (d.dead) return;
       if (day !== this.day) {
         const e = d.evidence;
         const before = this.personality(i);
@@ -1025,6 +1085,7 @@ export class Pack {
         e.brave = e.company = 0;
       }
       const t = this.tasks[i];
+      if (t.held) return;
       t.age += dt;
       if (sample) {
         const previous = t.action;
@@ -1150,7 +1211,7 @@ export class Pack {
               : t.action === "Retreat"
                 ? 2.7
                 : walkingSpeed(traits[i].activity);
-      const step = walk(this.map, this.doors, d, t, speed, dt, snow);
+      const step = walk(this.map, this.doors, d, t, speed * (0.6 + 0.4 * d.health), dt, snow);
       if (!step) return;
       const { dx, dz, flight } = step;
       if (d.coat.paws>.05 && !flight && Number.isInteger(d.deck)) {
@@ -1319,6 +1380,7 @@ export class Pack {
       (a, j) =>
         a !== d &&
         !this.tasks[j - 1]?.shelter &&
+        !(j > 0 && j <= this.dogs.length && !this.able(j - 1)) &&
         a.deck === d.deck &&
         (j !== 0 || onDeck) &&
         distance(a, d) < 7,
@@ -1349,6 +1411,7 @@ export class Pack {
     for (const a of friends) countSample(stats.closeSeconds, a.name);
     const drainPerSecond = 0.016 * (1.3 - p.activity);
     d.energy = clamp(d.energy + (resting ? 0.016 : -0.25 * drainPerSecond));
+    d.health = clamp(d.health + (resting ? 0.003 : 0.0005));
     const needs = { energy: d.energy, drainPerSecond };
     d.social = clamp(
       d.social + (friends.length ? -0.017 : 0.007 * p.sociability),
@@ -1778,6 +1841,7 @@ export function validPack(save: ReturnType<Pack["save"]>) {
             typeof d.anchor === "string" &&
             typeof d.transit === "string")) &&
         [d.fear, d.energy, d.social, d.explore].every(unit) &&
+        (d.health === undefined || unit(d.health)) && (d.dead === undefined || typeof d.dead === "boolean") &&
         [d.confidence, d.sociability].every(
           (x) => Number.isFinite(x) && Math.abs(x) <= 0.3,
         ) &&

@@ -270,7 +270,7 @@ export function companions(
   }
   const field = (id: string) => document.getElementById("pet" + id)!;
   const rows = (id: string, values: string[][]) => fillRows(field(id), values);
-  const meters = ["Energy", "Fear", "Wants company", "Wants to explore"].map(
+  const meters = ["Health", "Energy", "Fear", "Wants company", "Wants to explore"].map(
     (label) => meter(field("Vitals"), label),
   );
   function spot(id: string) {
@@ -311,7 +311,7 @@ export function companions(
     }
     field("Deck").textContent =
       (isCat(i) ? "Cat · " : "Dog · ") +
-      (d.deck === -1 ? "Engineering" : (decks[d.deck] ?? "Stairs"));
+      (d.dead ? "Remembered" : d.deck === -1 ? "Engineering" : (decks[d.deck] ?? "Stairs"));
     const target = t.target === "Player" ? "you" : t.target;
     const activity = {
       Rest: t.arrived
@@ -340,17 +340,18 @@ export function companions(
       Attack: "Defending against a zombie",
     }[t.action];
     field("Activity").textContent =
-      pack.time < t.displayUntil
+      d.dead ? "Killed by a boarder" : t.held ? "Caught by a " + (t.held.attacker.skitter ? "skitter" : "zombie") + "!"
+        : pack.time < t.displayUntil
         ? t.display
         : pack.time-t.shakeStart<shakeSeconds ? "Shaking off "+(t.shakeSnow>t.shakeWater?"snow":"water")
         : t.weather.reaction&&pack.time-t.weather.reaction.start<reactionSeconds&&!t.defending&&!t.shelter&&!(t.action==="Rest"&&t.arrived) ? t.weather.reaction.label+" · "+activity : t.waiting
           ? "Waiting for a clear route"
           : activity;
-    field("Activity").classList.toggle("alert", t.defending || t.waiting);
-    field("Nearby").textContent = t.noticed.length
+    field("Activity").classList.toggle("alert", d.dead || !!t.held || t.defending || t.waiting);
+    field("Nearby").textContent = d.dead ? "Lost, but not forgotten" : t.noticed.length
       ? "Nearby · " + t.noticed.map(who).join(", ")
       : "No companions nearby";
-    [d.energy, d.fear, d.social, d.explore].forEach((v, j) => meters[j](v));
+    [d.health, d.energy, d.fear, d.social, d.explore].forEach((v, j) => meters[j](v));
     const p = pack.personality(i);
     rows("Traits", [
       ["Confidence", pct(p.confidence)],
@@ -432,8 +433,21 @@ export function companions(
     models.forEach(({ body, legs, tail }, i) => {
       const d = pack.dogs[i],
         t = pack.tasks[i];
-      body.visible = !!d;
-      if (!d) return;
+      body.visible = !!d && (!d.dead || !!t.held);
+      if (!body.visible) return;
+      if (t.held) {
+        // Kick and thrash until the fight is lost.
+        t.held.brace(body);
+        const alive = !t.held.meal;
+        body.scale.setScalar(sizes[i] * t.held.remains);
+        legs.forEach((leg, j) => (leg.rotation.x = alive ? 0.8 * Math.sin(pack.time * 26 + j * 1.7) : 0.3));
+        tail.rotation.x = -1.2;
+        tail.rotation.z = 0;
+        baseYaw[i] = body.rotation.y;
+        return;
+      }
+      body.scale.setScalar(sizes[i]);
+      body.rotation.order = "XYZ";
       const scale = sizes[i],
         dispute = pack.time < t.displayUntil,
         rest = !dispute && t.action === "Rest" && t.arrived > 0;
@@ -635,7 +649,8 @@ export function companions(
       trail.show(pack.time,levels);
       models.forEach(({ body }, i) => {
         const dog = pack.dogs[i];
-        if (dog) {
+        body.visible = !!dog && (!dog.dead || !!pack.tasks[i].held);
+        if (body.visible) {
           const height = pack.height(i);
           body.visible = height < 0 || levels[Math.floor(height)].visible;
         }

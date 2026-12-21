@@ -53,6 +53,8 @@ function bird(id: number, social: number, bold: number, mother = -1) {
     fightUntil: 0,
     opponent: -1,
     activities: {} as Record<string, number>,
+    health: 1,
+    dead: false,
   };
 }
 type Bird = ReturnType<typeof bird>;
@@ -60,6 +62,7 @@ type Point = { x: number; z: number };
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 export function settle(f: Flock, run: Run) {
   for (const b of f.birds) {
+    if (b.dead) continue;
     if (!run.inside(b)) {
       const cell = run.cells[b.id % run.cells.length];
       b.x = cell.x + (b.id % 2 ? 0.21 : -0.21);
@@ -88,7 +91,30 @@ export function newFlock() {
     hen: -1,
     brood: 0,
     elapsed: 0,
+    rooster: { health: 1, dead: false },
   };
+}
+export const living = (f: Flock) => f.birds.filter((b) => !b.dead);
+// A bird taken from the pen leaves its nest, its quarrels and its place behind.
+export function loseBird(f: Flock, id: number, by: string) {
+  const b = f.birds[id];
+  breakUp(f, b);
+  b.dead = true;
+  b.health = 0;
+  if (f.hen === id) {
+    f.hen = -1;
+    f.brood = 0;
+    f.untilLay = 48;
+  }
+  b.action = "Roaming";
+  b.goal = { x: b.x, z: b.z };
+  record(f.journal, { actor: names[id], kind: "Eaten", other: by, time: f.elapsed,
+    at: Math.round(b.x) + "," + Math.round(b.z), changes: {} }, 48);
+}
+export function breakUp(f: Flock, b: Bird) {
+  const rival = f.birds[b.opponent];
+  if (b.fightUntil > f.elapsed && rival) rival.fightUntil = 0;
+  b.fightUntil = 0;
 }
 export type Flock = ReturnType<typeof newFlock>;
 // Older saves have only the two innate traits and directional affinities.
@@ -96,6 +122,7 @@ export function upgradeFlock(f: Flock) {
   f.journal ??= journal();
   f.sounds ??= {};
   f.recentSounds ??= [];
+  f.rooster ??= { health: 1, dead: false };
   for (const b of f.birds) {
     b.innate ??= { social: b.social, bold: b.bold };
     b.nextBond ??= names.map(() => 0);
@@ -103,6 +130,8 @@ export function upgradeFlock(f: Flock) {
     b.fightUntil ??= 0;
     b.opponent ??= -1;
     b.activities ??= {};
+    b.health ??= 1;
+    b.dead ??= false;
   }
 }
 function experience(
@@ -195,7 +224,7 @@ function start(b: Bird, action: Action, goal: Point, seconds: number) {
 }
 export function startle(f: Flock, run: Run, source: Point, sound: Sound) {
   const nearest = f.birds
-    .filter((b) => b.id !== f.hen && b.action !== "Fleeing")
+    .filter((b) => !b.dead && b.id !== f.hen && b.action !== "Fleeing")
     .sort((a, b) => distance(a, source) - distance(b, source))[0];
   if (!nearest || distance(nearest, source) > 5) return;
   const refuge = run.cells.reduce((a, b) =>
@@ -231,7 +260,7 @@ function choose(f: Flock, b: Bird, night: boolean, run: Run, sound?: Sound) {
   }
   const chick = b.age < 120;
   const others = f.birds.filter(
-    (a) => a !== b && a.id !== f.hen && a.action !== "Sleeping",
+    (a) => a !== b && !a.dead && a.id !== f.hen && a.action !== "Sleeping",
   );
   const appeal = (a: Bird) =>
     1.3 * b.affinity[a.id] -
@@ -340,7 +369,7 @@ function choose(f: Flock, b: Bird, night: boolean, run: Run, sound?: Sound) {
       .filter(
         (p) =>
           run.inside(p) &&
-          !f.birds.some((a) => a !== b && distance(p, a.goal) < 0.32),
+          !f.birds.some((a) => a !== b && !a.dead && distance(p, a.goal) < 0.32),
       )
       .sort((a, c) => distance(a, b) - distance(c, b))[0];
     if (beside) start(b, "Socializing", beside, 1.5 + random(f) * 2);
@@ -356,25 +385,30 @@ export function stepFlock(
   night: boolean,
   run = defaultRun,
   sound?: Sound,
+  held?: { has(id: number): boolean },
 ) {
-  if (!f.journal) upgradeFlock(f);
+  if (!f.journal || !f.rooster) upgradeFlock(f);
   const nest = run.nest;
   f.elapsed += dt;
-  if (f.hen < 0 && f.birds.length < names.length) {
+  if (f.hen < 0 && living(f).length < names.length) {
     f.untilLay = Math.max(0, f.untilLay - dt);
     if (
       !night &&
       !f.untilLay &&
       !f.birds.some((b) => b.fightUntil > f.elapsed)
     ) {
-      const hens = f.birds.filter((b) => b.age >= 120);
-      const hen = hens[(f.birds.length - 3) % hens.length];
-      f.hen = hen.id;
-      start(hen, "Nesting", nest, 0);
+      const hens = f.birds.filter((b) => b.age >= 120 && !b.dead && !held?.has(b.id));
+      const hen = hens[Math.max(0, f.birds.length - 3) % hens.length];
+      if (hen) {
+        f.hen = hen.id;
+        start(hen, "Nesting", nest, 0);
+      }
     }
   }
   for (const b of f.birds) {
+    if (b.dead || held?.has(b.id)) continue;
     b.age += dt;
+    b.health = clamp(b.health + 0.004 * dt);
     const activity = b.fightUntil > f.elapsed ? "Scuffle" : b.action;
     b.activities[activity] = (b.activities[activity] ?? 0) + dt;
     if (b.fightUntil > f.elapsed) {
@@ -403,14 +437,21 @@ export function stepFlock(
       f.brood += dt;
       if (f.brood >= 36) {
         const inherit = (n: number) => clamp(n + 0.4 * (random(f) - 0.5));
+        // A hatchling takes over the name and roost of a bird that was lost.
+        const gone = f.birds.find((a) => a.dead && !held?.has(a.id));
+        const id = gone?.id ?? f.birds.length;
         const chick = bird(
-          f.birds.length,
+          id,
           inherit(b.innate.social),
           inherit(b.innate.bold),
           b.id,
         );
         Object.assign(chick, nest, { goal: { ...nest } });
-        f.birds.push(chick);
+        f.birds[id] = chick;
+        for (const a of f.birds) {
+          a.affinity[id] = a.nextBond[id] = 0;
+          if (a.mother === id && a !== chick) a.mother = -1;
+        }
         experience(f, b, chick, "Hatched chick", 0.09, 0.055);
         experience(f, chick, b, "Hatched", 0.12, 0.02);
         sound?.("crack", nest);
@@ -478,14 +519,17 @@ export function validFlock(f: Flock) {
     between(f.brood, 0, 36) &&
     Number.isInteger(f.hen) &&
     between(f.hen, -1, f.birds.length - 1) &&
-    (f.hen < 0 ? f.brood === 0 : f.birds.length < names.length) &&
+    (f.hen < 0 ? f.brood === 0 : living(f).length < names.length && !f.birds[f.hen].dead) &&
+    (f.rooster === undefined || (between(f.rooster?.health, 0, 1) && typeof f.rooster.dead === "boolean")) &&
     f.birds.every(
       (b, i) =>
         b?.id === i &&
         point(b) &&
         point(b.goal) &&
         between(b.energy, 0, 1) &&
-        between(b.age, i < 3 ? 120 : 0) &&
+        between(b.age, i < 3 && b.mother === -1 ? 120 : 0) &&
+        (b.health === undefined || between(b.health, 0, 1)) &&
+        (b.dead === undefined || typeof b.dead === "boolean") &&
         between(b.social, 0, 1) &&
         between(b.bold, 0, 1) &&
         between(b.timer, -Number.MAX_SAFE_INTEGER, 4) &&
@@ -508,7 +552,7 @@ export function validFlock(f: Flock) {
             f.birds[b.opponent]?.opponent === i &&
             f.birds[b.opponent].fightUntil === b.fightUntil)) &&
         Number.isInteger(b.mother) &&
-        (i < 3 ? b.mother === -1 : between(b.mother, 0, i - 1)) &&
+        between(b.mother, -1, f.birds.length - 1) && b.mother !== i &&
         actions.includes(b.action) &&
         (i === f.hen) === (b.action === "Nesting" || b.action === "Brooding") &&
         Array.isArray(b.affinity) &&

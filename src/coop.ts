@@ -16,11 +16,16 @@ import {
   upgradeFlock,
   settle,
   startle,
+  loseBird,
+  breakUp,
+  living,
   stepFlock,
   type Flock,
   type FlockSound,
 } from "./chickens.ts";
 import { pens } from "./pen.ts";
+import type { Hold } from "./holds.ts";
+import type { Animal } from "./hunt.ts";
 import { decks } from "./ship.ts";
 import { mixer } from "./audio.ts";
 import type { Listener } from "./acoustics.ts";
@@ -142,6 +147,14 @@ export function coop(vehicle: T.Group, activity?:(title:string)=>void) {
     head.rotation.z += lift * (0.48 + 0.36 * nod);
   }
   const reactions=names.map(()=>weatherState());
+  // Birds face along X, and beat their wings in vain until there is nothing left.
+  function flap(hold: Hold<Animal>, body: T.Group, size: number) {
+    hold.brace(body);
+    body.position.y -= root.position.y;
+    body.rotateY(-Math.PI / 2);
+    if (!hold.meal) body.rotation.x += 0.3 * Math.sin(hold.elapsed * 34);
+    body.scale.setScalar(size * hold.remains);
+  }
   function current(id:number){
     const r=reactions[id].reaction;
     return r && flock.elapsed-r.start<reactionSeconds?r:undefined;
@@ -158,6 +171,39 @@ export function coop(vehicle: T.Group, activity?:(title:string)=>void) {
     rooster.body.position.set(first.x + 0.18, 0.6, first.z - 0.47);
   }
   position();
+  // The rooster is bird -1 here, as he is for petting.
+  const held = new Map<number, Hold<Animal>>();
+  function quarry(id: number): Animal {
+    const self = () => id < 0 ? flock.rooster : flock.birds[id];
+    const at = () => id < 0 ? rooster.body.position : flock.birds[id];
+    const chick = () => id >= 0 && flock.birds[id].age < 120;
+    return {
+      name: id < 0 ? "Rusty" : names[id], size: 0.56, spine: 0.16,
+      get damage() { return chick() ? 0.5 : 0.28; },
+      get effort() { return id < 0 ? 0.14 : 0.05 + 0.06 * flock.birds[id].bold; },
+      get x() { return at().x; },
+      get z() { return at().z; },
+      get deck() { return active?.deck ?? NaN; },
+      get health() { return self().health; },
+      set health(n) { self().health = n; },
+      exposed: () => !!active && !!self() && !self().dead && !held.has(id),
+      seized(hold) {
+        held.set(id, hold);
+        if (id >= 0) breakUp(flock, flock.birds[id]);
+        sound("squawk", at());
+        // The rest of the flock scatters.
+        for (let i = 0; active && i < 3; i++) startle(flock, active, at(), sound);
+      },
+      freed() { held.delete(id); },
+      killed() {
+        if (id < 0) flock.rooster.dead = true;
+        else loseBird(flock, id, held.get(id)?.attacker.skitter ? "Skitter" : "Zombie");
+        describe();
+      },
+      finished() { held.delete(id); },
+    };
+  }
+  const prey = [-1, ...names.keys()].map(quarry);
   function label(b: Flock["birds"][number]) {
     const trait =
       b.age < 120
@@ -192,19 +238,19 @@ export function coop(vehicle: T.Group, activity?:(title:string)=>void) {
       ? [
           decks[active.deck] +
             " · Hens & chicks " +
-            flock.birds.length +
+            living(flock).length +
             " / " +
             names.length +
             (flock.brood
               ? " · Egg " + Math.floor((flock.brood / 36) * 100) + "%"
               : ""),
           "Rusty · Rooster · " +
-            (wasNight
+            (flock.rooster.dead ? "Eaten" : wasNight
               ? "Roosting"
               : flock.elapsed < crowUntil
                 ? "Crowing"
                 : "On watch"),
-          ...flock.birds.map(label),
+          ...living(flock).map(label),
           ...flock.journal.recent
             .slice(-3)
             .reverse()
@@ -214,6 +260,7 @@ export function coop(vehicle: T.Group, activity?:(title:string)=>void) {
   }
   return {
     get pen(){return active;},
+    get prey(){return active ? prey.slice(0, flock.birds.length + 1) : [];},
     targets(walker: Walker, heart: (name: string) => void) {
       const targets: AnimalTarget[] = [];
       if (!active || active.deck !== walker.p.deck) return targets;
@@ -226,6 +273,7 @@ export function coop(vehicle: T.Group, activity?:(title:string)=>void) {
         z: number,
       ) {
         if (
+          held.has(id) ||
           flock.elapsed - (pets.get(id)?.start ?? -Infinity) < 4 ||
           !inReach(walker.p, { deck, x, z }, walker.doors, true)
         )
@@ -244,9 +292,9 @@ export function coop(vehicle: T.Group, activity?:(title:string)=>void) {
         });
       }
       for (const b of flock.birds)
-        if (b.fightUntil <= flock.elapsed)
+        if (!b.dead && b.fightUntil <= flock.elapsed)
           add(b.id, names[b.id], models[b.id].body, b.x, b.z);
-      add(
+      if (!flock.rooster.dead) add(
         -1,
         "Rooster",
         rooster.body,
@@ -260,7 +308,7 @@ export function coop(vehicle: T.Group, activity?:(title:string)=>void) {
       if (!active) return;
       const { deck } = active;
       const bird = flock.birds
-        .filter((b) => b.fightUntil <= flock.elapsed && b.action !== "Sleeping" &&
+        .filter((b) => !b.dead && !held.has(b.id) && b.fightUntil <= flock.elapsed && b.action !== "Sleeping" &&
           inReach(who, { deck, x: b.x, z: b.z }, doors, true))
         .sort((a, b) => Math.hypot(a.x - who.x, a.z - who.z) - Math.hypot(b.x - who.x, b.z - who.z))[0];
       if (!bird) return;
@@ -304,14 +352,15 @@ export function coop(vehicle: T.Group, activity?:(title:string)=>void) {
       const dawn = wasNight && !night;
       wasNight = night;
       if (!active) return;
-      if (dawn) {
+      if (dawn && !flock.rooster.dead) {
         sound("crow", rooster.body.position);
         crowUntil = flock.elapsed + 3.55;
       }
-      stepFlock(flock, dt, night, active, sound);
+      stepFlock(flock, dt, night, active, sound, held);
+      if (!held.has(-1) && !flock.rooster.dead) flock.rooster.health = Math.min(1, flock.rooster.health + 0.004 * dt);
       if(Math.floor(flock.elapsed*4)!==Math.floor((flock.elapsed-dt)*4)){
         for(const b of flock.birds){
-          if(b.fightUntil>flock.elapsed||!["Roaming","Socializing","Pecking"].includes(b.action))continue;
+          if(b.dead||held.has(b.id)||b.fightUntil>flock.elapsed||!["Roaming","Socializing","Pecking"].includes(b.action))continue;
           const moving=Math.hypot(b.x-b.goal.x,b.z-b.goal.z)>.01;
           const conditions=conditionsAt({deck:active.deck,x:b.x,z:b.z},snow,sky).filter(c=>moving||c.kind!=="snow underfoot");
           if(!conditions.length)continue;
@@ -360,11 +409,18 @@ export function coop(vehicle: T.Group, activity?:(title:string)=>void) {
           ? -0.6
           : 0.1 * Math.sin(flock.elapsed * 1.5);
       bob(-1, rooster.head);
+      const first = run.cells[0], lost = held.get(-1);
+      rooster.body.visible = !flock.rooster.dead || !!lost;
+      rooster.body.position.set(first.x + 0.18, 0.6, first.z - 0.47);
+      rooster.body.rotation.set(0, Math.PI, 0);
+      rooster.body.scale.setScalar(1.12);
+      if (lost) flap(lost, rooster.body, 1.12);
       egg.visible = flock.brood > 0;
       models.forEach(({ body, head }, i) => {
         const b = flock.birds[i];
-        body.visible = !!b;
-        if (!b) return;
+        const caught = held.get(i);
+        body.visible = !!b && (!b.dead || !!caught);
+        if (!body.visible) return;
         const target = run.waypoint(b, b.goal);
         const dx = target.x - b.x,
           dz = target.z - b.z,
@@ -413,6 +469,7 @@ export function coop(vehicle: T.Group, activity?:(title:string)=>void) {
           if(r.mood==="Inspect")head.rotation.z+=f*(r.kind==="snow underfoot"?-.65:.65)*Math.abs(Math.sin(age*4));
         }
         if (b.fightUntil <= flock.elapsed) bob(i, head);
+        if (caught) flap(caught, body, body.scale.x);
       });
     },
   };

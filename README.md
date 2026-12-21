@@ -265,13 +265,13 @@ Urgent work goes to whoever suits it best:
 - **Frightened pet.** Theo or Dez comes to comfort it.
 - **Boarder.** Confident crew fight it. Others get clear. A friend in trouble brings out courage.
 
-Boarders hunt whoever is closest to reach, you or the crew. A zombie grabs people face to face. A Skitter crouches on the ceiling, pounces from up to two cells away, wraps its legs around its victim and gnaws at their head. The victim struggles free eventually, but every bite costs health. To help:
+Boarders hunt whoever is closest to reach: you, the crew or the animals. A zombie grabs people face to face. A Skitter crouches on the ceiling, pounces from up to two cells away, wraps its legs around its victim and gnaws at their head. The victim struggles free eventually, but every bite costs health. To help:
 
 - Stand beside them and press **E** or tap the prompt five times to pull the attacker off.
 - Shoot it. A wound or a lost leg loosens its grip and a kill ends it.
 - Leave it to nearby crew and dogs, who pry it off a leg at a time.
 
-Nobody dies. At zero health someone is knocked out and boarders lose interest in them. They come round after 14 seconds. Below 45% health crew stop working and limp to their bunk, where a full recovery takes about half a day. Lighter injuries slow them down until they heal. A bandage marks anyone hurt.
+No crew member dies. At zero health someone is knocked out and boarders lose interest in them. They come round after 14 seconds. Below 45% health crew stop working and limp to their bunk, where a full recovery takes about half a day. Lighter injuries slow them down until they heal. A bandage marks anyone hurt.
 
 Press **P** or tap **Crew** to see what everyone is doing, their health, skills, friendships and decision scores. **Fire at will / Holding fire** controls whether they shoot. Gunfire draws more zombies and scares the pets. Stand near someone and press **E** or tap **Talk**. Saves keep the crew. Older saves gain all four automatically.
 
@@ -303,7 +303,11 @@ Dogs can roam from Engineering to the roof, including the cab, patio and catwalk
 
 Tap **Pets** beside **Menu** on mobile to toggle the inspector. Use **Next** to cycle pets, **Call all** to call the pack, **Pet nearest** to pet the closest companion and **×** to dismiss the inspector. On a keyboard, **F7** opens the live inspector. Press **]** or choose **Next** to cycle pets. Expand Personality, Relationships, Recent learning or Decision scores for details. The scores show the best candidate for each behavior at the last decision. Learned changes show confidence and sociability since birth. Compare the dogs during a thunderstorm or after a burst of gunfire. Petting reinforces a social approach once per activity. Save slots retain learned preferences and recent experiences. Loading starts a fresh activity.
 
-When a zombie boards, the nearest dog gives a double bark and a HUD alert names the deck. A five-second cooldown groups arrivals. Check **Pets** to see who is attacking or retreating. Confidence and activity favor pursuit. Sensitivity, fear and nearby crowds favor retreat. A bite wounds a zombie and a second bite can finish it. Dogs can warn you about ceiling Skitters but can only bite them on the floor. Dogs cannot be injured in this prototype.
+When a zombie boards, the nearest dog gives a double bark and a HUD alert names the deck. A five-second cooldown groups arrivals. Check **Pets** to see who is attacking or retreating. Confidence and activity favor pursuit. Sensitivity, fear and nearby crowds favor retreat. A bite wounds a zombie and a second bite can finish it. Dogs can warn you about ceiling Skitters but can only bite them on the floor.
+
+**Boarders can kill the animals.** Zombies seize dogs, cats and chickens they can reach. Skitters pounce on them from the ceiling, wrap their legs around them and bite until they are dead, then spend about five seconds eating. A Skitter that finishes its meal springs back to the ceiling. Dogs and cats survive several bites and chickens only a few. To save one, press **E** beside it to pull the attacker off, or shoot the attacker. Crew and dogs come to help as well. Confident animals break free more easily. A cat in a tree or under a table is out of reach.
+
+A dead dog or cat is gone for good on that journey and stays in the **Pets** panel. Friends among the pets and crew take the loss hard. While one hen survives, new chicks can take the place and name of lost birds. Rusty the rooster is not replaced. Loading an earlier save brings everyone back. Set **Enemies** to **Off** to keep the animals safe.
 
 ### Habitat lighting
 
