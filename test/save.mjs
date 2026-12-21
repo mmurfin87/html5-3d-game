@@ -440,3 +440,17 @@ test("temperature and frost are saved independently and older trucks start warm"
   delete j.frost;
   assert.deepEqual(decode(JSON.stringify(save)).journey.rooms,new Journey().rooms);
 });
+
+test("thermostat settings persist, migrate and reject invalid targets",()=>{
+  const s=snapshot();
+  s.journey.controls.Cab={target:23,mode:"Heat",vent:false};
+  const read=()=>decode(JSON.stringify(s)).journey;
+  assert.deepEqual(read().controls.Cab,s.journey.controls.Cab);
+  s.journey.controls.Cab.target=100;
+  assert.throws(read);
+  delete s.journey.controls;
+  delete s.journey.circuits.hvac;
+  delete s.journey.trips.hvac;
+  assert.deepEqual(read().controls,new Journey().controls);
+  assert.equal(read().circuits.hvac,true);
+});

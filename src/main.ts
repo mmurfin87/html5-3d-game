@@ -1,3 +1,4 @@
+import { climatePlant } from "./thermostats.ts";
 import { companions } from "./companions.ts";
 import { advanceRooms, envelope, roomAt } from "./thermal.ts";
 import { breath, windowIce } from "./cold.ts";
@@ -90,6 +91,8 @@ const { actor, limbs } = person();
 const canopy = roof(),
   details = fittings();
 const vehicle = new T.Group();
+const climate=climatePlant(journey);
+vehicle.add(climate.root);
 const rear = rearGangway();
 const cockpit = cab(beatty);
 const station=weatherStation(levels[roofDeck],cockpit.barometer,cockpit.radarMap,weather);
@@ -423,15 +426,20 @@ function inEngineering() {
   return !overview && !struggle.active && !walker.route && !walker.side && player.deck === -1
     && player.z >= -9.5 && player.z < -7.5;
 }
-function openCabinet() {
+function openCabinet(room?:ReturnType<typeof roomAt>) {
   keys.clear();
   releaseMouse();
-  electrical.update();
-  electrical.panel.showModal();
+  electrical.show(room);
 }
-breakers.onclick = openCabinet;
+breakers.onclick = () => openCabinet();
+function thermostat() {
+  if(walkingLook() && !walker.route && !cabUI.seated)
+    return climate.target(camera,roomAt(walker.snowPosition));
+}
 const lever = document.querySelector<HTMLButtonElement>("#lever")!;
 function useLever() {
+  const zone=thermostat();
+  if(zone) {openCabinet(zone);return true;}
   const aim = walkingLook() && inEngineering() ? boards.target(camera) : undefined;
   if (!aim) return false;
   if (journey.trips[aim.id]) journey.resetBreaker(aim.id);
@@ -485,7 +493,7 @@ addEventListener("keydown", (e) => {
     if (e.code === "KeyO") nearbyDoor()?.toggleManual();
     if (e.code === "KeyL") cycleDoor();
     if (e.code === "KeyE") {
-      if (cabUI.useFocusedControl() || useLever()) return;
+      if (useLever() || cabUI.useFocusedControl()) return;
       if (inEngineering()) return openCabinet();
       const handled = !overview && guns.use();
       if (!handled) cabUI.use();
@@ -548,9 +556,9 @@ function step(dt: number) {
     journey.setSun(weather.local,sectionCover(weather.snow, panelSnow));
     const extension=journey.extension;
     const beforeStep = journey.distance;
-    journey.step(dt,routeSpeed(journey,beatty));
+    const conditioning=journey.step(dt,routeSpeed(journey,beatty),surface.temperature);
     advanceRooms(journey.rooms, journey.frost, hull, walker.doors, dt, surface.temperature,
-      weather.local.irradiance, Math.hypot(surface.east,surface.forward)*gust, journey.driveKW);
+      weather.local.irradiance, Math.hypot(surface.east,surface.forward)*gust, journey.driveKW, conditioning);
     cabTravel+=driveStep(journey,beforeStep,beatty,obstacles);
     if(journey.extension<extension){
       const start=performance.now();
@@ -816,8 +824,11 @@ function render() {
   cockpit.update(journey, cabUI.update(compactControls.matches));
   boards.root.visible = below || !!frontFlight;
   const aim = boards.root.visible ? boards.update(camera, walkingLook() && inEngineering()) : undefined;
-  lever.hidden = !aim;
-  setText(breakers, aim ? "Diagnostics" : "Electrical · E");
+  climate.update(levels);
+  const zone=thermostat();
+  lever.hidden = !aim && !zone;
+  if(zone)setText(lever,"E · "+zone+" thermostat");
+  setText(breakers, aim || zone ? "Diagnostics" : "Electrical · E");
   if (aim) {
     const op = journey.trips[aim.id] ? "Reset" : journey.circuits[aim.id] ? "Isolate" : "Connect";
     const blocked = aim.id === "actuator" && journey.trips.actuator && journey.motorBlocked;

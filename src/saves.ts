@@ -1,3 +1,4 @@
+import { modes as climateModes } from "./hvac.ts";
 import {validPack} from "./dogs.ts";
 import { priorities, validTrip } from "./protection.ts";
 import {roads} from "./route.ts";
@@ -63,7 +64,7 @@ export function capture(
     version: 1,
     savedAt: Date.now(),
     layout: getLayout(),
-    journey: { ...j, rooms: {...j.rooms}, frost: {...j.frost}, trips: {...j.trips}, circuits: {...j.circuits}, throttle: 0, steering: 0 },
+    journey: { ...j, controls: structuredClone(j.controls), rooms: {...j.rooms}, frost: {...j.frost}, trips: {...j.trips}, circuits: {...j.circuits}, throttle: 0, steering: 0 },
     weather: { ...weather, snow: weather.snapshotSnow(), strike: {...weather.strike}, cells: structuredClone(weather.cells) },
     settings,
     ...(dogs ? { dogs } : {}),
@@ -157,6 +158,16 @@ export function decode(raw: string): Save {
     Object.assign(j, {trips: defaults.trips, peakFaultKW: 0, shedding: false, firstShed: defaults.firstShed});
     if (j.circuits && typeof j.circuits === "object")
       Object.assign(j.circuits, {main: true, actuator: true});
+  }
+  if (j && typeof j==="object" && !Object.hasOwn(j,"controls")) {
+    j.controls=defaults.controls;
+    Object.assign(j.circuits,{hvac:true});
+    Object.assign(j.trips,{hvac:""});
+  }
+  fields(j.controls,defaults.controls);
+  for(const zone of Object.values(j.controls)) {
+    fields(zone,defaults.controls.Cab);
+    check(climateModes.includes(zone.mode) && Number.isInteger(zone.target) && within(zone.target,5,30));
   }
   fields(j.trips, defaults.trips);
   check(!Array.isArray(j.trips) && Object.entries(j.trips).every(([id, cause]) => validTrip(id, cause)));

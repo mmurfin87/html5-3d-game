@@ -399,9 +399,11 @@ Exchange heat through walls and windows, between rooms and through open doors, s
 
 ### Stage 7E · Heating, ventilation and air conditioning
 
-Place a central heat pump and backup resistance heaters in Engineering. Connect exterior heat exchangers, ducts and room vents to the equipment that serves them. A thermostat requests heat or cooling. Available electrical power, equipment capacity and working air paths determine how much reaches the room. Later, recover motor or generator waste heat for winter use.
+Engineering houses a survivor-installed 10 kW heat pump and a 6 kW backup resistance bank on the HVAC breaker. Outdoor temperature affects exchanger efficiency. Open vents share capacity in proportion to demand. Backup heat covers unmet heating demand. The plant pauses during hard acceleration above 35 kW of drive demand and drops out on reserve or when isolated. At cruise it counts toward the main breaker like other loads.
 
-Each wall thermostat shows current and target temperatures, operating mode, output and electrical draw. Offer target adjustments and Auto, Heat, Cool and Off modes. Give Engineering the same controls for all zones together so players can spot an unusually costly room.
+Aim at a wall thermostat and press E or tap the prompt. Look along the forward wall on the port side, or the rear bulkhead in the Cab. The screen shows room temperature, target, mode, thermal output and electrical draw. Choose Auto, Heat, Cool or Off, adjust the target from 5 to 30°C or shut the vent. Engineering's electrical console provides the same controls for all five zones.
+
+The Cab starts at 18°C and Habitat at 21°C in Auto. Storage, Engineering and the glass-heavy Greenhouse start Off. In winter, compare the cost of keeping crops warm with the energy needed to reach the next stop. Future work includes motor or generator waste heat recovery and damage to the ductwork.
 
 ## Planned life aboard · Stages 7F–7K
 

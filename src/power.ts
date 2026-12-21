@@ -1,3 +1,4 @@
+import { condition, thermostats } from "./hvac.ts";
 import { temperatures, zeros } from "./thermal.ts";
 import { mainRating, motorDemand, motorRating, newTrips, strikeCircuit, type Priority } from "./protection.ts";
 import { devices, instruments } from "./devices.ts";
@@ -9,6 +10,13 @@ import type { Walker } from "./ship.ts";
 export class Journey {
   rooms = temperatures();
   frost = zeros();
+  controls = thermostats();
+  #outside = 15;
+  get climatePaused() { return this.#accelerationKW > 0 && this.driveKW > 35; }
+  get air() {
+    return condition(this.rooms,this.controls,this.#outside,
+      !this.climatePaused && this.mainOnline && this.circuits.hvac && this.storedKWh >= (this.reserve?2:.5));
+  }
   #sun?: {hours:number; irradiance:number};
   #healthy = instruments();
   get healthy() { return this.#healthy; }
@@ -58,7 +66,7 @@ export class Journey {
     if (!this.circuits[id]) return "Isolated";
     if (!this.mainOnline) return "Bus open";
     if (id.includes(".pv.") && !this.circuits.solar) return "Feed open";
-    if (id === "radar" || id === "weather" || id === "radio") {
+    if (id === "hvac" || id === "radar" || id === "weather" || id === "radio") {
       if (!auxiliary || (this.shedding && this.firstShed === id)) return "Shed";
       if (devices.some(d => feed(d) === id && !this.healthy[d])) return "Device fault";
     }
@@ -174,8 +182,10 @@ export class Journey {
   get generationKW() { return this.solar * kwPerPercentPerSecond; }
   get driveKW() { return this.draw * kwPerPercentPerSecond + this.#accelerationKW; }
   get bus() {
-    return balance(this.effective, this.healthy, this.storedKWh, this.generationKW,
-      this.driveKW, this.extension !== Number(this.requested) ? this.motorKW : 0, this.reserve);
+    const air=this.air;
+    const bus=balance(this.effective, this.healthy, this.storedKWh, this.generationKW,
+      this.driveKW, this.extension !== Number(this.requested) ? this.motorKW : 0, this.reserve, air.kw);
+    return {...bus,air};
   }
   get state() {
     if (!this.mainOnline) return this.trips.main ? "Main breaker tripped" : "Main isolated";
@@ -190,7 +200,8 @@ export class Journey {
     if (this.speed) return "Braking";
     return this.bus.battery > 0 ? "Charging" : "Parked";
   }
-  step(dt: number, routeLimit=Infinity) {
+  step(dt: number, routeLimit=Infinity, outside=15) {
+    this.#outside=outside;
     this.hour += dt / secondsPerHour;
     if (this.hour >= 24) {
       this.hour -= 24;
@@ -237,5 +248,6 @@ export class Journey {
     const energy = this.storedKWh + bus.battery * dt / secondsPerHour;
     this.charge = 100 * Math.min(capacityKWh, Math.max(0, energy)) / capacityKWh;
     if (!this.charge) this.command("stop");
+    return bus.air.output;
   }
 }

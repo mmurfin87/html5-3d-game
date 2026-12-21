@@ -47,7 +47,7 @@ export function exchange(flow: Readings, t: Readings, a: Room, b: Room, conducta
 }
 
 export function advanceRooms(t: Readings, frost: Readings, hull: ReturnType<typeof envelope>,
-  doors: CabDoors, seconds: number, outside: number, irradiance: number, wind: number, driveKW: number) {
+  doors: CabDoors, seconds: number, outside: number, irradiance: number, wind: number, driveKW: number, conditioning = zeros()) {
   const flow = zeros();
   const sun = Math.max(0,irradiance)/1000;
   const draft = 1 + Math.min(2,wind/65);
@@ -71,7 +71,7 @@ export function advanceRooms(t: Readings, frost: Readings, hull: ReturnType<type
   }
   for (const open of doors.windows) if (open) flow.Cab += draft*.32*(outside-t.Cab);
   for (const room of rooms) {
-    t[room] += flow[room]*seconds/secondsPerHour/shell[room].capacity;
+    t[room] += (flow[room]+conditioning[room])*seconds/secondsPerHour/shell[room].capacity;
     // Edge seals are colder than the centre. Sun warms the pane before the room.
     const edge = outside*.72 + t[room]*.28 + sun*9;
     const target = Math.min(1, Math.max(0,-edge/12));

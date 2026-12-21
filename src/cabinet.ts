@@ -1,4 +1,5 @@
-import { rooms } from "./thermal.ts";
+import { modes, reading } from "./hvac.ts";
+import { rooms, type Room } from "./thermal.ts";
 import { capacityKWh, systems, wings } from "./electrical.ts";
 import { mainRating, priorities, type Priority } from "./protection.ts";
 import type { Journey } from "./power.ts";
@@ -15,8 +16,61 @@ export function cabinet(journey: Journey) {
   choice.append(priority);
   panel.append(choice);
 
+  const climate=document.createElement("fieldset");
+  const heading=document.createElement("legend");
+  climate.append(heading);
+  panel.append(climate);
+  const cards=rooms.map(room=>{
+    const card=document.createElement("section");
+    const info=document.createElement("p");
+    const mode=document.createElement("select");
+    mode.ariaLabel=room+" mode";
+    for(const name of modes) mode.add(new Option(name,name));
+    mode.onchange=()=>{journey.controls[room].mode=modes[mode.selectedIndex];update()};
+    card.append(info,mode);
+    function button(label:string,act:()=>void) {
+      const b=document.createElement("button");
+      b.textContent=label;
+      b.ariaLabel=room+" "+label;
+      b.onclick=()=>{act();update()};
+      card.append(b);
+      return b;
+    }
+    const down=button("−1°",()=>journey.controls[room].target--);
+    const up=button("+1°",()=>journey.controls[room].target++);
+    const vent=button("Vent",()=>journey.controls[room].vent=!journey.controls[room].vent);
+    climate.append(card);
+    rows.push(({air})=>{
+      if(card.hidden)return;
+      const c=journey.controls[room];
+      const line=room+"   "+journey.rooms[room].toFixed(1)+"°C   →   "+c.target+"°C\n"+reading(room,air);
+      if(info.textContent!==line)info.textContent=line;
+      mode.value=c.mode;
+      down.disabled=c.target<=5;
+      up.disabled=c.target>=30;
+      const label=c.vent?"Vent open":"Vent shut";
+      if(vent.textContent!==label)vent.textContent=label;
+      vent.setAttribute("aria-pressed",String(c.vent));
+    });
+    return {card,room};
+  });
+  function show(room?:Room) {
+    panel.classList.toggle("local",!!room);
+    const title=room?room+" thermostat":"Engineering";
+    panel.querySelector("h2")!.textContent=title;
+    panel.ariaLabel=title;
+    for(const item of cards)item.card.hidden=!!room && item.room!==room;
+    update();
+    panel.showModal();
+    panel.scrollTop=0;
+  }
+
   function update() {
     const bus = journey.bus;
+    const state=journey.breakerState("hvac",bus.auxiliary);
+    const title=state!=="Connected"?"Climate · "+state:journey.climatePaused?"Paused for acceleration":
+      "Pump "+(bus.air.kw-bus.air.backup).toFixed(1)+" kW · Backup "+bus.air.backup.toFixed(1)+" kW";
+    if(heading.textContent!==title)heading.textContent=title;
     priority.value = journey.firstShed;
     const rate = Math.abs(bus.battery).toFixed(2) + " kW";
     const status = !journey.mainOnline ? "Downstream feeds offline"
@@ -58,7 +112,7 @@ export function cabinet(journey: Journey) {
         text += "\n" + bus.load.toFixed(2) + " / " + mainRating + " kW";
         if (journey.peakFaultKW) text += "\n" + (trip ? "F01" : "Last F01") + " · Overload at "
           + journey.peakFaultKW.toFixed(2) + " kW" + (trip ? "\nReduce load before restarting drive." : "");
-      } else if (aux || id === "traction" || id === "actuator") {
+      } else if (id==="hvac" || aux || id === "traction" || id === "actuator") {
         text += "\n" + bus.delivered[id].toFixed(2) + " kW";
         if (bus.requested[id] > bus.delivered[id]) text += " of " + bus.requested[id].toFixed(2) + " requested";
         if (id === "traction" && !journey.mainOnline) text += "\nF02 · Supply lost at main breaker";
@@ -102,5 +156,5 @@ export function cabinet(journey: Journey) {
   for (const wing of wings)
     wing.sections.forEach((id, i) => breaker(details, id, wing.name + " " + (i + 1)));
   panel.append(details);
-  return { panel, update };
+  return { panel, update, show };
 }
