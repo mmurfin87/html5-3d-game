@@ -1,6 +1,6 @@
 import {eaveStep,slideGlass,eaveCount} from "./eaveSnow.ts";
 import {zones,walkStep,localSnow,drifts} from "./walkSnow.ts";
-import {gridFor,roofDepth,roofStep,type RoofGrid} from "./roofSnow.ts";
+import {gridFor,tread,roofDepth,roofStep,type RoofGrid} from "./roofSnow.ts";
 import type { Conditions } from "./fronts.ts";
 import { sectionCount, solarPose } from "./solarGeometry.ts";
 
@@ -225,6 +225,12 @@ export function snowPace(depth:number) {
 
 // Sample the supporting surface, independent of the current camera cutaway.
 // The service aisle is open to wind but under the hull.
+export function leaveTracks(snow:Deposit[],p:{deck:number;x:number;z:number},dx:number,dz:number) {
+  const travel=Math.hypot(dx,dz)*1.8;
+  if(p.deck===3 && p.z<7.5) tread(snow[roofIndex],p.x,p.z,travel);
+  else localSnow(snow,p,travel,dx,dz);
+}
+
 export function footing(snow:Deposit[] | undefined, p:{deck:number;x:number;z:number}) {
   if (!snow) return 0;
   if(p.deck===3 && p.z<7.5) return roofDepth(snow[roofIndex],p.x,p.z);

@@ -31,10 +31,9 @@ import { tireRadius } from "./tires.ts";
 import {GroundTracks} from "./groundTracks.ts";
 import { horde } from "./horde.ts";
 import {weatherStation} from "./weatherStation.ts";
-import {localSnow,spillDoors} from "./walkSnow.ts";
-import {tread} from "./roofSnow.ts";
+import {spillDoors} from "./walkSnow.ts";
 import { FrameStats, ticksDue, tickSeconds } from "./performance.ts";
-import { wingLoad, sectionCover, solarCover, roofIndex, footing, snowPace, snowReport } from "./snow.ts";
+import { wingLoad, sectionCover, solarCover, roofIndex, leaveTracks, footing, snowPace, snowReport } from "./snow.ts";
 import { snowCover } from "./snowCover.ts";
 import { shelterFog } from "./shelterFog.ts";
 import { reading } from "./atmosphere.ts";
@@ -800,7 +799,7 @@ function step(dt: number) {
   }
   guns.step(dt, horizontal, vertical);
   chickens.step(dt,!journey.daylight);
-  dogs.step(dt,journey.day,weather.strike,journey.distance*1.8,zombies);
+  dogs.step(dt,journey.day,weather.strike,journey.distance*1.8,zombies,weather.snow);
   arsenal.step(dt, cabTravel);
   if (guns.active || struggle.active) {
     walker.doors.step(player, 0, 0, dt);
@@ -838,11 +837,8 @@ function step(dt: number) {
   }
   if (walking) {
     const start=performance.now();
-    const travel=Math.hypot(x,z)*1.8;
-    if(player.deck===roofDeck && player.z<7.5)
-      tread(weather.snow[roofIndex],player.x,player.z,travel);
-    else if(player.deck===-2 && !walker.route && (isVan() || player.z < -11.5)) tracks.step(player,x,z);
-    else localSnow(weather.snow,walker.snowPosition,travel,x,z);
+    if(player.deck===-2 && !walker.route && (isVan() || player.z < -11.5)) tracks.step(player,x,z);
+    else leaveTracks(weather.snow,walker.snowPosition,x,z);
     stats.snowPhysicsMs+=performance.now()-start;
   }
   if (walking || climbing) {

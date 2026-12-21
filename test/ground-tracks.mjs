@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {Scene,DataTexture} from "three";
+import {Pack} from "../src/dogs.ts";
 import {flatGeometry,patchGeometry,groundCover} from "../src/groundCover.ts";
 import {groundDepth,GroundTracks,width,height} from "../src/groundTracks.ts";
 import {horde} from "../src/horde.ts";
-import {newSnow,seedExterior} from "../src/snow.ts";
+import {footing,newSnow,seedExterior} from "../src/snow.ts";
 import {zones} from "../src/walkSnow.ts";
 
 test("prints follow the landscape across scroll boundaries and fresh snow covers them",()=>{
@@ -189,5 +190,21 @@ test("cached tire imprints match terrain phase in both directions across detail 
       }
       assert.ok(checked>0);
     }
+  }
+});
+
+test("dogs and cats compress snow only while moving on the patio and roof",()=>{
+  const pack=new Pack(), snow=newSnow(), player={deck:0,x:0,z:0};
+  seedExterior(snow);
+  for(const [i,start,end] of [[0,"3,-9","3,-8"],[3,"3:0,1","3:0,2"]]){
+    const animal=pack.dogs[i];
+    Object.assign(animal,pack.map.cells.get(start),{anchor:start});
+    const depth=()=>footing(snow,animal);
+    const initial=depth();
+    pack.step(.02,player,1,undefined,snow);
+    assert.equal(depth(),initial);
+    pack.tasks[i].waypoint=pack.map.cells.get(end);
+    pack.step(.02,player,1,undefined,snow);
+    assert.ok(depth()<initial);
   }
 });

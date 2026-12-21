@@ -11,6 +11,7 @@ import {
 import { pens } from "./pen.ts";
 import { names as birdNames } from "./chickens.ts";
 import { adjust, journal, record, validJournal } from "./experiences.ts";
+import { leaveTracks, type Deposit } from "./snow.ts";
 import { fitsFloor, type Position } from "./ship.ts";
 import { keepSleeping, restScore } from "./rest.ts";
 import { CabDoors } from "./doors.ts";
@@ -925,7 +926,7 @@ export class Pack {
     const progress = clamp((flat(from, d) - 0.5) / (flat(from, to) - 1));
     return from.deck + (to.deck - from.deck) * progress;
   }
-  step(dt: number, player: Position, day: number, defense?: Defense) {
+  step(dt: number, player: Position, day: number, defense?: Defense, snow?: Deposit[]) {
     this.time += dt;
     this.tick += dt;
     const sample = this.tick >= 0.25 - 1e-8;
@@ -1130,6 +1131,13 @@ export class Pack {
       t.moving = true;
       d.x += dx;
       d.z += dz;
+      if (snow && step > 0) {
+        // As for the player, use the destination deck past mid-flight.
+        const p = from.deck !== to.deck && flat(d, to) < flat(d, from)
+          ? { x: d.x, z: d.z, deck: to.deck }
+          : d;
+        leaveTracks(snow, p, dx, dz);
+      }
       if (step === n) {
         Object.assign(d, to, { anchor: key(to), transit: "" });
         t.waypoint = null;

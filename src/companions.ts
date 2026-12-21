@@ -6,6 +6,7 @@ import * as T from "three";
 import { elevation, Parts } from "./model.ts";
 import { mixer } from "./audio.ts";
 import { isCat, Pack, type Defense } from "./dogs.ts";
+import type { Deposit } from "./snow.ts";
 import { decks, type Walker } from "./ship.ts";
 import type { Strike } from "./severe.ts";
 import { strikeDistance } from "./thunder.ts";
@@ -422,6 +423,7 @@ export function companions(
     strike: Strike,
     road: number,
     defense: Defense,
+    snow: Deposit[],
   ) {
     if (last !== strike && strike.time >= 0) {
       const m = strikeDistance(
@@ -432,7 +434,7 @@ export function companions(
       pack.sound("Thunder", strike.intensity / (1 + m / 800));
     }
     last = strike;
-    pack.step(dt, walker.snowPosition, day, defense);
+    pack.step(dt, walker.snowPosition, day, defense, snow);
     models.forEach(({ body, legs, tail }, i) => {
       const d = pack.dogs[i],
         t = pack.tasks[i];
