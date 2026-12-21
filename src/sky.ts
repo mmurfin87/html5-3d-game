@@ -58,11 +58,12 @@ export function atmosphere(scene: T.Scene, observer?: T.Vector3) {
       drift: { value: 0 },
       flash: { value: 0 },
       light: { value: 1 },
-      horizon: { value: fog.color },
+      horizon: { value: new T.Color() },
+      groundHaze: { value: fog.color },
       orange: { value: 0 },
     },
     vertexShader: `varying vec3 ray;void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying vec3 ray;uniform bool mapped;uniform float clarity,light,orange,storm,drift,flash,veil;uniform vec3 horizon;
+    fragmentShader: `varying vec3 ray;uniform bool mapped;uniform float clarity,light,orange,storm,drift,flash,veil;uniform vec3 horizon,groundHaze;
    float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
    uniform sampler2D lattice;
    float cloudNoise(vec2 p){
@@ -105,6 +106,7 @@ export function atmosphere(scene: T.Scene, observer?: T.Vector3) {
     sky=mix(sky,range,clarity*smoothstep(-.068,.006,d.y)*(1.-smoothstep(top-edge,top+edge,d.y)));
     }
     sky=mix(sky,horizon,veil);
+    sky=mix(groundHaze,sky,smoothstep(-.025,.035,d.y));
     sky+=vec3(.29,.37,.52)*flash;
     gl_FragColor=vec4(sky,1.);
     #include <colorspace_fragment>
@@ -115,6 +117,7 @@ export function atmosphere(scene: T.Scene, observer?: T.Vector3) {
   if(observer) void beattyRelief(sky,observer).catch(error=>console.warn("Using fallback skyline",error));
   scene.add(key, ambient, sky);
   const night = new T.Color(0x203465),
+    sand = new T.Color(0xb49373),
     day = new T.Color(0xfbe2bb),
     dusk = new T.Color(0xf18d55);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -137,7 +140,12 @@ export function atmosphere(scene: T.Scene, observer?: T.Vector3) {
     const tint = type === "Snow" ? 0xe2f1ff : w.local.fog > w.strength ? 0xbbc7cc : 0x394957;
     fog.color.lerp(new T.Color(tint).multiplyScalar(.18+.82*light),
       Math.max(sight.veil, .65*w.strength, w.local.fog));
-    material.uniforms.clarity.value = T.MathUtils.smoothstep(sight.metres,180,950);
+    // The sky stays bright above the ridges. Roads and low slopes fade
+    // to the same dusty midtone until weather takes over the whole view.
+    const clarity = T.MathUtils.smoothstep(sight.metres,180,950);
+    material.uniforms.clarity.value = clarity;
+    material.uniforms.horizon.value.copy(fog.color);
+    fog.color.lerp(sand,clarity*light*(1-.65*shade));
     sky.quaternion.copy(roadRotation);
     sky.position.copy(camera.position);
     material.uniforms.light.value = light;

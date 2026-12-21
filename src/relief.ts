@@ -29,9 +29,9 @@ export async function beattyRelief(sky:T.Mesh<T.SphereGeometry,T.ShaderMaterial>
   heights.forEach((height,i)=>positions.setY(i,height));
   geometry.computeVertexNormals();
   const eye = new T.Vector3();
-  const {light,flash,horizon,clarity,lattice} = sky.material.uniforms;
+  const {light,flash,horizon,groundHaze,clarity,lattice} = sky.material.uniforms;
   const material = new T.ShaderMaterial({
-    uniforms:{eye:{value:eye},light,flash,horizon,clarity,lattice},
+    uniforms:{eye:{value:eye},light,flash,horizon,groundHaze,clarity,lattice},
     vertexShader:`
       uniform vec3 eye;
       varying vec3 terrain;
@@ -49,7 +49,7 @@ export async function beattyRelief(sky:T.Mesh<T.SphereGeometry,T.ShaderMaterial>
       uniform float light,flash,clarity;
       uniform sampler2D lattice;
       uniform vec3 eye;
-      uniform vec3 horizon;
+      uniform vec3 horizon,groundHaze;
       varying vec3 terrain;
       varying vec3 slope;
       void main(){
@@ -64,7 +64,11 @@ export async function beattyRelief(sky:T.Mesh<T.SphereGeometry,T.ShaderMaterial>
         rock*= (.08+light)*(.34+1.55*sun)*(.65+.45*stone);
         rock=mix(rock,vec3(.19,.21,.29)*light,smoothstep(1300.,8400.,r));
         float amount=clarity*smoothstep(285.,650.,r)*(1.-smoothstep(4500.,11800.,r));
-        gl_FragColor=vec4(mix(horizon,rock,amount*.91)+vec3(.29,.37,.52)*flash,1.);
+        // Blend by viewing angle as well as distance so the nearest
+        // visible slope meets the foreground fog at any road elevation.
+        vec3 haze=mix(groundHaze,horizon,smoothstep(800.,6500.,r));
+        vec3 mountain=mix(haze,rock,amount*.91);
+        gl_FragColor=vec4(mix(groundHaze,mountain,smoothstep(-.09,.018,normalize(terrain).y))+vec3(.29,.37,.52)*flash,1.);
         #include <colorspace_fragment>
       }`
   });
