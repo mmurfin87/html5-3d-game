@@ -10,24 +10,33 @@ import {
   open,
   links,
   tile,
-  upperZ,
+  destinations,
 } from "../src/ship.ts";
-test("each flight spans one tread cell per rise and two landings", () => {
-  for (const l of links) {
-    const { x, z, from, to } = l,
-      end = upperZ(l);
-    assert.equal(z - end - 1, to - from);
-    assert.equal(tile(from, x, z), "landing");
-    assert.equal(tile(to, x, end), "landing");
-    for (let d = from; d <= to; d++)
-      for (let i = end + 1; i < z; i++) assert.equal(tile(d, x, i), "stairs");
-    const w = new Walker({ x, z, deck: from });
-    const steps = Math.ceil(((to - from) * 60) / 1.45);
-    for (let i = 0; i < steps; i++) w.step(0, -1, 1 / 60);
-    assert.deepEqual(w.p, { x, z: end, deck: to });
-    for (let i = 0; i < steps; i++) w.step(0, 1, 1 / 60);
-    assert.deepEqual(w.p, { x, z, deck: from });
+import { straight } from "../src/staircase.ts";
+
+test("each perimeter flight climbs and descends in its own direction", () => {
+  for (const link of links) {
+    const { shaft, flights: [{ start, end, direction }] } = straight(link);
+    assert.equal(shaft.length, link.to - link.from);
+    for (let d = link.from; d <= link.to; d++)
+      for (const {x,z} of shaft) assert.equal(tile(d,x,z), "stairs");
+    for (const [from,to,sign] of [[start,end,1],[end,start,-1]]) {
+      assert.equal(tile(from.deck,from.x,from.z), "landing");
+      const w = new Walker({...from});
+      for (let i=0; i<90 && w.p.deck!==to.deck; i++)
+        w.step(sign*direction.x, sign*direction.z, 1/60);
+      assert.equal(w.p.deck,to.deck);
+      assert.ok(Math.hypot(w.p.x-to.x,w.p.z-to.z)<0.31);
+    }
   }
+});
+test("shared stops have side exits and the middle is clear", () => {
+  for (const [x,z] of [[4,-3],[-4,2]]) {
+    assert.deepEqual(destinations({deck:1,x,z}),[0,2]);
+    assert.equal(tile(1,x-Math.sign(x),z),"floor");
+  }
+  for (const [x,z] of [[-2,1],[2,-1],[1,-4],[1,-5]])
+    for (const d of [0,1,2]) assert.equal(tile(d,x,z),"floor");
 });
 test("cab connects to both the inside aisle and the port gangway", () => {
   const interior = new Walker({ x: 0, z: 0, deck: 0 });
@@ -40,13 +49,13 @@ test("cab connects to both the inside aisle and the port gangway", () => {
   assert.equal(stationAt(side.p), "dash");
 });
 test("stop and reverse halfway through express shaft", () => {
-  const w = new Walker({ deck: 0, x: 1, z: -3 });
-  for (let i = 0; i < 46; i++) w.step(0, -1, 1 / 60);
+  const w = new Walker({ deck: 0, x: -4, z: -7 });
+  for (let i = 0; i < 46; i++) w.step(1, 0, 1 / 60);
   const height = w.height;
   assert.ok(height > 1 && height < 2);
   w.step(0, 0, 1 / 60);
   assert.equal(w.height, height);
-  for (let i = 0; i < 48; i++) w.step(0, 1, 1 / 60);
+  for (let i = 0; i < 48; i++) w.step(-1, 0, 1 / 60);
   assert.equal(w.height, 0);
   assert.equal(w.route, undefined);
 });
@@ -105,7 +114,7 @@ test("Habitat walls and the shaft block movement", () => {
   for (const [x, z, max] of [
     [0, 0, 4.3],
     [0, 1, 2.3],
-    [-1, -5, 0.3],
+    [3, -4, 3.3],
   ]) {
     const p = { deck: 1, x, z };
     for (let i = 0; i < 150; i++) move(p, 0.05, 0);
@@ -119,12 +128,14 @@ test("walk from Habitat spawn to the cab via the Cockpit landing", () => {
     for (let i = 0; i < n; i++) w.step(x, z, 1 / 60);
   };
   walk(-1, 0, 41);
+  walk(0, 1, 41);
+  walk(-1, 0, 42);
   walk(0, 1, 42);
   assert.equal(w.p.deck, 0);
-  assert.equal(w.p.z, 2);
-  assert.ok(Math.abs(w.p.x + 2) < 0.02);
-  walk(1, 0, 41);
-  walk(0, -1, 220);
+  assert.equal(w.p.z, 4);
+  walk(0, 1, 21);
+  walk(1, 0, 83);
+  walk(0, -1, 290);
   walk(-1, 0, 21);
   assert.equal(stationAt(w.p), "solar");
   walk(-1, 0, 41);
@@ -208,7 +219,7 @@ test("only the ridge and the two lower gangway levels remain", () => {
       assert.equal(tile(0, side * 5, z), "walk");
       for (const d of [1, 2]) {
         assert.equal(tile(d, side * 5, z), "void");
-        assert.equal(tile(d, side * 4, z), "floor");
+        assert.ok(["floor","stairs","landing"].includes(tile(d, side * 4, z)));
       }
     }
     for (let x = -5; x <= 5; x++) assert.equal(open(3, x, z), x === 0);
@@ -267,7 +278,7 @@ test("enter off-center, sidestep across each flight and stop at both rails", () 
     [switchback[0], 0, 1, "x", 1],
     [switchback[1], 1, 0, "z", 1],
     [switchback[2], 0, -1, "x", 1],
-    [{ deck: 0, x: -2, z: 2 }, 0, -1, "x", 1],
+    [{ deck: 0, x: -4, z: 4 }, 0, -1, "x", 1],
     [{ deck: 0, x: 5, z: 3 }, 0, 1, "z", -1],
     [ladderTop, -1, 0, "z", 1],
     [ladderFoot, 1, 0, "z", 1],
@@ -305,10 +316,10 @@ test("enter beside either post and turn before reaching the platform center", ()
 });
 
 test("angled walking input climbs stairs without catching on a sideways pass", () => {
-  const walker = new Walker({ deck: 0, x: 1, z: -3 });
-  walker.step(0.98, -0.2, 1 / 60);
+  const walker = new Walker({ deck: 0, x: -4, z: -7 });
+  walker.step(0.2, 0.98, 1 / 60);
   assert.equal(walker.route, undefined);
-  walker.step(0.2, -0.98, 1 / 60);
+  for (let i=0;i<8;i++) walker.step(0.98, 0.2, 1 / 60);
   assert.ok(walker.route && walker.route.progress > 0);
 });
 
@@ -349,4 +360,17 @@ test("the starboard gangway connects both ways to the patio with all doors close
   assert.equal(Math.round(w.p.x),3);
   assert.equal(w.side,0);
   assert.ok(w.doors.leaves.every(d=>d.open===0));
+});
+
+test("the sealed starboard wall blocks passage while Port Bow feeds the express flight", () => {
+  const w = new Walker({deck:0,x:4,z:-5});
+  const walk = (x,z,n) => { for(let i=0;i<n;i++) w.step(x,z,1/60); };
+  walk(1,0,30);
+  assert.ok(w.p.x <= 4.3);
+  Object.assign(w.p,{x:-4,z:-8});
+  walk(0,1,21);
+  walk(1,0,78);
+  assert.equal(w.p.deck,2);
+  walk(0,1,21);
+  assert.ok(w.p.z > -6.2);
 });

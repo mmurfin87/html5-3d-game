@@ -37,7 +37,7 @@ test("Learned distrust makes a cat give a nearby dog space", () => {
 });
 test("Cats climb voluntarily and respond to calls while perched", () => {
   const p = new Pack();
-  for (let i = 0; i < 100 && !p.tasks[3].shelter; i++) run(p, 0.3);
+  for (let i = 0; i < 150 && !p.tasks[3].shelter; i++) run(p, 0.3);
   assert.equal(p.tasks[3].action, "Lookout");
   assert.equal(p.tasks[3].shelter.kind, "tree");
   p.sound("Call");

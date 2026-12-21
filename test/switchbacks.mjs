@@ -11,7 +11,7 @@ import { Weather } from "../src/weather.ts";
 test("all staircase types share rise units and protect only unsupported edges", () => {
   assert.deepEqual(
     links.map((l) => straight(l).flights[0].thirds),
-    [3, 3, 6],
+    [3, 3, 3, 3, 6],
   );
   assert.deepEqual(
     frontStairs.flights.map((f) => f.thirds),
@@ -97,12 +97,12 @@ test("custom routes reject overlap, blocked upper treads and invalid imports", (
 });
 
 test("shaft guards leave exactly the connected ends open on each level", () => {
-  const express = straight(links[2]);
+  const express = straight(links.find(l => l.to-l.from === 2));
   for (const d of [0, 1, 2]) {
     const ends = shaftGuards(express, d)
-      .filter((g) => g.edge.z)
-      .map((g) => g.edge.z);
-    assert.deepEqual(ends, d === 0 ? [-1] : d === 1 ? [1, -1] : [1]);
+      .filter((g) => g.edge.x)
+      .map((g) => g.edge.x);
+    assert.deepEqual(ends, d === 0 ? [1] : d === 1 ? [-1, 1] : [-1]);
   }
   const p = { deck: 1, x: -1, z: 1 };
   assert.deepEqual(turnOptions({}, p, "NE"), ["S"]);

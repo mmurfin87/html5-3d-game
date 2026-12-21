@@ -74,7 +74,7 @@ for (const side of [1,-1])
     const {doors,a,tick} = patrol(side);
     const prefix = side>0 ? "Starboard " : "Port ";
     const fore = doors.leaves.find(d=>d.name===prefix+"fore");
-    fore.setMode("Manual");
+    fore?.setMode("Manual");
     const mid = doors.leaves.find(d=>d.name===prefix+"mid");
     if (side<0) {
       mid.setMode("Manual");
@@ -83,7 +83,7 @@ for (const side of [1,-1])
     let entered = false;
     for(let i=0;i<950 && !a.attacking;i++){
       tick();
-      assert.equal(fore.open,0);
+      assert.equal(fore?.open,side<0 ? 0 : undefined);
       if (a.aboard && !a.climbing && !entered) {
         assert.equal(a.z,0);
         assert.equal(mid.open,1);
@@ -106,8 +106,8 @@ test("a sealed vehicle keeps the Skitter outside until it revisits a reopened do
     assert.ok(!a.attacking);
   }
   assert.ok(crossedCab);
-  doors.leaves.find(d=>d.name==="Starboard fore").setMode("Auto");
-  for(let i=0;i<1000 && !a.attacking;i++) tick();
+  doors.leaves.find(d=>d.name==="Starboard mid").setMode("Auto");
+  for(let i=0;i<1600 && !a.attacking;i++) tick();
   assert.ok(a.attacking && a.surface===Math.PI);
 });
 
@@ -126,7 +126,7 @@ test("a port cab entry leads across the seat to the cockpit doorway",()=>{
 
 test("a Skitter cut off by the cockpit bulkhead goes outside and enters the cab",()=>{
   const {doors,a,tick,player} = patrol(1);
-  for(let i=0;i<480 && !a.attacking;i++) tick();
+  for(let i=0;i<950 && !a.attacking;i++) tick();
   assert.ok(a.attacking);
   doors.leaves.find(d=>d.name==="Cockpit").setMode("Manual");
   Object.assign(player,{x:-1,z:-8});

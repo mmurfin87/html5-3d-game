@@ -66,7 +66,7 @@ The prototype includes a wide exterior inspection view to watch both arrays move
 
 Place the centers of adjacent-deck landings two grid cells apart along the direction of travel. Reserve the intervening cell for the slope. A flight spanning multiple decks needs one sloped cell per level crossed. Only the flat landings connect to the surrounding floor.
 
-Give each direction one meaning at a landing. On interior stairs, Up climbs toward the bow and Down descends toward the stern. On a switchback, follow the direction of each flight. The two-cell rule describes the layout. Players can enter anywhere they fit between the rails, keep their lateral position while climbing, and step sideways or diagonally on the treads. Let them turn as soon as their feet clear the bend. Rails prevent stepping off the sides of a flight. The player can release to pause or reverse to back out.
+Give each direction one meaning at a landing. On the starboard stairs, Down climbs toward the stern. On the port stairs, Up climbs toward the bow. Right climbs the express flight along the cab bulkhead. On a switchback, follow the direction of each flight. The two-cell rule describes the layout. Players can enter anywhere they fit between the rails, keep their lateral position while climbing, and step sideways or diagonally on the treads. Let them turn as soon as their feet clear the bend. Rails prevent stepping off the sides of a flight. The player can release to pause or reverse to back out.
 
 ### Front stairs and electric drive
 
@@ -296,7 +296,7 @@ Walking compresses the path and shifts snow toward its sides. Check local resist
 
 ### Stage 5C · Doorway drifts
 
-Move actual mass and volume through eleven exterior openings. Snow enters only across the exposed portions of sliding doors. Snow can reach the first 1.8 m of sheltered floor at each entrance. Give each portal three sheltered floor cells. Snow crosses the central tile and spreads laterally into both neighbors. Taper the toes of the bank to the floor. Taper snow to the support at exposed edges of flat walkways and landings, including both ends of the wheel gangways and the front stair platforms. Keep shared edges continuous across adjacent tiles and thresholds. Leave the rest of the interior clear.
+Move actual mass and volume through ten exterior openings. Snow enters only across the exposed portions of sliding doors. Snow can reach the first 1.8 m of sheltered floor at each entrance. Give each portal three sheltered floor cells. Snow crosses the central tile and spreads laterally into both neighbors. Taper the toes of the bank to the floor. Taper snow to the support at exposed edges of flat walkways and landings, including both ends of the wheel gangways and the front stair platforms. Keep shared edges continuous across adjacent tiles and thresholds. Leave the rest of the interior clear.
 
 The receiving floor gets no direct snowfall or wind scour. Track the snow that crosses the threshold even after the door shuts. Apply normal walking resistance, compression and displacement there. Use an assumed sheltered temperature of 8 °C for gradual thaw until a room heat model is available. Keep the new drifts in saves and initialize these sheltered cells dry for older journeys.
 

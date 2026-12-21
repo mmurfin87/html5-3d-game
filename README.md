@@ -42,7 +42,7 @@ On exposed walkways, the patio and road, gusts above 45 km/h push you downwind, 
 Enter through the port side door beside the dashboard. Step forward into the gap between the seat and navigation to cross the cab. The amber solar station is one cell left of the door and the cyan navigation station is two cells left. Face the highlighted target and press E or tap the prompt. Click or tap a nearby component to choose it directly. Use E again to close the panel or stand up.
 
 
-For the greenhouse, start two cells right of the center of Habitat and walk up the stairs. A direct flight also connects Cockpit to the greenhouse. Its lower landing is one cell right of the center aisle and three cells forward of the middle row. Steer sideways or diagonally between the rails. Release to pause or reverse to back out. The through flight has no Habitat exit.
+On the Cockpit deck, climb aft along the starboard wall from two cells behind the bow. On the port side, start just forward of the aft door and climb toward the bow. Both routes share a landing with their next flight on Habitat. Step inboard to exit or keep walking to reach the Greenhouse. For the express route, start inside the Port Bow door and walk right along the cab wall. It skips Habitat. Release to pause or reverse to back out.
 
 For roof access, walk down the Greenhouse center aisle through the rear door. Turn left on the gangway and walk two cells to the striped landing. Follow **↓ → ↑** to the ridge, turning anywhere on each platform. Return with **↓ ← ↑**, then walk right to the door.
 

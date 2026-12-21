@@ -14,7 +14,7 @@ export type Leap = {elapsed:number; startX:number; run:number; rolling:boolean};
 type Stop = Point & { door?: string };
 // Follow the wall clockwise or counterclockwise, including the projecting cab.
 const perimeter: Stop[] = [
-  {x:4.72,z:-5,door:"Starboard fore"},
+  {x:4.72,z:-5},
   {x:4.72,z:0,door:"Starboard mid"},
   {x:4.72,z:5,door:"Starboard aft"},
   {x:4.72,z:7.72}, {x:-4.72,z:7.72},

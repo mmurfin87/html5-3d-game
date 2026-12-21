@@ -68,7 +68,7 @@ test("save slots round-trip independently with travel, storm and custom deck", a
 test("invalid saves and layouts leave the live deck untouched", () => {
   for (const plan of [
     { "1,0,0": "bed" },
-    { "1,-2,0": "floor" },
+    { "1,-4,1": "floor" },
     { "0,-2,-8": "wall" },
     { "1,1,0": "bad" },
     { "1,0,-2": "wall", "1,-4,-2": "wall", "1,4,-2": "wall" },
@@ -94,7 +94,7 @@ test("stairs resume with their progress and direction", () => {
   for (const [start, dx, dz] of [
     [ladderTop, -1, 0],
     [switchback[1], 1, 0],
-    [{ x: -2, z: 2, deck: 0 }, 0, -1],
+    [{ x: -4, z: 4, deck: 0 }, 0, -1],
     [{ x: 5, z: 3, deck: 0 }, 0, 1],
   ]) {
     const w = new Walker({ ...start });
@@ -114,7 +114,7 @@ test("stairs resume with their progress and direction", () => {
 
 test("legacy saves clear only the furniture and fittings in the turret entrances", () => {
   const save = snapshot();
-  const adjacent = { "1,4,0": "bed", "wall,1,-4,1,x": "desk,window,shelf" };
+  const adjacent = { "1,4,6": "bed", "wall,1,-4,-1,x": "desk,window,shelf" };
   save.layout = { ...adjacent, "1,4,-7": "locker", "wall,1,-4,-7,x": "desk,window,shelf" };
   assert.deepEqual(decode(JSON.stringify(save)).layout, adjacent);
 });
@@ -511,4 +511,16 @@ test("storm settings round-trip, migrate and reject unsafe multipliers",()=>{
   assert.throws(()=>decode(JSON.stringify(save)));
   delete save.weather.tuning;
   assert.deepEqual(decode(JSON.stringify(save)).weather.tuning,defaults);
+});
+
+test("legacy climbs resume on the old landing and retired door modes are discarded", () => {
+  const save = snapshot();
+  delete save.perimeterStairs;
+  save.manualDoors = [{name:"Starboard fore",open:true}];
+  save.player = {deck:0,x:1,z:-4.5};
+  save.route = {start:{deck:0,x:1,z:-3},end:{deck:2,x:1,z:-6},progress:.5,sign:-1};
+  const loaded = decode(JSON.stringify(save));
+  assert.equal(loaded.route,null);
+  assert.deepEqual(loaded.player,save.route.start);
+  assert.deepEqual(loaded.manualDoors,[]);
 });

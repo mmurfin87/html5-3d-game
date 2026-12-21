@@ -114,7 +114,8 @@ for(const {inside,dx,dz,wings} of openings){
 export function spillDoors(snow:Deposit[],doors:CabDoors) {
   const dest=snow[drifts.index];
   for(const {s,door,lanes,wings,dx,dz} of openings){
-    const open=doors.leaves.find(d=>d.name===door)!.open;
+    // Keep the sealed doorway's drift slots at their original save offsets.
+    const open=doors.leaves.find(d=>d.name===door)?.open;
     const src=snow[s.index];
     if(!open || !src.mass) continue;
     const outside=grid(src,s);

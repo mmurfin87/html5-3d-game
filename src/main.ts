@@ -1184,7 +1184,7 @@ function render() {
             ? "← → Walk beside wheels　·　↑ Climb on stripes"
             : walker.side
               ? "← → Walk along rail　·　↑ Enter doorway"
-              : compact ? "WASD · Walk to cab · E to interact · F7 pets" : "WASD · ↑ ↓ stairs · F7 pets";
+              : compact ? "WASD · Walk to cab · E to interact · F7 pets" : "WASD · Follow stair arrows · F7 pets";
   if (footer.hidden !== overview) footer.hidden = overview;
   if (footer.textContent !== help) footer.textContent = help;
   const percent = Math.round(walker.stamina * 100);

@@ -41,7 +41,7 @@ test("blocked movement, idle time and climbing do not drain stamina", () => {
   travel(w, 120, -1);
   travel(w, 120, 0);
   assert.equal(w.stamina, 1);
-  const stairs = new Walker({ deck: 0, x: -2, z: 2 });
+  const stairs = new Walker({ deck: 0, x: -4, z: 4 });
   travel(stairs, 20, -1);
   assert.ok(stairs.route && !stairs.running);
   assert.equal(stairs.stamina, 1);

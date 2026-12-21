@@ -14,7 +14,7 @@ for (const deck of [0, 1, 2]) {
   for (const side of [-1, 1]) {
     for (let z = -7; z <= 7; z++) {
       if (turretEntry(deck, side * 4, z)) continue;
-      if (deck === 0 && (z === 0 || Math.abs(z) === 5)) continue;
+      if (deck === 0 && (z === 0 || z === 5 || (side < 0 && z === -5))) continue;
       faces.push({ deck, x: side * 4, z, axis: "x" });
     }
     for (let x = -4; x <= 4; x++) {
@@ -38,7 +38,7 @@ export function slots(f: Face, plan: Layout): Fitting[] {
   const standard = plan.levels !== undefined && f.deck >= 0 ? "solid,solid,solid"
     : f.deck === 2 ? "window,window,window"
     : f.deck === 0 ? "solid,solid,solid"
-    : f.axis === "x" && f.z === -4 ? "desk,window,shelf"
+    : f.axis === "x" && f.z === (f.deck === 1 && f.x === 4 ? -6 : -4) ? "desk,window,shelf"
     : f.axis === "x" && f.z === 4 ? "bookcase,window,window"
     : "solid,solid,solid";
   return (plan[wallKey(f)] ?? standard).split(",") as Fitting[];

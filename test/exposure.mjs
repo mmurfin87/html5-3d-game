@@ -44,10 +44,10 @@ test("wind moves idle walkers on both gangways without spending stamina or bypas
 });
 
 test("interior stair shafts stay calm and exposed flights allow a stationary grip",()=>{
-  const inside=new Walker({deck:0,x:1,z:-3});
+  const inside=new Walker({deck:0,x:-4,z:4});
   for(let i=0;i<20;i++) inside.step(0,-1,dt,true,false,gale);
   assert.ok(inside.route && !inside.exposed);
-  assert.equal(inside.p.x,1);
+  assert.equal(inside.p.x,-4);
   const outside=new Walker({...switchback[0]});
   for(let i=0;i<12;i++) outside.step(0,1,dt);
   assert.ok(outside.route && outside.exposed);

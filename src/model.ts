@@ -144,6 +144,9 @@ function drawFlight(
   markers?: Parts,
 ) {
   const { x: dx, z: dz } = f.direction;
+  const grand = style === "inside" && f.start.x === 4 && dz === 1;
+  // The Port Bow door's moving edge projects 0.11 cells inside the cab wall.
+  const cabPocket = style === "inside" && origin === 0 && f.start.z === -7 && dx !== 0;
   const count = style === "front" ? 11 : style === "inside" ? 9 : 8;
   const y0 = elevation(f.start.deck) - elevation(origin);
   const slope = (elevation(f.end.deck) - elevation(f.start.deck)) / f.run;
@@ -156,7 +159,7 @@ function drawFlight(
     // Self-powered tread markers stay visible when the main bus opens.
     for(const side of [-1,1]) markers?.box(x+side*dz*.31,y+.024,z-side*dx*.31,
       dx?.044:.094,.012,dz?.044:.094,0x81e5cd);
-    const width = style === "inside" ? 0.87 : 0.91;
+    const width = cabPocket ? 0.76 : style === "inside" ? 0.87 : 0.91;
     const depth = 1.15 / count;
     b(
       x,
@@ -165,8 +168,13 @@ function drawFlight(
       dx ? depth : width,
       0.11,
       dz ? depth : width,
-      style === "front" ? 0xe69b18 : steel,
+      style === "front" ? 0xe69b18 : grand ? 0x905335 : steel,
     );
+    if (grand) {
+      // A burgundy runner between brass bindings leaves the tread lights exposed.
+      b(x, y + 0.005, z, 0.48, 0.01, depth, 0x842d37);
+      for (const side of [-1, 1]) b(x + side * 0.25, y + 0.005, z, 0.02, 0.01, depth, gold);
+    }
     if (style !== "turn")
       b(
         x - dx * 0.04,
@@ -179,7 +187,7 @@ function drawFlight(
       );
     for (const side of [-1, 1]) {
       // Keep the rising handrail inside the fixed shaft guards.
-      const offset = style !== "front" && origin < 2 ? 0.39 : 0.46;
+      const offset = cabPocket && side * dx < 0 ? 0.35 : style !== "front" && origin < 2 ? 0.39 : 0.46;
       const rx = x + side * dz * offset,
         rz = z + side * dx * offset;
       b(rx, y + 0.3, rz, 0.045, 0.63, 0.045, dark);
@@ -241,6 +249,8 @@ function interior(parts: Parts, s: Staircase, d: number, markers:Parts) {
     if (!Number.isInteger(p.deck) && Math.floor(p.deck) === d) drawLanding(parts, s, p, d);
   // Protect the shaft perimeter except where a flight meets this deck.
   for (const { c, edge } of shaftGuards(s, d)) {
+    // The cab bulkhead already guards this side. Leave the sliding pocket free.
+    if (d === 0 && c.z === -7 && c.x >= -3 && c.x < 0 && edge.z === -1) continue;
     const rx = c.x + edge.x * 0.46,
       rz = c.z + edge.z * 0.46;
     const horizontal = s.flights.some((f) => f.direction.x !== 0);

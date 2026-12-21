@@ -10,9 +10,11 @@ export const decks = ["Cockpit", "Habitat", "Greenhouse", "Roof gangway"];
 export const roofDeck = 3;
 export * from "./exterior.ts";
 export const links: StairLink[] = [
-  { x: -2, z: 2, from: 0, to: 1 },
-  { x: 2, z: 0, from: 1, to: 2 },
-  { x: 1, z: -3, from: 0, to: 2 },
+  { x: 4, z: -5, from: 0, to: 1, heading: "S" },
+  { x: 4, z: -3, from: 1, to: 2, heading: "S" },
+  { x: -4, z: 4, from: 0, to: 1 },
+  { x: -4, z: 2, from: 1, to: 2 },
+  { x: -4, z: -7, from: 0, to: 2, heading: "E" },
 ];
 export type Position = Landing;
 
@@ -164,7 +166,6 @@ export function original(d: number, x: number, z: number) {
   if (d === 0 && z === -8 && x >= -5 && x <= 0)
     return x === -5 ? "walk" : x === -4 ? "door" : "cab";
   if (d === 0 && z === -7 && x === 0) return "door";
-  if (d === 0 && z === -7 && x === -3) return "locker";
   if (d === 2 && z === 7 && x === 0) return "door";
   if (d === 2 && z === 8 && a <= 4) return x === -2 ? "landing" : "walk";
   if (d === roofDeck && x === 0 && b <= 7) return "walk";
@@ -173,9 +174,20 @@ export function original(d: number, x: number, z: number) {
       ? "landing" : "void";
   if (a > 5 || b > 7) return "void";
   if (a === 5) return d === 0 ? "walk" : "void";
-  if (a === 4) return d === 0 && (b === 0 || b === 5) ? "door" : "floor";
+  if (a === 4) return d === 0 && (z === 0 || z === 5 || (x < 0 && z === -5)) ? "door" : "floor";
   // Removing a factory stair leaves bare floor, including its shaft.
   if(flightAt(d,x,z,links))return "floor";
+  // Move the cab-wall fixtures and leave both shared platforms an inboard exit.
+  if (d === 0 && x === -3 && z === -4) return "locker";
+  if (d === 0 && x === 1 && z === -6) return "engine";
+  if (d === 1 && x === 3 && z === -7) return "counter";
+  if (d === 1 && x === 3 && z === -3) return "floor";
+  if (d === 1 && x === 3 && z === -5) return "locker";
+  if (d === 1 && z === 2 && x <= -2) return "floor";
+  if (d === 2 && x === -1 && z >= -5 && z <= -3) return "crop";
+  // Preserve the open floor under the old central flights.
+  if (d < 2 && x === -2 && z === 2) return "floor";
+  if (d >= 1 && x === 2 && z === -2) return "floor";
   const pad = pillows[d];
   if (pad && pad.x === x && pad.z === z) return "pillow";
   if ((d===1 && z===-7 && (x===1 || x===2)) ||
@@ -183,7 +195,7 @@ export function original(d: number, x: number, z: number) {
   if ((d === 2 && x === 3 && z === 1) || ((d === 0 || d === 1) && x === -3 && z === 1)) return "tree";
   if (d === 2 && x === -2 && z === 6) return "floor"; // Greenhouse sofa approach.
   if (d === 2 && x >= 2 && x <= 3 && z >= 2 && z <= 4) return "pen";
-  // Keep the bow planting aisle accessible around the express stairs.
+  // Bow planting aisle.
   if (d === 2 && x === 2 && z === -6) return "floor";
   if (
     d === 2 &&

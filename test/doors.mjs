@@ -4,7 +4,7 @@ import { CabDoors } from "../src/doors.ts";
 
 test("every exit is locally reachable and refuses approach from either side in Manual", () => {
   const doors = new CabDoors();
-  assert.equal(new Set(doors.leaves.map(d => d.name)).size, 13);
+  assert.equal(new Set(doors.leaves.map(d => d.name)).size, 12);
   for (const door of doors.leaves) {
     for (const side of [-1, 1]) {
       const {x,z,deck,axis} = door;

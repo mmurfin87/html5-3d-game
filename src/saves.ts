@@ -18,7 +18,7 @@ import {stormBase, stormDefaults, stormKeys, minScale, maxScale} from "./stormSe
 import { cellModel } from "./fronts.ts";
 import { Weather } from "./weather.ts";
 import {
-  getLayout,
+  getLayout, links, stairKey, fitsFloor,
   passage,
   frontPassages,
   rearPassages,
@@ -66,6 +66,7 @@ export function capture(
 ) {
   return {
     version: 1,
+    perimeterStairs: true,
     savedAt: Date.now(),
     map: {
       length,
@@ -192,12 +193,57 @@ function restoreMap(s:Save) {
     arrived:false,autopilot:false,speed:0,throttle:0});
 }
 
+// Layout overrides refer to factory stairs by their original lower endpoints.
+function migrateStairs(save: Save) {
+  const {layout, player, route} = save;
+  const old = [
+    {from:0, to:1, x:-2, z:2},
+    {from:1, to:2, x:2, z:0},
+    {from:0, to:2, x:1, z:-3},
+  ];
+  // Chassis and van layouts explicitly suppress every factory link.
+  const replaced = old.every(l => layout[stairKey(l)] === "remove");
+  if (replaced) {
+    for (const l of links) {
+      const key = stairKey(l);
+      if (layout[key] === "add") delete layout[key];
+      else layout[key] = "remove";
+    }
+  }
+  for (const l of old) {
+    const key = stairKey(l);
+    if (layout[key] === "remove") delete layout[key];
+    else if (route) {
+      const bottom = {deck:l.from, x:l.x, z:l.z};
+      const top = {deck:l.to, x:l.x, z:l.z - (l.to-l.from) - 1};
+      if ((same(route.start,bottom) && same(route.end,top)) ||
+          (same(route.start,top) && same(route.end,bottom))) {
+        Object.assign(player,route.start);
+        save.route = null;
+      }
+    }
+  }
+  // Move a stationary player displaced by new treads or furniture to a nearby aisle.
+  if (!save.route && layout.levels === undefined && [0,1,2].includes(player.deck) &&
+      Math.abs(player.x) < 4.5 && Math.abs(player.z) < 7.5 && !fitsFloor(player,layout)) {
+    const candidates: Position[] = [];
+    for (let x=-4; x<=4; x++) for (let z=-7; z<=7; z++)
+      candidates.push({deck:player.deck,x,z});
+    const distance = (p: Position) => Math.hypot(p.x-player.x,p.z-player.z);
+    const nearest = candidates.sort((a,b)=>distance(a)-distance(b)).find(p=>fitsFloor(p,layout));
+    if (nearest) Object.assign(player,nearest);
+  }
+  save.perimeterStairs = true;
+}
+
 export function decode(raw: string): Save {
   const s: Save & {locks?:string[]; windows?:unknown} = JSON.parse(raw);
   check(s?.version === 1 && within(s.savedAt, 0, 8.64e15));
   if(s.flock!==undefined) check(validFlock(s.flock));
   if(s.dogs!==undefined) check(validPack(s.dogs));
   const { journey: j, settings: v, player: p } = s;
+  if (Array.isArray(s.locks)) s.locks = s.locks.filter(name => name !== "Starboard fore");
+  if (Array.isArray(s.manualDoors)) s.manualDoors = s.manualDoors.filter(d => d?.name !== "Starboard fore");
   const locks = s.locks === undefined ? [] : s.locks;
   check(Array.isArray(locks) && locks.every(name => entrances.some(d => d.name === name)));
   // Older saves recorded the two opening cab panes.
@@ -422,6 +468,7 @@ export function decode(raw: string): Save {
         p.x >= -3.5 &&
         p.x <= 0.5),
   );
+  if (!s.perimeterStairs && s.layout && typeof s.layout === "object") migrateStairs(s);
   // Earlier layouts allowed furniture and wall slots across the hatch.
   if (s.layout && typeof s.layout === "object" && !Object.hasOwn(s.layout,"levels")) {
     for (const face of turretEntries) {

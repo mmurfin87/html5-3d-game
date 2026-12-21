@@ -8,7 +8,7 @@ import { deck, rise } from "../src/model.ts";
 test("both Habitat aisles accept floor furniture and remain inside the hull", () => {
   for (const side of [-1, 1]) {
     for (let z = -7; z <= 7; z++) assert.equal(editable(1, side * 4, z), z !== -7);
-    validateLayout({ ["1," + side * 4 + ",1"]: "bed" });
+    validateLayout({ ["1," + side * 4 + ",6"]: "bed" });
     assert.ok(!validPosition({ deck: 1, x: side * 4.31, z: 0 }, {}));
   }
 });

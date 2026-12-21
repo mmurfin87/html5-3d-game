@@ -13,7 +13,7 @@ export const entrances = [
   ...[-1, 1].flatMap(side => [-5, 0, 5].map((z, i) => ({
     deck: 0, x: side * 4.5, z, axis: "x" as const,
     name: (side < 0 ? "Port " : "Starboard ") + ["fore", "mid", "aft"][i],
-  }))),
+  }))).filter(door => door.name !== "Starboard fore"),
 ] as const;
 
 export const modes = ["Auto", "Manual"] as const;
