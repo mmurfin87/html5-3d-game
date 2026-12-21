@@ -1,3 +1,4 @@
+import {heightFactor,mappedView,roundWheels} from "./verticalView.ts";
 import {horizontalScale} from "./worldScale.ts";
 import {region,floridaStart,floridaStarts} from "./region.ts";
 import {roofCamera,tornadoTarget} from "./roofCamera.ts";
@@ -137,6 +138,12 @@ const canopy = roof(),
 const vehicle = new T.Group();
 const van = camper();
 vehicle.add(van.root);
+const truckWheelRadius=beatty ? 2.6 : tireRadius;
+const vanWheelRadius=beatty ? .74 : .61;
+if(beatty){
+  roundWheels(wheels,tireRadius,truckWheelRadius);
+  roundWheels(van.wheels,.61,vanWheelRadius);
+}
 const climate=climatePlant(journey);
 journey.lights.ceiling=true;
 const habitat=habitatLights(journey);
@@ -917,7 +924,7 @@ function render() {
   const snowStart=performance.now();
   stats.groundPrepMs=deposits(weather.snow,journey.extension,(journey.reversed ? -1 : 1)*travelScale*journey.distance,canopy.visible,levels[0].visible,rear.base.visible,rear.top.visible,stairs.scale.y,frameSeconds);
   stats.snowPrepMs=performance.now()-snowStart;
-  wheels.forEach((w) => (w.rotation.x = (journey.reversed ? 1 : -1)*travelScale*journey.distance / tireRadius));
+  wheels.forEach((w) => (w.rotation.x = (journey.reversed ? 1 : -1)*travelScale*journey.distance / truckWheelRadius));
   const light = daylightFactor(journey.hour, weather.local.hours) * (1-.45*weather.local.cloud);
   lampsGroup.visible = factoryBody() && light < 0.72 && outside;
   const view=cabUI.view;
@@ -981,7 +988,7 @@ function render() {
   if (overview) {
     const focus = new T.Vector3(0, 0.45, -0.55);
     const range = Math.max(
-      25.6,
+      beatty ? 39 : 25.6,
       (34 + journey.extension * 7) / camera.aspect,
       23 + journey.extension * 7,
     );
@@ -1016,7 +1023,7 @@ function render() {
     camera.position.set(overview ? -.84 : 0,overview ? .46 : 1,overview ? -.74 : .25)
       .normalize().multiplyScalar(range).add(focus);
     camera.lookAt(focus);
-    for (const w of van.wheels) w.rotation.x = wheels[0].rotation.x*tireRadius/.61;
+    for (const w of van.wheels) w.rotation.x = wheels[0].rotation.x*truckWheelRadius/vanWheelRadius;
   }
   const blendSeat=overview?0:T.MathUtils.smoothstep(seatBlend,0,1);
   // Tilt the fixed consoles toward the cutaway camera when walking overhead.
@@ -1041,19 +1048,20 @@ function render() {
     if(bridgeCamera){
       const aerial=bridgeCamera===1;
       const wide=Math.max(1,1.5/camera.aspect)*(aerial ? horizontalScale : 1);
-      camera.position.set(aerial?-105:-21,aerial?98:9,aerial?60:33).multiplyScalar(wide);
+      camera.position.set(aerial?-105:-21,aerial?98/heightFactor:9,aerial?60:33).multiplyScalar(wide);
       camera.lookAt(0,aerial?0:1,aerial?-85*horizontalScale:-54);
     }
   }
   guns.render(camera, overview);
   arsenal.render();
   // Leave room for both screens on tall portrait viewports.
-  const seatedFov=Math.max(64,2*T.MathUtils.radToDeg(Math.atan(.315/camera.aspect)));
+  const seatedFov=Math.max(beatty ? 90 : 64,2*T.MathUtils.radToDeg(Math.atan(.315/camera.aspect)));
   const fov=guns.active ? 68 : T.MathUtils.lerp(eyes ? 74 : 44,seatedFov,blendSeat);
   if(camera.fov!==fov){
     camera.fov=fov;
     camera.updateProjectionMatrix();
   }
+  if(beatty) mappedView(camera);
   wetGlass(weather,blendSeat>.8,headlights.visible);
   scattering.value = weather.local.sight.veil;
   shelter.indoors.value = !overview && !guns.active && !walker.exposed;
@@ -1115,6 +1123,7 @@ function render() {
   function captureFeeds(){
     for(const r of feeds){
       sky(journey.hour,r.lens,weather,0,roadRotation);
+      if(beatty) mappedView(r.lens);
       cctv.capture(r,renderer,scene);
     }
   }
