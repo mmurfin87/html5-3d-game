@@ -1,3 +1,4 @@
+import { tools, validateLayout } from "../src/layout.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pillows, pillowAt, nearbySofa } from "../src/lounge.ts";
@@ -42,4 +43,21 @@ test("Building over a pillow removes the resting spot", (t) => {
   setLayout({ "0,-2,6": "locker" });
   assert.equal(pillowAt(pillows[0]), undefined);
   assert.equal(new Pack().map.beds.size, 2);
+});
+
+test("Editor dog beds are walkable and replaceable on the same deck", (t) => {
+  t.after(() => setLayout({}));
+  assert.equal(tools.pillow, "Dog bed");
+  const plan = { "0,-2,6": "floor", "1,-1,0": "pillow", "1,1,0": "pillow" };
+  validateLayout(plan);
+  setLayout(JSON.parse(JSON.stringify(plan)));
+  const pack = new Pack();
+  assert.equal(pillowAt(pillows[0]), undefined);
+  for (const x of [-1, 1]) {
+    const pad = { deck: 1, x, z: 0 };
+    assert.ok(fitsFloor(pad));
+    assert.deepEqual(pillowAt(pad), pad);
+    assert.ok(pack.map.beds.has(pack.map.cells.get(key(pad))));
+  }
+  assert.equal(pack.map.beds.size, 4);
 });

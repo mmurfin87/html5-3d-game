@@ -1,4 +1,4 @@
-import {pillows,pillowAt} from "./lounge.ts";
+import {pillowAt} from "./lounge.ts";
 import {
   fitsFloor, isVan,
   frontStairs,
@@ -139,9 +139,8 @@ export function floor(doors: CabDoors) {
     [1, 7],
   ]);
   const beds=new Set<Position>()
-  for(const pad of pillows){
-    const node=cells.get(key(pad))
-    if(node&&nodes.includes(node)&&pillowAt(pad)){
+  for(const node of nodes){
+    if(pillowAt(node)){
       beds.add(node)
       if(!spots.includes(node))spots.push(node)
     }

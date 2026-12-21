@@ -1,20 +1,13 @@
-import { tile, type Position } from "./ship.ts";
+import { pillows, tile, type Position } from "./ship.ts";
 import type { Parts } from "./model.ts";
 
-// Pillows sit on open flooring, so editing a room never leaves one inside furniture.
-export const pillows: Position[] = [
-  { deck: 0, x: -2, z: 6 },
-  { deck: 1, x: 2, z: -6 },
-  { deck: 2, x: -1, z: 6 },
-];
+export { pillows };
 export function pillowAt(p: Position) {
-  const pad = pillows[p.deck];
-  return pad &&
-    Math.abs(p.x - pad.x) < 0.47 &&
-    Math.abs(p.z - pad.z) < 0.47 &&
-    tile(p.deck, pad.x, pad.z) === "floor"
-    ? pad
-    : undefined;
+  const { deck } = p, x = Math.round(p.x), z = Math.round(p.z);
+  if (deck < 0 || deck > 2 || Math.abs(p.x - x) >= 0.47 ||
+      Math.abs(p.z - z) >= 0.47 || tile(deck, x, z) !== "pillow") return;
+  const pad = pillows[deck];
+  return pad?.x === x && pad.z === z ? pad : { deck, x, z };
 }
 export function nearbySofa(p: Position) {
   if (!Number.isInteger(p.deck) || p.deck < 0 || p.deck > 2) return;

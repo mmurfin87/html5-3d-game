@@ -1,4 +1,4 @@
-import {pillowAt,upholstery} from "./lounge.ts";
+import {upholstery} from "./lounge.ts";
 import { deckRoom } from "./thermal.ts";
 import { cabWindows } from "./doors.ts";
 import { axles, axleHeight, tireOffset } from "./tires.ts";
@@ -396,7 +396,7 @@ export function deck(d: number) {
           b(x, 0.04, z + i * 0.17, 0.73, 0.02, 0.055, trim);
       }
       if (t === "landing") markLanding(parts,stairs,{deck:d,x,z});
-      if (t==="sofa" || pillowAt({deck:d,x,z})) upholstery(parts,{deck:d,x,z},t==="sofa");
+      if (t==="sofa" || t==="pillow") upholstery(parts,{deck:d,x,z},t==="sofa");
       if (t === "tree") {
         const sisal=0xdfae70, teal=0x287371, fleece=0xffe6b6;
         b(x,.05,z,.86,.1,.86,teal);

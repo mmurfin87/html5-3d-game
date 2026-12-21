@@ -125,6 +125,11 @@ export function baseTile(d: number, x: number, z: number, plan: Layout) {
   }
   return plan[d + "," + x + "," + z] ?? original(d, x, z);
 }
+export const pillows: Position[] = [
+  { deck: 0, x: -2, z: 6 },
+  { deck: 1, x: 2, z: -6 },
+  { deck: 2, x: -1, z: 6 },
+];
 export function original(d: number, x: number, z: number) {
   if (d === roadDeck)
     return (z === ladderFoot.z && x === ladderFoot.x) ||
@@ -169,6 +174,8 @@ export function original(d: number, x: number, z: number) {
   if (a === 4) return d === 0 && (b === 0 || b === 5) ? "door" : "floor";
   // Removing a factory stair leaves bare floor, including its shaft.
   if(flightAt(d,x,z,links))return "floor";
+  const pad = pillows[d];
+  if (pad && pad.x === x && pad.z === z) return "pillow";
   if ((d===1 && z===-7 && (x===1 || x===2)) ||
       ((d===0 || d===2) && z===7 && (x===-2 || x===-1))) return "sofa";
   if ((d === 2 && x === 3 && z === 1) || ((d === 0 || d === 1) && x === -3 && z === 1)) return "tree";
@@ -192,7 +199,7 @@ export function original(d: number, x: number, z: number) {
   return "floor";
 }
 export function open(d: number, x: number, z: number, plan=layout, paths = interiorStairs(plan)) {
-  return ["walk", "door", "landing", "platform", "floor", "room", "cab", "patio", "road"].includes(
+  return ["walk", "door", "landing", "platform", "floor", "pillow", "room", "cab", "patio", "road"].includes(
     tile(d, x, z,plan,paths),
   );
 }

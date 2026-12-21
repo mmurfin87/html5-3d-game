@@ -248,7 +248,7 @@ Energetic, curious dogs sometimes chase a nearby cat with a clear escape route. 
 
 Open **Pets** or press **F7** and select **Export Behavior** to copy a JSON report for every dog. It includes saved learning, current decision scores and the last 12 decisions per dog since loading. Activity, proximity and sleep totals sample every quarter second and restart when the pack reloads.
 
-Look for a sofa and dog pillow at the rear of the Cockpit, the front of the Habitat and the rear of the Greenhouse. Stand in front of a sofa and press **E** or tap **Recline**. Move or use **Stand up** to get up. Try the Greenhouse on a clear night to see the stars through the glass roof.
+Look for a sofa and dog pillow at the rear of the Cockpit, the front of the Habitat and the rear of the Greenhouse. In the editor, paint **Dog bed** (Db) to add a pillow or **Floor** to remove one. Stand in front of a sofa and press **E** or tap **Recline**. Move or use **Stand up** to get up. Try the Greenhouse on a clear night to see the stars through the glass roof.
 
 Press **J** anywhere aboard to call all five pets, then **K** to pet the nearest companion on your deck. Start walking as they arrive and they’ll follow you between decks. Once you settle down, they resume their own activities.
 

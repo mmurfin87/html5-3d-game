@@ -50,6 +50,7 @@ export const tools = {
   locker: "Locker",
   counter: "Counter",
   plant: "Plant",
+  pillow: "Dog bed",
   tree: "Cat tree",
   crop: "Crop",
   pen: "Chicken pen",
@@ -324,7 +325,7 @@ export function validateLayout(plan: Layout, p?: Position) {
     if (kind === "void") continue;
     // Beds fit below the middle third. Other floor furniture clears the top third.
     const occupied = kind === "floor" || kind === "room" || kind === "platform" ? 0
-      : kind === "bed" ? 1 : kind === "stairs" || kind === "landing" ? 3 : 2;
+      : kind === "bed" || kind === "pillow" ? 1 : kind === "stairs" || kind === "landing" ? 3 : 2;
     if (slots(face, plan).slice(0, occupied).some(v => fittings[v]))
       throw new CellError(face.deck, x, z, "Clear the floor or remove the wall furniture.");
   }
