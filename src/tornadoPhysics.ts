@@ -3,7 +3,7 @@ import { tires } from "./tires.ts";
 import { Vector3 } from "three";
 import type { CarSurface } from "./highway.ts";
 import { highwayTileLength, roadHeight } from "./exterior.ts";
-import type { vortex } from "./severe.ts";
+import { tornadoRadiusMetres, type vortex } from "./severe.ts";
 
 export type Storm = {
   funnel?: ReturnType<typeof vortex>;
@@ -13,7 +13,10 @@ export type Storm = {
   impact: (x: number) => void;
 };
 
-export function touchdown(storm?: Storm) {
+const radius = tornadoRadiusMetres / 1.8;
+const inflow = radius + 29;
+
+export function touchdown(storm?: Pick<Storm,"distance"|"funnel">) {
   const f = storm?.funnel;
   if (storm && f?.depth === 1 && f.power > 0)
     return { x: f.x / 1.8, z: storm.distance - f.y / 1.8, power: f.power };
@@ -26,13 +29,14 @@ type Body = {
 
 // Ground gusts compete with walking. Once captured, track the moving
 // centre in polar coordinates until release, then conserve launch velocity.
-export function wind(a: Body, core: Core, dt: number) {
+export function wind(a: Body, core: Core, dt: number, attached=false) {
   if (!a.flight) {
     if (!core) return;
     const x = a.x - core.x, z = a.z - core.z, r = Math.hypot(x,z);
-    if (r >= 45) return;
-    if (r > 16) {
-      const gust = dt * core.power * (45 - r) / r;
+    if (r >= inflow) return;
+    if (r > radius) {
+      if (attached) return;
+      const gust = dt * core.power * (inflow - r) / r;
       a.x -= gust * (.62*x + .93*z);
       a.z += gust * (.93*x - .62*z);
       return;
@@ -42,9 +46,11 @@ export function wind(a: Body, core: Core, dt: number) {
   const f = a.flight;
   f.age += dt;
   a.yaw += dt * 5;
-  if (!f.lightning && core && f.age < 2.6 && Math.hypot(a.x-core.x,a.z-core.z) < 22) {
-    f.angle += dt * 3.2 * core.power;
-    f.radius += (8 - f.radius) * (1 - Math.exp(-3*dt));
+  if (!f.lightning && core && f.age < 2.6 && Math.hypot(a.x-core.x,a.z-core.z) < radius + 6) {
+    // Limit linear speeds so outer victims sweep along the wedge without
+    // jumping hundreds of metres toward the centre on their first frame.
+    f.angle += dt * Math.min(3.2, 45/Math.max(1,f.radius)) * core.power;
+    f.radius += Math.max(-18*dt,(8 - f.radius) * (1 - Math.exp(-3*dt)));
     const c = Math.cos(f.angle), s = Math.sin(f.angle);
     a.x = core.x + c*f.radius;
     a.z = core.z + s*f.radius;

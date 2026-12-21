@@ -1,3 +1,4 @@
+import { birds } from "../src/birds.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Scene, Vector3 } from "three";
@@ -13,9 +14,9 @@ function tick(group, weather, dt=1/60) {
 
 test("only touchdown captures, with inward and rotating winds outside the core", () => {
   assert.equal(touchdown({...storm,funnel:{...storm.funnel,depth:.9}}),undefined);
-  const a = {x:55,z:0,y:roadHeight,yaw:0};
+  const a = {x:260,z:0,y:roadHeight,yaw:0};
   wind(a,touchdown(storm),.1);
-  assert.ok(a.x<55 && a.z>0 && !a.flight);
+  assert.ok(a.x<260 && a.z>0 && !a.flight);
 });
 
 test("a captured zombie orbits, ejects, dies on landing and clears", t => {
@@ -68,4 +69,34 @@ test("vehicle strikes trigger impact feedback", t => {
   const nearby = {...storm,funnel:{...storm.funnel,x:22},impact(){ hits++; }};
   for(let i=0;i<120;i++) tick(group,nearby);
   assert.ok(hits>0);
+});
+
+// Centre 396 metres from the vehicle, just inside the half-mile wedge.
+const edge = {...storm,funnel:{...storm.funnel,x:396}};
+for (const skitter of [false,true]) {
+  test(`outer wedge carries a ${skitter?"skitter":"zombie"} away from the road`,()=>{
+    const group=horde(new Scene(),[{x:0,z:-15,count:1,heading:0,skitter}]);
+    const [a]=group.voices;
+    assert.equal(a.skitter,skitter);
+    for(let i=0;i<60;i++) tick(group,edge);
+    assert.ok(a.flight && a.y>roadHeight+4 && !a.attacking);
+    assert.ok(Math.hypot(a.x,a.z+15)>35);
+    for(let i=0;i<180;i++) tick(group,{...edge,funnel:undefined});
+    assert.equal(group.status,"KILLS 1");
+  });
+}
+
+test("the eagle and flock are carried beyond their normal return range without attacking",()=>{
+  const sky=birds(new Scene());
+  const all=[sky.eagle,...sky.eagle.flock];
+  const start=all.map(b=>b.p.clone());
+  for(let i=0;i<120;i++)
+    assert.equal(sky.step(1/60,new Vector3(),undefined,edge),undefined);
+  all.forEach((b,i)=>{
+    assert.ok(b.flight && b.p.y>start[i].y+9);
+    assert.ok(b.p.distanceTo(start[i])>85);
+  });
+  for(let i=0;i<240;i++) sky.step(1/60);
+  assert.ok(sky.eagle.grounded);
+  assert.ok(sky.eagle.flock.every(b=>b.gone>0));
 });

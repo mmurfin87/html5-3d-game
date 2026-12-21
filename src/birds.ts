@@ -1,3 +1,4 @@
+import { touchdown, wind, type Flight, type Storm } from "./tornadoPhysics.ts";
 import { roadHeight } from "./exterior.ts";
 import * as T from "three";
 import { shelter } from "./exposure.ts";
@@ -43,10 +44,22 @@ export function clearFlight(from:T.Vector3,to:T.Vector3) {
 }
 
 export const restingHeight = roadHeight+.38;
-type FlockMember = Bird & {gone:number; retreat:number};
+type FlockMember = Bird & {gone:number; retreat:number; flight?:Flight};
+
+function sweep(b:{p:T.Vector3;v:T.Vector3;flight?:Flight},core:ReturnType<typeof touchdown>,dt:number) {
+  if (!core && !b.flight) return;
+  const {x,y,z}=b.p;
+  const body={x,y,z,yaw:0,flight:b.flight};
+  const state=wind(body,core,dt);
+  b.p.set(body.x,body.y,body.z);
+  b.flight=state==="landed" ? undefined : body.flight;
+  if (b.flight) b.v.copy(b.flight.velocity);
+  return state;
+}
 
 export class Eagle {
   flock:FlockMember[]=[];
+  flight?:Flight;
   remains:{p:T.Vector3; heading:T.Vector3}[]=[];
   grounded=false;
   angry=false;
@@ -70,6 +83,7 @@ export class Eagle {
 
   setEnabled(enabled:boolean) {
     if (enabled === (this.phase !== "disabled")) return;
+    this.flight=undefined;
     this.phase = enabled ? "circle" : "disabled";
     this.hp = enabled ? this.maxHp : 0;
     this.angry = this.grounded = false;
@@ -84,6 +98,7 @@ export class Eagle {
     this.hp = Math.max(0,this.hp-amount);
     if (!this.hp) this.angry=false;
     if (this.hp) return false;
+    this.flight=undefined;
     this.phase = "down";
     // Start the spiral along the last flight heading, even after a steep dive.
     const yaw=Math.atan2(this.v.x,this.v.z);
@@ -180,7 +195,7 @@ export class Eagle {
 
 export function birds(scene:T.Scene) {
   const eagle = new Eagle();
-  const flock = eagle.flock = Array.from({length:24},(_,i)=>({
+  const flock:FlockMember[] = eagle.flock = Array.from({length:24},(_,i)=>({
     p:new V(8+(i%6)*1.8,10+Math.sin(i)*1.4,-16+Math.floor(i/6)*2),
     v:new V(-5,0,Math.sin(i)),force:new V(),gone:0,retreat:0,
   }));
@@ -237,12 +252,17 @@ export function birds(scene:T.Scene) {
     }
   }
   let peckDelay=0;
-  function step(dt:number,feet?:T.Vector3,motion?:T.Matrix4) {
+  function step(dt:number,feet?:T.Vector3,motion?:T.Matrix4,storm?:Pick<Storm,"distance"|"funnel">) {
     t+=dt;
     goal.set(18*Math.cos(t*.32),11+2*Math.sin(t*.6),17*Math.sin(t*.42));
     if (motion) {
       const rotation=new T.Matrix3().setFromMatrix4(motion);
-      for (const b of flock) {
+      const yaw=Math.atan2(motion.elements[8],motion.elements[0]);
+      for (const b of [eagle,...flock]) {
+        if (b.flight) {
+          b.flight.velocity.applyMatrix3(rotation);
+          b.flight.angle-=yaw;
+        }
         b.p.applyMatrix4(motion);
         b.v.applyMatrix3(rotation);
       }
@@ -250,13 +270,18 @@ export function birds(scene:T.Scene) {
         body.p.applyMatrix4(motion);
         body.heading.applyMatrix3(rotation);
       }
-      eagle.p.applyMatrix4(motion);
-      eagle.v.applyMatrix3(rotation);
       if (eagle.phase==="dive") eagle.goal.applyMatrix4(motion);
     }
-    const event=eagle.step(dt,feet);
+    const core=touchdown(storm);
+    const swept=eagle.hp && sweep(eagle,core,dt);
+    if (swept==="landed") eagle.damage(eagle.hp);
+    const event=swept ? undefined : eagle.step(dt,feet);
     const live=flock.filter(b=>{
-      if (!b.gone) return true;
+      if (!b.gone) {
+        if (sweep(b,core,dt)==="landed") b.gone=40;
+        return !b.gone;
+      }
+      b.flight=undefined;
       b.gone=Math.max(0,b.gone-dt);
       if (b.gone) return false;
       b.p.copy(goal).add(new V(0,4,-24));
@@ -265,9 +290,10 @@ export function birds(scene:T.Scene) {
     });
     // Hysteresis keeps the flock together as it leaves the eagle to make a pass.
     const range=eagle.angry ? 24 : 15;
-    eagle.angry=!!eagle.hp && live.some(b=>b.p.distanceToSquared(eagle.p)<range*range);
+    const free=live.filter(b=>!b.flight);
+    eagle.angry=!swept && !!eagle.hp && free.some(b=>b.p.distanceToSquared(eagle.p)<range*range);
     const target=eagle.angry && feet ? feet.clone().add(new V(0,1.42,0)) : undefined;
-    steer(live,target ?? goal);
+    steer(free,target ?? goal);
     peckDelay=Math.max(0,peckDelay-dt);
     let peck=false;
     // Keep every landing in road space. Budget instances only for nearby bodies.
@@ -283,6 +309,7 @@ export function birds(scene:T.Scene) {
     }
     mesh.count=0;
     for (const [i,b] of live.entries()) {
+      if (b.flight) { draw(b.p,b.v,t*21+i); continue; }
       b.retreat=Math.max(0,b.retreat-dt);
       const diving=target && !b.retreat && clearFlight(b.p,target);
       if (diving) {

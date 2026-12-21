@@ -4,7 +4,7 @@ import type { Strike } from "./severe.ts";
 import { elevation } from "./model.ts";
 import { tile, interiorStairs } from "./ship.ts";
 import { climb, roofSlope, type Leap, type DeckTarget, type WallPoint, type Search } from "./skitter.ts";
-import { windStep, windThreshold } from "./exposure.ts";
+import { exposed, windStep, windThreshold } from "./exposure.ts";
 import { wind, touchdown, projectile, obstacle, type Flight, type Storm } from "./tornadoPhysics.ts";
 import type { CabDoors } from "./doors.ts";
 import { underTire } from "./tires.ts";
@@ -155,6 +155,7 @@ export function horde(
   function drawSkitter(a: Zombie, scroll: number) {
     const frame = new T.Matrix4().makeRotationY(a.yaw);
     const angle = a.surface * (1-a.fall);
+    if (a.flight) frame.multiply(new T.Matrix4().makeRotationX(a.flight.age*4));
     const fold = a.tuck * (1-a.fall);
     // Pitch into the climb, then roll underneath the overhead slab.
     const corner = Math.max(0,angle-Math.PI/2);
@@ -544,18 +545,14 @@ export function horde(
         continue;
       }
       if (a.grabbed) continue;
-      if (a.stun > 0) {
-        if (!a.aboard && !a.climbing) a.z += scroll;
-        a.stun = Math.max(0,a.stun-dt);
-        a.y = Math.max(elevation(a.deck),a.y-3*dt);
-        a.phase += dt*15;
-        a.dx = a.dz = 0;
-        continue;
-      }
-      if (!a.aboard && (core || a.flight)) {
-        a.z += scroll;
-        const state = wind(a, core, dt);
+      if ((core || a.flight) && (!a.aboard || a.search || exposed(a))) {
+        const shift = a.aboard || a.climbing ? 0 : scroll;
+        a.z += shift;
+        const state = wind(a, core, dt, a.aboard || a.climbing);
         if (state) {
+          a.aboard = false;
+          a.search = undefined;
+          a.stun = 0;
           a.leap = undefined;
           a.hop = 0;
           nav.release(a);
@@ -573,8 +570,17 @@ export function horde(
           }
           continue;
         }
-        a.z -= scroll;
+        a.z -= shift;
       }
+      if (a.stun > 0) {
+        if (!a.aboard && !a.climbing) a.z += scroll;
+        a.stun = Math.max(0,a.stun-dt);
+        a.y = Math.max(elevation(a.deck),a.y-3*dt);
+        a.phase += dt*15;
+        a.dx = a.dz = 0;
+        continue;
+      }
+
       const crawling = !a.skitter && !!(a.missing & 49);
       if (a.skitter) a.cycle = (a.cycle + dt) % 2.3;
       if (crawling) a.fall = Math.min(1, a.fall + dt * 3);
