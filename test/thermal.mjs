@@ -20,14 +20,11 @@ test("adjacent rooms exchange equal and opposite heat",()=>{
   assert.ok(flow.Habitat<0);
   assert.equal(flow.Habitat,-flow.Greenhouse);
 });
-test("wind through a cab door or window cools the cab, machinery warms Engineering",()=>{
+test("wind through a cab door cools the cab, machinery warms Engineering",()=>{
   const doors=new CabDoors(), closed=roomTest().t;
-  doors.windows[1]=true;
-  const window=roomTest({doors}).t;
-  doors.windows[1]=false;
   doors.leaves[0].open=1;
   const open=roomTest({doors}).t;
-  assert.ok(open.Cab<window.Cab && window.Cab<closed.Cab);
+  assert.ok(open.Cab<closed.Cab);
   assert.ok(closed.Habitat>closed.Greenhouse);
   assert.ok(roomTest({motor:40}).t.Engineering>closed.Engineering);
 });

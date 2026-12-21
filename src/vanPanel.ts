@@ -1,4 +1,4 @@
-import { cabWindows, type CabDoors } from "./doors.ts";
+import type { CabDoors } from "./doors.ts";
 import { positionText } from "./doorPlan.ts";
 import { survivorPower } from "./instruments.ts";
 import type { Journey } from "./power.ts";
@@ -45,18 +45,10 @@ export function vanPanel(root: HTMLElement, system: CabDoors, journey: Journey, 
       text(toggle,door.manualOpen ? "Close" : "Open");
     };
   });
-  const windows = cabWindows.map(({name},i) => {
-    const button = control(get("vanWindows"),name,()=>system.windows[i]=!system.windows[i]);
-    return () => {
-      text(button,name+" · "+(system.windows[i] ? "Open" : "Closed"));
-      pressed(button,system.windows[i]);
-    };
-  });
   control(get("vanModes"),"All auto",()=>system.setAll("Auto"));
   control(get("vanModes"),"Lockdown",()=>system.lockdown());
   control(get("vanPower"),"Solar",()=>solar.click()).id = "vanSolar";
 
-  const refreshers = [...rows,...windows];
   function update() {
     const power = survivorPower(journey);
     text(get("vanCharge"),journey.batteryLabel+"%");
@@ -66,7 +58,7 @@ export function vanPanel(root: HTMLElement, system: CabDoors, journey: Journey, 
     text(get("vanLoad"),power.load);
     text(get("vanSolar"),journey.requested ? "Retract solar" : "Deploy solar");
     text(get("vanDrive"),journey.motorOnline ? Math.round(journey.extension*100)+"% deployed" : "Drive offline");
-    for (const refresh of refreshers) refresh();
+    for (const refresh of rows) refresh();
   }
   return {update};
 }

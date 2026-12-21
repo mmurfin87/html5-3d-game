@@ -1,5 +1,4 @@
 import { roomAt } from "./thermal.ts";
-import { cabWindows } from "./doors.ts";
 import { wildlife } from "./wildlife.ts";
 import {radioAudio} from "./radioAudio.ts";
 import { roadRoughness, airLevels, locate, movingSkitter, nearbyVoice, type Listener, type Threat } from "./acoustics.ts";
@@ -363,16 +362,7 @@ function createMixer() {
       }
     }
 
-    let opening = outside ? 0 : openness;
-    cabWindows.forEach((pane,i) => {
-      if (!walker.doors.windows[i]) return;
-      const {gain, pan} = locate(ear, pane, 2.8);
-      if (gain * 0.55 > opening) {
-        opening = gain * 0.55;
-        doorway = pan;
-      }
-    });
-    openness = Math.max(openness, opening);
+    const opening = outside ? 0 : openness;
     storm.frequency.setTargetAtTime((glass ? 960 : 430) + openness * 15000, now, 0.09);
     shelter.gain.setTargetAtTime(0.68 + openness * 0.32, now, 0.09);
     let charge = 0;

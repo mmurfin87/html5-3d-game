@@ -427,12 +427,11 @@
       #vanPower strong {color:#f1faff;font:bold clamp(13px,4vw,19px) monospace;white-space:nowrap}
       #vanPower meter {grid-column:1/-1;width:100%;height:12px;accent-color:#87e6cb}
       #vanRuntime {color:#87e6cb}
-      #vanPanel .vanHeading,#vanModes,#vanWindows {display:flex;gap:6px;align-items:center}
+      #vanPanel .vanHeading,#vanModes {display:flex;gap:6px;align-items:center}
       #vanPanel .vanHeading {margin-top:12px;justify-content:space-between}
       #vanModes button:last-child {border-color:#f3a470;color:#ffc699}
       #vanPanel .entry {display:grid;grid-template-columns:1fr repeat(3,20%);gap:4px;align-items:center;padding:9px 0;border-bottom:1px solid #30515b;font-size:14px}
       #vanPanel .entry button {padding:4px 1px}
-      #vanWindows button {flex:1}
       #vanDoors {margin-bottom:8px}
       @media(max-width:395px) {
         #vanPanel button {font-size:12px}
@@ -1048,8 +1047,6 @@
         <div class="vanHeading"><h3>Doors</h3><div id="vanModes"></div></div>
         <div id="vanDoors"></div>
         <small>Choose Manual to open or close a door. Lockdown closes all three when clear.</small>
-        <h3>Cab windows</h3>
-        <div id="vanWindows"></div>
       </section>
       <fieldset id="locks" hidden>
         <div id="doorDecks" role="group" aria-label="Deck"></div>

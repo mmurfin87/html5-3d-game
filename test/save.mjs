@@ -362,14 +362,12 @@ test("manual door commands survive saves and older lock-only journeys decode", (
   assert.deepEqual(decode(JSON.stringify(save)).manualDoors, []);
 });
 
-test("cab windows save independently and older games load with both shut", () => {
-  const walker = new Walker({...spawn});
-  walker.doors.windows[1] = true;
-  const state = snapshot(walker);
-  assert.deepEqual(decode(JSON.stringify(state)).windows, [false, true]);
-  delete state.windows;
-  assert.deepEqual(decode(JSON.stringify(state)).windows, [false, false]);
-  assert.throws(() => decode(JSON.stringify({...state, windows: [false, 1]})));
+test("legacy open cab windows are discarded without affecting door settings", () => {
+  const state = snapshot();
+  assert.ok(!Object.hasOwn(state, "windows"));
+  const loaded = decode(JSON.stringify({...state, windows:[true,true], manualDoors:[{name:"Port",open:true}]}));
+  assert.ok(!Object.hasOwn(loaded, "windows"));
+  assert.deepEqual(loaded.manualDoors,[{name:"Port",open:true}]);
 });
 
 test("map facing survives saves and earlier saves default to forward",()=>{

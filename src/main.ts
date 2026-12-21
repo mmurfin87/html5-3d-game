@@ -1180,7 +1180,6 @@ const management=menu(new LocalStore(),walker,
     walker.stamina=save.stamina;
     walker.exhausted=save.exhausted;
     walker.recoveryDelay=save.recoveryDelay;
-    walker.doors.windows = [...save.windows];
     for (const door of walker.doors.leaves) {
       const manual = save.manualDoors.find(d => d.name === door.name);
       door.setMode(manual ? "Manual" : "Auto");

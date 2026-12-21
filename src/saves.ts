@@ -80,7 +80,6 @@ export function capture(
     ...(dogs ? { dogs } : {}),
     player: { ...w.p },
     route: w.route ? structuredClone(w.route) : null,
-    windows: [...w.doors.windows],
     manualDoors: w.doors.leaves.filter(d => d.mode === "Manual")
       .map(d => ({name: d.name, open: d.manualOpen})),
     stamina: w.stamina,
@@ -193,15 +192,15 @@ function restoreMap(s:Save) {
 }
 
 export function decode(raw: string): Save {
-  const s: Save & {locks?:string[]} = JSON.parse(raw);
+  const s: Save & {locks?:string[]; windows?:unknown} = JSON.parse(raw);
   check(s?.version === 1 && within(s.savedAt, 0, 8.64e15));
   if(s.flock!==undefined) check(validFlock(s.flock));
   if(s.dogs!==undefined) check(validPack(s.dogs));
   const { journey: j, settings: v, player: p } = s;
   const locks = s.locks === undefined ? [] : s.locks;
   check(Array.isArray(locks) && locks.every(name => entrances.some(d => d.name === name)));
-  if (!Object.hasOwn(s, "windows")) s.windows = [false, false];
-  check(Array.isArray(s.windows) && s.windows.length === 2 && s.windows.every(v => typeof v === "boolean"));
+  // Older saves recorded the two opening cab panes.
+  delete s.windows;
   if (!Object.hasOwn(s, "manualDoors")) s.manualDoors = [];
   check(Array.isArray(s.manualDoors) && s.manualDoors.every(d =>
     typeof d?.open === "boolean" && entrances.some(e => e.name === d.name) && !locks.includes(d.name)));

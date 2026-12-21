@@ -66,7 +66,7 @@ Engineering shows stored energy, solar generation, live demand and estimated gam
 
 **Room temperatures**
 
-Read the temperature beside your location or check all five rooms in Engineering. Storage is the main Cockpit deck behind the cab. Sun warms the glass, driving warms Engineering and open windows and doors let heat escape. The insulated Habitat cools slowly. The greenhouse can get hot in sunlight and cool rapidly after sunset.
+Read the temperature beside your location or check all five rooms in Engineering. Storage is the main Cockpit deck behind the cab. Sun warms the glass, driving warms Engineering and open doors let heat escape. The insulated Habitat cools slowly. The greenhouse can get hot in sunlight and cool rapidly after sunset.
 
 Each room has a wall thermostat. Turn **TEMP** to set 5–30°C and **MODE** to select Auto, Heat, Cool or Off. Drag with a mouse or touch, or tap or press **E** to step through settings. Flip **VENT** to open or close the room vent. Select the display for full controls and diagnostics. With a weapon equipped, aim at a control and press **E**.
 
@@ -88,7 +88,7 @@ Each sliding door has a rotating brass thumbturn on the frame. A small window in
 
 Click or tap the raised cockpit keys from close by in top-down or first-person view. With mouse look active, aim the white dot and click. Press Esc for a free cursor. Click an instrument screen for the full popup. Green keys indicate active settings and gray keys are unavailable.
 
-- On the Survivor console, **SOLAR** deploys or retracts the solar panels. Press **LOCKDOWN** to switch every door to Manual and close it. Occupied doors close once clear. Press again to close any reopened doors. The truck display counts Manual and open doors separately and opens a security map. The camper display opens a single panel with live power readings, solar controls, three door rows and both cab windows. Select **Manual** on a row to operate that door, or **All auto** to restore automatic operation.
+- On the Survivor console, **SOLAR** deploys or retracts the solar panels. Press **LOCKDOWN** to switch every door to Manual and close it. Occupied doors close once clear. Press again to close any reopened doors. The truck display counts Manual and open doors separately and opens a security map. The camper display opens a single panel with live power readings, solar controls and three door rows. Select **Manual** on a row to operate that door, or **All auto** to restore automatic operation.
 - On the center console, raise **STEPS** before engaging **PILOT** on a road. Green rocker lights indicate an active request and amber indicates an unavailable control. Turn the **KM/H** knob by dragging with a mouse or touch. Tap or press **E** to step the setting (reverses at either limit). Read the set speed beside the knob. Use **STOP** for an emergency stop. Drag the joystick with a free cursor.
 - On the left console, **LIGHTS** cycles the headlights and **CAB** cycles Off, White and Red. Press **B** while seated to cycle the same selector. Red dims the instruments for night driving.
 - On the overhead radio, drag **TUNE** to select channels 1–10 and **VOL** to adjust radio volume from 0–100%. Click, tap or press **E** to advance one channel or step the volume by 5%. Volume reverses direction at either limit. The six lower presets select channels 1–6. The red key mutes sound. The smaller right dials adjust squelch and the key between them toggles adaptive squelch.

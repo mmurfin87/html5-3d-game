@@ -21,7 +21,7 @@ export function roomAt(p: Position): Room | undefined {
 // Effective heat capacity (kWh/K), insulated shell loss (kW/K), fixed
 // glazing (m²) and effective solar transmission including shade and angle.
 const shell = {
-  Cab:         {capacity:.52, loss:.085, glass:24, sun:.13},
+  Cab:         {capacity:.52, loss:.085, glass:19.6, sun:.13},
   Engineering: {capacity:1.3, loss:.18, glass:2, sun:.02},
   Storage:     {capacity:3.6, loss:.42, glass:15, sun:.06},
   Habitat:     {capacity:3.8, loss:.14, glass:0, sun:.09},
@@ -69,7 +69,6 @@ export function advanceRooms(t: Readings, frost: Readings, hull: ReturnType<type
       flow[room] += door.open*draft*.82*(outside-t[room]);
     }
   }
-  for (const open of doors.windows) if (open) flow.Cab += draft*.32*(outside-t.Cab);
   for (const room of rooms) {
     t[room] += (flow[room]+conditioning[room])*seconds/secondsPerHour/shell[room].capacity;
     // Edge seals are colder than the centre. Sun warms the pane before the room.
