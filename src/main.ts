@@ -1134,7 +1134,7 @@ function render() {
   cctv.update();
   el("cameras").hidden=compact;
   const nearMonitor=!compact && !overview && (cabUI.seated || (d===0 && z<-7.5 && x<.5 && x>=-3.5));
-  const feeds=cctv.pending(camera,nearMonitor,movedThisFrame);
+  const feeds=cctv.pending(camera,nearMonitor,movedThisFrame || (blendSeat>0 && blendSeat<1));
   function captureFeeds(){
     for(const r of feeds){
       sky(journey.hour,r.lens,weather,0,roadRotation);

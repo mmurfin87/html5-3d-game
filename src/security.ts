@@ -11,7 +11,7 @@ const tourMs=8000;
 
 function receiver(overhead:T.Group,side:number) {
   const lens=new T.PerspectiveCamera(74,16/9,.04,260);
-  const target=new T.WebGLRenderTarget(960,540);
+  const target=new T.WebGLRenderTarget(192,108);
   const monitor=new T.Group();
   overhead.add(monitor);
   monitor.position.set(-1.435+.4*side,1.435,-9.29);
@@ -319,6 +319,10 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
     lens.rotation.set(0,0,0);
     lens.near=.04;
     lens.fov=74;
+    // Downward previews only need nearby geometry. Keep the sky and
+    // distant objects in range for rear, greenhouse and roof views.
+    const downward=r.index===0 || (r.index>=3 && r.index<roofIndex);
+    lens.far=!panel.open && downward ? 24 : 260;
     const online=channels[r.index].aim(lens,r.mode==="Motion"?latest?.partner:undefined);
     lens.updateProjectionMatrix();
     if(online!==r.online){
@@ -327,21 +331,30 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
       if(r===active)sync();
     }
     if(online){
-      const preview=!panel.open && Number(mode.value)>0;
-      r.target.setSize(preview?320:960,preview?180:540);
+      r.target.setSize(panel.open?960:192,panel.open?540:108);
     }
     return online;
   }
-  function pending(camera:T.PerspectiveCamera,near:boolean,moving:boolean){
-    if(panel.open || Number(mode.value)===0)
-      return receivers.filter(r=>due(r,camera,near));
-    // Never stack two full scene passes on a doorway frame. Keep the last
-    // snapshots during a walk and refresh the oldest visible one first.
-    if(!near || moving)return [];
-    const [a,b]=receivers;
-    const first=a.next<=b.next?a:b, second=first===a?b:a;
-    if(due(first,camera,true))return [first];
-    return due(second,camera,true)?[second]:[];
+  let resumeAt=0;
+  let preferred=0;
+  function pending(camera:T.PerspectiveCamera,near:boolean,moving:boolean,now=performance.now()){
+    if(panel.open)return due(active,camera,near)?[active]:[];
+    if(!near)return [];
+    const live=Number(mode.value)===0;
+    if(!live && moving){
+      resumeAt=now+250;
+      return [];
+    }
+    if(!live && now<resumeAt)return [];
+    // Separate expensive scene passes even when both screens become
+    // visible together. Live previews alternate every frame.
+    for(const r of [receivers[preferred],receivers[1-preferred]]){
+      if(!due(r,camera,true))continue;
+      preferred=1-r.side;
+      resumeAt=now+200;
+      return [r];
+    }
+    return [];
   }
   return {receivers,panel,select,activity,weatherAlert,update,due,pending,
     setMode(r:Receiver,mode:Mode=modes[(modes.indexOf(r.mode)+1)%modes.length]){
