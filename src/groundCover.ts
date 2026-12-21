@@ -98,6 +98,7 @@ export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTextur
       if(land) {
         shader.uniforms.heights={value:land.samples};
         shader.uniforms.toMap={value:land.toMap};
+        shader.uniforms.gridOrigin={value:land.gridOrigin};
       }
       shader.uniforms.snow={value:snow};
       shader.uniforms.grain={value:grain};

@@ -1,11 +1,12 @@
 import * as T from "three";
 
-const columns = 385, spacing = 75;
-const eastOrigin = 160;
+const spacing = 75;
+const standardGrid={columns:385,rows:465,eastOrigin:160,southOrigin:304};
+export const floridaGrid={columns:705,rows:865,eastOrigin:320,southOrigin:608};
 
-export function elevationGrid(buffer: ArrayBuffer, southOrigin=304) {
-  const rows=southOrigin+161;
-  if (buffer.byteLength !== columns*rows*2) throw new Error("Incomplete Beatty elevation grid or city map");
+export function elevationGrid(buffer: ArrayBuffer, grid=standardGrid) {
+  const {columns,rows,eastOrigin,southOrigin}=grid;
+  if (buffer.byteLength !== columns*rows*2) throw new Error("Incomplete elevation grid");
   const heights = new Uint16Array(buffer);
   function elevation(east: number, south: number) {
     const x = T.MathUtils.clamp(east/spacing+eastOrigin,0,columns-1);
@@ -14,7 +15,7 @@ export function elevationGrid(buffer: ArrayBuffer, southOrigin=304) {
     const at = (row:number) => T.MathUtils.lerp(heights[row*columns+i],heights[row*columns+i+1],x-i);
     return T.MathUtils.lerp(at(j),at(j+1),z-j);
   }
-  return {heights,elevation,rows,southOrigin};
+  return {heights,elevation,...grid};
 }
 
 const step = spacing/1.8;
@@ -22,8 +23,8 @@ export type Land = ReturnType<typeof landscape>;
 
 // The plane's index buffer divides each square along its NE–SW diagonal.
 // Use the same two planes for everything resting on the mesh.
-export function landscape(buffer:ArrayBuffer,color=0xb59a78,origin=304) {
-  const {heights,rows,southOrigin}=elevationGrid(buffer,origin);
+export function landscape(buffer:ArrayBuffer,color=0xb59a78,grid=standardGrid) {
+  const {heights,columns,rows,eastOrigin,southOrigin}=elevationGrid(buffer,grid);
   const y=(i:number,j:number)=>(heights[j*columns+i]-heights[southOrigin*columns+eastOrigin])/1.8;
   function height(x:number,z:number) {
     const u=T.MathUtils.clamp(x/step+eastOrigin,0,columns-1);
@@ -81,7 +82,7 @@ export function landscape(buffer:ArrayBuffer,color=0xb59a78,origin=304) {
     const amount=T.MathUtils.smoothstep(depth,0,.035);
     for(const [color,base] of surfaces) color.copy(base).lerp(snow,amount);
   }
-  return {height,mesh,samples,toMap:new T.Matrix4(),surfaces,snowCover};
+  return {height,mesh,samples,gridOrigin:new T.Vector2(eastOrigin,southOrigin),toMap:new T.Matrix4(),surfaces,snowCover};
 }
 
 export async function loadLandscape(region:"beatty"|"orlando"|"breckenridge"="beatty") {
@@ -90,7 +91,7 @@ export async function loadLandscape(region:"beatty"|"orlando"|"breckenridge"="be
     : new URL("./beatty-dem.bin",import.meta.url);
   const response=await fetch(url);
   if(!response.ok) throw new Error(response.statusText);
-  return landscape(await response.arrayBuffer(),region==="orlando"?0x799255:region==="breckenridge"?0x61704c:undefined,region==="orlando"?560:304);
+  return landscape(await response.arrayBuffer(),region==="orlando"?0x799255:region==="breckenridge"?0x61704c:undefined,region==="orlando"?floridaGrid:standardGrid);
 }
 
 // Cut each OSM triangle at every grid edge and diagonal it crosses. Merely
@@ -136,9 +137,10 @@ export function drape(source:T.BufferGeometry, transform:T.Matrix4, height:Land[
 export const snowTerrainGLSL=`
   uniform sampler2D heights;
   uniform mat4 toMap;
+  uniform vec2 gridOrigin;
   float landY(vec2 p) {
     ivec2 size=textureSize(heights,0);
-    vec2 uv=clamp(p/${step}+vec2(${eastOrigin},size.y-161),vec2(0.),vec2(size-1));
+    vec2 uv=clamp(p/${step}+gridOrigin,vec2(0.),vec2(size-1));
     ivec2 i=min(ivec2(uv),size-2);
     vec2 f=uv-vec2(i);
     float a=texelFetch(heights,i+ivec2(1,0),0).r;

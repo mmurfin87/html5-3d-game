@@ -212,7 +212,9 @@ Each per-frame value includes mean, 95th percentile and peak. Simulation include
 
 Use **Menu → Map → Start drive**. Save before changing maps. The Florida starts share three local slots, Breckenridge has its own three, and the original highway and Beatty retain their existing slots.
 
-- [Kissimmee to Orlando](https://mmurfin87.github.io/html5-3d-game/?route=orlando) starts on Broadway Avenue in Kissimmee and follows a 30.9 km northbound route via the Orange Blossom Trail, Osceola Parkway and Orange Avenue to downtown Orlando. The map table cycles between Kissimmee, downtown Orlando and the full corridor.
+- [Kissimmee to Orlando](https://mmurfin87.github.io/html5-3d-game/?route=orlando) starts on Broadway Avenue in Kissimmee and follows a 30.9 km northbound route via the Orange Blossom Trail, Osceola Parkway and Orange Avenue to downtown Orlando. The map table cycles between Kissimmee, St. Cloud, downtown Orlando and the regional overview.
+- [St. Cloud](https://mmurfin87.github.io/html5-3d-game/?route=orlando&start=stcloud) approaches New York Avenue eastbound on US 192 (13th Street).
+- [I-4 east](https://mmurfin87.github.io/html5-3d-game/?route=orlando&start=i4) and [Florida’s Turnpike north](https://mmurfin87.github.io/html5-3d-game/?route=orlando&start=turnpike) start on the local freeway sections. Both directions and connecting ramps are mapped. Overpasses still render at ground level.
 - [Downtown Orlando](https://mmurfin87.github.io/html5-3d-game/?route=orlando&start=downtown) starts on the same route about 1.8 km before its northern endpoint, approaching the skyline and Lake Eola.
 - [Breckenridge](https://mmurfin87.github.io/html5-3d-game/?route=breckenridge) follows Main Street through town. Select a destination on Ski Hill Road to head into the mountains.
 

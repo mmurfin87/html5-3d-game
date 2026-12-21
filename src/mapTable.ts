@@ -1,4 +1,4 @@
-import {buildings,city,downtownStart,region as mapId,place as mapName,mainWay} from "./region.ts";
+import {buildings,city,floridaStart,region as mapId,place as mapName,mainWay} from "./region.ts";
 import * as T from "three";
 import { activeRoute,clearRoute,selectDestination,onRoad,terrain,blocks, roads, closestRoad, viewAt, length, type Alignment } from "./route.ts";
 import type { Journey } from "./power.ts";
@@ -10,8 +10,9 @@ function centered(lon:number,lat:number,scale:number) {
   const factor=111195/1.8*scale;
   return {scale,x:256-(lat-y)*factor,y:147-(lon-x)*factor*Math.cos(y*Math.PI/180)};
 }
-const region=florida ? centered(-81.388,28.421,.028) : city ? centered(-106.053,39.48,.121) : {scale:.039,x:139,y:155};
+const region=florida ? centered(-81.3975,28.385,.0114) : city ? centered(-106.053,39.48,.121) : {scale:.039,x:139,y:155};
 export const town=florida ? centered(-81.4065,28.296,.21) : city ? centered(-106.046,39.481,.235) : {scale:.218,x:-447,y:192};
+const cloud=centered(-81.2836,28.248,.21);
 const downtown=centered(-81.376,28.542,.235);
 type Sheet=typeof region;
 function paper(p:T.Vector3,sheet:Sheet) {
@@ -237,9 +238,10 @@ function chart(beatty: boolean,sheet=region) {
       }
     }
     for(const r of [...roads].reverse()) {
-      const major=r.index<2 || ["primary","secondary","tertiary"].includes(r.kind);
-      const color=r.index===0 ? "#a43721" : major ? ink : r.kind==="track" ? "#98754b" : "#486566";
-      const width=detail ? (major ? 4 : 1.7) : (major ? 2.6 : .85);
+      const highway=r.kind==="motorway" || r.kind==="trunk";
+      const major=highway || r.index<2 || ["primary","secondary","tertiary"].includes(r.kind);
+      const color=r.index===0 ? "#a43721" : highway ? "#236076" : major ? ink : r.kind==="track" ? "#98754b" : "#486566";
+      const width=detail ? (major ? 4 : 1.7) : (florida ? (highway || r.index===0 ? 2 : .45) : major ? 2.6 : .85);
       road(r.samples.map(p=>paper(p,sheet)),color,width);
     }
     if(detail) {
@@ -279,10 +281,14 @@ function chart(beatty: boolean,sheet=region) {
     c.restore();
     if(city) {
       if(!detail && florida) {
-        label("Kissimmee",25,87,13);
-        label("Orlando",404,202,13);
+        label("Kissimmee",122,131,13);
+        label("Orlando",374,163,13);
+        label("St. Cloud",92,230,13);
+        label("I-4",270,78,12);
+        label("Turnpike",315,94,12);
       } else if(detail && florida) {
         if(sheet===town) label("Broadway Ave",145,142,12);
+        else if(sheet===cloud) label("13th Street",233,122,12);
         else label("Lake Eola",254,189,12);
       } else if(!florida) label("Main Street",148,178,12);
     } else if(detail) {
@@ -297,7 +303,7 @@ function chart(beatty: boolean,sheet=region) {
       label("US 95",66,162,14);
     }
   } else road([marker(0,false),{x:472,y:152}],"#a43721",8);
-  const title=florida && detail ? (sheet===town?"Kissimmee, FL":"Downtown Orlando, FL") : mapName;
+  const title=florida && detail ? (sheet===town?"Kissimmee, FL":sheet===cloud?"St. Cloud, FL":"Downtown Orlando, FL") : mapName;
   label(city?title.toUpperCase():beatty?(detail?"BEATTY  /  STREETS":"BEATTY, NV"):"HIGHWAY  /  5 KM",22,36,19);
   label("N →",440,37,21);
   c.fillStyle=ink;
@@ -358,15 +364,15 @@ export function mapTable(width:number,depth:number,beatty:boolean) {
   camera.position.set(0,-.55,1);
   camera.lookAt(0,0,0);
   let renderer:T.WebGLRenderer|undefined;
-  let sheet=florida ? (downtownStart?downtown:town) : region;
+  let sheet=florida ? (floridaStart==="downtown"?downtown:floridaStart==="stcloud"?cloud:floridaStart?region:town) : region;
   const zoom=document.querySelector<HTMLButtonElement>("#townMap")!;
   zoom.hidden=!beatty;
   const overview=face.material.map;
-  const sheets=florida ? [region,town,downtown] : [region,town];
+  const sheets=florida ? [region,town,cloud,downtown] : [region,town];
   const textures=new Map([[region,overview]]);
   function zoomLabel(){
     zoom.textContent=sheet===region ? (florida?"Kissimmee":"Town streets") :
-      florida && sheet===town ? "Downtown Orlando" : "Region";
+      florida && sheet===town ? "St. Cloud" : florida && sheet===cloud ? "Downtown Orlando" : "Region";
   }
   zoomLabel();
   zoom.onclick=()=>{

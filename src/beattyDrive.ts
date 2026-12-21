@@ -53,15 +53,23 @@ function townStreets(tile:T.Group) {
   for(const [color,batch] of surfaces) {
     tile.add(new T.Mesh(mergeGeometries(batch),new T.MeshLambertMaterial({color})));
   }
-  for(const kind of ["trunk","primary","secondary","tertiary","residential","service","track"]) {
+  for(const kind of ["motorway","trunk","primary","secondary","tertiary","residential","service","track"]) {
     const surfaces=roads.slice(2).filter(r=>(r.kind==="unclassified"?"residential":r.kind.replace("_link",""))===kind);
     if(!surfaces.length) continue;
-    const color=kind==="track"?0xa68359:kind==="service"?0x91857c:kind==="secondary"?0x655f60:0x807878;
-    const y=kind==="track"?.006:kind==="service"?.01:kind==="secondary"?.018:.014;
+    const freeway=kind==="motorway";
+    const color=freeway?0x57565a:kind==="track"?0xa68359:kind==="service"?0x91857c:kind==="secondary"?0x655f60:0x807878;
+    const y=freeway?.024:kind==="track"?.006:kind==="service"?.01:kind==="secondary"?.018:.014;
     const strips=surfaces.map(r=>strip(r.curve,0,r.width,y,color));
     const merged=new T.Mesh(mergeGeometries(strips.map(s=>s.geometry)),strips[0].material);
     merged.receiveShadow=true;
     tile.add(merged);
+    for(const r of surfaces) {
+      if(!freeway && !r.name.startsWith("US 192 ")) continue;
+      if(r.kind.endsWith("_link")) continue;
+      const edge=r.width/2-.45;
+      tile.add(strip(r.curve,-edge,.14,y+.012,0xe7b644),
+        strip(r.curve,edge,.14,y+.012,0xeee5cf));
+    }
   }
 }
 

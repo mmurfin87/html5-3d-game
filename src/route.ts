@@ -102,8 +102,8 @@ export function viewAt(distance:number, airportRoad=false, alignment:Alignment={
 export const roads=[mainWay,spurWay,...streets].map((way,index)=>{
   const curve=index===0 ? mainRoad : index===1 ? branch : path(way.points);
   const kind=way.tags.highway;
-  const width=city ? (index===0 ? 12 : kind==="residential" ? 7 : 9) : index===0 ? 21 : kind==="track" ? 10 : kind==="service" ? 11 : ["primary","secondary"].includes(kind) ? 17 : 15;
-  const name=index===0 ? mainName : way.tags.name || (kind==="track" ? "Dirt track" : "Service road");
+  const width=city ? (index===0 ? 12 : kind==="motorway" ? 10 : kind==="motorway_link" ? 6 : kind==="residential" ? 7 : 9) : index===0 ? 21 : kind==="track" ? 10 : kind==="service" ? 11 : ["primary","secondary"].includes(kind) ? 17 : 15;
+  const name=index===0 ? mainName : way.tags.name || (kind.endsWith("_link") ? "Ramp" : kind==="track" ? "Dirt track" : "Service road");
   const samples=curve.getSpacedPoints(Math.max(2,Math.ceil(curve.getLength()/3)));
   const key=!city && index===0 ? "us95" : !city && index===1 ? "airport" : way.id+"@"+way.points[0][0]+"@"+way.points[way.points.length-1][0];
   return {curve,index,key,way,kind,width,name,samples,bounds:new T.Box3().setFromPoints(samples)};
@@ -420,4 +420,18 @@ export function roadMotion(previous:ReturnType<typeof roadFrame>, j:Journey, bea
     current.multiply(new T.Matrix4().makeTranslation(0,0,delta));
   }
   return current.multiply(previous.view.clone().invert());
+}
+
+export function floridaEntry(start:string) {
+  if(start==="downtown") return {street:0,distance:length-975};
+  const name=start==="stcloud" ? "US 192 E" : start==="i4" ? "I-4 E" : "Florida's Turnpike N";
+  const road=roads.find(r=>r.name===name)!;
+  let distance=road.curve.getLength()/2;
+  if(start==="stcloud"){
+    // Approach New York Avenue on 13th Street.
+    const points=road.way.points, i=points.findIndex(p=>p[0]==="617508853");
+    const lengths=road.curve.getLengths();
+    distance=lengths[Math.round(i*(lengths.length-1)/(points.length-1))]-180;
+  }
+  return {street:road.index,distance};
 }

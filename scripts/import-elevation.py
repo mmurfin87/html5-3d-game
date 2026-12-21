@@ -11,14 +11,16 @@ import rasterio
 cache = Path(sys.argv[1])
 cache.mkdir(exist_ok=True, parents=True)
 # Same east/south projection and origin as route.ts. Sample every 75 m.
-x = np.arange(-160, 225) * 75
 region = sys.argv[2] if len(sys.argv) > 2 else "beatty"
 west, north, origin = {
     "beatty": (-116.7572303, 36.855918, 304),
     "breckenridge": (-106.0418552, 39.4712264, 304),
-    "orlando": (-81.4078027, 28.291974, 560),
+    "orlando": (-81.4078027, 28.291974, 608),
 }[region]
-z = np.arange(-origin, 161) * 75
+# Include the western I-4 approach and the Turnpike south of St. Cloud.
+east_origin = 320 if region == "orlando" else 160
+x = np.arange(-east_origin, east_origin + 65) * 75
+z = np.arange(-origin, 257 if region == "orlando" else 161) * 75
 lon = west + x / (111195 * np.cos(np.radians(north)))
 lat = north - z / 111195
 grid = np.full((len(z), len(x)), np.nan)
@@ -46,5 +48,5 @@ for lat0 in np.unique(np.floor(lat).astype(int)):
                 (1 - a) * data[j, i] + a * data[j, i + 1]
             ) + b * ((1 - a) * data[j + 1, i] + a * data[j + 1, i + 1])
 assert 0 < grid.min() < grid.max() < 5000
-print(grid.shape, grid.min(), grid.max(), grid[origin, 160])
+print(grid.shape, grid.min(), grid.max(), grid[origin, east_origin])
 np.rint(grid).astype("<u2").tofile(f"src/{region}-dem.bin")

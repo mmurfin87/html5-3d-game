@@ -157,7 +157,7 @@ function restoreMap(s:Save) {
     // on a single surviving segment before carrying over the old distance.
     const [id,start,end]=key.split("@");
     for(const road of roads) {
-      if(road.way.id!==id) continue;
+      if(road.way.id!==id && !(city && road.way.id.split("+").includes(id))) continue;
       const points=road.way.points;
       const a=points.findIndex(p=>p[0]===start), b=points.findIndex(p=>p[0]===end);
       if(a<0 || b<0 || a===b) continue;

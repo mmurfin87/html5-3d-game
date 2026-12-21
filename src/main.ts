@@ -1,4 +1,4 @@
-import {region,downtownStart} from "./region.ts";
+import {region,floridaStart,floridaStarts} from "./region.ts";
 import {roofCamera,tornadoTarget} from "./roofCamera.ts";
 import {security} from "./security.ts";
 import {loadLandscape} from "./relief.ts";
@@ -16,7 +16,7 @@ import { switchboard } from "./switchboard.ts";
 import {Obstacles} from "./obstacles.ts";
 import {highwayTileLength} from "./exterior.ts";
 import { modes } from "./doors.ts";
-import {length as routeLength,driveStep,routeSpeed,clearRoute,roadFrame,roadMotion} from "./route.ts";
+import {floridaEntry,driveStep,routeSpeed,clearRoute,roadFrame,roadMotion} from "./route.ts";
 import { Struggle } from "./struggle.ts";
 import { grabView } from "./grabView.ts";
 import { beattyDrive } from "./beattyDrive.ts";
@@ -88,14 +88,14 @@ renderer.shadowMap.type = T.BasicShadowMap;
 const cars:CarSurface[]=[], footprints:CarFootprint[]=[];
 const beatty = region!=="highway";
 const regionSelect=document.querySelector<HTMLSelectElement>("#region")!;
-regionSelect.value=downtownStart?"downtown":region;
+regionSelect.value=floridaStart || region;
 document.getElementById("startRegion")!.onclick=()=>{
   if(!confirm("Start a new drive here? Unsaved changes will be lost.")) return;
   const url=new URL(location.href);
   url.searchParams.delete("start");
-  if(regionSelect.value==="downtown") {
+  if(floridaStarts.includes(regionSelect.value)) {
     url.searchParams.set("route","orlando");
-    url.searchParams.set("start","downtown");
+    url.searchParams.set("start",regionSelect.value);
   } else if(regionSelect.value==="highway") url.searchParams.delete("route");
   else url.searchParams.set("route",regionSelect.value);
   location.assign(url.href);
@@ -114,7 +114,7 @@ const sky = atmosphere(scene,!!land),
 const tracks=new GroundTracks(footprints);
 const deposits=snowCover(scene,tracks,cars,land);
 const journey = new Journey();
-if(downtownStart) journey.distance=routeLength-975;
+if(floridaStart) Object.assign(journey,floridaEntry(floridaStart));
 // Fresh journeys are already underway. Loading replaces all four drive settings.
 journey.stepsRequestedUp = true;
 journey.stairLift = 1;

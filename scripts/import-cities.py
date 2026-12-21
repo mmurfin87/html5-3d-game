@@ -17,7 +17,7 @@ osm = importlib.import_module("import-beatty")
 CITIES = {
     "orlando": (
         "florida",
-        "-81.445,28.26,-81.34,28.57",
+        "-81.555,28.19,-81.24,28.58",
         (99499209, 5367573919),
         (611021677, 99515739),
     ),
@@ -100,6 +100,73 @@ def read(filename):
     return nodes, ways
 
 
+def florida_highways(nodes, ways):
+    """Join each one-way carriageway without losing junction node identities."""
+    groups = defaultdict(dict)
+    links = defaultdict(list)
+    for wid, (refs, tags) in ways.items():
+        kind = tags.get("highway", "")
+        if kind.endswith("_link"):
+            for node in refs:
+                links[node].append(wid)
+            continue
+        if kind == "motorway" and tags.get("ref") == "I 4":
+            name = "I-4"
+        elif kind == "motorway" and tags.get("name") == "Florida's Turnpike":
+            name = "Florida's Turnpike"
+        elif kind in ("motorway", "trunk") and "US 192" in tags.get("ref", "").split(
+            ";"
+        ):
+            name = "US 192"
+        else:
+            continue
+        if tags.get("oneway") != "yes":
+            raise ValueError(f"Check direction of {name} way {wid}")
+        for a, b in zip(refs, refs[1:]):
+            if a in nodes and b in nodes:
+                if a in groups[name]:
+                    raise ValueError(f"Branch on {name} at {a}")
+                groups[name][a] = (b, wid)
+    roads, used, ramps = [], set(), set()
+    for name in ("US 192", "I-4", "Florida's Turnpike"):
+        edges = groups[name]
+        starts = sorted(set(edges) - {b for b, _ in edges.values()})
+        if len(starts) != 2:
+            raise ValueError(f"Expected two connected carriageways on {name}")
+        for start in starts:
+            refs, ids = [start], []
+            while refs[-1] in edges:
+                b, wid = edges.pop(refs[-1])
+                refs.append(b)
+                if not ids or wid != ids[-1]:
+                    ids.append(wid)
+            used.update(ids)
+            # East/west for I-4 and US 192, north/south for the Turnpike.
+            axis = int(name == "Florida's Turnpike")
+            direction = ("EN" if nodes[refs[-1]][axis] > nodes[start][axis] else "WS")[
+                axis
+            ]
+            way = osm.road(ids, refs, nodes, ways)
+            way["tags"] = {
+                "name": name + " " + direction,
+                "oneway": "yes",
+                "highway": "trunk" if name == "US 192" else "motorway",
+                "ref": name if not axis else "SR 91",
+            }
+            roads.append(way)
+        if edges:
+            raise ValueError(f"Disconnected pieces of {name}")
+    # Collect chained ramp segments through each interchange. A geometric
+    # crossing without a shared OSM node never creates a turn.
+    stack = [int(p[0]) for road in roads for p in road["points"]]
+    while stack:
+        for wid in links[stack.pop()]:
+            if wid not in ramps:
+                ramps.add(wid)
+                stack.extend(ways[wid][0])
+    return roads, used, ramps
+
+
 def build(city, nodes, ways):
     florida = city == "orlando"
 
@@ -142,6 +209,8 @@ def build(city, nodes, ways):
                 and 28.287 < y < 28.305
                 or -81.383 < x < -81.369
                 and 28.535 < y < 28.55
+                or -81.291 < x < -81.276
+                and 28.241 < y < 28.254
             )
         return -106.055 < x < -106.038 and 39.472 < y < 39.489
 
@@ -158,16 +227,52 @@ def build(city, nodes, ways):
         )
 
     roads, buildings, layers = [], [], []
+    if florida:
+        roads, highways, ramps = florida_highways(nodes, ways)
     for wid, (refs, tags) in sorted(ways.items()):
+        if florida and wid in highways:
+            continue
+        # Feed the interchanges from arterial streets as well as US 192.
+        through = florida and (
+            wid in ramps
+            or tags.get("name")
+            in {
+                "West Osceola Parkway",
+                "East Osceola Parkway",
+                "Osceola Parkway",
+                "West Sand Lake Road",
+                "Sand Lake Road",
+                "West South Street",
+                "West Anderson Street",
+                "East South Street",
+                "East Anderson Street",
+                "West Robinson Street",
+                "East Robinson Street",
+                "West Colonial Drive",
+                "East Colonial Drive",
+                "West Michigan Street",
+                "West Kaley Street",
+                "West Gore Street",
+                "West Washington Street",
+                "West Central Boulevard",
+                "East Central Boulevard",
+                "New York Avenue",
+                "Pennsylvania Avenue",
+                "Old Canoe Creek Road",
+                "Canoe Creek Road",
+            }
+        )
         kind = tags.get("highway")
         if (
-            kind in STREETS
+            (kind in STREETS or (through and kind in ("motorway_link", "motorway")))
             and tags.get("area") != "yes"
             and tags.get("access") != "private"
         ):
             run = []
             for key in refs + [None]:
-                valid = key in nodes and (centre(*nodes[key]) or corridor(*nodes[key]))
+                valid = key in nodes and (
+                    through or centre(*nodes[key]) or corridor(*nodes[key])
+                )
                 if run and (not valid or frozenset((run[-1], key)) in used):
                     if len(run) > 1:
                         roads.append(osm.road([wid], run, nodes, ways))
@@ -178,6 +283,9 @@ def build(city, nodes, ways):
             continue
         x, y = nodes[refs[0]]
         water = tags.get("natural") == "water"
+        if florida and water:
+            # Keep downtown ponds and larger lakes across the full region.
+            water = len(refs) > 120 or (-81.445 < x < -81.34 and 28.26 < y < 28.57)
         if not centre(x, y) and not corridor(x, y) and not water:
             continue
         ring = [nodes[k] for k in refs]
