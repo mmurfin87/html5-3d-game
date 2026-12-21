@@ -76,7 +76,7 @@ export function splineRun(run:Segment[],project:Projection){
       if(arc[mid]<=d) l=mid; else h=mid;
     }
     const f=arc[h]===arc[l]?0:(d-arc[l])/(arc[h]-arc[l]);
-    return (lo+l+f)/div;
+    return (lo+l+T.MathUtils.clamp(f,0,1))/div;
   }
   return {from,end,curve,parameter,min:arc[0],max:arc.at(-1)!};
 }

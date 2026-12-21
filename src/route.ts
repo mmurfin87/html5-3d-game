@@ -205,8 +205,8 @@ function locate(j:Journey, previous:number, p:T.Vector3, heading:number) {
     heading-=Math.atan2(transform.elements[8],transform.elements[0]);
     lap+=seam;
   }
-  const current=j.street || (j.airportRoad ? 1 : 0);
-  const sameLevel=grades.size ? localRoad(p,current,pavementLift(current,previous)) : undefined;
+  const current=alignedRoad(j);
+  const sameLevel=grades.size ? localRoad(p,current,pavementLift(current,previous-j.spurOrigin)) : undefined;
   const hit=sameLevel && sameLevel.gap<23 ? sameLevel : closestRoad(p,current);
   const curve=roads[hit.index].curve;
   const t=hit.index ? hit.t : Math.min(hit.t,1-1e-10);
@@ -232,9 +232,14 @@ export function laneCenter(index:number,distance:number){
 function center(j:Journey,beatty:boolean) {
   return !beatty && j.lateral < -14 ? -28 : 0;
 }
+// Legacy saves encode the second road as street zero plus airportRoad.
+export function alignedRoad(j:Journey){
+  return j.street || (j.airportRoad ? 1 : 0);
+}
 export function onRoad(j:Journey,beatty:boolean) {
-  const index=j.street || (j.airportRoad ? 1 : 0);
-  const section=grades.get(index)?.sections.find(s=>s.a<=j.distance && j.distance<=s.b);
+  const index=alignedRoad(j);
+  const at=j.distance-j.spurOrigin;
+  const section=grades.get(index)?.sections.find(s=>s.a<=at && at<=s.b);
   return Math.hypot(j.longitudinal,j.lateral-center(j,beatty))<=(section ? halfWidth(section.lanes) : roads[index].width/2);
 }
 
@@ -291,7 +296,7 @@ type Guidance={
 const guidance=new WeakMap<Journey,Guidance>();
 
 function routeStart(j:Journey,beatty:boolean) {
-  const road=beatty ? j.street || (j.airportRoad ? 1 : 0) : 0;
+  const road=beatty ? alignedRoad(j) : 0;
   const at=(city ? j.distance : T.MathUtils.euclideanModulo(j.distance,beatty ? length : straightLength))-(beatty ? j.spurOrigin : 0);
   return {road,at:T.MathUtils.clamp(at,0,roads[road].curve.getLength())};
 }
@@ -366,7 +371,7 @@ export function activeRoute(j:Journey,beatty:boolean) {
   if(j.destinationRoad<0) return;
   const state=guidance.get(j);
   if(state && state.goal.road===j.destinationRoad && state.goal.at===j.destinationAt &&
-     state.distance===j.distance && state.road===(j.street || (j.airportRoad ? 1 : 0))) return state;
+     state.distance===j.distance && state.road===alignedRoad(j)) return state;
   const arrived=j.arrived;
   const rebuilt=selectDestination(j,beatty,{road:j.destinationRoad,at:j.destinationAt});
   j.arrived=arrived;
@@ -399,7 +404,7 @@ function follow(j:Journey, beatty:boolean, travel:number, camper:boolean, blocke
   // Blend from the actual start pose when resuming on a shoulder or facing back.
   const blend=Math.min(1,next/Math.min(12,plan.total || 1));
   if(camper && beatty && grades.size){
-    const lane=laneCenter(j.street,j.distance);
+    const lane=laneCenter(alignedRoad(j),j.distance-j.spurOrigin);
     state.offset=T.MathUtils.lerp(state.offset,lane,Math.min(1,travel*.16));
     const offset=state.offset*blend;
     p.x+=Math.cos(heading)*offset;
@@ -434,7 +439,7 @@ function follow(j:Journey, beatty:boolean, travel:number, camper:boolean, blocke
     j.arrived=true;
   }
   state.distance=j.distance;
-  state.road=j.street || (j.airportRoad ? 1 : 0);
+  state.road=alignedRoad(j);
   return next-progress;
 }
 
@@ -459,7 +464,7 @@ export function driveStep(j:Journey,previous:number,beatty:boolean,obstacles?:im
   const before=obstacles?.semi ? poseAt(j,previous,beatty) : undefined;
   const blocked=(p:T.Vector3,heading:number)=>{
     if(!obstacles) return false;
-    const floor=pavementLift(j.street,j.distance);
+    const floor=pavementLift(alignedRoad(j),j.distance-j.spurOrigin);
     const bend=before ? articulate(before,{p,heading},j.trailerAngle,obstacles.scale) : 0;
     const free=obstacles.clearance(p.x,p.z,heading,floor,bend);
     if(Math.abs(bend)<=maxBend && free>=obstacles.vehicleHeight && !obstacles.blocked(p.x,p.z,heading,bend)){
@@ -478,7 +483,7 @@ export function driveStep(j:Journey,previous:number,beatty:boolean,obstacles?:im
     // Ease onto the selected centerline, then follow its exact tangent.
     const {lateral,longitudinal,yaw}=j;
     const fraction=Math.min(1,Math.abs(travel)*.16);
-    const target=obstacles?.camper && beatty ? laneCenter(j.street,j.distance) : center(j,beatty);
+    const target=obstacles?.camper && beatty ? laneCenter(alignedRoad(j),j.distance-j.spurOrigin) : center(j,beatty);
     j.lateral=T.MathUtils.lerp(lateral,target,fraction);
     j.longitudinal*=1-fraction;
     j.yaw*=1-fraction;
@@ -517,7 +522,7 @@ export function driveStep(j:Journey,previous:number,beatty:boolean,obstacles?:im
 export function limitSpur(j: import("./power.ts").Journey, previous: number) {
   if (!city && !j.airportRoad && !j.street) return;
   const start = (city ? 0 : Math.floor(previous/length)*length)+j.spurOrigin;
-  const end = start + roads[j.street || (j.airportRoad ? 1 : 0)].curve.getLength();
+  const end = start + roads[alignedRoad(j)].curve.getLength();
   const bounded = T.MathUtils.clamp(j.distance,start,end);
   if (bounded !== j.distance) {
     j.odometer -= Math.abs(j.distance-bounded);

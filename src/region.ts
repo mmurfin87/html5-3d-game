@@ -1,24 +1,25 @@
 // Keep the original highway and Beatty save namespace compatible. Load
 // only the selected street network, including when running offline tests.
 const requested = new URLSearchParams(globalThis.location?.search).get("route");
-export const region = requested==="orlando" ? "orlando"
+export const region = requested==="tampa" ? "tampa" : requested==="orlando" ? "orlando"
   : requested==="breckenridge" || requested==="breckinridge" ? "breckenridge"
   : requested==="beatty" ? "beatty" : "highway";
 export const floridaStarts=["offramp","onramp","interchange","downtown","stcloud","i4","turnpike"];
 const start=new URLSearchParams(globalThis.location?.search).get("start") || "";
 export const floridaStart=region==="orlando" && floridaStarts.includes(start) ? start : "";
-export const city = region==="orlando" || region==="breckenridge";
-export const place = region==="orlando" ? "Kissimmee → Orlando, FL" :
+export const city = region==="tampa" || region==="orlando" || region==="breckenridge";
+export const place = region==="tampa" ? "I-4 → I-275 · Tampa, FL" : region==="orlando" ? "Kissimmee → Orlando, FL" :
   region==="breckenridge" ? "Breckenridge, CO" : "Beatty, NV";
-export const streaming=region==="orlando" && new URLSearchParams(globalThis.location?.search).get("stream")==="1";
+export const streaming=region==="tampa" || region==="orlando" && new URLSearchParams(globalThis.location?.search).get("stream")==="1";
 type Start={street:number;distance:number};
-export type Atlas={version:string;size:number;keys:string[];origin:[string,number,number];junction:number;
+export type Atlas={root:string;version:string;size:number;keys:string[];origin:[string,number,number];junction:number;
   chart:{key:string;name:string;kind:string;length:number;line:[number,number][]}[];
   starts:Record<string,Start & {goal:{road:number;at:number}}>;layers:typeof import("./beatty.ts").layers};
 async function readAtlas():Promise<Atlas>{
-  const response=await fetch("./maps/orlando/manifest.json");
-  if(!response.ok) throw Error("Orlando map directory unavailable");
-  return response.json();
+  const root="./maps/"+region+"/";
+  const response=await fetch(root+"manifest.json");
+  if(!response.ok) throw Error("Map directory unavailable");
+  return {...await response.json(),root};
 }
 export const atlas=streaming?await readAtlas():undefined;
 function chartData(data:Atlas){

@@ -110,10 +110,10 @@ export function landscape(buffer:ArrayBuffer|ElevationWindow,color=0xb59a78,grid
   return {height,mesh,tiles,samples,stream,refresh,gridOrigin,toMap:new T.Matrix4(),surfaces,snowCover};
 }
 
-export async function loadLandscape(region:"beatty"|"orlando"|"breckenridge"="beatty") {
-  if(region==="orlando" && new URLSearchParams(globalThis.location?.search).get("stream")==="1"){
+export async function loadLandscape(region:"tampa"|"beatty"|"orlando"|"breckenridge"="beatty") {
+  if(region==="tampa" || region==="orlando" && new URLSearchParams(globalThis.location?.search).get("stream")==="1"){
     try{
-      const root="./maps/orlando/terrain/";
+      const root="./maps/"+region+"/terrain/";
       const manifest=await (await fetch(root+"manifest.json")).json();
       for(const [k,v] of Object.entries({...floridaGrid,spacing,cells,block}))
         if(manifest[k]!==v) throw Error("Incompatible terrain grid");
@@ -126,6 +126,7 @@ export async function loadLandscape(region:"beatty"|"orlando"|"breckenridge"="be
       const stream=new ElevationWindow(manifest.datum,read);
       return landscape(stream,0x799255,floridaGrid);
     }catch(error){
+      if(region==="tampa") throw error;
       console.warn("Using resident Orlando elevation",error);
     }
   }

@@ -4,7 +4,7 @@ import {buildings,layers,streets,us95} from "../src/orlando.ts";
 import {overviewBlock,block,decodeOverview,floridaGrid,cells,spacing,patchIndices} from "../src/elevationTiles.ts";
 
 const {columns,rows,eastOrigin,southOrigin}=floridaGrid;
-export function overview(heights){
+export function overview(heights,local=false){
   const mask=Buffer.alloc(Math.ceil(heights.length/8));
   const mark=k=>mask[k>>3]|=1<<(k%8);
   for(let j=0;j<rows;j++) for(let i=0;i<columns;i++)
@@ -18,26 +18,28 @@ export function overview(heights){
       for(let i=Math.max(0,Math.floor(Math.min(...xs)-pad));i<=Math.min(columns-1,Math.ceil(Math.max(...xs)+pad));i++)
         mark(j*columns+i);
   }
-  for(const {ring} of buildings) pin(ring,.1);
-  for(const {points,kind} of layers) pin(points,kind==="waterway"?1:.1);
-  function corridor(points,start,end){
-    for(let i=start;i<end;i++) pin([points[i].slice(1),points[i+1].slice(1)],1);
-  }
-  corridor(us95.points,0,us95.points.length-1);
-  for(const {points,tags} of streets) if(tags.sections){
-    for(const [a,b,lanes,layer] of JSON.parse(tags.sections)){
-      if(layer) corridor(points,a,b);
+  if(!local){
+    for(const {ring} of buildings) pin(ring,.1);
+    for(const {points,kind} of layers) pin(points,kind==="waterway"?1:.1);
+    function corridor(points,start,end){
+      for(let i=start;i<end;i++) pin([points[i].slice(1),points[i+1].slice(1)],1);
     }
-    if(tags.destination) corridor(points,0,Math.min(2,points.length-1));
+    corridor(us95.points,0,us95.points.length-1);
+    for(const {points,tags} of streets) if(tags.sections){
+      for(const [a,b,lanes,layer] of JSON.parse(tags.sections)){
+        if(layer) corridor(points,a,b);
+      }
+      if(tags.destination) corridor(points,0,Math.min(2,points.length-1));
+    }
   }
   const values=heights.filter((_,k)=>mask[k>>3]&(1<<(k%8)));
   return Buffer.concat([mask,Buffer.from(values.buffer)]);
 }
 
-export async function publishElevation(dir){
-  const heights=new Uint16Array(Uint8Array.from(await readFile("src/orlando-dem.bin")).buffer);
+export async function publishElevation(dir,local){
+  const heights=local??new Uint16Array(Uint8Array.from(await readFile("src/orlando-dem.bin")).buffer);
   if(heights.length!==columns*rows) throw Error("Invalid Orlando DEM");
-  const base=overview(heights);
+  const base=overview(heights,!!local);
   const version=createHash("sha256").update("blocks-v1").update(heights).update(base).digest("hex").slice(0,16);
   const path=dir+"/terrain/"+version;
   await mkdir(path,{recursive:true});

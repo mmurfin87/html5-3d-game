@@ -66,3 +66,15 @@ The simulator generator uses the existing Orlando route and building models to c
 Request terrain for the complete polygon bounds before creating meshes. At publication, position signs and piers using their original offsets plus the current ground height. The chart uses the manifest overview. Its three detailed sheets load their own outlines on demand. The full Orlando scenery module is only needed for the build and resident comparison.
 
 The I-4 interchange window contains water polygons but no building or tree samples in this export. Check street geometry there, then use Kissimmee and downtown Orlando for the building and vegetation crossing tests. The scenery window extends three tiles in each direction, so distant buildings can appear as the window advances.
+
+## Tampa district from the Florida archive
+
+Open `/?route=tampa` or select Tampa to drive west on I-4 and transfer onto southbound I-275 in the van. The game computes the itinerary at startup. The paper map, saves, terrain, road batches and routing requests use the Tampa district. This extract is separate from Orlando. Roads end at the outermost included original nodes. There is no connecting drive between the two districts yet.
+
+The input `scripts/tampa.blocks` contains selected zlib blocks from the Florida sizing archive, packaged using MessagePack. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), distributed under ODbL 1.0, from [Geofabrik Florida](https://download.geofabrik.de/north-america/us/florida.html) snapshot 2026-12-20. Terrain comes from USGS 3DEP 1 arc second samples resampled onto the archive’s 75 m grid. To reproduce the input with the same archive, run `node scripts/extract-florida.mjs /path/to/archive`. Only the selected blocks are required by the normal build.
+
+The extractor takes a 17 by 11 window of 512 m road and scenery blocks with additional elevation coverage. The district builder reconstructs runs by source way and ordinal. Gaps in the ordinal sequence remain gaps. The builder uses a local projection centered near the interchange and resamples the elevation grid into that projection. Negative or missing heights use sea level. Scenery includes complete buildings, waterways and selected closed land polygons whose first node was in the extract. Unresolved relation polygons and procedural trees are omitted.
+
+Bridge tags select raised road sections, with positive layers capped at two and a default of one. Lane counts use OSM tags or estimates. The builder propagates approach heights through connected nodes and generates deck collision spans and supports. These are gameplay estimates. The planner accounts for direction but does not resolve turn restrictions or guarantee vehicle clearance.
+
+After `npm run build`, run `node scripts/check-tampa.mjs` to replay the complete transfer against generated terrain, streamed building footprints and deck clearances. The test rejects requests outside Tampa and checks that navigation uses the routing directory, follows a motorway ramp, crosses multiple windows and arrives on I-275.

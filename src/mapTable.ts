@@ -10,8 +10,9 @@ function centered(lon:number,lat:number,scale:number) {
   const factor=111195/1.8*scale;
   return {scale,x:256-(lat-y)*factor,y:147-(lon-x)*factor*Math.cos(y*Math.PI/180)};
 }
-const region=florida ? centered(-81.3975,28.385,.0114) : city ? centered(-106.053,39.48,.121) : {scale:.039,x:139,y:155};
-export const town=florida ? centered(-81.4065,28.296,.21) : city ? centered(-106.046,39.481,.235) : {scale:.218,x:-447,y:192};
+const tampa=mapId==="tampa";
+const region=tampa ? {scale:.052,x:256,y:147} : florida ? centered(-81.3975,28.385,.0114) : city ? centered(-106.053,39.48,.121) : {scale:.039,x:139,y:155};
+export const town=tampa ? {scale:.18,x:256,y:147} : florida ? centered(-81.4065,28.296,.21) : city ? centered(-106.046,39.481,.235) : {scale:.218,x:-447,y:192};
 const cloud=centered(-81.2836,28.248,.21);
 const downtown=centered(-81.376,28.542,.235);
 type Sheet=typeof region;
@@ -293,7 +294,8 @@ function chart(beatty: boolean,sheet=region,data?:ChartData) {
     }
     c.restore();
     if(city) {
-      if(!detail && florida) {
+      if(tampa) label("I-4 / I-275",260,112,12);
+      else if(!detail && florida) {
         label("Kissimmee",122,131,13);
         label("Orlando",374,163,13);
         label("St. Cloud",92,230,13);
@@ -401,7 +403,7 @@ export function mapTable(width:number,depth:number,beatty:boolean) {
     previousSheet=sheet;
     if(!textures.has(sheet)){
       textures.set(sheet,chart(true,sheet));
-      if(streaming){
+      if(streaming && florida){
         const target=sheet;
         fetch("./maps/orlando/chart-"+sheets.indexOf(target)+".json").then(r=>{
           if(!r.ok) throw Error(r.statusText);

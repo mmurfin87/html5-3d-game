@@ -1,7 +1,7 @@
 import {featureGroups,type Feature,type Tile} from "./roadTiles.ts";
 import {streamRoads,type Ranges} from "./streamRoads.ts";
 import {horizontalScale,verticalScale} from "./worldScale.ts";
-import {grades,pavementLift} from "./route.ts";
+import {alignedRoad,grades,pavementLift} from "./route.ts";
 import {interchange,placeFixture} from "./interchange.ts";
 import {region,city,place,streaming} from "./region.ts";
 import {drape,type Land} from "./relief.ts";
@@ -59,7 +59,7 @@ function townStreets(tile:T.Group,ranges?:Ranges,groundOnly=false,layers=terrain
     tile.add(new T.Mesh(mergeGeometries(batch),new T.MeshLambertMaterial({color})));
   }
   if(groundOnly) return;
-  if(ranges){
+  if(ranges && region!=="tampa"){
     for(const [a,b] of ranges.get(0)??[]){
       tile.add(strip(mainRoad,0,roads[0].width+2,0,0x89796b,a,b),strip(mainRoad,0,roads[0].width,.02,0x615f62,a,b));
       for(const side of [-1,1]) tile.add(strip(mainRoad,side*5.4,.14,.04,0xeee5cf,a,b),
@@ -290,7 +290,7 @@ export function beattyDrive(scene: T.Scene, obstacles:Obstacles, land?:Land) {
     stream?.(point);
     world.scale.set(horizontalScale,verticalScale,horizontalScale);
     world.position.multiplyScalar(horizontalScale);
-    world.position.y=-4.47-verticalScale*(height(point.x,point.z)+pavementLift(j.street,distance));
+    world.position.y=-4.47-verticalScale*(height(point.x,point.z)+pavementLift(alignedRoad(j),distance-j.spurOrigin));
     if(land) {
       land.toMap.copy(matrix);
       for(const i of [0,2,8,10]) land.toMap.elements[i]/=horizontalScale;

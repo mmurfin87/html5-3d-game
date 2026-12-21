@@ -8,7 +8,7 @@ type Directory={owners:[number,number,string][][];links:Shortcut[]};
 
 export async function pageRoute(atlas:Atlas,network:typeof roads,projection:typeof project,
   start:Stop,goal:Stop,signal:AbortSignal,via:Stop[]=[]){
-  const read=<T>(name:string)=>readMap<T>(atlas.version,name,signal);
+  const read=<T>(name:string)=>readMap<T>(atlas.root,atlas.version,name,signal);
   const {owners,links}=await read<Directory>("regions");
   const stops=[start,...via,goal],keys=new Set<string>();
   for(const stop of stops){

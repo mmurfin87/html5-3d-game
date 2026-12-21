@@ -6,16 +6,18 @@ import {tileIndex,edgeId} from "../src/roadTiles.ts";
 
 // The chart has no navigable links or spline controls. Equal-distance
 // samples locate a remote selection well inside its first fetch window.
-export async function packets(tiles){
-  const {roads,grades,floridaEntry,rampDrive,junction}=await import("../src/route.ts");
+export async function packets(tiles,source){
+  const {roads,grades,floridaEntry,rampDrive,junction}=source??await import("../src/route.ts");
   const chart=roads.map(({key,name,kind,curve})=>{
     const length=curve.getLength();
     const line=curve.getSpacedPoints(Math.max(1,Math.ceil(length/35))).map(p=>[Math.round(p.x*2),Math.round(p.z*2)]);
     return {key,name,kind,length,line};
   });
-  const starts={};
-  for(const name of ["downtown","stcloud","i4","turnpike","interchange"]) starts[name]=floridaEntry(name);
-  for(const name of ["offramp","onramp"]) starts[name]=rampDrive(name);
+  const starts=source?.starts??{};
+  if(!source){
+    for(const name of ["downtown","stcloud","i4","turnpike","interchange"]) starts[name]=floridaEntry(name);
+    for(const name of ["offramp","onramp"]) starts[name]=rampDrive(name);
+  }
   const fixtures=new Map(),records=[];
   interchange(new Group(),roads,grades,()=>0,new Obstacles(),"fixtures",records);
   for(const f of records){

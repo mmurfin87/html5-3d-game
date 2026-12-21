@@ -17,7 +17,7 @@ import { switchboard } from "./switchboard.ts";
 import {Obstacles} from "./obstacles.ts";
 import {highwayTileLength} from "./exterior.ts";
 import { modes } from "./doors.ts";
-import {downtownViaTurnpike,rampDrive,restoreDestination,selectDestination,laneCenter,floridaEntry,driveStep,routeSpeed,clearRoute,roadFrame,roadMotion} from "./route.ts";
+import {requestDestination,downtownViaTurnpike,rampDrive,restoreDestination,selectDestination,laneCenter,floridaEntry,driveStep,routeSpeed,clearRoute,roadFrame,roadMotion} from "./route.ts";
 import { Struggle } from "./struggle.ts";
 import { grabView } from "./grabView.ts";
 import { beattyDrive } from "./beattyDrive.ts";
@@ -96,6 +96,7 @@ document.getElementById("startRegion")!.onclick=()=>{
   if(!confirm("Start a new drive here? Unsaved changes will be lost.")) return;
   const url=new URL(location.href);
   url.searchParams.delete("start");
+  url.searchParams.delete("trip");
   if(floridaStarts.includes(regionSelect.value)) {
     url.searchParams.set("route","orlando");
     url.searchParams.set("start",regionSelect.value);
@@ -1333,7 +1334,7 @@ function applyLayout(plan:Layout){
   }
 }
 if(mappedRoad?.preload) await mappedRoad.preload(journey);
-const crossRegion=streaming && !floridaStart && new URLSearchParams(location.search).get("trip")==="turnpike";
+const crossRegion=region==="tampa" || streaming && !floridaStart && new URLSearchParams(location.search).get("trip")==="turnpike";
 const startVehicle=crossRegion ? "van" : demo ? "semi" : new URLSearchParams(location.search).get("vehicle");
 if(startVehicle==="van" || startVehicle==="semi"){
   applyLayout(startVehicle==="semi" ? semiLayout() : camperVan());
@@ -1342,7 +1343,8 @@ if(startVehicle==="van" || startVehicle==="semi"){
 }
 if(crossRegion){
   introSeconds=null;
-  const route=await downtownViaTurnpike(journey).catch(error=>console.warn("Downtown trip unavailable",error));
+  const trip=region==="tampa" ? requestDestination(journey,true,rampDrive("transfer").goal) : downtownViaTurnpike(journey);
+  const route=await trip.catch(error=>console.warn("Trip unavailable",error));
   if(!route) journey.command("stop");
 }
 if(demo){

@@ -69,7 +69,7 @@ export function streamRoads(world:T.Group,build:(ranges:Ranges)=>T.Group,land:La
       for(let i=x-3;i<=x+3;i++) for(let j=z-3;j<=z+3;j++)
         if(available.has(i+"_"+j)) keys.push(i+"_"+j);
       await active.move(keys,async k=>{
-        const tile:Tile=await readMap<Tile>(data.version,k,signal);
+        const tile:Tile=await readMap<Tile>(data.root,data.version,k,signal);
         if(tile.version!==data.version) throw Error("Tile version mismatch");
         for(const [r,i,a,b,c] of tile.edges){
           if(!tile.attributes[r] || !a || !b || !c || i<0 || i+1>=c.count || c.length!==data.chart[r]?.length || c.end<c.from)

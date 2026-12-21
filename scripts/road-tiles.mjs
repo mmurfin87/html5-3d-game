@@ -3,7 +3,7 @@ import {regions} from "../scripts/regions.mjs";
 import {packets} from "./edge-packets.mjs";
 import {sceneryTiles} from "./scenery-tiles.mjs";
 import {publishElevation} from "./elevation-tiles.mjs";
-import {mkdir,writeFile} from "node:fs/promises";
+import {mkdir,writeFile,readFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
 import {us95,airportRoad,streets,buildings,layers} from "../src/orlando.ts";
 import {intersected,size} from "../src/roadTiles.ts";
@@ -41,14 +41,23 @@ if(import.meta.main){
     const ground=layers.filter(l=>l.kind==="waterway"||chart(l.points));
     await writeFile(dir+"/chart-"+(i+1)+".json",JSON.stringify({outlines,ground}));
   }
+  await publish(dir,version,{payload,pages,chart,starts,junction},scenery,us95.points[0],layers.filter(l=>l.kind==="waterway"));
+  const {tampa}=await import("./district.mjs");
+  const district=await tampa();
+  const id=createHash("sha256").update("tampa-v1").update(await readFile("scripts/tampa.blocks")).digest("hex").slice(0,16);
+  const path="public/maps/tampa";
+  await publishElevation(path,district.heights);
+  await publish(path,id,await packets(district.tiles,district),district.scenery,district.origin,[]);
+}
+
+async function publish(dir,version,{payload,pages,chart,starts,junction},scenery,origin,layers){
+  await mkdir(dir+"/"+version,{recursive:true});
   const {files:regionsByKey,index}=regions(pages);
   const publish=(key,data)=>writeFile(dir+"/"+version+"/"+key+".bin",packMap(version,key,data));
   await publish("regions",index);
   for(const [key,edges] of regionsByKey) await publish("route_"+key,edges);
   for(const [key,packet] of payload)
     await publish(key,{version,...packet,scenery:scenery.get(key)??[]});
-  const origin=us95.points[0];
-  await writeFile(dir+"/manifest.json",JSON.stringify({version,size,keys:[...tiles.keys()],origin,chart,starts,junction,
-    layers:layers.filter(l=>l.kind==="waterway")}));
-  console.log(tiles.size,"Orlando road tiles",version);
+  await writeFile(dir+"/manifest.json",JSON.stringify({version,size,keys:[...payload.keys()],origin,chart,starts,junction,layers}));
+  console.log(payload.size,dir,version);
 }

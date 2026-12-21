@@ -67,8 +67,8 @@ export async function unpackMap(bytes:Uint8Array,version:string,key:string){
   return key.startsWith("route_")?edges:{...packet.data,edges};
 }
 
-export async function readMap<T>(version:string,key:string,signal:AbortSignal):Promise<T>{
-  const response=await fetch("./maps/orlando/"+version+"/"+key+".bin",{signal});
+export async function readMap<T>(root:string,version:string,key:string,signal:AbortSignal):Promise<T>{
+  const response=await fetch(root+version+"/"+key+".bin",{signal});
   if(!response.ok) throw Error(key+" "+response.status);
   const data=await unpackMap(new Uint8Array(await response.arrayBuffer()),version,key);
   signal.throwIfAborted();
