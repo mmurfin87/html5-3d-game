@@ -1,3 +1,4 @@
+import {nearbySofa} from "./lounge.ts";
 import { habitatLights } from "./lighting.ts";
 import { birds } from "./birds.ts";
 import { climatePlant } from "./thermostats.ts";
@@ -289,6 +290,7 @@ let overview = true,
   fast = false;
 const el = (id: string) => document.getElementById(id)!;
 function toggleOverview(mouse: boolean) {
+  standUp();
   overview = !overview;
   if (mouse && walkingLook()) captureMouse();
 }
@@ -309,6 +311,7 @@ let firstPerson = false;
 const walkingLook = () => !struggle.active && firstPerson && !overview && !guns.active;
 function togglePerspective(mouse: boolean) {
   if (cabUI.seated || guns.active) return;
+  if (reclining) {standUp();return;}
   firstPerson = overview || !firstPerson;
   overview = false;
   if (firstPerson) {
@@ -449,13 +452,36 @@ function lightSwitch() {
   if(walkingLook() && !walker.route && player.deck===1 && !cabUI.seated)
     return habitat.target(camera);
 }
+let reclining: {seat:NonNullable<ReturnType<typeof nearbySofa>>,previous:boolean,yaw:number,pitch:number}|undefined;
+function standUp(){
+  if(!reclining)return;
+  firstPerson=reclining.previous;
+  cabUI.walk.yaw=reclining.yaw;
+  cabUI.walk.pitch=reclining.pitch;
+  reclining=undefined;
+  if(!firstPerson)releaseMouse();
+}
+function loungeSeat(){
+  if(!overview&&!walker.route&&!cabUI.seated&&!guns.active&&!struggle.active)
+    return nearbySofa(player);
+}
 function useLever() {
+  if(reclining){standUp();return true;}
   const rocker=lightSwitch();
   if(rocker){rocker.toggle();return true;}
   const zone=thermostat();
   if(zone) {openCabinet(zone);return true;}
   const aim = walkingLook() && inEngineering() ? boards.target(camera) : undefined;
-  if (!aim) return false;
+  if (!aim) {
+    const seat=loungeSeat();
+    if(!seat)return false;
+    reclining={seat,previous:firstPerson,...cabUI.walk};
+    firstPerson=true;
+    cabUI.walk.yaw=seat.yaw;
+    cabUI.walk.pitch=seat.pitch;
+    keys.clear();
+    return true;
+  }
   if (journey.trips[aim.id]) journey.resetBreaker(aim.id);
   else journey.toggleBreaker(aim.id);
   return true;
@@ -504,6 +530,7 @@ addEventListener("keydown", (e) => {
 
   if (!e.repeat && !e.metaKey && !e.ctrlKey) {
     if (!document.querySelector("dialog[open]") && dogs.key(e.code)) {e.preventDefault();return}
+    if (e.code==="Escape" && reclining) {standUp();return;}
     if (e.code === "KeyO") nearbyDoor()?.toggleManual();
     if (e.code === "KeyL") cycleDoor();
     if (e.code === "KeyE") {
@@ -590,6 +617,7 @@ function step(dt: number) {
     overview = false;
   let horizontal = cabUI.seated ? 0 : held("d", "right") - held("a", "left");
   let vertical = cabUI.seated ? 0 : held("s", "down") - held("w", "up");
+  if(horizontal||vertical)standUp();
   const trackStart=performance.now();
   tracks.update(weather.snow.at(-1)!,(journey.reversed ? -1 : 1)*journey.distance);
   tracks.roll(cabTravel);
@@ -626,6 +654,7 @@ function step(dt: number) {
   const heldBefore = struggle.active;
   struggle.step(dt,zombies.voices,indoorDeck && !walker.route && !walker.side &&
     !guns.active && !cabUI.seated && !document.querySelector("dialog[open]"));
+  if(struggle.active)standUp();
   if (heldBefore !== struggle.active) {
     keys.clear();
     walker.running = false;
@@ -821,7 +850,10 @@ function render() {
   details.visible=eyes || outside || blendSeat>0.97;
   actor.visible=!eyes && !guns.active && blendSeat<0.35;
   if (eyes) {
-    camera.position.set(x, y + 1.35, z);
+    if(reclining){
+      const seat=reclining.seat;
+      camera.position.set(seat.x,y+.82,seat.z-Math.cos(seat.yaw)*.09);
+    }else camera.position.set(x, y + 1.35, z);
     camera.rotation.set(cabUI.walk.pitch, cabUI.walk.yaw, 0, "YXZ");
   }
   if(blendSeat){
@@ -863,7 +895,10 @@ function render() {
   climate.update(levels);
   const zone=thermostat();
   const rocker=lightSwitch();
-  lever.hidden = !aim && !zone && !rocker;
+  const sofa=loungeSeat();
+  lever.hidden = !aim && !zone && !rocker && !sofa && !reclining;
+  lever.classList.toggle("sofa",!!reclining || (!!sofa&&!rocker&&!zone&&!aim));
+  if(sofa)setText(lever,sofa.deck===2?"E · Recline under the stars":"E · Recline on sofa");
   if(rocker)setText(lever,"E · "+rocker.label+" · "+(rocker.selected()?"Off":"On"));
   if(zone)setText(lever,"E · "+zone+" thermostat");
   setText(breakers, aim || zone ? "Diagnostics" : "Electrical · E");
@@ -872,6 +907,7 @@ function render() {
     const blocked = aim.id === "actuator" && journey.trips.actuator && journey.motorBlocked;
     setText(lever, blocked ? "Reset blocked · Check snow and wind" : "E · " + op + " " + aim.label);
   }
+  if(reclining)setText(lever,"E · Stand up");
   renderer.render(scene, camera);
   drawGrab(renderer,camera.aspect,reducedMotion.matches);
   const patio = d === 0 && z <= -7.5 && x >= 0.5 && x < 4.5;
@@ -1006,6 +1042,7 @@ let renderedOverview: boolean | undefined;
 let last = performance.now(),
   carry = 0;
 function applyLayout(plan:Layout){
+  standUp();
   setLayout(plan);
   hull = envelope(plan);
   habitat.rebuild();

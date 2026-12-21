@@ -748,8 +748,9 @@
       }
       .armed:not(.autoAim) main::after, .mounted main::after {content:"";pointer-events:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:24px;height:24px;border:1px solid white;border-radius:50%;background:radial-gradient(white 2px,transparent 2px);box-shadow:0 0 3px black,inset 0 0 3px black}
       #controls:has(#lever:not([hidden])) footer {display:none}
+      #lever.sofa {background:#243c3a;color:#ffdf9b;min-height:44px}
       #lever {position:absolute;bottom:69px;left:50%;transform:translateX(-50%);color:#ffd885;padding:8px 12px;white-space:nowrap}
-      #controls:has(#lever:not([hidden]))::after {content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:7px;height:7px;border:2px solid white;border-radius:50%;box-shadow:0 0 3px black;pointer-events:none}
+      #controls:has(#lever:not([hidden]):not(.sofa))::after {content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:7px;height:7px;border:2px solid white;border-radius:50%;box-shadow:0 0 3px black;pointer-events:none}
       @media(pointer:coarse),(max-width:760px){#lever {bottom:auto;top:22%;font-size:12px}}
       #cabinet {max-height:88dvh;overflow:auto;width:min(480px,90vw)}
       #cabinet, #cabinet * {touch-action:pan-y}

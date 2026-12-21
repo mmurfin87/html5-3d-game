@@ -190,6 +190,7 @@ export function menu(
     engine: "M",
     locker: "L",
     bed: "B",
+    sofa: "Sf",
     table: "T",
   };
 

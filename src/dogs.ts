@@ -247,13 +247,14 @@ export class Pack {
     const d = this.dogs[i],
       t = this.tasks[i];
     if (!t.target || !t.arrived) return;
-    const loc = place(d, key(nearest(this.map.spots, d)));
+    const spot = nearest(this.map.spots, d);
+    const loc = place(d, key(spot));
     if (t.action === "Rest") {
       const before = loc.comfort;
       loc.comfort +=
         0.2 *
         (clamp(
-          0.65 +
+          0.65 + (this.map.beds.has(spot) ? 0.2 : 0) +
             0.25 * Number(t.pet) +
             0.1 * Number(t.noticed.length > 0) -
             t.peak,
@@ -591,7 +592,7 @@ export class Pack {
         const id = key(n),
           l = place(d, id),
           cost = 0.018 * distance(d, n) + (busy(n) ? 1 : 0);
-        offer("Rest", id, 1.4 * (1 - d.energy) + 0.45 * l.comfort - cost);
+        offer("Rest", id, 1.4 * (1 - d.energy) + 0.45 * l.comfort + (this.map.beds.has(n) ? .22 : 0) - cost);
         offer(
           "Wander",
           id,

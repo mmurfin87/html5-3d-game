@@ -43,6 +43,7 @@ export const tools = {
   platform: "Platform",
   wall: "Partition",
   bed: "Bed",
+  sofa: "Sofa",
   table: "Table",
   locker: "Locker",
   counter: "Counter",

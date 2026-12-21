@@ -1,3 +1,4 @@
+import {pillowAt} from "./lounge.ts";
 import * as T from "three";
 import { elevation } from "./model.ts";
 import { mixer } from "./audio.ts";
@@ -193,7 +194,7 @@ export function companions(vehicle: T.Group, walker: Walker) {
       d.deck === -1 ? "Engineering" : (decks[d.deck] ?? "Stairs");
     const target = t.target === "Player" ? "you" : t.target;
     const activity = {
-      Rest: t.arrived ? "Resting" : "Looking for a resting spot",
+      Rest: t.arrived ? (pillowAt(d)?"Napping on a pillow":"Resting") : "Looking for a resting spot",
       Wander: "Exploring the ship",
       Approach: "Walking over to " + target,
       Follow: "Following " + target,
@@ -294,7 +295,7 @@ export function companions(vehicle: T.Group, walker: Walker) {
       if (!d) return;
       const scale = [1, 0.78, 0.92][i],
         rest = t.action === "Rest" && t.arrived > 0;
-      body.position.set(d.x, elevation(pack.height(i)) + 0.025, d.z);
+      body.position.set(d.x, elevation(pack.height(i)) + (pillowAt(d) ? .165 : .025), d.z);
       if (t.moving && t.waypoint)
         body.rotation.y = Math.atan2(t.waypoint.x - d.x, t.waypoint.z - d.z);
       const bite = Math.sin(

@@ -209,6 +209,8 @@ src/route.ts projects the coordinates onto a local plane at 1.8 metres per unit 
 
 ### Homeship dogs
 
+Look for a sofa and dog pillow at the rear of the Cockpit, the front of the Habitat and the rear of the Greenhouse. Stand in front of a sofa and press **E** or tap **Recline**. Move or use **Stand up** to get up. Try the Greenhouse on a clear night to see the stars through the glass roof.
+
 Press **J** anywhere aboard to call Willow, Biscuit and Scout, then **K** to pet the nearest dog on your deck. Start walking as they arrive and they’ll follow you between decks. Once you settle down, they resume their own activities.
 
 Dogs can roam from Engineering to the roof, including the cab, patio and catwalks. They use automatic doors, take alternate paths around locks, and wait if a closed door blocks every route to you. The inspector shows each dog’s deck and flags blocked routes. Dogs stay aboard when you go down to the road.

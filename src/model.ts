@@ -1,3 +1,4 @@
+import {pillowAt,upholstery} from "./lounge.ts";
 import { deckRoom } from "./thermal.ts";
 import { cabWindows } from "./doors.ts";
 import { axles, axleHeight, tireOffset } from "./tires.ts";
@@ -368,6 +369,7 @@ export function deck(d: number) {
           b(x, 0.04, z + i * 0.17, 0.73, 0.02, 0.055, trim);
       }
       if (t === "landing") markLanding(parts,stairs,{deck:d,x,z});
+      if (t==="sofa" || pillowAt({deck:d,x,z})) upholstery(parts,{deck:d,x,z},t==="sofa");
       if (t === "plant") {
         b(x, 0.18, z, 0.42, 0.36, 0.42, rust);
         for (let i = -1; i <= 1; i++)

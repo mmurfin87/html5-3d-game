@@ -131,6 +131,9 @@ export function original(d: number, x: number, z: number) {
   if (a === 4) return d === 0 && (b === 0 || b === 5) ? "door" : "floor";
   // Removing a factory stair leaves bare floor, including its shaft.
   if(flightAt(d,x,z,links))return "floor";
+  if ((d===1 && z===-7 && (x===1 || x===2)) ||
+      ((d===0 || d===2) && z===7 && (x===-2 || x===-1))) return "sofa";
+  if (d === 2 && x === -2 && z === 6) return "floor"; // Greenhouse sofa approach.
   // Keep the bow planting aisle accessible around the express stairs.
   if (d === 2 && x === 2 && z === -6) return "floor";
   if (
