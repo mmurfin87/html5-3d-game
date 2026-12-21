@@ -376,6 +376,10 @@ export function horde(
     // Use the true endpoint, never the bolt renderer's horizon projection.
     const x = event.x/1.8, z = distance-event.y/1.8;
     if (Math.hypot(x,z)>240/1.8) return;
+    lightningBlast(x,z);
+  }
+
+  function lightningBlast(x:number,z:number,direct?:Zombie) {
     dust.erupt(x,z);
     for (let i=0; i<32 && missiles.length<96; i++) {
       const angle = i*Math.PI/16, speed = 13+rand()*6;
@@ -388,7 +392,7 @@ export function horde(
     for (const a of crowd) {
       if (a.delay || a.aboard || a.grabbed) continue;
       const dx = a.x-x, dz = a.z-z;
-      const r = Math.hypot(dx,dz,a.y-roadHeight);
+      const r = a===direct ? 0 : Math.hypot(dx,dz,a.y-roadHeight);
       if (r>=6) continue;
       const angle = dx || dz ? Math.atan2(dz,dx) : rand()*Math.PI*2;
       const dir = new vector(Math.cos(angle),.8,Math.sin(angle));
@@ -840,6 +844,8 @@ export function horde(
         return {x:floor.x,y:-4.4,z:floor.z,name:"Ground"};
     },
     strikeVictim(a: Zombie) {
+      // Keep the bolt on the picked limb, but center the shockwave under the victim.
+      if (!a.aboard && !a.grabbed) return lightningBlast(a.x,a.z,a);
       burst(a.centers[0],downward,10);
       kill(a,"LIGHTNING");
     },

@@ -64,8 +64,10 @@ test("lab clicks use the road position and reject sky and distant horizon",()=>{
   assert.equal(group.strikeTarget(picker,new Group()),undefined);
 });
 
-for (const skitter of [false,true]) test("clicking a "+(skitter?"skitter":"zombie")+" hits the visible body",()=>{
-  const group = horde(new Scene(),[at(30,skitter)]);
+for (const skitter of [false,true]) test("clicking a "+(skitter?"skitter":"zombie")+" blasts the surrounding group",t=>{
+  t.mock.method(Math,"random",()=>.5);
+  const scene = new Scene();
+  const group = horde(scene,[at(30,skitter),at(28),at(35),at(50)]);
   tick(group);
   const a = group.voices[0];
   const picker = new Raycaster(a.centers[0].clone().add(new Vector3(0,0,12)),new Vector3(0,0,-1));
@@ -73,7 +75,15 @@ for (const skitter of [false,true]) test("clicking a "+(skitter?"skitter":"zombi
   assert.equal(target.victim,a);
   assert.ok(target.y>-4.39 && target.z>a.z);
   group.strikeVictim(target.victim);
-  assert.ok(a.delay>0);
+  const [,near,outer,far] = group.voices;
+  assert.equal(a.flight.lightning,"fatal");
+  assert.equal(near.flight.lightning,"fatal");
+  assert.equal(outer.flight.lightning,"survive");
+  assert.ok(near.flight.velocity.x<0 && outer.flight.velocity.x>0 && !far.flight);
+  tick(group);
+  assert.ok(scene.children.some(o=>o.isSprite && o.visible));
+  for(let i=0;i<105;i++) tick(group);
+  assert.ok(a.delay>0 && near.delay>0);
 });
 
 test("a visible PTZ intercepts the strike above the ship and hidden decks are ignored",()=>{
