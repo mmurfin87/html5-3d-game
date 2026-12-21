@@ -1,3 +1,4 @@
+import { clearFlight, type Eagle } from "./birds.ts";
 import { strikeDust } from "./strikeDust.ts";
 import type { Strike } from "./severe.ts";
 import { elevation } from "./model.ts";
@@ -87,6 +88,7 @@ export function horde(
     () => encounter(),
   ),
   onShot?: (source?: {x:number,z:number})=>void,
+  eagle?: Eagle,
 ) {
   const nav = navigation();
   const crowd: Zombie[] = [];
@@ -709,12 +711,29 @@ export function horde(
         }
       }
     }
-    return {victim, part};
+    return {victim, part, nearest};
+  }
+  function strikeEagle(amount:number) {
+    if (!eagle?.hp) return;
+    const down = eagle.damage(amount);
+    if (down) kills++;
+    feedback = down ? "EAGLE DOWN" : "EAGLE HIT";
+    timer = .8;
+    burst(eagle.p,ray.direction,8);
   }
   function hit(start: T.Vector3, end: T.Vector3) {
     ray.origin.copy(start);
     ray.direction.subVectors(end, start).normalize();
-    const {victim, part} = trace(ray,start.distanceToSquared(end));
+    const {victim, part, nearest} = trace(ray,start.distanceToSquared(end));
+    if (eagle?.hp) {
+      sphere.center.copy(eagle.p);
+      sphere.radius = .73;
+      if (ray.intersectSphere(sphere,point) && start.distanceToSquared(point)<=nearest &&
+          clearFlight(start,point)) {
+        strikeEagle(1);
+        return true;
+      }
+    }
     if (!victim) return false;
     const a = victim;
     burst(a.centers[part], ray.direction, part === 1 ? 14 : 10);
@@ -746,6 +765,7 @@ export function horde(
   return {
     step,
     spawnGroup,
+    eagle,
     groundStrike,
     strikeTarget(ray: T.Ray) {
       const floor = ray.intersectPlane(new T.Plane(new vector(0,1,0),-roadHeight),new vector());
@@ -776,6 +796,7 @@ export function horde(
     },
     hit,
     blast(center: T.Vector3, radius: number) {
+      if (eagle?.hp && center.distanceTo(eagle.p)<radius && clearFlight(center,eagle.p)) strikeEagle(4);
       for (const a of crowd) {
         if (a.delay > 0 || a.centers[0].distanceToSquared(center) > radius * radius) continue;
         burst(a.centers[0], ray.direction.subVectors(a.centers[0], center).normalize(), 12);

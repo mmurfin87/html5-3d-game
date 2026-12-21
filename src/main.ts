@@ -1,4 +1,5 @@
 import { habitatLights } from "./lighting.ts";
+import { birds } from "./birds.ts";
 import { climatePlant } from "./thermostats.ts";
 import { companions } from "./companions.ts";
 import { advanceRooms, envelope, roomAt } from "./thermal.ts";
@@ -297,7 +298,10 @@ const player = { x: -5, z: -8, deck: 0 };
 const walker = new Walker(player);
 const keys = new Set<string>();
 const dogs = companions(vehicle, walker);
-const zombies = horde(scene,undefined,source=>dogs.pack.sound("Gunfire",1,source));
+const skyBirds = birds(scene);
+const talons = document.getElementById("talons")!;
+let scratched = 0;
+const zombies = horde(scene,undefined,source=>dogs.pack.sound("Gunfire",1,source),skyBirds.eagle);
 const struggle = new Struggle();
 const drawGrab = grabView(struggle, captureMouse);
 const guns = mounts(vehicle, levels, walker, canvas, keys, zombies);
@@ -593,6 +597,19 @@ function step(dt: number) {
   const {surface,gust} = weather.local;
   const wind = {east:surface.east*gust,forward:surface.forward*gust};
   const indoorDeck = player.deck>=-1 && player.deck<=2 && Number.isInteger(player.deck);
+  const motion = roadMotion(previousRoad,journey,beatty);
+  const exposed = walker.exposed && !cabUI.seated && !guns.active && !struggle.active;
+  const strike = skyBirds.step(dt,exposed ? new T.Vector3(player.x,elevation(walker.height),player.z) : undefined,motion);
+  scratched = Math.max(0,scratched-dt);
+  if (strike==="call") {
+    mixer?.hit(1380,.085,.7,false,0,0,.07);
+    mixer?.hit(2150,.21,.65,true,.045);
+  } else if (strike==="scratch") {
+    scratched=.58;
+    mixer?.hit(114,.22,.22);
+    for (const delay of [0,.034,.072]) mixer?.hit(1890,.32,.26,true,delay);
+  }
+  talons.style.opacity=String(Math.min(1,scratched*2.5));
   zombies.step(dt, cabTravel, journey.stairLift === 0 && journey.speed === 0,tracks,weather.snow,stats, player.deck === -2 ? player : undefined, journey.speed, indoorDeck ? player : undefined, walker.doors, {
     funnel: weather.local.funnel, distance: journey.distance, cars, gust: wind,
     impact(x) {
@@ -600,7 +617,7 @@ function step(dt: number) {
       mixer?.hit(98,.31,.36,false,0,pan);
       mixer?.hit(750,.17,.16,true,0,pan);
     },
-  },roadMotion(previousRoad,journey,beatty),
+  },motion,
     overview || walkingLook() || guns.active || walker.side ? Infinity : Math.floor(walker.height));
   const heldBefore = struggle.active;
   struggle.step(dt,zombies.voices,indoorDeck && !walker.route && !walker.side &&

@@ -1,0 +1,216 @@
+import * as T from "three";
+import { shelter } from "./exposure.ts";
+
+const V = T.Vector3;
+type Bird = {p:T.Vector3; v:T.Vector3; force:T.Vector3};
+
+// Accumulate all steering before integrating so no bird sees tomorrow's flock.
+export function steer(flock:Bird[], goal:T.Vector3, predator:T.Vector3) {
+  const offset = new V(), alignment = new V(), cohesion = new V();
+  for (const a of flock) {
+    const f = a.force.subVectors(goal,a.p).multiplyScalar(.48);
+    alignment.setScalar(0);
+    cohesion.setScalar(0);
+    let count = 0;
+    for (const b of flock) {
+      if (a===b) continue;
+      offset.subVectors(b.p,a.p);
+      const d = offset.lengthSq();
+      if (d>64) continue;
+      if (d<6.25) f.addScaledVector(offset,-8/Math.max(.05,d));
+      alignment.add(b.v);
+      cohesion.add(offset);
+      count++;
+    }
+    if (count) {
+      f.addScaledVector(cohesion,.55/count);
+      f.add(alignment.divideScalar(count).sub(a.v));
+    }
+    offset.subVectors(a.p,predator);
+    if (offset.lengthSq()<81) f.addScaledVector(offset.normalize(),24);
+    f.clampLength(0,16);
+  }
+}
+
+const walls = shelter.map(b=>new T.Box3(new V(b.left,b.bottom,b.front),new V(b.right,b.top,b.rear)));
+export function clearFlight(from:T.Vector3,to:T.Vector3) {
+  const ray = new T.Ray(from,new V().subVectors(to,from).normalize());
+  return !walls.some(box=>box.containsPoint(from) || box.containsPoint(to) ||
+    (ray.intersectBox(box,new V())?.distanceToSquared(from) ?? Infinity)<from.distanceToSquared(to));
+}
+
+export class Eagle {
+  p = new V(18,13,-12);
+  v = new V();
+  goal = new V();
+  escape = new V();
+  phase: "circle"|"lineup"|"dive"|"climb"|"down" = "circle";
+  time = 0;
+  angle = 0;
+  hp = 4;
+
+  damage(amount:number) {
+    this.hp = Math.max(0,this.hp-amount);
+    if (this.hp) return false;
+    this.phase = "down";
+    this.time = 0;
+    return true;
+  }
+
+  step(dt:number, feet?:T.Vector3) {
+    this.time += dt;
+    this.angle += dt*.44;
+    if (this.phase==="down") {
+      this.v.y -= dt*15;
+      this.p.addScaledVector(this.v,dt);
+      if (this.time>55) {
+        this.p.set(28,17,-26);
+        this.hp=4;
+        this.phase="circle";
+        this.time=0;
+      }
+      return;
+    }
+    // Re-enter ahead of a vehicle that has outpaced the circling bird.
+    if (Math.hypot(this.p.x,this.p.z)>85 && !feet) {
+      this.p.set(22,16,-60);
+      this.phase="circle";
+      this.time=0;
+    }
+    const aim = feet?.clone().add(new V(0,2.05,0));
+    const change = (phase:Eagle["phase"])=>{
+      this.phase=phase;
+      this.time=0;
+      if (phase==="climb") {
+        // Bank tangentially along the hull as the talons retract.
+        this.escape.set(-this.p.z,0,this.p.x).normalize().multiplyScalar(7);
+        const end=this.p.clone().add(this.escape);
+        end.y=13;
+        if (!clearFlight(this.p,end)) this.escape.setScalar(0);
+      }
+    };
+    if (!aim && (this.phase==="lineup" || this.phase==="dive")) change("climb");
+    if (this.phase==="circle") {
+      this.goal.set(20*Math.cos(this.angle),13+2*Math.sin(this.angle*2),20*Math.sin(this.angle));
+      if (aim && this.time>3) change("lineup");
+    }
+    if (this.phase==="lineup" && aim) {
+      // Approach from the open side of the hull. Commit to a fixed point at the call.
+      const outward = new V(aim.x,0,aim.z*.62);
+      if (outward.lengthSq()<1) outward.x=1;
+      this.goal.copy(aim).addScaledVector(outward.normalize(),11);
+      this.goal.y = Math.max(10,aim.y+6);
+      if (this.p.distanceTo(this.goal)<1 && clearFlight(this.p,aim)) {
+        this.goal.copy(aim);
+        change("dive");
+        return "call";
+      }
+    }
+    if (this.phase==="climb") {
+      this.goal.copy(this.p).addScaledVector(this.escape,Math.max(0,1-this.time*.65));
+      this.goal.y=13;
+      if (this.p.y>=12) change("circle");
+    }
+    const diving = this.phase==="dive";
+    const speed = diving ? 17 : 11;
+    const distance = this.p.distanceTo(this.goal);
+    const desired = new V().subVectors(this.goal,this.p).setLength(speed);
+    if (diving || this.phase==="climb") this.v.copy(desired);
+    else this.v.lerp(desired,1-Math.exp(-5*dt));
+    this.p.addScaledVector(this.v,Math.min(dt,distance/speed));
+    if (diving && distance<=speed*dt) {
+      change("climb");
+      if (aim && this.p.distanceTo(aim)<1.25 && clearFlight(this.p,aim)) return "scratch";
+    }
+  }
+}
+
+export function birds(scene:T.Scene) {
+  const eagle = new Eagle();
+  const flock = Array.from({length:24},(_,i)=>({
+    p:new V(8+(i%6)*1.8,10+Math.sin(i)*1.4,-16+Math.floor(i/6)*2),
+    v:new V(-5,0,Math.sin(i)),force:new V(),
+  }));
+  const mesh = new T.InstancedMesh(new T.BoxGeometry(),new T.MeshStandardMaterial({roughness:.84}),180);
+  mesh.frustumCulled=false;
+  scene.add(mesh);
+  const pose = new T.Object3D(), base = new T.Object3D(), color = new T.Color();
+  function part(c:number,x:number,y:number,z:number,w:number,h:number,d:number,roll=0,pitch=0) {
+    pose.position.set(x,y,z);
+    pose.rotation.set(pitch,0,roll);
+    pose.scale.set(w,h,d);
+    pose.updateMatrix();
+    mesh.setMatrixAt(mesh.count,pose.matrix.premultiply(base.matrix));
+    mesh.setColorAt(mesh.count++,color.setHex(c));
+  }
+  let t=0, wingPhase=0;
+  const goal = new V();
+  function draw(p:T.Vector3,v:T.Vector3,beat:number,large=false) {
+    base.position.copy(p);
+    base.rotation.set(-Math.atan2(v.y,Math.hypot(v.x,v.z))*(large ? .38 : .75),Math.atan2(v.x,v.z),0,"YXZ");
+    base.scale.setScalar(large?4:1);
+    base.updateMatrix();
+    const dark=0x282431, rust=0x774037, bone=0xe4d5ac;
+    part(dark,0,0,0,.21,.19,.58);
+    part(large?bone:dark,0,.075,.28,.2,.18,.23);
+    part(large?bone:dark,0,.02,-.37,.31,.045,.25);
+    const flap=Math.sin(beat)*.52+.12;
+    for (const side of [-1,1]) {
+      const x = side*Math.cos(flap), y = Math.sin(flap);
+      part(large?rust:dark,.32*x,.32*y,0,.57,.07,.29,side*flap);
+      if (!large) continue;
+      for (let j=0;j<6;j++) {
+        const a=flap+.26*Math.cos(beat)-j*.035;
+        const r=.32-j*.035;
+        part(j%2?dark:0x453542, .55*x+side*r*Math.cos(a),.55*y+r*Math.sin(a),.12-j*.082,
+          2*r,.044,.09,side*a);
+      }
+      part(0xb22218,side*.098,.11,.34,.05,.064,.14);
+      part(0xffbb22,side*.117,.113,.37,.03,.032,.054);
+      const reach=eagle.phase==="dive" ? .19 : .05+.14*Math.max(0,1-eagle.time*4)*Number(eagle.phase==="climb");
+      part(0xbd7627,side*.09,-.1-reach/2,.04,.063,reach+.06,.08);
+      for (let j=-1;j<=1;j++) {
+        const toe=side*.09+j*.045;
+        part(bone,toe,-.1-reach,.13,.03,.038,.21);
+        part(dark,toe,-.134-reach,.236,.032,.085,.04,0,-.38);
+        part(0x16121a,toe,-.182-reach,.226,.022,.03,.064,0,-.56);
+      }
+    }
+    if (large) {
+      part(0xe29b27,0,.05,.46,.14,.092,.19,0,.18);
+      part(0x382328,0,-.012,.546,.085,.102,.06,0,.32);
+      for (let j=0;j<4;j++) part(rust,0,.18-j*.022,.23-j*.087,.05,.155,.066,0,-.6);
+    }
+  }
+  function step(dt:number,feet?:T.Vector3,motion?:T.Matrix4) {
+    t+=dt;
+    goal.set(18*Math.cos(t*.32),11+2*Math.sin(t*.6),17*Math.sin(t*.42));
+    if (motion) {
+      const rotation=new T.Matrix3().setFromMatrix4(motion);
+      for (const b of flock) {
+        b.p.applyMatrix4(motion);
+        b.v.applyMatrix3(rotation);
+      }
+      eagle.p.applyMatrix4(motion);
+      eagle.v.applyMatrix3(rotation);
+      if (eagle.phase==="dive") eagle.goal.applyMatrix4(motion);
+    }
+    steer(flock,goal,eagle.p);
+    mesh.count=0;
+    for (const [i,b] of flock.entries()) {
+      b.v.addScaledVector(b.force,dt).clampLength(3,8);
+      b.p.addScaledVector(b.v,dt);
+      b.p.y=Math.max(8,b.p.y);
+      if (Math.hypot(b.p.x,b.p.z)>85) b.p.set(i%6*2,12+i%3,-54+i*.8);
+      draw(b.p,b.v,t*15+i);
+    }
+    const event=eagle.step(dt,feet);
+    wingPhase+=dt*(eagle.phase==="climb" ? 9 : eagle.phase==="dive" ? 1.6 : 5);
+    if (eagle.p.y>-5) draw(eagle.p,eagle.v,wingPhase,true);
+    mesh.instanceMatrix.needsUpdate=true;
+    mesh.instanceColor!.needsUpdate=true;
+    return event;
+  }
+  mesh.count=0;
+  return {step,eagle};
+}

@@ -1,3 +1,4 @@
+import { clearFlight } from "./birds.ts";
 import { nearestTarget, clearRange } from "./autoAim.ts";
 import * as T from "three";
 import { mixer } from "./audio.ts";
@@ -75,7 +76,11 @@ export function combat(scene: T.Scene, camera: T.Camera, canvas: HTMLCanvasEleme
     }
     const {walker,actor} = overhead;
     origin.set(walker.p.x,elevation(walker.height)+.75,walker.p.z);
-    const target = nearestTarget(origin,walker,targets.voices);
+    let target = nearestTarget(origin,walker,targets.voices);
+    const eagle = targets.eagle;
+    if (walker.exposed && eagle?.hp && origin.distanceTo(eagle.p)<(target ? origin.distanceTo(target) : 32)
+        && clearFlight(origin,eagle.p) && clearRange(origin,eagle.p,walker)>=origin.distanceTo(eagle.p))
+      target = eagle.p;
     if (target) {
       const delta = direction.subVectors(target,origin);
       actor.rotation.y = Math.atan2(-delta.x,-delta.z);
