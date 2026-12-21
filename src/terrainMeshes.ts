@@ -1,17 +1,17 @@
 import * as T from "three";
-import {cells,floridaGrid,spacing} from "./elevationTiles.ts";
+import {radius,meshCenter,cells,floridaGrid,spacing} from "./elevationTiles.ts";
 import {mapMetres} from "./worldScale.ts";
 
 const {columns,rows,eastOrigin,southOrigin}=floridaGrid;
 const step=spacing/mapMetres;
 // The road window center can be half a road tile from the camera. Keep
 // coverage past the 13.68 km far plane even before the next window arrives.
-const radius=6;
+
 const nx=(columns-1)/cells,nz=(rows-1)/cells;
 
 // Reuse a scratch plane with one extra cell on each available side. Three
 // accumulates the same incident triangles in the same order as the full DEM.
-export function terrainMeshes(material:T.Material,heights:Float32Array){
+export function terrainMeshes(material:T.Material,sample:(i:number,j:number)=>number){
   const root=new T.Group();
   const patches=new Map<string,T.Mesh<T.PlaneGeometry>>();
   const scratch=new Map<string,T.PlaneGeometry>();
@@ -26,7 +26,7 @@ export function terrainMeshes(material:T.Material,heights:Float32Array){
     }
     for(let j=0;j<h;j++) for(let i=0;i<w;i++){
       const a=x*cells+i-left,b=z*cells+j-top;
-      halo.attributes.position.setXYZ(j*w+i,(a-eastOrigin)*step,heights[b*columns+a],(b-southOrigin)*step);
+      halo.attributes.position.setXYZ(j*w+i,(a-eastOrigin)*step,sample(a,b),(b-southOrigin)*step);
     }
     halo.computeVertexNormals();
     for(const name of ["position","normal"]){
@@ -40,9 +40,7 @@ export function terrainMeshes(material:T.Material,heights:Float32Array){
   }
 
   function move(east:number,south:number,dirty:number[]){
-    const center=(n:number,origin:number,count:number)=>
-      Math.max(0,Math.min(count-1,Math.floor((n/spacing+origin)/cells)));
-    const cx=center(east,eastOrigin,nx),cz=center(south,southOrigin,nz);
+    const [cx,cz]=meshCenter(east,south);
     const wanted=new Set<string>();
     for(let x=Math.max(0,cx-radius);x<=Math.min(nx-1,cx+radius);x++)
       for(let z=Math.max(0,cz-radius);z<=Math.min(nz-1,cz+radius);z++)

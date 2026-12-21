@@ -24,7 +24,7 @@ async function fixture(t){
   const {version}=JSON.parse(readFileSync(dir+"/terrain/manifest.json"));
   const read=key=>Uint8Array.from(readFileSync(dir+"/terrain/"+version+"/"+key+".bin"));
   const stream=new ElevationWindow(decodeOverview(read("overview")),async key=>read(key).buffer);
-  return landscape(stream.heights.buffer,0,floridaGrid,stream);
+  return landscape(stream,0,floridaGrid);
 }
 
 test("closed edge coverage includes pass-through, exact borders and corners",()=>{
@@ -84,7 +84,7 @@ test("all I-4 / Turnpike deck triangles match resident USGS-draped geometry acro
   const keys=[...tiles.keys()].filter(k=>tiles.get(k).some(([r])=>grades.has(r)));
   await window.move(keys.reverse(),key=>({edges:tiles.get(key)}),()=>{});
   const patches=terrainKeys(0,0,window.tiles);
-  streamed.refresh((await streamed.stream.prepare(patches))(),-4800,-21600);
+  streamed.refresh((await streamed.stream.prepare(patches,-4800,-21600))(),-4800,-21600);
   let shared=0;
   for(const key of keys) for(const e of tiles.get(key)){
     const [r,i,a,b]=e;
@@ -109,6 +109,9 @@ test("I-4 drive transfers shared edges without dropping or duplicating pavement"
   const {tileIndex}=await import("../src/roadTiles.ts");
   const {distance}=floridaEntry("interchange");
   const centers=new Set();
+  const texture=land.samples,origin=land.gridOrigin;
+  const snowOrigins=new Set();
+  let peakStorage=0;
   for(let d=distance-600;d<distance+600;d+=25){
     const p=road.curve.getPointAt(d/road.curve.getLength());
     const x=tileIndex(p.x),z=tileIndex(p.z),key=x+"_"+z;
@@ -121,16 +124,29 @@ test("I-4 drive transfers shared edges without dropping or duplicating pavement"
     await active.move(keys,k=>({edges:tiles.get(k)}),changes=>{
       for(const [k,edges] of changes) visible.set(k,edges);
     },async tiles=>{
-      const publish=await land.stream.prepare(terrainKeys(x,z,tiles));
+      const publish=await land.stream.prepare(terrainKeys(x,z,tiles),(x+.5)*512,(z+.5)*512);
       return ()=>land.refresh(publish(),(x+.5)*512,(z+.5)*512);
     });
+    const buffers=[...land.stream.pages.values(),...land.stream.active.values(),land.samples.image.data];
+    peakStorage=Math.max(peakStorage,buffers.reduce((sum,a)=>sum+a.byteLength,0));
     visited.add([...land.stream.active.keys()].sort().join());
+    assert.equal(land.stream.bootstrap,undefined);
+    assert.equal(texture,land.samples);
+    assert.equal(origin,land.gridOrigin);
+    snowOrigins.add(origin.toArray().join());
+    const left=floridaGrid.eastOrigin-origin.x,top=floridaGrid.southOrigin-origin.y;
+    const {width,height,data}=texture.image;
+    assert.equal(data.byteLength,4356);
+    for(let j=0;j<height;j++) for(let i=0;i<width;i++){
+      const n=(top+j)*floridaGrid.columns+left+i;
+      assert.equal(data[j*width+i],reference.samples.image.data[n]);
+    }
     const expected=reference.mesh.geometry.attributes;
     for(const k of land.stream.active.keys()){
       const actual=land.tiles.patches.get(k).geometry.attributes;
       for(const [local,n] of patchIndices(k).entries()){
         assert.equal(actual.position.getY(local),expected.position.getY(n));
-        assert.equal(land.samples.image.data[n],reference.samples.image.data[n]);
+
         const px=actual.position.getX(local),pz=actual.position.getZ(local);
         if(Math.hypot(px-p.x,pz-p.z)<900){
           assert.equal(land.height(px,pz),reference.height(px,pz));
@@ -147,19 +163,30 @@ test("I-4 drive transfers shared edges without dropping or duplicating pavement"
   }
   assert.ok(centers.size>=4);
   assert.ok(visited.size>1);
-  const previous=land.stream.heights.slice();
+  assert.ok(snowOrigins.size>=4);
+  assert.ok(peakStorage<900000);
+  t.diagnostic("Peak committed I-4 elevation and snow arrays "+peakStorage+" bytes");
+  const previous=land.stream.active,pages=land.stream.pages,snow=texture.image.data.slice();
   const read=land.stream.read;
   land.stream.read=async key=>{
     const buffer=await read(key);
-    new Uint16Array(buffer)[0]++;
+    if(key==="0_0") new Uint16Array(buffer)[0]++;
     return buffer;
   };
-  await assert.rejects(land.stream.prepare(new Set(["0_0"])),/border mismatch/);
+  await assert.rejects(land.stream.prepare(new Set(["0_0"]),0,0),/border mismatch/);
   land.stream.read=async()=>new ArrayBuffer(2);
-  await assert.rejects(land.stream.prepare(new Set(["0_0"])),/Incomplete/);
-  assert.deepEqual(land.stream.heights,previous);
-  land.refresh((await land.stream.prepare(new Set()))(),0,0);
-  assert.deepEqual(land.stream.heights,land.stream.base);
+  await assert.rejects(land.stream.prepare(new Set(["0_0"]),0,0),/Incomplete/);
+  assert.equal(land.stream.active,previous);
+  assert.equal(land.stream.pages,pages);
+  assert.deepEqual(texture.image.data,snow);
+  land.stream.read=read;
+  const controller=new AbortController();
+  const publish=await land.stream.prepare(new Set(),0,0,controller.signal);
+  controller.abort();
+  assert.throws(publish,{name:"AbortError"});
+  assert.equal(land.stream.pages,pages);
+  land.refresh((await land.stream.prepare(new Set(),0,0))(),0,0);
+  assert.equal(land.stream.active.size,0);
 });
 
 test("a late terrain window cannot overwrite a newer road and terrain pair",async()=>{
@@ -187,7 +214,13 @@ test("terrain geometry stays bounded across Orlando, disposes departures and rej
   const route=Array.from({length:22},(_,i)=>[(i-10)*2400+100,100-(i%9)*2400]);
   for(const [east,south] of [...route,...route.reverse()]){
     const before=new Map(land.tiles.patches);
-    land.refresh([],east,south);
+    const keys=terrainKeys(Math.floor(east/512),Math.floor(south/512),new Map());
+    const publish=await land.stream.prepare(keys,east,south);
+    land.refresh(publish(),east,south);
+    assert.equal(land.stream.bootstrap,undefined);
+    assert.ok(land.stream.pages.size<=25);
+    assert.equal(land.stream.active.size,keys.size);
+    assert.equal(land.samples.image.data.byteLength,4356);
     let bytes=0;
     for(const [key,mesh] of land.tiles.patches){
       if(before.has(key)) assert.equal(mesh,before.get(key));
@@ -208,7 +241,7 @@ test("terrain geometry stays bounded across Orlando, disposes departures and rej
   assert.ok(disposed>peak);
   t.diagnostic("Peak terrain geometry "+peakBytes+" bytes, disposed "+disposed+" patches");
   // Revisit the interchange with new detail, checking both sides of every seam.
-  const dirty=(await land.stream.prepare(new Set(["8_10","7_10"])))();
+  const dirty=(await land.stream.prepare(new Set(["8_10","7_10"]),-4800,-21600))();
   land.refresh(dirty,-4800,-21600);
   for(const [key,mesh] of land.tiles.patches){
     const [x,z]=key.split("_").map(Number);

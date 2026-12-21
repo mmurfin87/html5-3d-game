@@ -1,7 +1,7 @@
 import {terrainMeshes} from "./terrainMeshes.ts";
 import * as T from "three";
 
-import {spacing,cells,floridaGrid,ElevationWindow,decodeOverview} from "./elevationTiles.ts";
+import {block,spacing,cells,floridaGrid,ElevationWindow,decodeOverview} from "./elevationTiles.ts";
 export {floridaGrid};
 const standardGrid={columns:385,rows:465,eastOrigin:160,southOrigin:304};
 
@@ -25,9 +25,12 @@ export type Land = ReturnType<typeof landscape>;
 
 // The plane's index buffer divides each square along its NE–SW diagonal.
 // Use the same two planes for everything resting on the mesh.
-export function landscape(buffer:ArrayBuffer,color=0xb59a78,grid=standardGrid,stream?:ElevationWindow) {
-  const {heights,columns,rows,eastOrigin,southOrigin}=elevationGrid(buffer,grid);
-  const y=(i:number,j:number)=>(heights[j*columns+i]-heights[southOrigin*columns+eastOrigin])/1.8;
+export function landscape(buffer:ArrayBuffer|ElevationWindow,color=0xb59a78,grid=standardGrid) {
+  const {columns,rows,eastOrigin,southOrigin}=grid;
+  const stream=buffer instanceof ElevationWindow?buffer:undefined;
+  const heights=buffer instanceof ElevationWindow?undefined:elevationGrid(buffer,grid).heights;
+  const datum=stream?.datum??heights![southOrigin*columns+eastOrigin];
+  const y=(i:number,j:number)=>((stream?stream.at(i,j):heights![j*columns+i])-datum)/1.8;
   function height(x:number,z:number) {
     const u=T.MathUtils.clamp(x/step+eastOrigin,0,columns-1);
     const v=T.MathUtils.clamp(z/step+southOrigin,0,rows-1);
@@ -72,12 +75,21 @@ export function landscape(buffer:ArrayBuffer,color=0xb59a78,grid=standardGrid,st
     mesh.receiveShadow=true;
     return mesh;
   }
-  // Snow samples stay in geographic grid order, independent of patch lifetime.
-  const textureData=Float32Array.from(heights,(_,k)=>y(k%columns,Math.floor(k/columns)));
-  const tiles=stream?terrainMeshes(material,textureData):undefined;
+  // Reuse one local texture and uniform object across shader recompiles and
+  // moves. Its center follows the road window in integer DEM coordinates.
+  const width=stream?cells+1:columns,depth=stream?cells+1:rows;
+  const gridOrigin=new T.Vector2(eastOrigin,southOrigin);
+  const textureData=new Float32Array(width*depth);
+  const samples=new T.DataTexture(textureData,width,depth,T.RedFormat,T.FloatType);
+  function updateSnow(left:number,top:number){
+    for(let j=0;j<depth;j++) for(let i=0;i<width;i++)
+      textureData[j*width+i]=y(left+i,top+j);
+    gridOrigin.set(eastOrigin-left,southOrigin-top);
+    samples.needsUpdate=true;
+  }
+  if(!stream) updateSnow(0,0);
+  const tiles=stream?terrainMeshes(material,y):undefined;
   const mesh=tiles?.root??resident();
-  const samples=new T.DataTexture(textureData,columns,rows,T.RedFormat,T.FloatType);
-  samples.needsUpdate=true;
   // Beyond the detailed track patches the same deposit still covers
   // terrain and pavement. Tint shared materials once per depth change.
   const surfaces=new Map([[material.color,material.color.clone()]]);
@@ -90,11 +102,12 @@ export function landscape(buffer:ArrayBuffer,color=0xb59a78,grid=standardGrid,st
     for(const [color,base] of surfaces) color.copy(base).lerp(snow,amount);
   }
   function refresh(dirty:number[],east:number,south:number){
-    for(const k of dirty) textureData[k]=y(k%columns,Math.floor(k/columns));
-    if(dirty.length) samples.needsUpdate=true;
+    const left=T.MathUtils.clamp(Math.round(east/spacing)+eastOrigin-(width-1)/2,0,columns-width);
+    const top=T.MathUtils.clamp(Math.round(south/spacing)+southOrigin-(depth-1)/2,0,rows-depth);
+    updateSnow(left,top);
     tiles?.move(east,south,dirty);
   }
-  return {height,mesh,tiles,samples,stream,refresh,gridOrigin:new T.Vector2(eastOrigin,southOrigin),toMap:new T.Matrix4(),surfaces,snowCover};
+  return {height,mesh,tiles,samples,stream,refresh,gridOrigin,toMap:new T.Matrix4(),surfaces,snowCover};
 }
 
 export async function loadLandscape(region:"beatty"|"orlando"|"breckenridge"="beatty") {
@@ -102,15 +115,15 @@ export async function loadLandscape(region:"beatty"|"orlando"|"breckenridge"="be
     try{
       const root="./maps/orlando/terrain/";
       const manifest=await (await fetch(root+"manifest.json")).json();
-      for(const [k,v] of Object.entries({...floridaGrid,spacing,cells}))
+      for(const [k,v] of Object.entries({...floridaGrid,spacing,cells,block}))
         if(manifest[k]!==v) throw Error("Incompatible terrain grid");
-      const read=async(key:string)=>{
-        const response=await fetch(root+manifest.version+"/"+key+".bin");
+      const read=async(key:string,signal?:AbortSignal)=>{
+        const response=await fetch(root+manifest.version+"/"+key+".bin",{signal});
         if(!response.ok) throw Error("Elevation request failed "+key);
         return response.arrayBuffer();
       };
       const stream=new ElevationWindow(decodeOverview(new Uint8Array(await read("overview"))),read);
-      return landscape(stream.heights.buffer as ArrayBuffer,0x799255,floridaGrid,stream);
+      return landscape(stream,0x799255,floridaGrid);
     }catch(error){
       console.warn("Using resident Orlando elevation",error);
     }

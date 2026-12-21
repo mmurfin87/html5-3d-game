@@ -33,25 +33,29 @@ export function streamRoads(world:T.Group,build:(ranges:Ranges)=>T.Group,land?:L
   const active=new RoadWindow(),meshes=new Map<string,T.Group>();
   let manifest:{version:string;size:number;keys:string[]}|undefined;
   let center="",retry=0;
-  const read=async(path:string)=>{
-    const response=await fetch("./maps/orlando/"+path+".json");
+  let pending:AbortController|undefined;
+  const read=async(path:string,signal:AbortSignal)=>{
+    const response=await fetch("./maps/orlando/"+path+".json",{signal});
     if(!response.ok) throw Error(path+" "+response.status);
     return response.json();
   };
   async function update(x:number,z:number){
     const key=x+"_"+z;
     if(center===key || Date.now()<retry) return;
+    pending?.abort();
+    pending=new AbortController();
+    const {signal}=pending;
     center=key;
     const east=(x+.5)*size,south=(z+.5)*size;
     try{
-      const data=manifest??=await read("manifest");
-      if(center!==key) return;
+      const data=manifest??=await read("manifest",signal);
+      if(signal.aborted) return;
       if(data.size!==size) throw Error("Tile size mismatch");
       const available=new Set(data.keys),keys:string[]=[];
       for(let i=x-3;i<=x+3;i++) for(let j=z-3;j<=z+3;j++)
         if(available.has(i+"_"+j)) keys.push(i+"_"+j);
       await active.move(keys,async k=>{
-        const tile:Tile=await read(data.version+"/"+k);
+        const tile:Tile=await read(data.version+"/"+k,signal);
         if(tile.version!==data.version) throw Error("Tile version mismatch");
         for(const [r,i,a,b] of tile.edges){
           const points=roads[r].way.points;
@@ -71,11 +75,12 @@ export function streamRoads(world:T.Group,build:(ranges:Ranges)=>T.Group,land?:L
         }
         for(const [k,group] of next){world.add(group); meshes.set(k,group);}
       },land?.stream ? async tiles=>{
-        const publish=await land.stream!.prepare(terrainKeys(x,z,tiles));
+        const publish=await land.stream!.prepare(terrainKeys(x,z,tiles),east,south,signal);
         return ()=>land.refresh(publish(),east,south);
       }:undefined);
     }catch(error){
-      if(center===key){
+      if(!signal.aborted){
+        pending.abort();
         // Keep overview ground visible even if the very first road request fails.
         if(land?.tiles && !land.tiles.patches.size) land.refresh([],east,south);
         center="";

@@ -1,7 +1,7 @@
 import {mkdir,readFile,writeFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
 import {buildings,layers,streets,us95} from "../src/orlando.ts";
-import {floridaGrid,cells,spacing,patchIndices} from "../src/elevationTiles.ts";
+import {overviewBlock,block,decodeOverview,floridaGrid,cells,spacing,patchIndices} from "../src/elevationTiles.ts";
 
 const {columns,rows,eastOrigin,southOrigin}=floridaGrid;
 export function overview(heights){
@@ -38,13 +38,17 @@ export async function publishElevation(dir){
   const heights=new Uint16Array(Uint8Array.from(await readFile("src/orlando-dem.bin")).buffer);
   if(heights.length!==columns*rows) throw Error("Invalid Orlando DEM");
   const base=overview(heights);
-  const version=createHash("sha256").update(heights).update(base).digest("hex").slice(0,16);
+  const version=createHash("sha256").update("blocks-v1").update(heights).update(base).digest("hex").slice(0,16);
   const path=dir+"/terrain/"+version;
   await mkdir(path,{recursive:true});
   await writeFile(path+"/overview.bin",base);
+  const at=decodeOverview(base);
+  for(let x=0;x*block<columns-1;x++) for(let z=0;z*block<rows-1;z++){
+    await writeFile(path+"/base_"+x+"_"+z+".bin",overviewBlock(at,x,z));
+  }
   for(let x=0;x*cells<columns-1;x++) for(let z=0;z*cells<rows-1;z++){
     const key=x+"_"+z;
     await writeFile(path+"/"+key+".bin",Uint16Array.from(patchIndices(key),i=>heights[i]));
   }
-  await writeFile(dir+"/terrain/manifest.json",JSON.stringify({version,cells,spacing,...floridaGrid}));
+  await writeFile(dir+"/terrain/manifest.json",JSON.stringify({version,block,cells,spacing,...floridaGrid}));
 }
