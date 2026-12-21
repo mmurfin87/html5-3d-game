@@ -1,3 +1,4 @@
+import {penIntact} from "./chickens.ts";
 import {pillowAt,upholstery} from "./lounge.ts";
 import { deckRoom } from "./thermal.ts";
 import { cabWindows } from "./doors.ts";
@@ -273,6 +274,7 @@ function markLanding(parts: Parts, stairs: Staircase[], p: Landing) {
 }
 
 export function deck(d: number) {
+  const run=d===2&&penIntact();
   const parts = new Parts(),
     b = parts.box.bind(parts);
   const stairs = interiorStairs();
@@ -325,6 +327,7 @@ export function deck(d: number) {
         }
       }
       if (t === "crop") {
+        if(run && x>=2 && x<=3 && z>=2 && z<=4)continue;
         b(x, 0.18, z, 0.96, 0.36, 0.97, 0x8a4928);
         b(x, 0.37, z, 0.88, 0.05, 0.89, 0x483127);
         for (let k = -1; k <= 1; k++) {

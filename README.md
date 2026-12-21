@@ -213,6 +213,14 @@ The map table and 3D world share roads, building outlines, waterways, parking, l
 
 src/route.ts projects the coordinates onto a local plane at 1.8 metres per unit and fits smooth curves. src/beattyDrive.ts builds pavement strips from samples roughly four units apart. Autopilot follows the US 95 centerline and the next copy joins at the same heading. In the cab map view, enable Developer mode and drag the miniature to preview a road position. Pull quickly along the road to set the truck’s direction. Slow corrections preserve that heading, including on later drags. Release to stop and relocate without adding mileage. Closing the view disables editing. To turn onto Airport Road, steer left northbound or right southbound as you approach the junction. Start a full turn about 27 metres before the junction and center the stick when aligned. Manual driving lets you continue beyond the pavement or turn back. Autopilot stops at the ends of Airport Road. The map marker stays at the edge of the paper beyond the chart area. The two-lane highway has stylized markings and extra width for the homeship. The planner does not enforce individual lanes, speed limits, turn restrictions or truck clearances. Rocks are procedural and weather still uses distance along a straight route.
 
+### Greenhouse chicken pen
+
+Look for the straw pen on the right side of the Greenhouse, aft of the stairs. Open **Pets → Chicken pen** (F7 on desktop) for activities, preferred companions and egg progress. **Export Behavior** includes the flock.
+
+Poppy, Pepper and Juniper roam, peck and roost at night. Calm encounters build preferences and chases teach birds to avoid a bully. Hens take turns brooding one egg for 36 simulation seconds. Chicks mature in two simulation minutes and can raise chicks themselves. Laying pauses at eight birds. No feeding or tending is required.
+
+The pen occupies six crop tiles (columns 8–9, rows 10–12). Editing those tiles pauses the flock until all six are crops again.
+
 ### Homeship dogs
 
 Open **Pets** or press **F7** and select **Export Behavior** to copy a JSON report for every dog. It includes saved learning, current decision scores and the last 12 decisions per dog since loading. Activity, proximity and sleep totals sample every quarter second and restart when the pack reloads.

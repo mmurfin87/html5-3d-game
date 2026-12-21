@@ -1,4 +1,5 @@
 import { modes as climateModes } from "./hvac.ts";
+import {validFlock,type Flock} from "./chickens.ts";
 import {validPack} from "./dogs.ts";
 import { priorities, validTrip } from "./protection.ts";
 import {legacyLength,legacyStreets} from "./legacyRoads.ts";
@@ -60,6 +61,7 @@ export function capture(
   weather: Weather,
   settings: Settings,
   dogs?: ReturnType<import("./dogs.ts").Pack["save"]>,
+  flock?: Flock,
 ) {
   return {
     version: 1,
@@ -74,6 +76,7 @@ export function capture(
     journey: { ...j, lights:structuredClone(j.lights), controls: structuredClone(j.controls), rooms: {...j.rooms}, frost: {...j.frost}, trips: {...j.trips}, circuits: {...j.circuits}, throttle: 0, steering: 0 },
     weather: { ...weather, snow: weather.snapshotSnow(), strike: {...weather.strike}, cells: structuredClone(weather.cells) },
     settings,
+    ...(flock ? {flock} : {}),
     ...(dogs ? { dogs } : {}),
     player: { ...w.p },
     route: w.route ? structuredClone(w.route) : null,
@@ -192,6 +195,7 @@ function restoreMap(s:Save) {
 export function decode(raw: string): Save {
   const s: Save & {locks?:string[]} = JSON.parse(raw);
   check(s?.version === 1 && within(s.savedAt, 0, 8.64e15));
+  if(s.flock!==undefined) check(validFlock(s.flock));
   if(s.dogs!==undefined) check(validPack(s.dogs));
   const { journey: j, settings: v, player: p } = s;
   const locks = s.locks === undefined ? [] : s.locks;

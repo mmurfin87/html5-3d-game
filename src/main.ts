@@ -2,6 +2,7 @@ import {nearbySofa} from "./lounge.ts";
 import { habitatLights } from "./lighting.ts";
 import { birds } from "./birds.ts";
 import { climatePlant } from "./thermostats.ts";
+import {coop} from "./coop.ts";
 import { companions } from "./companions.ts";
 import { advanceRooms, envelope, roomAt } from "./thermal.ts";
 import { breath, windowIce } from "./cold.ts";
@@ -295,7 +296,8 @@ el("time").onclick = () => (fast = !fast);
 const player = { x: -5, z: -8, deck: 0 };
 const walker = new Walker(player);
 const keys = new Set<string>();
-const dogs = companions(vehicle, walker);
+const chickens=coop(vehicle);
+const dogs = companions(vehicle, walker, chickens.save);
 const skyBirds = birds(scene);
 const talons = document.getElementById("talons")!;
 let scratched = 0;
@@ -673,6 +675,7 @@ function step(dt: number) {
     if (struggle.active) releaseMouse();
   }
   guns.step(dt, horizontal, vertical);
+  chickens.step(dt,!journey.daylight);
   dogs.step(dt,journey.day,weather.strike,journey.distance*1.8,zombies);
   arsenal.step(dt, cabTravel);
   if (guns.active || struggle.active) {
@@ -773,6 +776,7 @@ function render() {
     (g, i) => (g.visible = eyes || outside || (!cutaway && i <= Math.floor(walker.height))),
   );
   cockpit.walls.greenhouseDoor.visible = levels[2].visible;
+  chickens.render(levels[2].visible);
   dogs.visibility(levels);
   rear.base.visible = levels[2].visible;
   rear.top.visible = rear.base.visible &&
@@ -1058,6 +1062,7 @@ function applyLayout(plan:Layout){
   setLayout(plan);
   hull = envelope(plan);
   habitat.rebuild();
+  chickens.rebuild();
   dogs.pack.reset(dogs.pack.save());
   for (let i = -1; i < 3; i++) {
     const old = i === -1 ? truck.engineering : levels[i];
@@ -1080,7 +1085,7 @@ function applyLayout(plan:Layout){
   }
 }
 const management=menu(new LocalStore(),walker,
-  ()=>capture(journey,walker,weather,{overview,fast,run:runEnabled,ammo:arsenal.save(),...cabUI.settings()},dogs.pack.save()),
+  ()=>capture(journey,walker,weather,{overview,fast,run:runEnabled,ammo:arsenal.save(),...cabUI.settings()},dogs.pack.save(),chickens.save()),
   save=>{
     applyLayout(save.layout);
     clearRoute(journey);
@@ -1094,6 +1099,7 @@ const management=menu(new LocalStore(),walker,
     weather.flushSnow();
     weather.clearBoltTails();
     Object.assign(weather,save.weather);
+    chickens.restore(save.flock);
     dogs.restore(save.dogs,weather.strike);
     weather.refresh(journey.hour,journey.distance*1.8);
     journey.setSun(weather.local,sectionCover(weather.snow, panelSnow));

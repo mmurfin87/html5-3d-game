@@ -202,9 +202,9 @@ export class Pack {
         })
       : [];
   }
-  behaviorReport() {
+  behaviorReport(flock?: import("./chickens.ts").Flock) {
     return JSON.stringify({
-      format: "homeship-dogs-v1", day: this.day, timeSeconds: this.time,
+      format: "homeship-dogs-v1", flock, day: this.day, timeSeconds: this.time,
       recordingStartSeconds: this.recordingStart,
       tileKey: "[deck:]x,z (omitted deck is 0)",
       pillows: [...this.map.beds].map(key),

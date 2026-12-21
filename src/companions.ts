@@ -64,7 +64,7 @@ function model(i: number) {
   return { body, legs, tail };
 }
 const pct = (x: number) => Math.round(x * 100) + "%";
-export function companions(vehicle: T.Group, walker: Walker) {
+export function companions(vehicle: T.Group, walker: Walker, flock:()=>import("./chickens.ts").Flock) {
   const player = walker.p,
     pack = new Pack(walker.doors),
     root = new T.Group(),
@@ -80,13 +80,13 @@ export function companions(vehicle: T.Group, walker: Walker) {
   const report = document.querySelector<HTMLTextAreaElement>("#behaviorText")!;
   report.onkeydown = (event) => event.stopPropagation();
   exportButton.onclick = async () => {
-    const text = pack.behaviorReport();
+    const text = pack.behaviorReport(flock());
     report.hidden = true;
     report.value = "";
     exportButton.disabled = true;
     try {
       await navigator.clipboard.writeText(text);
-      status.textContent = "Behavior copied for all dogs.";
+      status.textContent = "Dog and chicken behavior copied.";
     } catch {
       status.textContent = "Clipboard unavailable. Copy the selected report below.";
       report.hidden = false;

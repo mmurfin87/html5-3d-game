@@ -491,3 +491,14 @@ test("lighting saves keep individual bunks and migrate legacy white cab lamps",(
   assert.equal(read().lights.cab,"White");
   assert.ok(read().circuits.lamps);
 });
+
+test("older saves and chicken saves load, malformed flocks are rejected",async()=>{
+  const {newFlock,stepFlock}=await import("../src/chickens.ts");
+  const s=snapshot();
+  assert.equal(decode(JSON.stringify(s)).flock,undefined);
+  s.flock=newFlock();
+  for(let i=0;i<1200;i++)stepFlock(s.flock,1/30,false);
+  assert.deepEqual(decode(JSON.stringify(s)).flock,s.flock);
+  s.flock.birds[0].goal.x=100;
+  assert.throws(()=>decode(JSON.stringify(s)));
+});
