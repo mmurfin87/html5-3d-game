@@ -1169,19 +1169,8 @@
         <div id="slots"></div>
         <div>
           <label>Map <select id="region">
-            <option value="highway">Highway</option>
-            <option value="beatty">Beatty, NV</option>
-            <option value="i4west">Kissimmee → Lakeland → Tampa · I-4</option>
-            <option value="tampa">Tampa · I-4 → I-275, FL</option>
-            <option value="orlando">Kissimmee → Orlando, FL</option>
-            <option value="stcloud">St. Cloud, FL · US 192 east</option>
-            <option value="offramp">Semi · I-4 east to Turnpike south</option>
-            <option value="onramp">Semi · Merge onto I-4 west</option>
-            <option value="interchange">I-4 × Florida’s Turnpike</option>
-            <option value="i4">I-4 east · Orlando, FL</option>
-            <option value="turnpike">Florida’s Turnpike north</option>
-            <option value="downtown">Downtown Orlando, FL</option>
-            <option value="breckenridge">Breckenridge, CO</option>
+            <option value="highway">Straight highway</option>
+            <option value="i4west">Florida · OpenStreetMap</option>
           </select></label>
           <button id="startRegion">Start drive</button>
         </div>
@@ -1213,7 +1202,7 @@
       </div>
       <div id="notice" role="status"></div>
     </dialog>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/play.ts"></script>
     <dialog id="cctv" aria-label="Security monitor">
       <strong id="feedEvent" aria-live="polite"></strong>
       <div class="feedRow" role="group" aria-label="Monitor and mode">

@@ -208,41 +208,16 @@ Run `gamePerf()` in the browser console to get the mobile and desktop targets, r
 
 Each per-frame value includes mean, 95th percentile and peak. Simulation includes weather and snow physics. Weather includes the snow surface solver. `groundTrackMs` measures ground updates and tire contact within `snowPhysicsMs`. Rendering CPU time includes `snowPrepMs`, which includes ground mesh and texture preparation in `groundPrepMs`. Avoid adding nested timings. Check snowTicks and peak cost because most frames have no snow update. At 8×, snowTicks counts two snow updates for every eight climate seconds. Each update combines four successive weather readings. Browser timing precision can round short work to zero. Snow GPU time and total snow memory are unavailable (null). Measure those budgets separately with a profiler.
 
-### City drives
+### Choose a map
 
-Use **Menu → Map → Start drive**. Save before changing maps. The Florida starts share three local slots, Breckenridge has its own three, and the original highway and Beatty retain their existing slots.
+Use **Menu → Map → Start drive**. Save first. Each map keeps its own three local save slots.
 
-- [Kissimmee to Tampa via Lakeland](https://mmurfin87.github.io/html5-3d-game/?route=i4west) starts the camper van on West Vine Street. Choose **Menu → Infinite power** to keep the battery full. This preference carries over to other drives. Breakers and safety interlocks still work.
-- [Kissimmee to Orlando](https://mmurfin87.github.io/html5-3d-game/?route=orlando) starts on Broadway Avenue in Kissimmee and follows a 30.9 km northbound route via the Orange Blossom Trail, Osceola Parkway and Orange Avenue to downtown Orlando. The map table cycles between Kissimmee, St. Cloud, downtown Orlando and the regional overview.
-- [St. Cloud](https://mmurfin87.github.io/html5-3d-game/?route=orlando&start=stcloud) approaches New York Avenue eastbound on US 192 (13th Street).
-- [I-4 east](https://mmurfin87.github.io/html5-3d-game/?route=orlando&start=i4) and [Florida’s Turnpike north](https://mmurfin87.github.io/html5-3d-game/?route=orlando&start=turnpike) start on the local freeway sections. Both directions and connecting ramps are mapped. Most crossings outside the interchange still render at ground level.
-- [Semi on eastbound I-4](https://mmurfin87.github.io/html5-3d-game/?route=orlando&start=interchange&vehicle=semi) takes a 53 ft dry van under the modeled 16 ft bridge with 30 inches of clearance. The trailer pivots on the fifth wheel.
-- Try [streamed Orlando terrain and pavement at the I-4 interchange](https://mmurfin87.github.io/html5-3d-game/?route=orlando&start=interchange&stream=1). See the [tile contract and local test procedure](docs/streaming.md).
-- Watch the semi [exit I-4 East onto the southbound Turnpike](https://mmurfin87.github.io/html5-3d-game/?route=orlando&start=offramp) or [merge onto I-4 West](https://mmurfin87.github.io/html5-3d-game/?route=orlando&start=onramp). The overhead view shows the hitch angle. To enter the trailer, stop, switch to Walk, exit either side of the cab and walk around to the rear steps.
-- [Camper van on eastbound I-4](https://mmurfin87.github.io/html5-3d-game/?route=orlando&start=interchange&vehicle=van) drives in one lane under the Turnpike. Select **Approach** for a closer view.
-- [I-4 × Florida’s Turnpike](https://mmurfin87.github.io/html5-3d-game/?route=orlando&start=interchange) approaches the elevated decks from eastbound I-4. Use the Approach, Ship view and Aerial button to cycle cameras in overview. The full homeship stops at the first low bridge. Check the clearance shown in the cab and reverse or choose another road on the map. The planner does not yet avoid low bridges automatically. Heights are gameplay estimates.
-- [Downtown Orlando](https://mmurfin87.github.io/html5-3d-game/?route=orlando&start=downtown) starts on the same route about 1.8 km before its northern endpoint, approaching the skyline and Lake Eola.
-- [Breckenridge](https://mmurfin87.github.io/html5-3d-game/?route=breckenridge) follows Main Street through town. Select a destination on Ski Hill Road to head into the mountains.
+- [Straight highway](https://mmurfin87.github.io/html5-3d-game/) is the original endless road and the default.
+- [Florida · OpenStreetMap](https://mmurfin87.github.io/html5-3d-game/?route=i4west) starts the camper van in Kissimmee with autopilot set for Tampa via Lakeland. The map includes the I-4 approach to downtown Orlando. Side streets end at the edges of the corridor.
 
-The new drives stop at their route ends on autopilot. Coverage focuses on the town centres and driving corridors. Roads are widened for the homeship and the game models selected streets, footprints and land features. Some streets and buildings overlap. Bridge levels, turn restrictions and elevated interchanges are not simulated.
+Choose **Menu → Infinite power** to keep the battery full. Breakers and safety interlocks still work.
 
-### Beatty road experiment
-
-[Drive US 95](https://mmurfin87.github.io/html5-3d-game/?route=beatty) or append `?route=beatty` locally. The normal highway remains the default.
-
-The [map maintenance guide](docs/maps.md) covers installation, the source snapshot, selection rules, output schema, save compatibility, validation and rollback. After installing the importer dependencies, run `npm run import-map -- --region beatty` to refresh from Geofabrik's Nevada extract. Gameplay and normal builds use the checked-in map offline.
-
-Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The extracted databases in src/beatty.ts, src/orlando.ts and src/breckenridge.ts are available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
-
-The regional map covers 12.27 km of US 95, Airport Road, NV 374 and the Beatty street grid. Select **Town streets** at the map table for a close-up and **Region** to return. Both views support developer dragging. With developer mode off, tap a road to mark a destination. Check the green route and red pin, raise the steps and select **Start autopilot**. The cab shows the next turn. Autopilot slows at junctions and stops at the pin. **Stop** keeps the destination for resuming. **Clear route**, manual driving or developer repositioning cancels it. Long routes may require recharging.
-
-Planning uses shared OSM node IDs, road lengths and mapped one-way tags within the current map copy. Disconnected roads are unavailable. Without a destination, autopilot follows the current segment and stops at the end of a side road.
-
-Beatty uses [USGS 3DEP elevation data](docs/maps.md#beatty-mountain-relief) for the valley, mountains and road surface. OpenStreetMap roads, markings, waterways and lots follow the terrain. Driving still uses horizontal distances and level vehicle physics.
-
-The map table and 3D world share roads, building outlines, waterways, parking, land use and natural features. The renderer fills in missing architectural details. Wall collision samples are omitted within the widened driving corridor, so the truck can visually overlap a facade there. Routes end at the extract boundary.
-
-src/route.ts projects the coordinates onto a local plane at 1.8 metres per unit and fits smooth curves. src/beattyDrive.ts builds pavement strips from samples roughly four units apart. Autopilot follows the US 95 centerline and the next copy joins at the same heading. In the cab map view, enable Developer mode and drag the miniature to preview a road position. Pull quickly along the road to set the truck’s direction. Slow corrections preserve that heading, including on later drags. Release to stop and relocate without adding mileage. Closing the view disables editing. To turn onto Airport Road, steer left northbound or right southbound as you approach the junction. Start a full turn about 27 metres before the junction and center the stick when aligned. Manual driving lets you continue beyond the pavement or turn back. Autopilot stops at the ends of Airport Road. The map marker stays at the edge of the paper beyond the chart area. The two-lane highway has stylized markings and extra width for the homeship. The planner does not enforce individual lanes, speed limits, turn restrictions or truck clearances. Rocks are procedural and weather still uses distance along a straight route.
+The [streaming guide](docs/streaming.md#i-4-corridor) describes coverage, elevation and route testing. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Elevation data comes from USGS 3DEP.
 
 ### Greenhouse chicken pen
 
