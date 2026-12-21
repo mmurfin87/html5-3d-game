@@ -1030,10 +1030,11 @@ function render() {
   van.roof.visible = details.visible;
   van.walls.scale.y = details.visible ? 1 : .18;
   if (compact) details.visible = false;
-  cockpit.update(journey, cabUI.update(compactControls.matches));
+  const wideShot=overview && introSeconds===null;
+  cockpit.update(journey, cabUI.update(compactControls.matches,wideShot));
   boards.root.visible = below || !!frontFlight;
   const aim = boards.root.visible ? boards.update(camera, walkingLook() && inEngineering()) : undefined;
-  climate.update(levels,!eyes && !outside,overview && introSeconds===null);
+  climate.update(levels,!eyes && !outside,wideShot);
   const zone=thermostat.refresh();
   const rocker=lightSwitch();
   const sofa=loungeSeat();

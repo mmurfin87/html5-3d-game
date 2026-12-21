@@ -432,3 +432,28 @@ test("gangway ends and middle stair platform taper without cutting shared edges"
   edge(4,-1,0,-10.5,false);
   edge(4,-1,0,-9.5,false);
 });
+
+import {gridFor,weatherSurface} from "../src/roofSnow.ts";
+
+test("first snow and uniform legacy deposits match expanded columns",()=>{
+  for(const mass of [0,12]){
+    const surface={mass,depth:mass/120,temperature:-3};
+    const expanded={...surface};
+    gridFor(expanded,64);
+    for(const d of [surface,expanded]){
+      assert.equal(weatherSurface(d,64,3,110,.2,.01),0);
+    }
+    assert.deepEqual(surface,expanded);
+  }
+});
+
+test("relief includes bare columns after a partial thaw",()=>{
+  const surface={mass:30,depth:.3,temperature:2};
+  const g=gridFor(surface,4);
+  g.mass[1]=1;
+  g.depth[1]=.01;
+  const range=weatherSurface(surface,4,0,100,2,0);
+  assert.equal(g.depth[1],0);
+  assert.equal(range,g.depth[0]);
+  assert.ok(range>.2);
+});

@@ -1,5 +1,5 @@
 import type {Deposit} from "./snow.ts";
-import {balance,gridFor,transfer,weatherColumns,glassCols,glassRows} from "./roofSnow.ts";
+import {balance,gridFor,transfer,weatherSurface,glassCols,glassRows} from "./roofSnow.ts";
 import {solarPose,solarRail,sectionPosition,sectionCount} from "./solarGeometry.ts";
 
 export const panelCols=6,panelRows=20;
@@ -28,9 +28,9 @@ function summarize(d:Deposit){
 }
 
 export function eaveStep(d:Deposit,glass:boolean,slide:number,added:number,density:number,melt:number,settle:number){
-  const g=gridFor(d,eaveCount(glass));
   const covered=glass ? 0 : hidden(slide);
   if(covered){
+    const g=gridFor(d,eaveCount(false));
     // Spread the area-weighted snowfall over the strip still outside the stack.
     const amount=added*panelCols/Math.max(1,panelCols-covered);
     for(let i=0;i<g.mass.length;i++) if(i%panelCols>=covered){
@@ -39,8 +39,9 @@ export function eaveStep(d:Deposit,glass:boolean,slide:number,added:number,densi
     }
     added=0;
   }
-  weatherColumns(g,d,added,density,melt,0,settle);
-  if(!glass){
+  const range=weatherSurface(d,eaveCount(glass),added,density,melt,0,settle);
+  if(!glass && range>.38){
+    const g=d.grid!;
     // Relax banks on the exposed strip. Never move snow behind a scraper.
     for(let k=covered;k<g.depth.length;k++){
       const col=k%panelCols;

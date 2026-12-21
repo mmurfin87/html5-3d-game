@@ -21,6 +21,7 @@ export type Rotary = {
 export const speedAngle=(value:number)=>(value-2.75)*Math.PI/3;
 
 export function keyBank(root: T.Group) {
+  const fineControls: T.Group[] = [];
   const keys = new Map<T.Object3D, Key>();
   const draws: (() => void)[] = [];
   let focus: T.Object3D | undefined;
@@ -34,6 +35,7 @@ export function keyBank(root: T.Group) {
       action.press();
     }};
     const group = new T.Group();
+    fineControls.push(group);
     group.position.set(base.x+x,.746,base.z+z);
     root.add(group);
     function part(w:number,h:number,d:number,color:number,y:number,z=0,parent:T.Object3D=group) {
@@ -178,6 +180,7 @@ export function keyBank(root: T.Group) {
   function radarToggle(parent:T.Group,x:number,title:string,selector:HTMLSelectElement,
     choices:[string,string],labels:[string,string]) {
     const group=new T.Group();
+    fineControls.push(group);
     group.name="radar."+title;
     group.position.set(x,.055,0);
     parent.add(group);
@@ -224,6 +227,7 @@ export function keyBank(root: T.Group) {
   }
   function alarmButton(parent:T.Group,clear:HTMLButtonElement) {
     const group=new T.Group();
+    fineControls.push(group);
     group.name="radar.silence";
     group.position.set(-.232,-.08,0);
     parent.add(group);
@@ -253,7 +257,7 @@ export function keyBank(root: T.Group) {
     });
     draws.push(()=>{cap.position.z=performance.now()<until ? .006 : .016;});
   }
-  return {panelControl, radioDial, receiverControl, radarToggle, alarmButton, keys, update(target?:T.Object3D) {
+  return {fineControls, panelControl, radioDial, receiverControl, radarToggle, alarmButton, keys, update(target?:T.Object3D) {
     focus = target;
     for (const draw of draws) draw();
   }};

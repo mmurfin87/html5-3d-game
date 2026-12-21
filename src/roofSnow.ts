@@ -60,10 +60,10 @@ function spill(g:RoofGrid,i:number,pane:Deposit,limit:number) {
 // so the solver doesn't systematically favour one end of the gangway.
 export function roofStep(d:Deposit,snow:Deposit[],panes:number[],added:number,density:number,melt:number,scour:number,settle?:number) {
   if(!d.mass && !added) return;
-  const g=gridFor(d);
   const slope=.72+.5*Math.min(1,Math.max(0,(d.temperature+8)/8));
-  weatherColumns(g,d,added,density,melt,scour,settle);
-  for(let j=0;j<samples;j++){
+  const range=weatherSurface(d,samples,added,density,melt,scour,settle);
+  const g=d.grid!;
+  if(range>slope*Math.min(dx,dz)) for(let j=0;j<samples;j++){
     const i=g.revision%2 ? samples-1-j : j;
     if(i%width) balance(g,i,i-1,slope*dx);
     if(i>=width) balance(g,i,i-width,slope*dz);
@@ -106,17 +106,36 @@ export function tread(d:Deposit,x:number,z:number,distance:number) {
   g.revision++;
 }
 
+// New surfaces (including uniform legacy saves) have identical columns.
+// Weather one before expanding it, avoiding two full array conversions on first snow.
+export function weatherSurface(d:Deposit,count:number,added:number,density:number,melt:number,scour:number,settle?:number) {
+  if(d.grid) return weatherColumns(d.grid,d,added,density,melt,scour,settle);
+  const column={mass:[d.mass],depth:[d.depth],revision:0};
+  weatherColumns(column,d,added,density,melt,scour,settle);
+  d.grid={mass:Array(count).fill(column.mass[0]),depth:Array(count).fill(column.depth[0]),revision:0};
+  return 0;
+}
+
 export function weatherColumns(g:RoofGrid,d:Deposit,added:number,density:number,melt:number,scour:number,settle?:number) {
   settle ??= d.temperature>-1 ? .003 : .0009;
+  const fresh=added/density;
+  let min=Infinity,max=0;
   for(let i=0;i<g.mass.length;i++){
     const m=g.mass[i]+added;
     if(m<=melt+.000001) {
+      min=0;
       g.mass[i]=g.depth[i]=0;
       continue;
     }
-    const h=g.depth[i]+added/density;
-    const retain=(1-melt/m)*(1-scour*Math.max(0,Math.min(1,(380-m/h)/240)));
+    const h=g.depth[i]+fresh;
+    let retain=1-melt/m;
+    if(scour) retain*=1-scour*Math.max(0,Math.min(1,(380-m/h)/240));
     g.mass[i]=m*retain;
-    g.depth[i]=(h+(m/380-h)*settle)*retain;
+    const depth=(h+(m/380-h)*settle)*retain;
+    g.depth[i]=depth;
+    min=Math.min(min,depth);
+    max=Math.max(max,depth);
   }
+  // No neighbouring pair can exceed the total relief of this surface.
+  return max-min;
 }

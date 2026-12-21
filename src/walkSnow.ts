@@ -2,7 +2,7 @@ import {groundDepth} from "./groundTracks.ts";
 import type {CabDoors} from "./doors.ts";
 import {sectionCount} from "./solarGeometry.ts";
 import {frontStairs,rearStairs,wheelStops} from "./exterior.ts";
-import {balance,transfer,weatherColumns,type RoofGrid} from "./roofSnow.ts";
+import {balance,transfer,weatherSurface,type RoofGrid} from "./roofSnow.ts";
 import type {Deposit} from "./snow.ts";
 import type {Landing} from "./staircase.ts";
 
@@ -199,10 +199,10 @@ const grid=(d:Deposit,s:Zone):RoofGrid=>d.grid??={
 export function walkStep(s:Zone,snow:Deposit[],added:number,density:number,melt:number,scour:number,settle?:number) {
   const d=snow[s.index];
   if(!d.mass && !added) return;
-  const g=grid(d,s);
-  weatherColumns(g,d,added,density,melt,scour,settle);
+  const range=weatherSurface(d,s.count,added,density,melt,scour,settle);
+  const g=d.grid!;
   const limit=1.8/n*(.72+.5*Math.min(1,Math.max(0,(d.temperature+8)/8)));
-  for(let j=0;j<s.count;j++){
+  if(range>limit) for(let j=0;j<s.count;j++){
     const i=g.revision%2 ? s.count-1-j : j;
     if(s.left[i]>=0) balance(g,i,s.left[i],limit);
     if(!s.lower && s.prev[i]>=0) balance(g,i,s.prev[i],limit);

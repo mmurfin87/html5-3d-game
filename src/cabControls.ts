@@ -808,7 +808,10 @@ export function cabControls(
       return seated;
     },
     seat: cabItems.seat,
-    update(compact: boolean) {
+    update(compact: boolean, wide: boolean) {
+      // Switches and their labels are subpixel details in the distant truck view.
+      // Restore them before picking, including the first frame back in the cab.
+      for(const group of bank.fineControls) group.visible=!wide;
       hardware.place(walker.doorPosition,seated || walkingLook(),overview(),inReach,lookedAround ? boltDrag?.target : undefined);
       const near = seated || walker.doors.nearest(walker.doorPosition) || current();
       const ready = near && !overview() && !walker.route && canInteract() && !document.querySelector("dialog[open]");
