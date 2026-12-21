@@ -1,3 +1,4 @@
+import {mapMetres} from "./worldScale.ts";
 import {profiles,halfWidth} from "./interchange.ts";
 import {network,straightPlan,type Itinerary,type Stop} from "./planner.ts";
 import * as T from "three";
@@ -213,6 +214,11 @@ function locate(j:Journey, previous:number, p:T.Vector3, heading:number) {
   j.turnStart=0;
 }
 
+// On even-lane divided roads the OSM centreline is a lane divider.
+export function laneCenter(index:number,distance:number){
+  const section=grades.get(index)?.sections.find(s=>s.a<=distance && distance<=s.b);
+  return section && section.lanes%2===0 ? 3.65/(2*mapMetres) : 0;
+}
 function center(j:Journey,beatty:boolean) {
   return !beatty && j.lateral < -14 ? -28 : 0;
 }
@@ -290,7 +296,7 @@ export function routeSpeed(j:Journey,beatty:boolean) {
   return Math.min(turning ? 2 : 5, Math.max(.25,Math.sqrt(5*Math.max(0,left))));
 }
 
-function follow(j:Journey, beatty:boolean, travel:number, blocked:(p:T.Vector3,h:number)=>boolean) {
+function follow(j:Journey, beatty:boolean, travel:number, camper:boolean, blocked:(p:T.Vector3,h:number)=>boolean) {
   const state=activeRoute(j,beatty);
   if(!state) {
     j.odometer=Math.max(0,j.odometer-travel);
@@ -305,6 +311,12 @@ function follow(j:Journey, beatty:boolean, travel:number, blocked:(p:T.Vector3,h
   let heading=forward ? Math.atan2(forward.x,-forward.z) : state.initialHeading;
   // Blend from the actual start pose when resuming on a shoulder or facing back.
   const blend=Math.min(1,next/Math.min(12,plan.total || 1));
+  if(camper && beatty && grades.size){
+    const lane=laneCenter(j.street,j.distance);
+    const offset=T.MathUtils.lerp(j.lateral,lane,Math.min(1,travel*.16))*blend;
+    p.x+=Math.cos(heading)*offset;
+    p.z+=Math.sin(heading)*offset;
+  }
   p.addScaledVector(state.origin.clone().sub(plan.points[0]),1-blend);
   heading+=wrap(state.initialHeading-heading)*(1-blend);
   const previous=j.distance;
@@ -325,6 +337,7 @@ function follow(j:Journey, beatty:boolean, travel:number, blocked:(p:T.Vector3,h
       j.airportRoad=goal.road===1;
       j.distance=city ? goal.at : lap*length+Math.min(length-.0001,goal.at);
       j.spurOrigin=j.lateral=j.longitudinal=j.yaw=0;
+      if(camper) j.lateral=laneCenter(goal.road,goal.at);
       const tangent=roads[goal.road].curve.getTangentAt(goal.at/roads[goal.road].curve.getLength());
       j.reversed=tangent.x*Math.sin(heading)-tangent.z*Math.cos(heading)<0;
     }
@@ -359,15 +372,16 @@ export function driveStep(j:Journey,previous:number,beatty:boolean,obstacles?:im
     return true;
   };
   j.blocked=false;
-  if(j.autopilot && j.destinationRoad>=0 && travel>0) return follow(j,beatty,travel,blocked);
+  if(j.autopilot && j.destinationRoad>=0 && travel>0) return follow(j,beatty,travel,!!obstacles?.camper,blocked);
   if(j.autopilot && !j.turnStart) {
     // Ease onto the selected centerline, then follow its exact tangent.
     const {lateral,longitudinal,yaw}=j;
     const fraction=Math.min(1,Math.abs(travel)*.16);
-    j.lateral=T.MathUtils.lerp(lateral,center(j,beatty),fraction);
+    const target=obstacles?.camper && beatty ? laneCenter(j.street,j.distance) : center(j,beatty);
+    j.lateral=T.MathUtils.lerp(lateral,target,fraction);
     j.longitudinal*=1-fraction;
     j.yaw*=1-fraction;
-    if(Math.abs(j.lateral-center(j,beatty))<.01) j.lateral=center(j,beatty);
+    if(Math.abs(j.lateral-target)<.01) j.lateral=target;
     if(Math.abs(j.yaw)<.0005) j.yaw=0;
     if(Math.abs(j.longitudinal)<.001) j.longitudinal=0;
     j.distance=previous+sign*travel;

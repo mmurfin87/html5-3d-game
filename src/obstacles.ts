@@ -1,3 +1,4 @@
+import {horizontalScale,verticalScale,camperSize} from "./worldScale.ts";
 import { Matrix4, Vector3 } from "three";
 
 // A capsule around the chassis against round footprints. The same footprints
@@ -8,6 +9,14 @@ export class Obstacles {
   vehicleHeight=11.6;
   vehicleRadius=5;
   vehicleReach=6;
+  camper=false;
+  configure(camper:boolean,shipHeight:number,mapped:boolean){
+    this.camper=camper;
+    const horizontal=mapped ? horizontalScale : 1;
+    this.vehicleHeight=(camper ? camperSize.height : shipHeight)/(mapped ? verticalScale : 1);
+    this.vehicleRadius=(camper ? camperSize.width/2 : 5)/horizontal;
+    this.vehicleReach=(camper ? camperSize.length/2-camperSize.width/2 : 6)/horizontal;
+  }
   private spans:{x:number;z:number;cos:number;sin:number;half:number;base:number;top:number}[]=[];
   span(x:number,z:number,angle:number,half:number,base:number,top:number){
     this.spans.push({x,z,cos:Math.cos(angle),sin:Math.sin(angle),half,base,top});
@@ -16,9 +25,11 @@ export class Obstacles {
   clearance(x:number,z:number,heading:number,floor:number){
     let free=Infinity;
     const dx=Math.sin(heading),dz=-Math.cos(heading);
+    const steps=Math.ceil(this.vehicleReach*2);
     for(const s of this.spans){
       if(s.top-floor<1.2 || Math.abs(x-s.x)>24 || Math.abs(z-s.z)>24) continue;
-      for(let i=-this.vehicleReach;i<=this.vehicleReach;i+=1){
+      for(let sample=0;sample<=steps;sample++){
+        const i=this.vehicleReach*(2*sample/steps-1);
         const a=x+i*dx-s.x,b=z+i*dz-s.z;
         const u=Math.max(0,Math.abs(a*s.cos-b*s.sin)-s.half);
         const v=Math.max(0,Math.abs(a*s.sin+b*s.cos)-.8);
@@ -42,13 +53,13 @@ export class Obstacles {
   blocked(x:number,z:number,heading:number) {
     const dx=Math.sin(heading), dz=-Math.cos(heading);
     for(const item of this.items) {
-      const reach=5+item.radius;
+      const reach=this.vehicleRadius+item.radius;
       const a=item.x-x;
-      if(Math.abs(a)>reach+6) continue;
+      if(Math.abs(a)>reach+this.vehicleReach) continue;
       let b=item.z-z;
       if(this.period) b-=this.period*Math.round(b/this.period);
-      if(Math.abs(b)>reach+6) continue;
-      const t=Math.max(-6,Math.min(6,a*dx+b*dz));
+      if(Math.abs(b)>reach+this.vehicleReach) continue;
+      const t=Math.max(-this.vehicleReach,Math.min(this.vehicleReach,a*dx+b*dz));
       if((a-t*dx)**2+(b-t*dz)**2<reach*reach) return true;
     }
     return false;

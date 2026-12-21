@@ -1,3 +1,4 @@
+import {horizontalScale,verticalScale} from "./worldScale.ts";
 import {grades,pavementLift} from "./route.ts";
 import {interchange} from "./interchange.ts";
 import {region,city,place} from "./region.ts";
@@ -240,8 +241,13 @@ export function beattyDrive(scene: T.Scene, obstacles:Obstacles, land?:Land) {
     const view=viewAt(distance,j.airportRoad,j);
     view.decompose(world.position,world.quaternion,world.scale);
     point.setFromMatrixPosition(matrix.copy(view).invert());
-    world.position.y=-4.47-height(point.x,point.z)-pavementLift(j.street,distance);
-    if(land) land.toMap.copy(matrix);
+    world.scale.set(horizontalScale,verticalScale,horizontalScale);
+    world.position.multiplyScalar(horizontalScale);
+    world.position.y=-4.47-verticalScale*(height(point.x,point.z)+pavementLift(j.street,distance));
+    if(land) {
+      land.toMap.copy(matrix);
+      for(const i of [0,2,8,10]) land.toMap.elements[i]/=horizontalScale;
+    }
     return world.quaternion;
   };
 }

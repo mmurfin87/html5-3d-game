@@ -1,3 +1,4 @@
+import {horizontalScale} from "./worldScale.ts";
 import { elevation as solarElevation } from "./atmosphere.ts";
 import { fogBounds } from "./visibility.ts";
 import type { Weather } from "./weather.ts";
@@ -133,7 +134,12 @@ export function atmosphere(scene: T.Scene, mapped=false) {
       .lerp(day, light)
       .lerp(dusk, 0.68 * orange);
     const { sight, type } = w.local;
-    Object.assign(fog, fogBounds(sight.metres, focusDistance,mapped));
+    const bounds=fogBounds(sight.metres, focusDistance,mapped);
+    if(mapped){
+      bounds.near=focusDistance+(bounds.near-focusDistance)*horizontalScale;
+      bounds.far=focusDistance+(bounds.far-focusDistance)*horizontalScale;
+    }
+    Object.assign(fog,bounds);
     material.uniforms.veil.value = sight.veil;
     const tint = type === "Snow" ? 0xe2f1ff : w.local.fog > w.strength ? 0xbbc7cc : 0x394957;
     fog.color.lerp(new T.Color(tint).multiplyScalar(.18+.82*light),

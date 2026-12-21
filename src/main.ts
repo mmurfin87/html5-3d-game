@@ -1,3 +1,4 @@
+import {horizontalScale} from "./worldScale.ts";
 import {region,floridaStart,floridaStarts} from "./region.ts";
 import {roofCamera,tornadoTarget} from "./roofCamera.ts";
 import {security} from "./security.ts";
@@ -16,7 +17,7 @@ import { switchboard } from "./switchboard.ts";
 import {Obstacles} from "./obstacles.ts";
 import {highwayTileLength} from "./exterior.ts";
 import { modes } from "./doors.ts";
-import {floridaEntry,driveStep,routeSpeed,clearRoute,roadFrame,roadMotion} from "./route.ts";
+import {laneCenter,floridaEntry,driveStep,routeSpeed,clearRoute,roadFrame,roadMotion} from "./route.ts";
 import { Struggle } from "./struggle.ts";
 import { grabView } from "./grabView.ts";
 import { beattyDrive } from "./beattyDrive.ts";
@@ -44,7 +45,7 @@ import {LocalStore,capture} from "./saves.ts";
 import {buildView, disposeDeck} from "./buildView.ts";
 import {vanFloorHeight,vanLocal} from "./vanSpace.ts";
 import {camper,vanOffset} from "./camper.ts";
-import {setLayout,isVan,factoryBody,levelCount,type Layout} from "./ship.ts";
+import {camperVan,setLayout,isVan,factoryBody,levelCount,type Layout} from "./ship.ts";
 import {Weather} from "./weather.ts";
 import {storm, windshield} from "./storm.ts";
 import { cabControls } from "./cabControls.ts";
@@ -87,6 +88,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.BasicShadowMap;
 const cars:CarSurface[]=[], footprints:CarFootprint[]=[];
 const beatty = region!=="highway";
+const travelScale=beatty ? horizontalScale : 1;
 const regionSelect=document.querySelector<HTMLSelectElement>("#region")!;
 regionSelect.value=floridaStart || region;
 document.getElementById("startRegion")!.onclick=()=>{
@@ -106,7 +108,7 @@ const land=region!=="highway" ? await loadLandscape(region).catch(error=>{
   return undefined;
 }) : undefined;
 if(land) {
-  camera.far=7600;
+  camera.far=7600*horizontalScale;
   camera.updateProjectionMatrix();
 }
 const sky = atmosphere(scene,!!land),
@@ -717,10 +719,8 @@ function step(dt: number) {
     const conditioning=journey.step(dt,routeSpeed(journey,beatty),surface.temperature);
     advanceRooms(journey.rooms, journey.frost, hull, walker.doors, dt, surface.temperature,
       weather.local.irradiance, Math.hypot(surface.east,surface.forward)*gust, journey.driveKW, conditioning);
-    obstacles.vehicleHeight=isVan() ? .89+2.08 : 4.47+elevation(levelCount());
-    obstacles.vehicleRadius=isVan() ? 2.12 : 5;
-    obstacles.vehicleReach=isVan() ? 3 : 6;
-    cabTravel+=driveStep(journey,beforeStep,beatty,obstacles);
+    obstacles.configure(isVan(),4.47+elevation(levelCount()),beatty);
+    cabTravel+=travelScale*driveStep(journey,beforeStep,beatty,obstacles);
     if(journey.extension<extension){
       const start=performance.now();
       weather.retract(extension,journey.extension);
@@ -741,7 +741,7 @@ function step(dt: number) {
   let vertical = cabUI.seated ? 0 : held("s", "down") - held("w", "up");
   if(horizontal||vertical)standUp();
   const trackStart=performance.now();
-  tracks.update(weather.snow.at(-1)!,(journey.reversed ? -1 : 1)*journey.distance);
+  tracks.update(weather.snow.at(-1)!,(journey.reversed ? -1 : 1)*travelScale*journey.distance);
   tracks.roll(cabTravel);
   const trackMs=performance.now()-trackStart;
   stats.groundTrackMs+=trackMs;
@@ -750,6 +750,10 @@ function step(dt: number) {
   const wind = {east:surface.east*gust,forward:surface.forward*gust};
   const indoorDeck = player.deck>=-1 && player.deck<=2 && Number.isInteger(player.deck);
   const motion = roadMotion(previousRoad,journey,beatty);
+  if(motion){
+    motion.elements[12]*=travelScale;
+    motion.elements[14]*=travelScale;
+  }
   const exposed = walker.exposed && !cabUI.seated && (!guns.active || guns.active.weapon.aa) && !struggle.active;
   const strike = skyBirds.step(dt,exposed ? new T.Vector3(player.x,elevation(walker.height),player.z) : undefined,motion);
   scratched = Math.max(0,scratched-dt);
@@ -911,9 +915,9 @@ function render() {
     (eyes || outside || rearFlight || (d === 2 && Math.abs(x) > 1.25));
   const roadRotation = road(journey.distance,journey);
   const snowStart=performance.now();
-  stats.groundPrepMs=deposits(weather.snow,journey.extension,(journey.reversed ? -1 : 1)*journey.distance,canopy.visible,levels[0].visible,rear.base.visible,rear.top.visible,stairs.scale.y,frameSeconds);
+  stats.groundPrepMs=deposits(weather.snow,journey.extension,(journey.reversed ? -1 : 1)*travelScale*journey.distance,canopy.visible,levels[0].visible,rear.base.visible,rear.top.visible,stairs.scale.y,frameSeconds);
   stats.snowPrepMs=performance.now()-snowStart;
-  wheels.forEach((w) => (w.rotation.x = (journey.reversed ? 1 : -1)*journey.distance / tireRadius));
+  wheels.forEach((w) => (w.rotation.x = (journey.reversed ? 1 : -1)*travelScale*journey.distance / tireRadius));
   const light = daylightFactor(journey.hour, weather.local.hours) * (1-.45*weather.local.cloud);
   lampsGroup.visible = factoryBody() && light < 0.72 && outside;
   const view=cabUI.view;
@@ -1036,9 +1040,9 @@ function render() {
     setText(bridgeView,["Aerial","Approach","Ship view"][bridgeCamera]);
     if(bridgeCamera){
       const aerial=bridgeCamera===1;
-      const wide=Math.max(1,1.5/camera.aspect);
+      const wide=Math.max(1,1.5/camera.aspect)*(aerial ? horizontalScale : 1);
       camera.position.set(aerial?-105:-21,aerial?98:9,aerial?60:33).multiplyScalar(wide);
-      camera.lookAt(0,aerial?0:1,aerial?-85:-54);
+      camera.lookAt(0,aerial?0:1,aerial?-85*horizontalScale:-54);
     }
   }
   guns.render(camera, overview);
@@ -1302,6 +1306,11 @@ function applyLayout(plan:Layout){
     shelter.install(next);
     parent.add(next);
   }
+}
+if(new URLSearchParams(location.search).get("vehicle")==="van"){
+  applyLayout(camperVan());
+  Object.assign(player,{x:0,z:-7,deck:0});
+  journey.lateral=laneCenter(journey.street,journey.distance);
 }
 const management=menu(new LocalStore(),walker,
   ()=>capture(journey,walker,weather,{overview,fast,run:runEnabled,ammo:arsenal.save(),...cabUI.settings()},dogs.pack.save(),chickens.save()),
