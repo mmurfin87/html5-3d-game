@@ -397,6 +397,20 @@ export function deck(d: number) {
       }
       if (t === "landing") markLanding(parts,stairs,{deck:d,x,z});
       if (t==="sofa" || pillowAt({deck:d,x,z})) upholstery(parts,{deck:d,x,z},t==="sofa");
+      if (t === "tree") {
+        const sisal=0xdfae70, teal=0x287371, fleece=0xffe6b6;
+        b(x,.05,z,.86,.1,.86,teal);
+        b(x,.52,z,.16,.95,.16,sisal);
+        for(let j=1;j<11;j++)b(x,j*.08+.1,z,.175,.014,.175,0xa57749);
+        for(const side of [-1,1]){
+          b(x+side*.25,.51+side*.15,z,.46,.075,.5,teal);
+          b(x+side*.25,.56+side*.15,z,.44,.03,.48,fleece);
+        }
+        b(x,.97,z,.8,.085,.8,teal);
+        b(x,1.04,z,.75,.065,.75,fleece);
+        b(x,.84,z+.32,.012,.21,.012,sisal);
+        b(x,.715,z+.32,.09,.1,.09,0xef8753);
+      }
       if (t === "plant") {
         b(x, 0.18, z, 0.42, 0.36, 0.42, rust);
         for (let i = -1; i <= 1; i++)
@@ -430,7 +444,8 @@ export function deck(d: number) {
         b(x, 0.48, z - 0.31, 0.62, 0.1, 0.24, 0xffeccc);
       }
       if (t === "table") {
-        b(x, 0.28, z, 0.38, 0.56, 0.42, dark);
+        for(const dx of [-.37,.37])for(const dz of [-.33,.33])
+          b(x+dx,.28,z+dz,.075,.56,.075,dark);
         b(x, 0.58, z, 0.92, 0.09, 0.85, 0x79432b);
         b(x, 0.64, z, 0.45, 0.025, 0.32, 0xffeac0);
         b(x + 0.28, 0.71, z - 0.22, 0.14, 0.16, 0.14, 0xde7755);

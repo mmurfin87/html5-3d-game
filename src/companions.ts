@@ -1,3 +1,4 @@
+import { refugeSeconds } from "./refuges.ts";
 import { pillowAt } from "./lounge.ts";
 import * as T from "three";
 import { elevation } from "./model.ts";
@@ -169,6 +170,11 @@ export function companions(
     refresh = 0,
     last: Strike | undefined;
   pack.meow = (i) => mixer?.meow(i);
+  pack.chaseNotice = (dog, cat) => {
+    toast.textContent = dog + " is chasing " + cat + "!";
+    toast.hidden = false;
+    until = pack.time + 3;
+  };
   pack.dispute = (i, j, kind) => {
     if (isCat(i)) mixer?.meow(i);
     else mixer?.bark(i);
@@ -301,6 +307,10 @@ export function companions(
           ? "Napping on a pillow"
           : "Resting"
         : "Looking for a resting spot",
+      Chase: "Chasing " + t.target,
+      Escape: "Running from " + t.target,
+      Perch: "Safe on a cat tree",
+      Hide: "Hiding under a table",
       Watch: t.arrived ? "Watching the chickens" : "Heading to the chicken pen",
       Wander: "Exploring the ship",
       Approach: "Walking over to " + target,
@@ -458,6 +468,28 @@ export function companions(
         tail.rotation.z =
           (rest ? 0.1 : 0.36) *
           Math.sin(pack.time * (t.action === "Watch" ? 5 : 2) + i);
+        const site = t.shelter;
+        if (site) {
+          const amount = Math.min(
+            1,
+            t.age / 0.62,
+            Math.max(0, (refugeSeconds - t.age) / 0.62),
+          );
+          const f = amount * amount * (3 - 2 * amount);
+          const dx = site.furniture.x - d.x,
+            dz = site.furniture.z - d.z;
+          body.position.x += dx * f;
+          body.position.z += dz * f;
+          body.rotation.y =
+            Math.atan2(dx, dz) +
+            Math.PI * Math.min(1, Math.max(0, (t.age - 0.55) * 2));
+          if (site.kind === "tree") {
+            body.position.y += 1.07 * f + 0.54 * Math.sin(Math.PI * f);
+          } else {
+            body.scale.y *= 1 - 0.38 * f;
+            tail.rotation.x = -1.15 * f;
+          }
+        }
       }
     });
     if (pack.time >= until) toast.hidden = true;

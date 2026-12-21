@@ -50,6 +50,7 @@ export const tools = {
   locker: "Locker",
   counter: "Counter",
   plant: "Plant",
+  tree: "Cat tree",
   crop: "Crop",
   pen: "Chicken pen",
   engine: "Machine",

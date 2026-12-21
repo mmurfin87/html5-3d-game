@@ -1,3 +1,10 @@
+import {
+  refugeSeconds,
+  refuges,
+  trail,
+  escapeRoute,
+  type Refuge,
+} from "./refuges.ts";
 import { pens } from "./pen.ts";
 import { names as birdNames } from "./chickens.ts";
 import { adjust, journal, record, validJournal } from "./experiences.ts";
@@ -56,6 +63,10 @@ const dogCount = 3;
 export const isCat = (i: number) => i >= dogCount;
 type Sound = "Thunder" | "Gunfire" | "Call";
 type Action =
+  | "Chase"
+  | "Escape"
+  | "Perch"
+  | "Hide"
   | "Rest"
   | "Watch"
   | "Wander"
@@ -142,6 +153,7 @@ function task() {
     moving: false,
     waiting: false,
     defending: false,
+    shelter: null as Refuge | null,
     lastWatch: -100,
     lastBite: -Infinity,
     lastBark: -Infinity,
@@ -192,6 +204,7 @@ function reinforce(d: Dog, action: Action, target: string, outcome: number) {
 }
 export class Pack {
   readonly watch = new Map<Position, Position>();
+  refuges = new Map<Position, Refuge>();
   catSpots: Position[] = [];
   map!: ReturnType<typeof floor>;
   dogs: Dog[] = [];
@@ -224,6 +237,9 @@ export class Pack {
     this.previous = [];
     this.tasks = traits.map(task);
     const { spots, nodes } = this.map;
+    this.chase = undefined;
+    this.chaseAfter = this.time + 10;
+    this.refuges = refuges(this.map);
     this.watch.clear();
     const pen = pens()[0];
     if (pen) {
@@ -273,6 +289,165 @@ export class Pack {
           return copy;
         })
       : [];
+  }
+  chaseNotice?: (dog: string, cat: string, site: Refuge) => void;
+  private chase?: {
+    dog: number;
+    cat: number;
+    site: Refuge;
+    path: Position[];
+    until: number;
+  };
+  private chaseAfter = 0;
+  private endChase() {
+    if (!this.chase) return;
+    const { dog, cat } = this.chase;
+    for (const i of [dog, cat]) {
+      const t = this.tasks[i];
+      if (["Chase", "Escape", "Perch", "Hide"].includes(t.action)) {
+        t.target = "";
+        t.shelter = null;
+        t.arrived = 0;
+      }
+    }
+    this.chase = undefined;
+    this.chaseAfter = this.time + 35;
+  }
+
+  private pursuit() {
+    if (this.chase) {
+      const { dog, cat, site, path, until } = this.chase;
+      const runner = this.tasks[cat],
+        hunter = this.tasks[dog];
+      if (
+        this.time >= until ||
+        this.boarders.length ||
+        hunter.signal ||
+        runner.signal
+      ) {
+        this.endChase();
+        return;
+      }
+      if (runner.shelter) return;
+      if (!runner.waypoint) {
+        const next = path.shift();
+        if (!next) {
+          runner.shelter = site;
+          runner.action = site.kind === "tree" ? "Perch" : "Hide";
+          runner.age = 0;
+          runner.target = key(site.furniture);
+          runner.goal = site.entry;
+          hunter.target = "";
+          this.chase.until = this.time + refugeSeconds;
+          runner.choices = [];
+          this.experience(
+            cat,
+            this.dogs[dog].name,
+            site.kind === "tree" ? "Climbed to safety" : "Hid under table",
+            0,
+            0.3,
+            key(site.furniture),
+          );
+          this.dogs[cat].fear *= 0.4;
+          return;
+        }
+        runner.waypoint = next;
+        this.dogs[cat].transit = key(next);
+      }
+      if (!hunter.waypoint) {
+        const from = this.map.cells.get(this.dogs[dog].anchor)!;
+        const to = this.map.cells.get(this.dogs[cat].anchor)!;
+        const steps = trail(this.map, from, undefined, 6).get(to);
+        if (steps && steps.length > 1) {
+          hunter.waypoint = steps[0];
+          this.dogs[dog].transit = key(steps[0]);
+        }
+      }
+      return;
+    }
+    if (
+      this.time < this.chaseAfter ||
+      this.boarders.length ||
+      !this.refuges.size
+    )
+      return;
+    for (let i = 0; i < dogCount && i < this.dogs.length; i++) {
+      const dog = this.dogs[i],
+        t = this.tasks[i],
+        p = this.personality(i);
+      if (
+        !["Wander", "Approach", "Follow"].includes(t.action) ||
+        t.target === "Player" ||
+        t.signal ||
+        t.defending ||
+        t.truce > this.time ||
+        dog.energy < 0.36 ||
+        dog.fear > 0.2 ||
+        t.waypoint
+      )
+        continue;
+      for (let j = dogCount; j < this.dogs.length; j++) {
+        const cat = this.dogs[j],
+          u = this.tasks[j];
+        if (
+          cat.deck !== dog.deck ||
+          distance(cat, dog) > 3.2 ||
+          u.truce > this.time ||
+          u.signal ||
+          u.waypoint ||
+          u.defending ||
+          cat.energy < 0.22 ||
+          cat.fear > 0.3 ||
+          !["Wander", "Watch", "Approach"].includes(u.action) ||
+          u.arrived
+        )
+          continue;
+        const interest =
+          0.45 * p.activity +
+          0.35 * p.curiosity +
+          0.2 * dog.energy -
+          0.35 * bond(dog, cat.name).trust;
+        if (interest < 0.32) continue;
+        const from = this.map.cells.get(dog.anchor)!,
+          start = this.map.cells.get(cat.anchor)!;
+        if (!trail(this.map, from, undefined, 3).has(start)) continue;
+        const route = escapeRoute(this.map, this.refuges, start, from);
+        if (!route) continue;
+        this.chase = {
+          dog: i,
+          cat: j,
+          site: route.site,
+          path: route.path,
+          until: this.time + 6,
+        };
+        for (const k of [i, j]) {
+          const action = k === i ? "Chase" : "Escape",
+            target = k === i ? cat.name : dog.name;
+          Object.assign(this.tasks[k], {
+            action,
+            target,
+            age: 0,
+            pet: false,
+            goal: k === i ? start : route.site.entry,
+            arrived: 0,
+            choices: [{ action, target, score: interest }],
+            truce: this.time + 18,
+          });
+        }
+        this.experience(
+          i,
+          cat.name,
+          "Chased cat",
+          -0.025,
+          0,
+          "Movement nearby",
+        );
+        this.experience(j, dog.name, "Chased by dog", -0.075, -0.5);
+        cat.fear = Math.max(cat.fear, 0.3);
+        this.chaseNotice?.(dog.name, cat.name, route.site);
+        return;
+      }
+    }
   }
   territory(i: number) {
     const d = this.dogs[i];
@@ -325,7 +500,7 @@ export class Pack {
       const t = this.tasks[i];
       const nap = t.action === "Rest" && t.arrived > 0;
       for (const [j, a] of companions.entries()) {
-        if (i === j) continue;
+        if (i === j || t.shelter || this.tasks[j]?.shelter) continue;
         const u = this.tasks[j];
         const close =
           d.deck === a.deck &&
@@ -531,10 +706,16 @@ export class Pack {
   }
   pet(player: Position) {
     if (!this.dogs.length || player.deck < -1) return;
-    const i = this.dogs.indexOf(nearest(this.dogs, player) as Dog),
+    const i = this.dogs.indexOf(
+        nearest(
+          this.dogs.filter((_, j) => !this.tasks[j].shelter),
+          player,
+        ) as Dog,
+      ),
       d = this.dogs[i],
       t = this.tasks[i];
     if (
+      t.shelter ||
       d.deck !== player.deck ||
       distance(d, player) > 1.25 ||
       t.pet ||
@@ -634,7 +815,10 @@ export class Pack {
       }
       this.boarders = aboard;
     }
-    if (sample) this.interactions(player);
+    if (sample) {
+      this.pursuit();
+      this.interactions(player);
+    }
     const actors = [{ ...player, name: "Player" }, ...this.dogs];
     this.dogs.forEach((d, i) => {
       if (day !== this.day) {
@@ -672,7 +856,13 @@ export class Pack {
       if (sample) {
         const previous = t.action;
         this.observe(i, actors, player.deck >= -1, defense);
-        if (t.target && (t.age === 0 || previous !== t.action)) {
+        if (
+          t.target &&
+          (t.age === 0 ||
+            (t.age === dt &&
+              (t.shelter || t.action === "Escape" || t.action === "Chase")) ||
+            previous !== t.action)
+        ) {
           const log = this.stats[i].recentDecisions;
           log.push({
             time: this.time,
@@ -691,11 +881,17 @@ export class Pack {
         from = this.map.cells.get(d.anchor)!;
       const n = flat(to, d);
       const speed =
-        t.target === "Call" || t.action === "Follow" || t.action === "Attack"
-          ? 4.1
-          : t.action === "Retreat"
-            ? 2.7
-            : walkingSpeed(traits[i].activity);
+        t.action === "Escape"
+          ? 4.5
+          : t.action === "Chase"
+            ? 3.6
+            : t.target === "Call" ||
+                t.action === "Follow" ||
+                t.action === "Attack"
+              ? 4.1
+              : t.action === "Retreat"
+                ? 2.7
+                : walkingSpeed(traits[i].activity);
       const step = Math.min(n, dt * speed);
       if (!n) {
         t.waypoint = null;
@@ -894,6 +1090,7 @@ export class Pack {
     const near = actors.filter(
       (a, j) =>
         a !== d &&
+        !this.tasks[j - 1]?.shelter &&
         a.deck === d.deck &&
         (j !== 0 || onDeck) &&
         distance(a, d) < 7,
@@ -956,6 +1153,12 @@ export class Pack {
         }
       }
     }
+    if (
+      t.shelter ||
+      (t.action === "Escape" && t.target) ||
+      (t.action === "Chase" && t.target)
+    )
+      return;
     if (defense && this.defend(i, hops, defense)) {
       t.displayUntil = t.avoidUntil = 0;
       return;

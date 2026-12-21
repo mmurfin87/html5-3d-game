@@ -240,6 +240,8 @@ Chickens learn individual preferences from companionship, tending chicks, crowdi
 
 Miso, a friendly ginger tabby, starts in the Habitat. Soot, an independent charcoal cat, starts in the Greenhouse. Both roam, seek cozy naps, watch the flock from outside the pen and learn from their encounters with you, each other and the dogs. Cats retreat from nearby boarders. They meow on arrival when called and purr when petted.
 
+Energetic, curious dogs sometimes chase a nearby cat with a clear escape route. Cats leap onto cat trees or duck under tables, then emerge after six seconds. A call or boarding alert interrupts the chase. Each interior deck has a cat tree in the default layout. In the editor, place **Cat tree** or **Table** next to an open floor tile to create another escape spot.
+
 **Pets → Next** cycles through all five companions. **Call all** (J) calls both species and **Pet nearest** (K) pets the closest companion. Older saves gain both cats automatically. **Export Behavior** lists them under `cats`.
 
 ### Homeship dogs

@@ -171,6 +171,7 @@ export function original(d: number, x: number, z: number) {
   if(flightAt(d,x,z,links))return "floor";
   if ((d===1 && z===-7 && (x===1 || x===2)) ||
       ((d===0 || d===2) && z===7 && (x===-2 || x===-1))) return "sofa";
+  if ((d === 2 && x === 3 && z === 1) || ((d === 0 || d === 1) && x === -3 && z === 1)) return "tree";
   if (d === 2 && x === -2 && z === 6) return "floor"; // Greenhouse sofa approach.
   if (d === 2 && x >= 2 && x <= 3 && z >= 2 && z <= 4) return "pen";
   // Keep the bow planting aisle accessible around the express stairs.

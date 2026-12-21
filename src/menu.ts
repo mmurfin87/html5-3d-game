@@ -190,6 +190,7 @@ export function menu(
     pen: "CP",
     counter: "Co",
     plant: "P",
+    tree: "Ct",
     engine: "M",
     locker: "L",
     bed: "B",
