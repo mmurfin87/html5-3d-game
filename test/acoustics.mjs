@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { airLevels, locate, nearbyVoice } from "../src/acoustics.ts";
+import { airLevels, locate, overhead, nearbyVoice } from "../src/acoustics.ts";
 
 const ear = { x: 3, y: 1, z: 2, rightX: 1, rightZ: 0 };
 test("stereo follows the view and distance includes vertical separation", () => {
@@ -70,4 +70,13 @@ test("air softens distant cracks, extends rolls and limits shake to close strike
   assert.ok(near.cutoff > 6000 && far.cutoff < 700);
   assert.ok(far.extraRoll > near.extraRoll + 3);
   assert.ok(near.shake > 0 && propagation(175).shake === 0);
+});
+
+test("only the nearest moving ceiling Skitter on the listener's deck scratches",()=>{
+  const a = {...ear, skitter:true, aboard:true, deck:1, surface:Math.PI, dx:.01, dz:0, delay:0};
+  const far = {...a,x:ear.x+6};
+  assert.equal(overhead(ear,[far,a],1),a);
+  for (const change of [{dx:0},{deck:2},{grabbed:true},{delay:1},{surface:Math.PI/2},{x:24}])
+    assert.equal(overhead(ear,[{...a,...change},far],1),far);
+  assert.equal(nearbyVoice(ear,[a]).selected,undefined);
 });

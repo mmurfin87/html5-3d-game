@@ -1,6 +1,6 @@
 type Point = {x:number, y:number, z:number};
 export type Listener = Point & {rightX:number, rightZ:number};
-export type Threat = Point & {skitter?:boolean, climbing?:boolean, delay:number, attacking:boolean, aboard:boolean, dx:number, dz:number};
+export type Threat = Point & {skitter?:boolean, deck?:number, surface?:number, grabbed?:boolean, climbing?:boolean, delay:number, attacking:boolean, aboard:boolean, dx:number, dz:number};
 
 // Coordinates are relative to the truck. The horizontal camera right vector
 // keeps stereo aligned with the screen even in the overhead view.
@@ -11,11 +11,26 @@ export function locate(ear: Listener, source: Point, radius = 4) {
   return {pan: Math.max(-1, Math.min(1, pan)), gain: 1 / (1 + (distance / radius) ** 2)};
 }
 
+// A ceiling crawl must stay audible even in a large crowd.
+export function overhead(ear: Listener, crowd: readonly Threat[], deck: number) {
+  let nearest: Threat | undefined, distance = 12**2;
+  for (const a of crowd) {
+    if (!a.skitter || !a.aboard || a.deck !== deck || a.delay || a.grabbed ||
+        a.surface !== Math.PI || !(a.dx || a.dz)) continue;
+    const d = (a.x-ear.x)**2 + (a.y-ear.y)**2 + (a.z-ear.z)**2;
+    if (d < distance) {
+      nearest = a;
+      distance = d;
+    }
+  }
+  return nearest;
+}
+
 // Sample a different nearby voice each call without sorting the whole horde.
 export function nearbyVoice(ear: Listener, crowd: readonly Threat[]) {
   let selected: Threat | undefined, count = 0, best = 0;
   for (const a of crowd) {
-    if (a.delay > 0) continue;
+    if (a.delay > 0 || a.grabbed || (a.skitter && a.surface === Math.PI)) continue;
     const d2 = (a.x-ear.x)**2 + (a.z-ear.z)**2 + (a.y-ear.y)**2;
     if (d2 >= 45**2) continue;
     count++;

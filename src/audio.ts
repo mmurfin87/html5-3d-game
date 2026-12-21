@@ -1,7 +1,7 @@
 import { cabWindows } from "./doors.ts";
 import { wildlife } from "./wildlife.ts";
 import {radioAudio} from "./radioAudio.ts";
-import { roadRoughness, airLevels, locate, nearbyVoice, type Listener, type Threat } from "./acoustics.ts";
+import { roadRoughness, airLevels, locate, overhead, nearbyVoice, type Listener, type Threat } from "./acoustics.ts";
 import { tires, axleHeight } from "./tires.ts";
 import type { Journey } from "./power.ts";
 import type { Weather } from "./weather.ts";
@@ -82,6 +82,62 @@ function createMixer() {
         source.stop(t + 0.19);
       }
     }
+  }
+
+  function shriek() {
+    const now = ctx.currentTime;
+    const pitch = 620 + Math.random()*85;
+    // Two discordant glissandos with a breathy, resonant upper band.
+    for (const ratio of [1, 1.073, 2.3]) {
+      const v = voice(ratio > 2, 3);
+      const hz = pitch*ratio;
+      v.frequency.setValueAtTime(hz*.52, now);
+      v.frequency.exponentialRampToValueAtTime(hz*1.9, now+.085);
+      v.frequency.exponentialRampToValueAtTime(hz*1.32, now+.18);
+      v.frequency.exponentialRampToValueAtTime(hz*1.62, now+.23);
+      v.frequency.exponentialRampToValueAtTime(hz*.48, now+.52);
+      v.gain.linearRampToValueAtTime(ratio > 2 ? .24 : .065, now+.042);
+      v.gain.exponentialRampToValueAtTime(.034, now+.28);
+      v.gain.exponentialRampToValueAtTime(.0001, now+.53);
+      v.source.stop(now+.54);
+    }
+    hit(91,.17,.24);
+    hit(1250,.28,.36,true);
+  }
+
+  function bite() {
+    hit(3100,.34,.057,true,0,0,.001);
+    hit(138,.16,.15,false,.009);
+    hit(710,.37,.24,true,.017);
+    // Stagger short resonant pops under the trailing tear.
+    for (let i=0;i<6;i++) {
+      const t = ctx.currentTime+.026+i*.027+Math.random()*.016;
+      const v = voice(true, 5);
+      const hz = 320+Math.random()*700;
+      v.pan.value = Math.random()*.36-.18;
+      v.frequency.setValueAtTime(hz,t);
+      v.frequency.exponentialRampToValueAtTime(hz*2.5,t+.043);
+      v.gain.setValueAtTime(0,t);
+      v.gain.linearRampToValueAtTime(.32-i*.024,t+.004);
+      v.gain.exponentialRampToValueAtTime(.0001,t+.082);
+      v.source.stop(t+.09);
+    }
+    hit(1730,.21,.29,true,.09,0,.042);
+  }
+
+  let nextScratch = 0;
+  function scratch(ear: Listener, crowd: readonly Threat[], deck: number) {
+    const now = ctx.currentTime;
+    if (now < nextScratch) return;
+    const a = overhead(ear,crowd,deck);
+    if (!a) return;
+    const {pan,gain} = locate(ear,a,5);
+    const hz = 2250+Math.random()*1050;
+    hit(580,.19*gain,.18,true,0,pan);
+    hit(hz,.31*gain,.22,true,0,pan,.034);
+    hit(hz*.86,.22*gain,.12,true,.046,pan,.012);
+    hit(4200,.22*gain,.055,true,.097,pan,.002);
+    nextScratch = now+.15+Math.random()*.09;
   }
 
   // The vehicle PA bypasses distance, cabin filtering and radio reception.
@@ -274,6 +330,7 @@ function createMixer() {
     }
     const swell = 0.65 + 0.22 * Math.sin(now * 1.3) + 0.13 * Math.sin(now * 2.7);
     distant(52 + 25 * swell, charge * swell * (0.68 + openness * 0.38));
+    scratch(ear, crowd, deck);
     threats(ear, crowd, openness);
     servo(660, now < turningUntil ? 0.32 : 0);
     for (const wheel of wheels) {
@@ -363,7 +420,7 @@ function createMixer() {
     hit(snow > 0.01 ? 2850 : metal ? 1600 : deck === -2 ? 2100 : 690, 0.19, snow > 0.01 ? 0.29 : 0.13, true);
     if (metal && snow < 0.01) hit(493, 0.026, 0.23, false, 0.015);
   }
-  return {storm,tornadoAlarm,radio:radioAudio(ctx,output,noise), ctx, output, noise, update, step, hit, bark, shot, turn};
+  return {storm,tornadoAlarm,radio:radioAudio(ctx,output,noise), ctx, output, noise, update, step, hit, bark, shriek, bite, shot, turn};
 }
 
 export let mixer: ReturnType<typeof createMixer> | undefined;

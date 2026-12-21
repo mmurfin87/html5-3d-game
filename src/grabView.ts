@@ -86,12 +86,13 @@ export function grabView(state: Struggle, onEscape: () => void) {
     veil.hidden = !state.active;
     if (!state.active) { previous=-1; return; }
     const t = state.elapsed, thrown = state.thrown;
-    const beat = Math.floor(t*1.75);
-    const bite = Math.pow(Math.max(0,Math.cos(t*11)),6);
+    const phase = t*11;
+    const beat = Math.floor(phase/(2*Math.PI));
+    const bite = Math.pow(Math.max(0,Math.cos(phase)),6);
     if (beat !== previous) {
+      if (previous < 0) mixer?.shriek();
+      else if (!thrown) mixer?.bite();
       previous=beat;
-      mixer?.hit(beat ? 1520 : 91,.28,.16,true);
-      mixer?.hit(125,.16,.19,false,.03);
     }
     eye.aspect=aspect;
     eye.updateProjectionMatrix();
