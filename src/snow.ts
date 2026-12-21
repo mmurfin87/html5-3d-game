@@ -71,6 +71,11 @@ export function snowStep(snow:Deposit[], air:Conditions, extension:number) {
 
 export function applySnow(snow:Deposit[], samples:SnowSample[]) {
   if(!samples.length) return;
+  // Heavy snowfall crosses shedding thresholds within a fast-forward batch.
+  if(samples.length>1 && samples.reduce((sum,s)=>sum+(s.powder ? 0 : s.snowfall),0)>1.2){
+    for(const sample of samples) applySnow(snow,[sample]);
+    return;
+  }
   let scour=0, crosswind=0, slide=0;
   for(const sample of samples){
     scour+=(1-scour)*sample.scour;

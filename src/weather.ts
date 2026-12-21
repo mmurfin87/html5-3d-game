@@ -2,7 +2,7 @@ import {sweepPanels} from "./eaveSnow.ts";
 import {solarPose} from "./solarGeometry.ts";
 import { newSnow, snowSample, applySnow, type SnowSample } from "./snow.ts";
 import { discharge, disturbance, strikeModel, type Scenario } from "./severe.ts";
-import { conditions, evolve, type Cell } from "./fronts.ts";
+import { conditions, evolve, maxCellLife, type Cell } from "./fronts.ts";
 
 type SnowStats={snowPhysicsMs:number; snowTicks:number};
 
@@ -131,7 +131,7 @@ export class Weather {
     this.stormSeed = this.seed;
     this.cells = [];
     this.strike = {...strikeModel};
-    for (let t=Math.floor(time)-179;t<=time;t++)
+    for (let t=Math.floor(time)-maxCellLife+1;t<=time;t++)
       evolve(this.cells,this.seed,t,(hour+24+(t-time)/10)%24,road,this.#random);
     this.flash = this.nextStrike = this.arcDelay = this.boltPower = 0;
     this.clearBoltTails();
@@ -139,10 +139,10 @@ export class Weather {
     this.refresh(hour,road);
   }
   #chargedCell(road:number){
-    let source:Cell|undefined, range=1200;
+    let source:Cell|undefined, range=1440;
     for(const c of this.cells){
       const distance=Math.hypot(c.x,c.y-road);
-      if(distance<range && c.age>=14 && c.life-c.age>8 && c.charge>.55 && c.peak>0){
+      if(distance<range && c.age>=14 && c.life-c.age>8 && c.charge>.48 && c.peak>0){
         source=c;
         range=distance;
       }
@@ -178,7 +178,7 @@ export class Weather {
       const source=this.#chargedCell(road);
       if (source) {
         this.strike=discharge(source,t,road,extension,this.#random);
-        source.charge *= .91;
+        source.charge *= .95;
         if (this.nextStrike<=0 || this.arcDelay<=0) {
           this.#show(this.strike);
           // Allow a nearby cell to answer while the first channel still glows.
@@ -202,7 +202,7 @@ export class Weather {
         const cloud=Math.hypot(x,y-road)<100 || Math.sin(phase)>.55;
         this.#show({time:this.climateTime,originX:cell.x,originY:cell.y,
           x,y,altitude:cloud?75:0,intensity:cell.charge*.8,target:cloud?"Cloud":"Ground"});
-        this.arcDelay=2.1+.45*Math.cos(phase);
+        this.arcDelay=1.25+.25*Math.cos(phase);
       } else this.arcDelay=.25;
     }
     this.refresh(hour,road);

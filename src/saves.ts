@@ -14,7 +14,7 @@ import { roofIndex, newSnow, bare, surfaces } from "./snow.ts";
 import { strikeModel } from "./severe.ts";
 import { turretEntries, wallKey } from "./walls.ts";
 import { Journey } from "./power.ts";
-import { cellModel } from "./fronts.ts";
+import { cellModel, maxCellLife } from "./fronts.ts";
 import { Weather } from "./weather.ts";
 import {
   getLayout,
@@ -341,7 +341,7 @@ export function decode(raw: string): Save {
   for (const c of s.weather.cells) {
     fields(c,cellModel);
     check(within(c.airMass,-50,50) && within(c.windTarget,0,100) && within(c.shearBoost,0,110));
-    check(within(c.life,1,180) && within(c.age,0,c.life) && within(c.radius,1,3000)
+    check(within(c.life,1,maxCellLife) && within(c.age,0,c.life) && within(c.radius,1,3000)
       && within(c.moisture,0,1) && within(c.charge,0,1) && within(c.peak,0,200));
   }
   for (const seed of [s.weather.seed, s.weather.stormSeed])

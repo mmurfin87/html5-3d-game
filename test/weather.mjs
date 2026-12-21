@@ -166,14 +166,16 @@ test("seeded disturbances grow in place, move, then expire without changing seas
     const before=w.sample(12,0,0);
     assert.ok(w.trigger(kind,0,0));
     const cell=w.cells[0];
+    if(kind==="Blizzard") assert.equal(cell.life,180);
+    if(kind==="Downpour" || kind==="Thunderstorm") assert.equal(cell.life,150);
     assert.equal(cell.age,0);
     assert.deepEqual(w.sample(12,0,0),before);
     const samples=[];
-    for(let i=0;i<120;i++){
+    for(let i=0;i<cell.life;i++){
       w.step(1,1,1,12);
       samples.push(w.local);
     }
-    assert.equal(w.climateTime,120);
+    assert.equal(w.climateTime,cell.life);
     assert.ok(!w.cells.includes(cell));
     assert.notEqual(cell.y,210);
     if(kind==="Blizzard" || kind==="Downpour")
@@ -320,7 +322,7 @@ test("charged cells fill the gaps with bolts without extra full flashes or physi
   }
   assert.equal(hits,1);
   assert.equal(flashes,1);
-  assert.ok(bolts>=3);
+  assert.ok(bolts>=5);
   assert.ok(overlap);
 });
 

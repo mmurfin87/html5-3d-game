@@ -2,6 +2,7 @@ import { vortex } from "./severe.ts";
 import { visibility } from "./visibility.ts";
 import { atmosphere, elevation } from "./atmosphere.ts";
 
+export const maxCellLife = 225;
 const unit = (n: number) => Math.max(0, Math.min(1, n));
 export const cellModel = {
   airMass:0, windTarget:0, shearBoost:0, spin:false,
@@ -61,7 +62,7 @@ export function evolve(cells: Cell[], seed: number, time: number, hour: number, 
     const potential = a.moisture * a.lift;
     if (potential < .09 || random() > .23*potential || cells.length >= 96 ||
         cells.some(c => Math.hypot(c.x-x,c.y-y)<1500)) continue;
-    cells.push({...cellModel,x,y,vx:a.upper.east/3.6,vy:a.upper.forward/3.6,age:0,radius:950+random()*1050,life:65+Math.floor(random()*116),
+    cells.push({...cellModel,x,y,vx:a.upper.east/3.6,vy:a.upper.forward/3.6,age:0,radius:1140+random()*1260,life:81+Math.floor(random()*(maxCellLife-80)),
       moisture:.65+.35*a.moisture,charge:a.instability,
       peak: (8+random()*34+48*a.instability)*(.5+potential)});
   }
@@ -124,15 +125,19 @@ export function conditions(seed: number, time: number, hour: number, x: number, 
   }
   s.east += east;
   s.forward += forward;
-  const mm = water < .1 ? 0 : Math.min(120,water);
-  const strength = unit(Math.sqrt(mm/40));
-  s.temperature -= 4*strength;
-  s.humidity += (100-s.humidity)*strength;
+  let mm = water < .1 ? 0 : Math.min(120,water);
+  const cooling = unit(Math.sqrt(mm/40));
+  s.temperature -= 4*cooling;
+  s.humidity += (100-s.humidity)*cooling;
   const wet = s.temperature - (100-s.humidity)*.04;
   const type = !mm ? cover>.65 ? "Overcast" : cover>.3 ? "Cloudy" : "Clear"
     : wet<=0 && a.upper.temperature<0 ? "Snow" : wet<2 ? "Sleet"
     : charge>.73 && a.upper.temperature < -6 && mm>28 ? "Hail"
-    : mm<1 ? "Drizzle" : "Rain";
+    : mm*1.5<1 ? "Drizzle" : "Rain";
+  // Boost precipitation after resolving the phase so harder rain stays rain.
+  if (type==="Snow") mm = Math.min(120,mm*3);
+  if (type==="Rain" || type==="Drizzle") mm = Math.min(120,mm*1.5);
+  const strength = unit(Math.sqrt(mm/40));
   const gustScale = .12+.85*core+.35*a.lift*unit(-a.tendency/2);
   const gust = 1 + gustScale*(.6+.4*Math.sin(time*1.6));
   const fog = unit((s.humidity-91)/9)*unit(1-Math.hypot(s.forward,s.east)/22);

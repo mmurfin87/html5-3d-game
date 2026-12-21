@@ -11,7 +11,8 @@ export function disturbance(kind: Scenario, x: number, y: number) {
   const rotating = kind === "Tornado";
   const electric = rotating || kind === "Thunderstorm" || kind === "Hail";
   return {
-    x:x+(rotating ? 28 : 0), y:y+210, vx:0, vy:-5, radius:700, age:0, life:120,
+    x:x+(rotating ? 28 : 0), y:y+210, vx:0, vy:-5, radius:fog || rotating ? 700 : snow ? 1050 : 840,
+    age:0, life:fog || rotating ? 120 : snow ? 180 : 150,
     moisture:1, charge:electric ? .98 : 0,
     peak:fog ? 0 : rotating ? 7 : kind==="Thunderstorm" ? 18 : snow ? 44 : 105,
     airMass:snow ? -15 : fog ? 9 : 25, windTarget:snow ? 57 : fog ? 0 : 15,

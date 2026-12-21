@@ -4,7 +4,7 @@ import * as T from "three";
 import type { Weather } from "./weather.ts";
 
 export function storm(scene: T.Scene) {
-  const seeds = Array.from({ length: 3200 }, () => [
+  const seeds = Array.from({ length: 9600 }, () => [
     Math.random() * 50,
     Math.random() * 28,
     Math.random() * 50,
@@ -35,7 +35,10 @@ export function storm(scene: T.Scene) {
     const blowing = w.local.sight.blowing;
     const width = snow ? .095 : w.hail ? 0.078 : 0.018;
     let n = 0;
-    for (const [a, b, c] of seeds) {
+    const extra = snow ? 6400 : w.local.type==="Rain" ? 1600 : 0;
+    const count = 3200 + Math.round(extra*w.strength);
+    for (let i=0; i<count; i++) {
+      const [a,b,c] = seeds[i];
       const x = T.MathUtils.euclideanModulo(a + w.drift, 50) - 25;
       const ground = snow && a < 15*blowing;
       const y = ground ? -4.25 + 1.7*Math.abs(Math.sin(b+fall*.6)) :
