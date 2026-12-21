@@ -19,6 +19,17 @@ Run `npm run dev` with Node 24. The dev and build hooks generate static files fr
 - `maps/orlando/{version}/{x}_{z}.json` contains `{version, edges}`. Each entry is `[roadIndex, ordinal, start, end]`. Each endpoint is `[nodeId, longitude, latitude]`. The source is © OpenStreetMap contributors under ODbL. See [map provenance](maps.md).
 - The client requests a 7 × 7 window of 512 m tiles, validates endpoint pairs against the resident graph and batches each edge under one owner. Entering a new cell fetches missing tiles only. Geometry uses the full route spline and the original bridge tessellation. Each deck strip belongs to the edge containing its arc midpoint. Removed batches release GPU resources.
 - Inspect browser Network requests for the manifest and versioned JSON. On failure the last successful window remains and requests retry after two seconds. A cold failure or driving past the loaded area can leave pavement missing. There is no driving interlock yet.
-- Only road surface rendering streams. The full routing graph, USGS grid, bridge fixtures and collisions, buildings and land cover remain resident. This prototype still transfers the regional data. Independent routing, elevation tiles, persistent caching and background mesh construction remain future work.
+- Road surfaces and USGS detail stream together. The full routing graph, bridge fixtures and collisions, buildings and land cover remain resident. Independent routing, persistent caching and background mesh construction remain future work.
 
 Run `node --test test/roadTiles.mjs` to check coverage, stale loads, ownership during I-4 travel and byte-level triangle positions with material colors against the resident USGS-draped interchange.
+
+
+## Orlando USGS elevation stream
+
+The same `stream=1` switch enables terrain. The build reads the checked-in USGS 3DEP extract and writes 594 binary tiles under `maps/orlando/terrain/{version}/`. The terrain manifest specifies a separate content version, dimensions, origin indices, spacing and cells per tile. The native 75 m grid gives 32 × 32 cells per tile (2.4 km) and 33 × 33 unsigned little-endian 16-bit metre samples in row-major order. Adjacent tiles include the same boundary samples. Keys are zero-based column and row from the northwest, joined by an underscore.
+
+The initial `overview.bin` stores a bit per grid position, low bit first, followed by selected 16-bit heights in grid order. It retains every fourth sample on both axes, exact tile borders, the origin and samples for static scenery. The client interpolates missing samples for distant terrain. A full-size plane, CPU grid and snow texture stay allocated. Streaming limits detail transfers, while regional mesh memory still scales with map size.
+
+Each move requests terrain around the road window plus padded bounds for complete edges. Validate tile lengths and shared borders before publishing either layer. Discard superseded loads. Restore departing interiors from the overview. Update the existing plane, snow heights and normals before draping new road meshes. Shared vertices and the same NE–SW cell diagonal preserve the original ground surface. If overview startup fails the game tries the resident DEM. Later failures retain the previous window and retry.
+
+For verification, watch Network for `overview.bin` and numbered terrain tiles. A successful streaming start skips the full `orlando-dem.bin`. The I-4 regression uses generated binary files, compares active heights, nearby normals and snow samples during a moving drive, checks fixture bases and compares the full set of draped interchange triangles. It also checks corrupted borders, interrupted loads and stale updates.

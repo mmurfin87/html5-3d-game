@@ -1,3 +1,5 @@
+import {includeBounds,roadBounds} from "./elevationTiles.ts";
+import type {Land} from "./relief.ts";
 import * as T from "three";
 import {RoadWindow,size,tileIndex,type Edge,type Tile} from "./roadTiles.ts";
 import {roads} from "./route.ts";
@@ -17,7 +19,17 @@ export function rangesFor(edges:Edge[]){
   return ranges;
 }
 
-export function streamRoads(world:T.Group,build:(ranges:Ranges)=>T.Group){
+export function terrainKeys(x:number,z:number,tiles:Map<string,Tile>){
+  const keys=new Set<string>();
+  includeBounds(keys,(x-5)*size,(z-5)*size,(x+6)*size,(z+6)*size);
+  for(const tile of tiles.values()) for(const [index,i] of tile.edges){
+    const points=roads[index].curve.points;
+    roadBounds(keys,points[i],points[i+1]);
+  }
+  return keys;
+}
+
+export function streamRoads(world:T.Group,build:(ranges:Ranges)=>T.Group,land?:Land){
   const active=new RoadWindow(),meshes=new Map<string,T.Group>();
   let manifest:{version:string;size:number;keys:string[]}|undefined;
   let center="",retry=0;
@@ -57,7 +69,10 @@ export function streamRoads(world:T.Group,build:(ranges:Ranges)=>T.Group){
           meshes.delete(k);
         }
         for(const [k,group] of next){world.add(group); meshes.set(k,group);}
-      });
+      },land?.stream ? async tiles=>{
+        const publish=await land.stream!.prepare(terrainKeys(x,z,tiles));
+        return ()=>land.refresh(publish());
+      }:undefined);
     }catch(error){
       if(center===key){center="";retry=Date.now()+2000;console.warn("Road stream retry",error);}
     }

@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {mkdtemp,rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {publishElevation} from "../scripts/elevation-tiles.mjs";
+import {decodeOverview,ElevationWindow,patchIndices} from "../src/elevationTiles.ts";
 import {Group} from "three";
 import {roadTiles} from "../scripts/road-tiles.mjs";
 import {intersected,RoadWindow,edgeId} from "../src/roadTiles.ts";
@@ -10,7 +15,17 @@ import {landscape,floridaGrid} from "../src/relief.ts";
 
 globalThis.location={search:"?route=orlando&start=interchange"};
 const {roads,grades}=await import("../src/route.ts");
-const {rangesFor}=await import("../src/streamRoads.ts");
+const {rangesFor,terrainKeys}=await import("../src/streamRoads.ts");
+
+async function fixture(t){
+  const dir=await mkdtemp(join(tmpdir(),"orlando-"));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  await publishElevation(dir);
+  const {version}=JSON.parse(readFileSync(dir+"/terrain/manifest.json"));
+  const read=key=>Uint8Array.from(readFileSync(dir+"/terrain/"+version+"/"+key+".bin"));
+  const stream=new ElevationWindow(decodeOverview(read("overview")),async key=>read(key).buffer);
+  return landscape(stream.heights.buffer,0,floridaGrid,stream);
+}
 
 test("closed edge coverage includes pass-through, exact borders and corners",()=>{
   assert.deepEqual(intersected(-1,10,513,10),["-1_0","0_0","1_0"]);
@@ -39,13 +54,19 @@ test("shared edges survive unload, late requests and failed replacements",async(
   assert.deepEqual([...visible.values()].flat(),edges.slice(3));
 });
 
-test("all I-4 / Turnpike deck triangles match resident USGS-draped geometry across tile boundaries",async()=>{
+test("all I-4 / Turnpike deck triangles match resident USGS-draped geometry across tile boundaries",async t=>{
   const tiles=roadTiles(),window=new RoadWindow();
   const {height}=landscape(Uint8Array.from(readFileSync("src/orlando-dem.bin")).buffer,0,floridaGrid);
+  const streamed=await fixture(t);
+  // Piers are resident. Their bases must already have exact elevations before detail arrives.
+  interchange(new Group(),roads,grades,(x,z)=>{
+    assert.equal(streamed.height(x,z),height(x,z));
+    return height(x,z);
+  },new Obstacles(),"fixtures");
   const counts=new Map();
   function collect(ranges,sign){
     const root=new Group();
-    interchange(root,roads,grades,height,new Obstacles(),ranges);
+    interchange(root,roads,grades,sign===1?height:streamed.height,new Obstacles(),ranges);
     for(const mesh of root.children){
       if(mesh.geometry.type!=="BufferGeometry") continue;
       const a=mesh.geometry.attributes.position.array;
@@ -62,6 +83,8 @@ test("all I-4 / Turnpike deck triangles match resident USGS-draped geometry acro
   assert.ok(counts.size>1000);
   const keys=[...tiles.keys()].filter(k=>tiles.get(k).some(([r])=>grades.has(r)));
   await window.move(keys.reverse(),key=>({edges:tiles.get(key)}),()=>{});
+  const patches=terrainKeys(0,0,window.tiles);
+  streamed.refresh((await streamed.stream.prepare(patches))());
   let shared=0;
   for(const key of keys) for(const e of tiles.get(key)){
     const [r,i,a,b]=e;
@@ -76,7 +99,10 @@ test("all I-4 / Turnpike deck triangles match resident USGS-draped geometry acro
   assert.equal(counts.size,0);
 });
 
-test("I-4 drive transfers shared edges without dropping or duplicating pavement",async()=>{
+test("I-4 drive transfers shared edges without dropping or duplicating pavement",async t=>{
+  const land=await fixture(t);
+  const reference=landscape(Uint8Array.from(readFileSync("src/orlando-dem.bin")).buffer,0,floridaGrid);
+  const visited=new Set();
   const tiles=roadTiles(),active=new RoadWindow(),visible=new Map();
   const road=roads.find(r=>r.name==="I-4 E");
   const {floridaEntry}=await import("../src/route.ts");
@@ -94,10 +120,55 @@ test("I-4 drive transfers shared edges without dropping or duplicating pavement"
     });
     await active.move(keys,k=>({edges:tiles.get(k)}),changes=>{
       for(const [k,edges] of changes) visible.set(k,edges);
+    },async tiles=>{
+      const publish=await land.stream.prepare(terrainKeys(x,z,tiles));
+      return ()=>land.refresh(publish());
     });
+    visited.add([...land.stream.active.keys()].sort().join());
+    const actual=land.mesh.geometry.attributes,expected=reference.mesh.geometry.attributes;
+    for(const k of land.stream.active.keys()) for(const n of patchIndices(k)){
+      assert.equal(actual.position.getY(n),expected.position.getY(n));
+      assert.equal(land.samples.image.data[n],reference.samples.image.data[n]);
+      const px=actual.position.getX(n),pz=actual.position.getZ(n);
+      if(Math.hypot(px-p.x,pz-p.z)<900){
+        assert.equal(land.height(px,pz),reference.height(px,pz));
+        for(let i=0;i<3;i++) assert.equal(actual.normal.array[3*n+i],expected.normal.array[3*n+i]);
+      }
+    }
     const ids=[...visible.values()].flat().map(edgeId);
     assert.equal(ids.length,new Set(ids).size);
     assert.deepEqual(new Set(ids),new Set(keys.flatMap(k=>tiles.get(k)).map(edgeId)));
   }
   assert.ok(centers.size>=4);
+  assert.ok(visited.size>1);
+  const previous=land.stream.heights.slice();
+  const read=land.stream.read;
+  land.stream.read=async key=>{
+    const buffer=await read(key);
+    new Uint16Array(buffer)[0]++;
+    return buffer;
+  };
+  await assert.rejects(land.stream.prepare(new Set(["0_0"])),/border mismatch/);
+  land.stream.read=async()=>new ArrayBuffer(2);
+  await assert.rejects(land.stream.prepare(new Set(["0_0"])),/Incomplete/);
+  assert.deepEqual(land.stream.heights,previous);
+  land.refresh((await land.stream.prepare(new Set()))());
+  assert.deepEqual(land.stream.heights,land.stream.base);
+});
+
+test("a late terrain window cannot overwrite a newer road and terrain pair",async()=>{
+  const window=new RoadWindow();
+  let resume,started;
+  const pending=new Promise(resolve=>{started=resolve;});
+  const events=[];
+  const move=key=>window.move([key],()=>({edges:[]}),()=>events.push("roads "+key),async()=>{
+    if(key==="old") await new Promise(resolve=>{resume=resolve;started();});
+    return ()=>events.push("terrain "+key);
+  });
+  const old=move("old");
+  await pending;
+  await move("new");
+  resume();
+  await old;
+  assert.deepEqual(events,["terrain new","roads new"]);
 });

@@ -261,7 +261,7 @@ export function beattyDrive(scene: T.Scene, obstacles:Obstacles, land?:Land) {
     placeSurfaces(surfaces,group,new T.Matrix4());
     interchange(group,roads,grades,height,obstacles,ranges);
     return group;
-  }):undefined;
+  },land):undefined;
   scene.add(world);
   const update=(distance:number,j:import("./power.ts").Journey)=>{
     const view=viewAt(distance,j.airportRoad,j);

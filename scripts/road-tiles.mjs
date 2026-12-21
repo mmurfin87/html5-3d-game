@@ -1,3 +1,4 @@
+import {publishElevation} from "./elevation-tiles.mjs";
 import {mkdir,writeFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
 import {us95,airportRoad,streets} from "../src/orlando.ts";
@@ -22,6 +23,7 @@ if(import.meta.main){
   const tiles=roadTiles();
   const version=createHash("sha256").update(JSON.stringify([size,us95,airportRoad,streets])).digest("hex").slice(0,16);
   const dir="public/maps/orlando";
+  await publishElevation(dir);
   await mkdir(dir+"/"+version,{recursive:true});
   for(const [key,edges] of tiles)
     await writeFile(dir+"/"+version+"/"+key+".json",JSON.stringify({version,edges}));

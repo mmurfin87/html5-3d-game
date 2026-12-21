@@ -1,8 +1,9 @@
 import * as T from "three";
 
-const spacing = 75;
+import {spacing,cells,floridaGrid,ElevationWindow,decodeOverview} from "./elevationTiles.ts";
+export {floridaGrid};
 const standardGrid={columns:385,rows:465,eastOrigin:160,southOrigin:304};
-export const floridaGrid={columns:705,rows:865,eastOrigin:320,southOrigin:608};
+
 
 export function elevationGrid(buffer: ArrayBuffer, grid=standardGrid) {
   const {columns,rows,eastOrigin,southOrigin}=grid;
@@ -23,7 +24,7 @@ export type Land = ReturnType<typeof landscape>;
 
 // The plane's index buffer divides each square along its NE–SW diagonal.
 // Use the same two planes for everything resting on the mesh.
-export function landscape(buffer:ArrayBuffer,color=0xb59a78,grid=standardGrid) {
+export function landscape(buffer:ArrayBuffer,color=0xb59a78,grid=standardGrid,stream?:ElevationWindow) {
   const {heights,columns,rows,eastOrigin,southOrigin}=elevationGrid(buffer,grid);
   const y=(i:number,j:number)=>(heights[j*columns+i]-heights[southOrigin*columns+eastOrigin])/1.8;
   function height(x:number,z:number) {
@@ -36,7 +37,7 @@ export function landscape(buffer:ArrayBuffer,color=0xb59a78,grid=standardGrid) {
   }
   const geometry=new T.PlaneGeometry((columns-1)*step,(rows-1)*step,columns-1,rows-1);
   geometry.rotateX(-Math.PI/2);
-  const p=geometry.attributes.position;
+  const p=geometry.attributes.position as T.BufferAttribute;
   for(let j=0;j<rows;j++) for(let i=0;i<columns;i++)
     p.setXYZ(j*columns+i,(i-eastOrigin)*step,y(i,j),(j-southOrigin)*step);
   geometry.computeVertexNormals();
@@ -69,7 +70,8 @@ export function landscape(buffer:ArrayBuffer,color=0xb59a78,grid=standardGrid) {
   mesh.receiveShadow=true;
   // The dynamic snow mesh moves in vehicle coordinates. Share these exact
   // samples with its vertex shader, including the diagonal interpolation.
-  const samples=new T.DataTexture(p.array.filter((_,i)=>i%3===1),columns,rows,T.RedFormat,T.FloatType);
+  const textureData=p.array.filter((_,i)=>i%3===1);
+  const samples=new T.DataTexture(textureData,columns,rows,T.RedFormat,T.FloatType);
   samples.needsUpdate=true;
   // Beyond the detailed track patches the same deposit still covers
   // terrain and pavement. Tint shared materials once per depth change.
@@ -82,10 +84,58 @@ export function landscape(buffer:ArrayBuffer,color=0xb59a78,grid=standardGrid) {
     const amount=T.MathUtils.smoothstep(depth,0,.035);
     for(const [color,base] of surfaces) color.copy(base).lerp(snow,amount);
   }
-  return {height,mesh,samples,gridOrigin:new T.Vector2(eastOrigin,southOrigin),toMap:new T.Matrix4(),surfaces,snowCover};
+  function refresh(dirty:number[]){
+    if(!dirty.length) return;
+    let left=columns,right=0,top=rows,bottom=0;
+    for(const k of dirty){
+      const i=k%columns,j=Math.floor(k/columns);
+      left=Math.min(left,i);right=Math.max(right,i);
+      top=Math.min(top,j);bottom=Math.max(bottom,j);
+      p.setY(k,y(i,j));
+      textureData[k]=p.getY(k);
+    }
+    // Recompute the affected normals with a second ring of source triangles.
+    left=Math.max(0,left-2);right=Math.min(columns-1,right+2);
+    top=Math.max(0,top-2);bottom=Math.min(rows-1,bottom+2);
+    const w=right-left+1,h=bottom-top+1;
+    const patch=new T.PlaneGeometry(1,1,w-1,h-1);
+    for(let j=0;j<h;j++) for(let i=0;i<w;i++)
+      (patch.attributes.position as T.BufferAttribute).copyAt(j*w+i,p,(top+j)*columns+left+i);
+    patch.computeVertexNormals();
+    const normal=geometry.attributes.normal as T.BufferAttribute;
+    for(let j=top;j<=bottom;j++) for(let i=left;i<=right;i++){
+      if((i===left && i>0)||(i===right && i<columns-1)||(j===top && j>0)||(j===bottom && j<rows-1)) continue;
+      normal.copyAt(j*columns+i,patch.attributes.normal as T.BufferAttribute,(j-top)*w+i-left);
+    }
+    patch.dispose();
+    for(const attr of [p,normal]){
+      attr.addUpdateRange(top*columns*3,h*columns*3);
+      attr.needsUpdate=true;
+    }
+    samples.needsUpdate=true;
+    geometry.boundingSphere=null;
+  }
+  return {height,mesh,samples,stream,refresh,gridOrigin:new T.Vector2(eastOrigin,southOrigin),toMap:new T.Matrix4(),surfaces,snowCover};
 }
 
 export async function loadLandscape(region:"beatty"|"orlando"|"breckenridge"="beatty") {
+  if(region==="orlando" && new URLSearchParams(globalThis.location?.search).get("stream")==="1"){
+    try{
+      const root="./maps/orlando/terrain/";
+      const manifest=await (await fetch(root+"manifest.json")).json();
+      for(const [k,v] of Object.entries({...floridaGrid,spacing,cells}))
+        if(manifest[k]!==v) throw Error("Incompatible terrain grid");
+      const read=async(key:string)=>{
+        const response=await fetch(root+manifest.version+"/"+key+".bin");
+        if(!response.ok) throw Error("Elevation request failed "+key);
+        return response.arrayBuffer();
+      };
+      const stream=new ElevationWindow(decodeOverview(new Uint8Array(await read("overview"))),read);
+      return landscape(stream.heights.buffer as ArrayBuffer,0x799255,floridaGrid,stream);
+    }catch(error){
+      console.warn("Using resident Orlando elevation",error);
+    }
+  }
   const url=region==="orlando" ? new URL("./orlando-dem.bin",import.meta.url)
     : region==="breckenridge" ? new URL("./breckenridge-dem.bin",import.meta.url)
     : new URL("./beatty-dem.bin",import.meta.url);

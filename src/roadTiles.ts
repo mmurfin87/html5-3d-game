@@ -31,9 +31,12 @@ export class RoadWindow {
   owners=new Map<string,string>();
   groups=new Map<string,Edge[]>();
   generation=0;
-  async move(keys:string[],load:(key:string)=>Promise<Tile>,commit:(changes:Map<string,Edge[]>)=>void){
+  async move(keys:string[],load:(key:string)=>Promise<Tile>,commit:(changes:Map<string,Edge[]>)=>void,
+    prepare?:(tiles:Map<string,Tile>)=>Promise<()=>void>){
     const ticket=++this.generation;
     const tiles=new Map(await Promise.all(keys.map(async k=>[k,this.tiles.get(k)??await load(k)] as const)));
+    if(ticket!==this.generation) return;
+    const publish=await prepare?.(tiles);
     if(ticket!==this.generation) return;
     const owners=new Map<string,string>(),groups=new Map<string,Edge[]>();
     for(const [key,tile] of tiles){
@@ -49,6 +52,7 @@ export class RoadWindow {
     for(const key of this.groups.keys()) if(!groups.has(key)) changes.set(key,[]);
     // Retained owners can only gain edges.
     for(const [key,edges] of groups) if(edges.length!==this.groups.get(key)?.length) changes.set(key,edges);
+    publish?.();
     commit(changes);
     this.tiles=tiles; this.owners=owners; this.groups=groups;
   }
