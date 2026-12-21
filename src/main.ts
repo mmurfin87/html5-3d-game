@@ -85,6 +85,11 @@ const sky = atmosphere(scene),
 const tracks=new GroundTracks(footprints);
 const deposits=snowCover(scene,tracks,cars);
 const journey = new Journey();
+// Fresh journeys are already underway. Loading replaces all four drive settings.
+journey.stepsRequestedUp = true;
+journey.stairLift = 1;
+journey.autopilot = true;
+journey.speed = journey.cruise;
 const weather=new Weather(), precipitation=storm(scene);
 let seatBlend=0, frameSeconds=0;
 
@@ -883,13 +888,19 @@ function render() {
       .multiplyScalar(range)
       .add(focus);
     if (introSeconds !== null) {
-      // Sweep out around the port wing, settling into the live walking camera.
+      // Orbit from behind the port shoulder, staying below the wing until clear.
       const t = T.MathUtils.smoothstep(introSeconds, 0, introDuration);
-      wide.lerp(camera.position, t);
-      wide.x -= 3 * Math.sin(Math.PI * t);
-      focus.lerp(center, t);
+      const reveal = T.MathUtils.smoothstep(t, 0.35, 1);
+      const orbit = new T.Spherical().setFromVector3(wide.sub(focus));
+      orbit.theta = T.MathUtils.lerp(-0.12, orbit.theta, t);
+      orbit.phi = T.MathUtils.lerp(1.41, orbit.phi, reveal);
+      const close = Math.max(1.15, 0.9 / camera.aspect);
+      orbit.radius = close * Math.pow(range / close, t);
+      focus.lerp(new T.Vector3(x - 0.3, y + 0.98, z), 1 - reveal);
+      camera.position.setFromSpherical(orbit).add(focus);
+    } else {
+      camera.position.copy(wide);
     }
-    camera.position.copy(wide);
     camera.lookAt(focus);
   }
   if (compact) {
@@ -1216,7 +1227,6 @@ renderer.setAnimationLoop((now) => {
     introSeconds += elapsed;
     if (introSeconds >= introDuration || reducedMotion.matches) {
       introSeconds = null;
-      overview = false;
     }
   }
   carry += Math.min(0.15, (now - last) / 1000);

@@ -17,7 +17,7 @@ Stereo follows the camera orientation and your position on the truck. Listen for
 
 ## Cruising and charging
 
-Start parked at 14:00 on a cleared stretch of interstate with the solar wings deployed and the battery at 52%. Check the upper corners for speed, distance, charge, time and operating state.
+Start cruising on autopilot at 32.4 km/h at 14:00 on a cleared stretch of interstate with the solar wings deployed and the battery at 52%. Check the upper corners for speed, distance, charge, time and operating state.
 
 | Button | Key | Action |
 | --- | --- | --- |
@@ -33,7 +33,7 @@ On a phone, use portrait or landscape. The lower-left pad controls movement. The
 
 ## A first walk
 
-New games open with a five-second sweep from Truck view to your character on the level 01 port gangway outside the cab. Move or switch views to take over immediately. Opening the menu ends the sweep. Resume and Load never replay it. With reduced motion enabled, you start in Truck view. Use WASD, the arrow keys or the touch pad. In the overhead view, up moves toward the bow. On Cockpit, walk sideways through an open doorway to reach the catwalk. After the camera turns, release the direction key. Left and right now follow the rail, and up walks through an open doorway into the ship. A held key keeps its direction through the turn.
+New games open with a five-second shot over your character’s shoulder on the level 01 port gangway. The camera pulls back and pans around the moving homeship into Truck view. Move or switch views to take over immediately. Opening the menu ends the sweep. Resume and Load never replay it. With reduced motion enabled, you start in Truck view. Use WASD, the arrow keys or the touch pad. In the overhead view, up moves toward the bow. On Cockpit, walk sideways through an open doorway to reach the catwalk. After the camera turns, release the direction key. Left and right now follow the rail, and up walks through an open doorway into the ship. A held key keeps its direction through the turn.
 
 Hold **Shift** while moving or tap **Run** to toggle running. The amber stamina meter lasts four seconds at 1.7× walking speed. Walk or rest to refill it automatically. When exhausted, you walk until the meter reaches 30%. Running does not speed up climbing.
 
