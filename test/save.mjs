@@ -524,3 +524,14 @@ test("legacy climbs resume on the old landing and retired door modes are discard
   assert.deepEqual(loaded.player,save.route.start);
   assert.deepEqual(loaded.manualDoors,[]);
 });
+
+test("eastbound express saves keep their height on the reversed flight", () => {
+  const save = snapshot();
+  delete save.westboundExpress;
+  save.player = {deck:0,x:-3,z:-7};
+  save.route = {start:{deck:0,x:-4,z:-7},end:{deck:2,x:-1,z:-7},progress:1/3,sign:-1};
+  const loaded = decode(JSON.stringify(save));
+  assert.equal(loaded.player.x,-2);
+  assert.equal(loaded.route.direction.x,-1);
+  assert.equal(loaded.route.progress,1/3);
+});

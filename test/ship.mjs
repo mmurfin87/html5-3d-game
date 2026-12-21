@@ -49,13 +49,13 @@ test("cab connects to both the inside aisle and the port gangway", () => {
   assert.equal(stationAt(side.p), "dash");
 });
 test("stop and reverse halfway through express shaft", () => {
-  const w = new Walker({ deck: 0, x: -4, z: -7 });
-  for (let i = 0; i < 46; i++) w.step(1, 0, 1 / 60);
+  const w = new Walker({ deck: 0, x: -1, z: -7 });
+  for (let i = 0; i < 46; i++) w.step(-1, 0, 1 / 60);
   const height = w.height;
   assert.ok(height > 1 && height < 2);
   w.step(0, 0, 1 / 60);
   assert.equal(w.height, height);
-  for (let i = 0; i < 48; i++) w.step(-1, 0, 1 / 60);
+  for (let i = 0; i < 48; i++) w.step(1, 0, 1 / 60);
   assert.equal(w.height, 0);
   assert.equal(w.route, undefined);
 });
@@ -316,10 +316,10 @@ test("enter beside either post and turn before reaching the platform center", ()
 });
 
 test("angled walking input climbs stairs without catching on a sideways pass", () => {
-  const walker = new Walker({ deck: 0, x: -4, z: -7 });
-  walker.step(0.2, 0.98, 1 / 60);
+  const walker = new Walker({ deck: 0, x: -1, z: -7 });
+  walker.step(-0.2, 0.98, 1 / 60);
   assert.equal(walker.route, undefined);
-  for (let i=0;i<8;i++) walker.step(0.98, 0.2, 1 / 60);
+  for (let i=0;i<8;i++) walker.step(-0.98, 0.2, 1 / 60);
   assert.ok(walker.route && walker.route.progress > 0);
 });
 
@@ -362,14 +362,20 @@ test("the starboard gangway connects both ways to the patio with all doors close
   assert.ok(w.doors.leaves.every(d=>d.open===0));
 });
 
-test("the sealed starboard wall blocks passage while Port Bow feeds the express flight", () => {
+test("the sealed starboard wall blocks passage while Port Bow stays clear of the reversed express flight", () => {
   const w = new Walker({deck:0,x:4,z:-5});
   const walk = (x,z,n) => { for(let i=0;i<n;i++) w.step(x,z,1/60); };
   walk(1,0,30);
   assert.ok(w.p.x <= 4.3);
   Object.assign(w.p,{x:-4,z:-8});
   walk(0,1,21);
-  walk(1,0,78);
+  assert.equal(tile(0,-4,-7),"floor");
+  walk(0,1,21);
+  walk(1,0,62);
+  walk(0,-1,21);
+  assert.equal(tile(0,-1,-7),"landing");
+  walk(-1,0,78);
+  assert.ok(Math.abs(w.p.x+4)<0.3);
   assert.equal(w.p.deck,2);
   walk(0,1,21);
   assert.ok(w.p.z > -6.2);

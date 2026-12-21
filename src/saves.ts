@@ -67,6 +67,7 @@ export function capture(
   return {
     version: 1,
     perimeterStairs: true,
+    westboundExpress: true,
     savedAt: Date.now(),
     map: {
       length,
@@ -234,6 +235,28 @@ function migrateStairs(save: Save) {
     if (nearest) Object.assign(player,nearest);
   }
   save.perimeterStairs = true;
+}
+
+// Mirror a climb in progress across the midpoint of the two cab-wall landings.
+function reverseExpress(save: Save) {
+  const {layout, route, player} = save;
+  const east = "stair,0,2,-4,-7,E";
+  const west = "stair,0,2,-1,-7,W";
+  if (layout[east] === "remove") {
+    delete layout[east];
+    if (layout[west] === "add") delete layout[west];
+    else layout[west] = "remove";
+  } else if (route && layout[east] !== "add") {
+    const low = {deck:0,x:-4,z:-7}, high = {deck:2,x:-1,z:-7};
+    if ((same(route.start,low) && same(route.end,high)) ||
+        (same(route.start,high) && same(route.end,low))) {
+      for (const p of [player,route.start,route.end]) p.x = -5 - p.x;
+    }
+  }
+  // The second engine now sits beside the first on the starboard side.
+  if (!route && player.deck === 0 && Math.abs(player.x-2)<.7 && Math.abs(player.z+6)<.7 &&
+      !fitsFloor(player,layout)) player.z = -5;
+  save.westboundExpress = true;
 }
 
 export function decode(raw: string): Save {
@@ -469,6 +492,7 @@ export function decode(raw: string): Save {
         p.x <= 0.5),
   );
   if (!s.perimeterStairs && s.layout && typeof s.layout === "object") migrateStairs(s);
+  if (!s.westboundExpress && s.layout && typeof s.layout === "object") reverseExpress(s);
   // Earlier layouts allowed furniture and wall slots across the hatch.
   if (s.layout && typeof s.layout === "object" && !Object.hasOwn(s.layout,"levels")) {
     for (const face of turretEntries) {

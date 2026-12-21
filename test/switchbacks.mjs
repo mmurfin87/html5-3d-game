@@ -102,7 +102,7 @@ test("shaft guards leave exactly the connected ends open on each level", () => {
     const ends = shaftGuards(express, d)
       .filter((g) => g.edge.x)
       .map((g) => g.edge.x);
-    assert.deepEqual(ends, d === 0 ? [1] : d === 1 ? [-1, 1] : [-1]);
+    assert.deepEqual(ends, d === 0 ? [-1] : d === 1 ? [1, -1] : [1]);
   }
   const p = { deck: 1, x: -1, z: 1 };
   assert.deepEqual(turnOptions({}, p, "NE"), ["S"]);

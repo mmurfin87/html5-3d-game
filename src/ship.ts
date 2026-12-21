@@ -14,7 +14,7 @@ export const links: StairLink[] = [
   { x: 4, z: -3, from: 1, to: 2, heading: "S" },
   { x: -4, z: 4, from: 0, to: 1 },
   { x: -4, z: 2, from: 1, to: 2 },
-  { x: -4, z: -7, from: 0, to: 2, heading: "E" },
+  { x: -1, z: -7, from: 0, to: 2, heading: "W" },
 ];
 export type Position = Landing;
 
@@ -179,11 +179,12 @@ export function original(d: number, x: number, z: number) {
   if(flightAt(d,x,z,links))return "floor";
   // Move the cab-wall fixtures and leave both shared platforms an inboard exit.
   if (d === 0 && x === -3 && z === -4) return "locker";
-  if (d === 0 && x === 1 && z === -6) return "engine";
+  if (d === 0 && (x === 1 || x === 2) && z === -6) return "engine";
   if (d === 1 && x === 3 && z === -7) return "counter";
   if (d === 1 && x === 3 && z === -3) return "floor";
   if (d === 1 && x === 3 && z === -5) return "locker";
   if (d === 1 && z === 2 && x <= -2) return "floor";
+  if (d === 2 && x === -1 && z === -7) return "floor"; // Former express landing.
   if (d === 2 && x === -1 && z >= -5 && z <= -3) return "crop";
   // Preserve the open floor under the old central flights.
   if (d < 2 && x === -2 && z === 2) return "floor";
