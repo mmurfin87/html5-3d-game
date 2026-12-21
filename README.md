@@ -160,9 +160,15 @@ Open **Menu** or press **M** to pause. Choose **Save** in one of three slots, th
 
 Each slot includes your deck edits, position and stair progress, stamina, day and time, journey, battery, solar panels, autopilot, cruise speed, weather, cockpit view and lights. Held inputs are released on pause. A manually driven truck brakes when resumed unless you apply throttle again.
 
+## Choosing a vehicle
+
+Open **Menu → Choose a vehicle**. **Camper van** comes with a furnished 4 × 6 living space behind the cab. Select **Van exterior** to inspect the roof and body, then **Camper van** to rearrange the furniture. The shell and floor are permanent. Use **Floor** to clear an item. The van has no exterior steps to raise before driving.
+
+**Homeship** restores the factory truck. **Bare truck** starts an empty build. Each choice opens a preview. **Apply** replaces your current layout while keeping the journey. Save to a slot first to keep a custom layout, or use **Cancel** to return without changing vehicles.
+
 ## Deck editor
 
-1. Choose **Menu → Start from scratch** for a bare truck or **Menu → Edit layout** to change the current vehicle. Level 0 contains the fixed chassis, cab and engineering. Use **Add Level** to raise the grid, up to three construction levels. The factory truck already has all three.
+1. Choose **Menu → Bare truck** for a bare truck or **Menu → Edit layout** to change the current vehicle. Level 0 contains the fixed chassis, cab and engineering. Use **Add Level** to raise the grid, up to three construction levels. The factory truck already has all three.
 2. Rotate the view in quarter turns. Use the level selector or ↑ and ↓ to move between levels. Higher decks disappear while you work. The cab marks the bow. Cyan outlines your position.
 3. Tap or drag to paint. **Floor** restores walkable floor, **Walled floor** adds walls along exposed edges, **Partition** divides rooms and **Erase** removes the tile. **Wall fittings** edits the bottom, middle and top of fixed perimeter walls. Dim cells are fixed.
 4. **Undo** and **Redo** work across levels. **Reset all** returns to the bare chassis for scratch builds or the factory layout for factory trucks. Escape and **Cancel** ask before discarding changes.

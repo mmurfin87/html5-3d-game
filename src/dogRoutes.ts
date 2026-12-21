@@ -1,6 +1,6 @@
 import {pillows,pillowAt} from "./lounge.ts";
 import {
-  fitsFloor,
+  fitsFloor, isVan,
   frontStairs,
   rearStairs,
   interiorStairs,
@@ -88,7 +88,7 @@ export function floor(doors: CabDoors) {
       }
     return hops;
   }
-  const origin = cells.get("-5,-8")!;
+  const origin = cells.get(isVan() ? "0,-7" : "-5,-8")!;
   const nodes = [...routes(origin, true).keys()];
   const spots: Position[] = [];
   function destinations(deck: number, coords: number[][]) {

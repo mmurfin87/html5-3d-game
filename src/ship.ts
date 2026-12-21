@@ -89,6 +89,18 @@ export function bareChassis(): Layout {
   for (const link of links) plan[stairKey(link)] = "remove";
   return plan;
 }
+export function camperVan(): Layout {
+  return {...bareChassis(), levels:"1", vehicle:"van",
+    "0,-3,-7":"locker", "0,-3,-6":"counter", "0,-3,-5":"counter",
+    "0,-3,-3":"bed", "0,-3,-2":"bed", "0,0,-4":"table",
+    "0,0,-3":"sofa", "0,0,-2":"plant"};
+}
+export function isVan(plan = layout) {
+  return plan.vehicle === "van";
+}
+export function vanCell(d:number,x:number,z:number) {
+  return d === 0 && x >= -3 && x <= 0 && z >= -7 && z <= -2;
+}
 export function factoryBody(plan = layout) {
   return plan.levels === undefined;
 }
@@ -100,6 +112,12 @@ export function buildCell(d: number, x: number, z: number) {
     Math.abs(x) <= 4 && Math.abs(z) <= 7 && !(d === 0 && z === -7 && x === 0);
 }
 export function baseTile(d: number, x: number, z: number, plan: Layout) {
+  if (isVan(plan)) {
+    if (d === 0 && x >= -3 && x <= 0 && (z === -8 || z === -9)) return "cab";
+    if (!vanCell(d,x,z)) return "void";
+    if (x === 0 && z === -7) return "door";
+    return plan[[d,x,z].join()] ?? "floor";
+  }
   if (!factoryBody(plan) && d === -1 && Math.abs(x) === 7) return "void";
   if (!factoryBody(plan) && d >= 0) {
     if (buildCell(d,x,z)) return plan[[d,x,z].join()] ?? "void";

@@ -3,7 +3,7 @@ import { straight, directions, occupies, turn, turns, type Landing, type Heading
 import { turretEntry, faces, fittings, slots as wallSlots, wallKey } from "./walls.ts";
 import {
 
-  decks, interiorStairs, bareChassis, levelCount, fitsFloor,
+  decks, interiorStairs, bareChassis, camperVan, isVan, levelCount, fitsFloor,
   flightAt,
   stairsFor,
   passage,
@@ -210,7 +210,7 @@ export function menu(
   const add = el("addLevel") as HTMLButtonElement;
   add.onclick = () => {
     const n = levelCount(draft);
-    if (n >= 3) return;
+    if (n >= 3 || isVan(draft)) return;
     deck.value = String(n);
     brush = "floor";
     change({...draft, levels: String(n+1)});
@@ -321,8 +321,9 @@ export function menu(
     }));
   }
   function validateDraft() {
-    validateLayout(draft, walker.route || draft.levels !== undefined ? undefined : walker.p);
+    validateLayout(draft, walker.route || isVan() || draft.levels !== undefined ? undefined : walker.p);
     const r = walker.route;
+    if (r && isVan(draft)) throw Error("Finish climbing before switching to the camper.");
     if (r && draft.levels !== undefined && (Math.max(r.start.deck,r.end.deck) > 2 ||
         (Math.min(r.start.deck,r.end.deck) === -1 && Math.abs(r.start.x) >= 5)))
       throw Error("Finish climbing before replacing the exterior.");
@@ -357,7 +358,15 @@ export function menu(
     }
     if (Number(deck.value) >= count) deck.value = String(count-1);
     const d = Number(deck.value);
-    add.disabled = count === 3;
+    const van = isVan(draft);
+    const unavailable = ["void","room","mounts","stairs","turn","rotate"];
+    if (van && unavailable.includes(brush)) brush = "floor";
+    if (van) {
+      deck.options[1].text = "Camper van";
+      deck.options[0].text = "Van exterior";
+    } else deck.options[0].text = "Level 0 · Chassis";
+    add.hidden = van;
+    add.disabled = van || count === 3;
     add.title = count === 3 ? "All three levels are present" : "Build level " + (count+1);
     previewWorld(draft,d);
     const inspecting = start && start.deck !== d;
@@ -375,6 +384,7 @@ export function menu(
     up.disabled = d === count-1;
     down.disabled = d === -1;
     for (const item of palette.querySelectorAll("button")) {
+      item.hidden = van && unavailable.includes(item.dataset.tool!);
       item.disabled = d === -1 && item.dataset.tool !== "mounts";
       item.setAttribute("aria-pressed", String(item.dataset.tool === brush));
     }
@@ -482,7 +492,7 @@ export function menu(
             return;
           }
           const next = { ...draft };
-          if (brush === (draft.levels === undefined ? original(d, x, z) : "void")) delete next[key];
+          if (brush === (van ? "floor" : draft.levels === undefined ? original(d, x, z) : "void")) delete next[key];
           else next[key] = brush;
           change(next);
         });
@@ -581,6 +591,7 @@ export function menu(
     (el("undo") as HTMLButtonElement).disabled = !history.undo.length;
     (el("redo") as HTMLButtonElement).disabled = !history.redo.length;
     message.textContent =
+      van ? "Camper van · One level · Use Floor to clear furniture. Keep the cab aisle open." :
       d === -1 ? "Fixed chassis · Cab and engineering are built in. " + (count ? "Select a level to edit." : "Add Level to start building.") :
       brush === "pen" ? "Paint adjoining tiles to expand the pen. The flock lives in the largest connected pen."
         : brush === "mounts" ? "Choose a perimeter cell. ▤ Furniture · □ Window · Solid clears a fitting."
@@ -598,10 +609,10 @@ export function menu(
       fail(e);
     }
   }
-  function enterEditor(scratch: boolean) {
+  function enterEditor(scratch: boolean, preset?: Layout) {
     if (busy) return;
     start = undefined;
-    draft = scratch ? bareChassis() : getLayout();
+    draft = preset ?? (scratch ? bareChassis() : getLayout());
     facing = draft.levels === undefined ? "N" : "S";
     brush = "floor";
     history = new EditorHistory();
@@ -614,6 +625,8 @@ export function menu(
     modal.show();
     draw();
   };
+  el("van").onclick = () => enterEditor(false,camperVan());
+  el("factoryTruck").onclick = () => enterEditor(false,{});
   el("edit").onclick = () => enterEditor(false);
   el("scratch").onclick = () => enterEditor(true);
   let painting = false;
@@ -659,7 +672,7 @@ export function menu(
       navigate(e.shiftKey || e.code === "KeyY" ? "redo" : "undo");
     }
   });
-  el("resetPlan").onclick = () => change(draft.levels === undefined ? {} : bareChassis());
+  el("resetPlan").onclick = () => change(isVan(draft) ? camperVan() : draft.levels === undefined ? {} : bareChassis());
   function leaveEditor() {
     previewWorld();
     modal.close();
@@ -673,7 +686,7 @@ export function menu(
     try {
       if (start) throw Error("Finish the switchback or select another tool to cancel it.");
       validateDraft();
-      if (draft.levels !== undefined && !walker.route && !fitsFloor(walker.p,draft)) {
+      if ((draft.levels !== undefined || isVan()) && !walker.route && !fitsFloor(walker.p,draft)) {
         Object.assign(walker.p,{deck:0,x:0,z:-7});
         walker.resetInput();
       }

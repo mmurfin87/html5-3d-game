@@ -1,7 +1,7 @@
 import { straight, type Heading, turns, occupies, turnKey, directions, type Landing } from "./staircase.ts";
 import { crossesWall, turretEntry, faces, wallKey, fittings, slots } from "./walls.ts";
 import {
-  decks, buildCell, levelCount,
+  decks, isVan, vanCell, buildCell, levelCount,
   fitsFloor,
   tile,
   links,
@@ -55,7 +55,7 @@ export const tools = {
   engine: "Machine",
 };
 export function editable(d: number, x: number, z: number, plan: Layout = {}) {
-  if (plan.levels !== undefined) return d < levelCount(plan) && buildCell(d,x,z);
+  if (plan.levels !== undefined) return d < levelCount(plan) && buildCell(d,x,z) && (!isVan(plan) || vanCell(d,x,z));
   return (
     buildCell(d, x, z) &&
     !turretEntry(d, x, z) &&
@@ -290,11 +290,15 @@ export function validateLayout(plan: Layout, p?: Position) {
   const custom = Object.hasOwn(plan,"levels");
   if (custom && (typeof plan.levels !== "string" || !/^[0-3]$/.test(plan.levels)))
     throw Error("Invalid level count.");
+  if (Object.hasOwn(plan,"vehicle") && (!isVan(plan) || plan.levels !== "1"))
+    throw Error("Invalid vehicle.");
   validateFlights(plan);
   validateTurns(plan);
   const paths = interiorStairs(plan);
   for (const [key, value] of Object.entries(plan)) {
-    if (key === "levels") continue;
+    if (key === "levels" || key === "vehicle") continue;
+    if (isVan(plan) && (key.startsWith("wall,") || value === "void" || value === "room"))
+      throw Error("The camper has a fixed shell and floor.");
     if (key.startsWith("wall,")) {
       const face = faces.find(f => wallKey(f) === key);
       if (!face || typeof value !== "string" || value.split(",").length !== 3 ||

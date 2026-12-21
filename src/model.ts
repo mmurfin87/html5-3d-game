@@ -12,7 +12,7 @@ import * as T from "three";
 import {
   tile,
   partition,
-  getLayout,
+  getLayout, isVan,
   roofDeck,
   switchback,
   wheelStops,
@@ -451,7 +451,7 @@ export function deck(d: number) {
 
 export function finishDeck(d: number, parts = new Parts()) {
   const panes = new Parts();
-  if (d <= 2) perimeterWalls(d, parts, panes);
+  if (d <= 2 && !isVan()) perimeterWalls(d, parts, panes);
   const g = parts.finish();
   if (panes.groups.size) {
     const material = new T.MeshBasicMaterial({ transparent:true, opacity:.25, depthWrite:false });
@@ -1005,14 +1005,15 @@ export function cab(beatty = false) {
     b = p.box.bind(p),
     labels = [];
   // Continuous row from the port gangway across both consoles.
-  b(-2.5, -0.1, -8, 6, 0.19, 1, steel);
+  b(-1.5, -0.1, -8, 4, 0.19, 1, steel);
   for (let x = -3; x <= 0; x++)
     for (const z of [-8, -9]) b(x, 0.01, z, 0.99, 0.03, 0.99, 0x526367);
-  b(-4.5, 0, -8, 2, 0.045, 0.96, 0x82653f);
+  const extension = new Parts();
+  extension.box(-4.5, 0, -8, 2, 0.045, 0.96, 0x82653f);
   for (const x of [-5.44, -4.5, -3.56])
-    b(x, 0.29, -8.46, 0.055, 0.63, 0.06, gold);
-  b(-4.5, 0.6, -8.46, 2, 0.06, 0.06, gold);
-  b(-5.45, 0.6, -8, 0.05, 0.06, 1, gold);
+    extension.box(x, 0.29, -8.46, 0.055, 0.63, 0.06, gold);
+  extension.box(-4.5, 0.6, -8.46, 2, 0.06, 0.06, gold);
+  extension.box(-5.45, 0.6, -8, 0.05, 0.06, 1, gold);
   const glass = new T.Mesh(
     new T.BoxGeometry(4, 1.5, 0.06),
     new T.MeshBasicMaterial({
@@ -1034,7 +1035,7 @@ export function cab(beatty = false) {
   const ladder = cabLabel("↑ STEPS", gold);
   ladder.position.set(2, 0.06, -9);
   ladder.rotation.x = -Math.PI / 2;
-  labels.push(patio, ladder);
+  extension.box(-4.5,-.1,-8,2,.19,1,steel);
 
   const sign = cabLabel("CAB   ↑", gold);
   sign.position.set(0, 0.06, -6.7);
@@ -1043,10 +1044,17 @@ export function cab(beatty = false) {
   port.position.set(-4.5, 0.06, -8);
   port.rotation.x = -Math.PI / 2;
   const g = p.finish();
-  g.add(...labels, sign, port);
+  const truckOnly = extension.finish();
+  truckOnly.add(patio,ladder,port);
+  g.add(...labels, sign, truckOnly);
   const walls = cabWalls();
   g.add(walls.group);
-  return { ...furnishCab(g,beatty), walls };
+  // The bow and patio doors belong to the truck's outboard walkways.
+  for (const leaf of walls.leaves) {
+    const jamb = leaf.panel.parent!;
+    if (jamb.position.z === -7.5 && jamb.position.x !== 0) walls.sideDoors.add(jamb);
+  }
+  return { ...furnishCab(g,beatty), walls, truckOnly };
 }
 
 function furnishCab(root: T.Group, beatty: boolean) {

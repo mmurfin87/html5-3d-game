@@ -817,6 +817,7 @@
         background:#0b222eef;border-radius:9px;padding:6px 10px;align-self:center;max-width:100%
       }
       #editorBar {gap:12px;flex-wrap:wrap;justify-content:center}
+      #manage #palette button[hidden] {display:none}
       #editorBar #addLevel {width:auto;padding:0 10px;font-size:13px;color:#93ffe1}
       #editor:not([hidden]) + #notice {min-height:0;margin-top:4px;text-align:center}
       #stage {position:relative;min-width:0;min-height:0}
@@ -1030,7 +1031,10 @@
         <label>Sound volume <input id="volume" type="range" min="0" max="100" value="65"></label>
         <div><label>Enemies <select id="enemies"><option value="off">Off</option><option value="on">On</option></select></label></div>
         <div id="slots"></div>
-        <button id="openWeather">Weather console</button><button id="edit">Edit layout</button><button id="scratch">Start from scratch</button><button id="resume">Resume</button>
+        <button id="openWeather">Weather console</button><button id="edit">Edit layout</button><button id="resume">Resume</button>
+        <h2 style="margin-top:18px">Choose a vehicle</h2>
+        <p>Preview and customize before applying. Save your current layout first to keep it.</p>
+        <button id="van">Camper van · 1 level</button><button id="factoryTruck">Homeship · 3 levels</button><button id="scratch">Bare truck</button>
       </div>
       <div id="editor" hidden>
         <div id="editorBar">

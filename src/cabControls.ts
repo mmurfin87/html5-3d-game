@@ -9,7 +9,7 @@ import type { Settings } from "./saves.ts";
 import * as T from "three";
 import { cabItems, select, targets, type Target } from "./furniture.ts";
 import type { Journey } from "./power.ts";
-import type { Walker } from "./ship.ts";
+import { isVan, type Walker } from "./ship.ts";
 
 function clock(hour: number) {
   const m = Math.round(hour*60);
@@ -60,7 +60,8 @@ export function cabControls(
   const driverSteps = document.querySelector<HTMLButtonElement>("#steps")!;
   function updateSteps(button: HTMLButtonElement) {
     show(button.id, j.stepsRequestedUp ? "Lower front steps" : "Raise front steps");
-    button.disabled = !j.canToggleSteps;
+    button.disabled = isVan() || !j.canToggleSteps;
+    if (isVan()) show(button.id, "Camper van");
   }
   panelSteps.onclick = () => {
     if (active === "nav" && current("nav")) j.toggleSteps();
@@ -387,7 +388,7 @@ export function cabControls(
   bank.panelControl(.31,.204,"STOP",{station:"nav", label:() => "STOP",
     press:() => { release(); keys.clear(); j.command("stop"); }},"stop");
   bank.panelControl(.28,-.22,"STEPS",{station:"nav", label:() => "STEPS",
-    disabled:() => !j.canToggleSteps, active:() => j.stepsRequestedUp, press:() => j.toggleSteps()});
+    disabled:() => isVan() || !j.canToggleSteps, active:() => j.stepsRequestedUp, press:() => j.toggleSteps()});
   let panelDrag: {rotary:Rotary, id:number, gesture:ReturnType<typeof knobGesture>, hit:T.Intersection} | undefined;
   let direction=1;
   function setSpeed(value:number) {

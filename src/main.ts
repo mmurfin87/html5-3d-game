@@ -36,7 +36,8 @@ import { mounts } from "./mounts.ts";
 import {menu} from "./menu.ts";
 import {LocalStore,capture} from "./saves.ts";
 import {buildView, disposeDeck} from "./buildView.ts";
-import {setLayout,factoryBody,levelCount,type Layout} from "./ship.ts";
+import {camper,vanOffset} from "./camper.ts";
+import {setLayout,isVan,factoryBody,levelCount,type Layout} from "./ship.ts";
 import {Weather} from "./weather.ts";
 import {storm, windshield} from "./storm.ts";
 import { cabControls } from "./cabControls.ts";
@@ -96,6 +97,8 @@ const { actor, limbs } = person();
 const canopy = roof(),
   details = fittings();
 const vehicle = new T.Group();
+const van = camper();
+vehicle.add(van.root);
 const climate=climatePlant(journey);
 journey.lights.ceiling=true;
 const habitat=habitatLights(journey);
@@ -774,6 +777,9 @@ function render() {
     d === roofDeck ||
 
     (Math.abs(side) > 0.93 && walker.side !== 0);
+  const compact = isVan();
+  van.root.visible = compact;
+  body.visible = cockpit.truckOnly.visible = cockpit.walls.serviceDoor.visible = !compact;
   gangs.visible = cockpit.walls.sideDoors.visible = factoryBody();
   canopy.visible = factoryBody() && (eyes || outside);
   arrays.root.visible = canopy.visible;
@@ -797,7 +803,9 @@ function render() {
   const light = daylightFactor(journey.hour, weather.local.hours) * (1-.45*weather.local.cloud);
   lampsGroup.visible = factoryBody() && light < 0.72 && outside;
   const view=cabUI.view;
-  headlights.visible=view.headlights==="Auto"?light<0.72:view.headlights==="On";
+  const beams = view.headlights==="Auto" ? light<0.72 : view.headlights==="On";
+  headlights.visible = !compact && beams;
+  van.lights.visible = compact && beams;
   const bus=journey.bus;
   const red=journey.lights.cab==="Red";
   dome.visible=bus.delivered.dome>0 && !cutaway;
@@ -867,6 +875,14 @@ function render() {
       .add(focus);
     camera.lookAt(focus);
   }
+  if (compact) {
+    const focus = new T.Vector3(-1.5,.42,-5.65);
+    const range = overview ? Math.max(12,14/camera.aspect) : Math.max(14.8,7.4/camera.aspect);
+    camera.position.set(overview ? -.84 : 0,overview ? .46 : 1,overview ? -.74 : .25)
+      .normalize().multiplyScalar(range).add(focus);
+    camera.lookAt(focus);
+    for (const w of van.wheels) w.rotation.x = wheels[0].rotation.x*tireRadius/.61;
+  }
   const blendSeat=overview?0:T.MathUtils.smoothstep(seatBlend,0,1);
   // Tilt the fixed consoles toward the cutaway camera when walking overhead.
   for(const unit of cockpit.overhead.children)
@@ -913,6 +929,9 @@ function render() {
   sky(journey.hour, camera, weather, T.MathUtils.lerp(focusDistance, 1.25, blendSeat));
   setText(el("forecast"),weatherAlert() || (weather.strength || weather.local.sight.metres<100 ? weatherReport() : ""));
   cockpit.walls.update(walker.doors,details.visible);
+  van.roof.visible = details.visible;
+  van.walls.scale.y = details.visible ? 1 : .18;
+  if (compact) details.visible = false;
   cockpit.update(journey, cabUI.update(compactControls.matches));
   boards.root.visible = below || !!frontFlight;
   const aim = boards.root.visible ? boards.update(camera, walkingLook() && inEngineering()) : undefined;
@@ -932,7 +951,17 @@ function render() {
     setText(lever, blocked ? "Reset blocked · Check snow and wind" : "E · " + op + " " + aim.label);
   }
   if(reclining)setText(lever,"E · Stand up");
+  climate.root.visible = !compact;
+  if (compact) {
+    for (const obj of [vehicle,camera,dome,diffuser]) obj.position.add(vanOffset);
+  }
   renderer.render(scene, camera);
+  if (compact) {
+    for (const obj of [vehicle,camera,dome,diffuser]) {
+      obj.position.sub(vanOffset);
+      obj.updateMatrixWorld(true);
+    }
+  }
   drawGrab(renderer,camera.aspect,reducedMotion.matches);
   const patio = d === 0 && z <= -7.5 && x >= 0.5 && x < 4.5;
   const inCab = d === 0 && z <= -7.5 && x >= -3.5 && x < 0.5;
@@ -985,7 +1014,7 @@ function render() {
             ? "01 / Cab"
             : d === -1
               ? "Wheel gangway"
-              : "0" + (d + 1) + " / " + (walker.side ? "Catwalk" : decks[d]);
+              : "0" + (d + 1) + " / " + (compact ? "Camper van" : walker.side ? "Catwalk" : decks[d]);
   setText(status, !pace ? "Blocked · "+Math.floor(depth*100)+" cm snow" :
     walker.snowBlocked ? "Snow blocks path" :
     location + (overview ? "" : " · " + Math.round(degrees) + "°C") + (pace<1 ? " · "+Math.floor(depth*100)+" cm snow" : ""));
@@ -1022,7 +1051,7 @@ function render() {
             ? "← → Walk beside wheels　·　↑ Climb on stripes"
             : walker.side
               ? "← → Walk along rail　·　↑ Enter doorway"
-              : "WASD · ↑ ↓ stairs · F7 pets";
+              : compact ? "WASD · Walk to cab · E to interact · F7 pets" : "WASD · ↑ ↓ stairs · F7 pets";
   if (footer.hidden !== overview) footer.hidden = overview;
   if (footer.textContent !== help) footer.textContent = help;
   const percent = Math.round(walker.stamina * 100);
@@ -1047,7 +1076,7 @@ function render() {
   el("fill").style.transform = "scaleX(" + journey.charge / 100 + ")";
   setText(el("pilot"), journey.autopilot ? "Autopilot on" : "Autopilot off");
   setText(el("perspective"), eyes ? "Top down" : "First person");
-  setText(el("view"), overview ? "Walk" : "Truck view");
+  setText(el("view"), overview ? "Walk" : compact ? "Van view" : "Truck view");
   setText(el("time"), fast ? "Time ×8" : "Time ×1");
   if (el("time").getAttribute("aria-pressed") !== String(fast))
     el("time").setAttribute("aria-pressed", String(fast));
@@ -1069,6 +1098,10 @@ let last = performance.now(),
 function applyLayout(plan:Layout){
   standUp();
   setLayout(plan);
+  if (isVan()) {
+    journey.stepsRequestedUp = true;
+    journey.stairLift = 1;
+  }
   hull = envelope(plan);
   habitat.rebuild();
   chickens.rebuild();
@@ -1136,7 +1169,7 @@ const management=menu(new LocalStore(),walker,
     guns.leave();
     cabUI.pause();
   },()=>lab.open(),buildView(renderer,scene,vehicle,
-    [body,cockpit.root,cockpit.walls.serviceDoor,details],shell,lampsGroup,cockpit.walls.sideDoors));
+    [body,cockpit.root,cockpit.walls.serviceDoor,details],shell,lampsGroup,cockpit.walls.sideDoors,van,cockpit.root,cockpit.truckOnly));
 management.onclose=()=>{keys.clear();viewportChanged=true;last=performance.now()};
 const stats=new FrameStats();
 Object.assign(window,{
