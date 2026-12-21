@@ -330,7 +330,8 @@ function weatherReport(detail = false) {
 const radio=radioReceiver(weather);
 let broadcastTime=0;
 const cabUI = cabControls(walker, journey, cockpit, camera, canvas, () => overview, keys,weatherReport, walkingLook,radio,beatty,
-  () => mouseLocked() || hoverLook, () => lab.stopStrike.hidden && !guns.active && !struggle.active && !arsenal.armed);
+  () => mouseLocked() || hoverLook, () => lab.stopStrike.hidden && !guns.active && !struggle.active,
+  () => arsenal.armed);
 
 const controlPanel = document.querySelector<HTMLDialogElement>('dialog[aria-labelledby="panel-title"]')!;
 controlPanel.addEventListener("close", () => {
@@ -871,7 +872,7 @@ function render() {
   localLock.hidden = !nearby;
   if (nearby) {
     const action = nearby.manualOpen ? "Close" : "Open";
-    const hint = cabUI.onDeadbolt ? " · E Turn or drag"
+    const hint = cabUI.onDeadbolt ? (arsenal.armed ? " · E Turn" : " · E Turn or drag")
       : cabUI.focusedDoor ? (nearby.mode === "Manual" ? " · E "+action : " · Turn knob to MAN")
       : " · L Mode"+(nearby.mode === "Manual" ? " · O "+action : "");
     setText(localLock,nearby.name+" · "+nearby.mode+hint);

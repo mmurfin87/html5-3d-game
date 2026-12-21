@@ -26,9 +26,11 @@ export function cabControls(
   radio:ReturnType<typeof radioReceiver>,
   beatty:boolean,
   mouseAim: () => boolean,
-  handsFree: () => boolean,
+  canInteract: () => boolean,
+  armed: () => boolean,
 ) {
   const {root, stick, walls} = cockpit;
+  const handsFree = () => canInteract() && !armed();
   const panel = document.querySelector("dialog")!;
   const button = document.getElementById("station")!;
   const title = panel.querySelector("h2")!;
@@ -717,7 +719,8 @@ export function cabControls(
     get focusedDoor(){return doorFocus?.item.door;},
     useDoor() {
       if (boltDrag) return true;
-      if (!doorFocus || !inReach(doorFocus.item.door) || !handsFree() || overview() ||
+      if (!doorFocus || !inReach(doorFocus.item.door) || !canInteract() || overview() ||
+          (armed() && !(walkingLook() && doorFocus.bolt)) ||
           walker.route || document.querySelector("dialog[open]")) return false;
       hardware.press(doorFocus);
       return true;
@@ -731,15 +734,19 @@ export function cabControls(
     update(compact: boolean) {
       hardware.place(walker.p,seated || walkingLook(),overview(),lookedAround ? boltDrag?.target : undefined);
       const near = seated || walker.doors.nearest(walker.p) || current();
-      const ready = near && !overview() && !walker.route && handsFree() && !document.querySelector("dialog[open]");
-      const aiming = walkingLook() && mouseAim();
-      sight.hidden = !(ready && aiming);
-      const hit = ready && !pan && drag === undefined && (aiming || cursor) ? pick(cursor) : undefined;
-      const target=boltDrag?.target ?? hardware.target(hit,inReach);
-      doorFocus=target;
-      hardware.focus(target);
-      bank.update(hit && reachableKey(hit.object) ? hit.object : undefined);
-      const receiver = hit && receiverButton(hit);
+      const ready = near && !overview() && !walker.route && canInteract() && !document.querySelector("dialog[open]");
+      const weapon = armed();
+      const aiming = walkingLook() && (weapon || mouseAim());
+      sight.hidden = !(ready && aiming && !weapon);
+      // The shotgun has its own center reticle, even with the cursor released.
+      // Only the deadbolt accepts E while armed. Firing never operates a control.
+      const hit = ready && !pan && drag === undefined && (aiming || (!weapon && cursor))
+        ? pick(aiming ? undefined : cursor) : undefined;
+      const target = boltDrag?.target ?? hardware.target(hit,inReach);
+      doorFocus = weapon && !target?.bolt ? undefined : target;
+      hardware.focus(doorFocus);
+      bank.update(!weapon && hit && reachableKey(hit.object) ? hit.object : undefined);
+      const receiver = !weapon && hit && receiverButton(hit);
       glow.visible = !!receiver;
       if (receiver) {
         const {node,x,y,z,w,h} = receiver;

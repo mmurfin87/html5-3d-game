@@ -57,9 +57,9 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   const j = new Journey();
   const camera = new T.PerspectiveCamera(44,10/7,.06,260);
   const canvas = element();
-  let aim = false;
+  let aim = false, armed = false, captured = true, canInteract = true;
   const ui = cabControls(walker,j,cockpit,camera,canvas,()=>false,
-    new Set(),()=>"",()=>aim,{canvas:element(),sound:{}},false,()=>aim,()=>true);
+    new Set(),()=>"",()=>aim,{canvas:element(),sound:{}},false,()=>aim && captured,()=>canInteract,()=>armed);
   const door = walker.doors.leaves[2];
   function click(x,z=-9.046,y=.802,events=["pointerdown","pointerup","click"],pointerType="mouse") {
     cockpit.root.updateMatrixWorld(true);
@@ -170,6 +170,36 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   camera.position.set(.12,1.35,-8.1);
   cockpit.walls.update(walker.doors,true);
   ui.update(false);
+  // Equipped shotgun uses the center reticle even with a free mouse.
+  armed=true;
+  camera.lookAt(0,1.38,-7.683);
+  for (const locked of [true,false]) {
+    captured=locked;
+    ui.update(false);
+    assert.equal(ui.focusedDoor,door);
+    assert.equal(ui.onDeadbolt,true);
+    assert.ok(brass.emissive.getHex());
+    click(0,-7.683,1.38);
+    assert.equal(ui.twisting,false);
+    assert.equal(door.mode,"Manual");
+    for (const mode of ["Auto","Locked","Manual"]) {
+      assert.ok(ui.useDoor());
+      assert.equal(door.mode,mode);
+      ui.update(false);
+    }
+  }
+  canInteract=false;
+  ui.update(false);
+  assert.equal(ui.useDoor(),false);
+  assert.equal(brass.emissive.getHex(),0);
+  canInteract=true;
+  camera.lookAt(0,.65,-7.5);
+  ui.update(false);
+  assert.equal(ui.focusedDoor,undefined);
+  assert.equal(ui.useDoor(),false);
+  assert.equal(door.manualOpen,false);
+  armed=false;
+  captured=true;
   // Locked-cursor drags use relative motion and suppress the following click.
   document.pointerLockElement=canvas;
   click(0,-7.683,1.38,["pointerdown"]);
