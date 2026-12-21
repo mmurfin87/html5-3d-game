@@ -1,3 +1,5 @@
+import {packMap} from "../scripts/binary-map.mjs";
+import {unpackMap,vectorRuns} from "../src/binaryMap.ts";
 import {regions} from "../scripts/regions.mjs";
 import {packets} from "../scripts/edge-packets.mjs";
 import {WindowCurve,edgeRuns,splineRun} from "../src/edgeCurve.ts";
@@ -83,7 +85,7 @@ test("all I-4 / Turnpike deck triangles match resident USGS-draped geometry acro
   collect("all",1);
   assert.ok(counts.size>1000);
   const keys=[...tiles.keys()].filter(k=>tiles.get(k).some(([r])=>grades.has(r)));
-  await window.move(keys.reverse(),key=>JSON.parse(JSON.stringify(payload.get(key))),()=>{});
+  await window.move(keys.reverse(),key=>unpackMap(packMap("test",key,payload.get(key)),"test",key),()=>{});
   const patches=terrainKeys(0,0,window.tiles);
   streamed.refresh((await streamed.stream.prepare(patches,-4800,-21600))(),-4800,-21600);
   // Fixtures are anchored after elevation publication.
@@ -369,4 +371,16 @@ test("stream-only Orlando drives both ramps and loads routing pages only for dis
   files["regions.json"]=index;
   for(const [key,edges] of regionsByKey) files["route_"+key+".json"]=edges;
   execFileSync(process.execPath,["scripts/check-stream-drive.mjs"],{input:JSON.stringify(files)});
+});
+
+test("binary map rejects corrupt, truncated and misdirected blocks",async()=>{
+  const key="-9_-41",data={edges:[],scenery:[{key:"🌲",tree:[0,1.01,-2]}]};
+  const bytes=packMap("test",key,data);
+  assert.deepEqual(await unpackMap(bytes,"test",key),data);
+  await assert.rejects(unpackMap(bytes,"stale",key));
+  await assert.rejects(unpackMap(bytes,"test","0_0"));
+  await assert.rejects(unpackMap(bytes.subarray(0,-3),"test",key));
+  assert.throws(()=>[...vectorRuns(Uint8Array.of(128))]);
+  bytes[bytes.length-1]^=1;
+  await assert.rejects(unpackMap(bytes,"test",key));
 });

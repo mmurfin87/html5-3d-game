@@ -1,3 +1,4 @@
+import {packMap} from "./binary-map.mjs";
 // Run separately so region.ts has no access to the reference route singleton.
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -12,7 +13,12 @@ const requests=[];
 globalThis.fetch=async url=>{
   const name=url.split("/").at(-1);
   requests.push(name);
-  assert.ok(Object.hasOwn(files,name),"Unexpected request "+url);
+  if(name.endsWith(".bin")){
+    const key=name.slice(0,-4);
+    assert.ok(Object.hasOwn(files,key+".json"),"Unexpected request "+url);
+    return new Response(packMap("test",key,files[key+".json"]));
+  }
+  assert.equal(name,"manifest.json");
   return new Response(JSON.stringify(files[name]));
 };
 const r=await import("../src/route.ts");

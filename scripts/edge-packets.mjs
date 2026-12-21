@@ -35,7 +35,10 @@ export async function packets(tiles){
       if(!cache.has(id)) cache.set(id,describeEdge(e,r.way,r.curve));
       if(!pages.has(page)) pages.set(page,new Map());
       pages.get(page).set(id,cache.get(id));
-      if(grades.has(r.index)) profiles[r.index]=grades.get(r.index);
+      if(grades.has(r.index)){
+        const {sections,nodes}=grades.get(r.index);
+        profiles[r.index]={sections,nodes};
+      }
       return cache.get(id);
     });
     payload.set(key,{edges,attributes,profiles,fixtures:fixtures.get(key)??[]});

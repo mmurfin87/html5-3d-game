@@ -16,15 +16,23 @@
 Run `npm run dev` with Node 24. The dev and build hooks generate static files from the checked-in Orlando export. No remote map service is required. Open `/?route=orlando&start=interchange&stream=1`. Try `start=offramp` and `start=onramp` for the semi. Remove `stream=1` for the resident comparison.
 
 - `manifest.json` under `maps/orlando/` lists the snapshot, tile keys, projection origin, starts, road names, lengths, save identifiers, coarse chart lines and waterways. The chart supports distant destination selection. It lacks the junction graph and exact road controls. X increases east and Z south. Keys are floor indices joined by an underscore.
-- Each `{version}/{x}_{z}.json` carries roads and scenery. Road entries start with the exported road index, edge ordinal and two complete endpoints in [node ID, longitude, latitude] order. Extra controls, arc distances, road attributes and local bridge data reproduce the original curves, markings and deck heights even in isolation. The source is © OpenStreetMap contributors under ODbL. See [map provenance](maps.md).
+- Each `{version}/{x}_{z}.bin` carries roads and scenery. Road entries start with the exported road index, edge ordinal and two complete endpoints in [node ID, longitude, latitude] order. Extra controls, arc distances, road attributes and local bridge data reproduce the original curves, markings and deck heights even in isolation. The source is © OpenStreetMap contributors under ODbL. See [map provenance](maps.md).
 - The client requests a 7 × 7 window of 512 m tiles, checks shared endpoints and assembles continuous runs of unique edges. Each deck strip belongs to the edge containing its arc midpoint. The window supplies driving geometry, junctions and bridge fixtures. Only missing tiles are fetched on moves. Departing batches release GPU resources.
 - Failed requests retain the previous window and retry after two seconds. Driving waits for initial publication and pauses beyond 2.5 tile widths on either axis from the published center.
+
+### Binary packets
+
+Each versioned road, scenery or routing file is one zlib stream containing a MessagePack object. The client checks the SIT1 format, snapshot and tile key before publication. The manifest and detailed paper chart sheets remain JSON. Terrain keeps its existing binary grid format.
+
+The geometry field uses the Florida archive’s vector record encoding. Each consecutive run contains a road identifier, first edge ordinal, point count and tag byte length as zigzag varints. Orlando uses snapshot road indices and zero inline tag bytes. Attributes live in the packet. Node ID and E7 longitude and latitude deltas reset to zero at each run. Context entries follow edge order and retain double precision. The importer rejects unrepresentable coordinates or IDs.
+
+After building, run `node scripts/check-florida.mjs /path/to/archive` with the Florida sizing archive to compare Orlando’s DEM and the interchange window against the original statewide blocks. The state archive uses raw OSM ways and lacks the game’s curve, grade and routing data. It is an external verification source. No Florida-wide assets are published with this build.
 
 ### Pathfinding beyond the window
 
 The build partitions Orlando into 50 populated routing regions based on 4,096 m squares. An edge touching multiple squares belongs to the first key in sorted order for routing. The 512 m render tiles still carry complete overlapping edges. A portal is an original OSM node shared by edges in different regions. A geometric crossing alone creates no connection.
 
-For each region, compute directed shortest distances from each portal to the next portals, stopping expansion at those nodes. Store these shortcuts and the region owning each road distance interval in `{version}/regions.json`. Keep detailed original edges in `{version}/route_{x}_{z}.json`.
+For each region, compute directed shortest distances from each portal to the next portals, stopping expansion at those nodes. Store these shortcuts and the region owning each road distance interval in `{version}/regions.bin`. Keep detailed original edges in `{version}/route_{x}_{z}.bin`.
 
 A local trip can use the loaded driving window. For longer trips the client fetches the directory and the regions containing the start, waypoints and goal. Dijkstra searches these detailed graphs together with the other regions’ shortcuts. Fetch the selected intermediate regions once and repeat the search using only their original edges and the endpoint regions. Publish a single itinerary after every leg connects. The temporary graph can then be released. Costs use distance and one-way rules. Turn restrictions and vehicle clearance are still outside the search.
 

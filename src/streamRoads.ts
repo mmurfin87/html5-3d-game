@@ -1,3 +1,4 @@
+import {readMap} from "./binaryMap.ts";
 import {atlas} from "./region.ts";
 import {includeBounds,roadBounds} from "./elevationTiles.ts";
 import type {Land} from "./relief.ts";
@@ -52,11 +53,6 @@ export function streamRoads(world:T.Group,build:(ranges:Ranges)=>T.Group,land:La
 
   let center="",retry=0;
   let pending:AbortController|undefined;
-  const read=async(path:string,signal:AbortSignal)=>{
-    const response=await fetch("./maps/orlando/"+path+".json",{signal});
-    if(!response.ok) throw Error(path+" "+response.status);
-    return response.json();
-  };
   async function update(x:number,z:number){
     const key=x+"_"+z;
     if(center===key || Date.now()<retry) return;
@@ -73,7 +69,7 @@ export function streamRoads(world:T.Group,build:(ranges:Ranges)=>T.Group,land:La
       for(let i=x-3;i<=x+3;i++) for(let j=z-3;j<=z+3;j++)
         if(available.has(i+"_"+j)) keys.push(i+"_"+j);
       await active.move(keys,async k=>{
-        const tile:Tile=await read(data.version+"/"+k,signal);
+        const tile:Tile=await readMap<Tile>(data.version,k,signal);
         if(tile.version!==data.version) throw Error("Tile version mismatch");
         for(const [r,i,a,b,c] of tile.edges){
           if(!tile.attributes[r] || !a || !b || !c || i<0 || i+1>=c.count || c.length!==data.chart[r]?.length || c.end<c.from)

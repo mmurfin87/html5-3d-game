@@ -1,3 +1,4 @@
+import {readMap} from "./binaryMap.ts";
 import {edgeRuns,splineRun,WindowCurve,type Segment} from "./edgeCurve.ts";
 import {itinerary,runNodes,search,type Stop,type Shortcut,type Edge} from "./planner.ts";
 import type {Atlas} from "./region.ts";
@@ -7,11 +8,7 @@ type Directory={owners:[number,number,string][][];links:Shortcut[]};
 
 export async function pageRoute(atlas:Atlas,network:typeof roads,projection:typeof project,
   start:Stop,goal:Stop,signal:AbortSignal,via:Stop[]=[]){
-  async function read<T>(name:string):Promise<T>{
-    const response=await fetch("./maps/orlando/"+atlas.version+"/"+name+".json",{signal});
-    if(!response.ok) throw Error("Routing data unavailable "+name);
-    return response.json();
-  }
+  const read=<T>(name:string)=>readMap<T>(atlas.version,name,signal);
   const {owners,links}=await read<Directory>("regions");
   const stops=[start,...via,goal],keys=new Set<string>();
   for(const stop of stops){
