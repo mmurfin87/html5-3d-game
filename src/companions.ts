@@ -307,13 +307,16 @@ export function companions(
           ? "Napping on a pillow"
           : "Resting"
         : "Looking for a resting spot",
+      Sniff: "Sniffing around",
+      Survey: "Looking around",
+      Lookout: t.shelter ? "Watching from a cat tree" : "Heading to a cat tree",
       Chase: "Chasing " + t.target,
       Escape: "Running from " + t.target,
       Perch: "Safe on a cat tree",
       Hide: "Hiding under a table",
       Watch: t.arrived ? "Watching the chickens" : "Heading to the chicken pen",
       Wander: "Exploring the ship",
-      Approach: "Walking over to " + target,
+      Approach: (t.arrived ? "Relaxing with " : "Walking over to ") + target,
       Follow: "Following " + target,
       Investigate:
         t.target === "Call"
@@ -454,6 +457,15 @@ export function companions(
       }
       body.scale.y =
         scale * ((rest ? 0.55 : 1) + 0.018 * Math.sin(3 * pack.time + i));
+      if (t.arrived && !dispute) {
+        if (t.action === "Sniff") {
+          body.rotation.x = 0.25 + 0.12 * Math.sin(pack.time * 9);
+          body.rotation.y = t.facing + 0.38 * Math.sin(pack.time * 2);
+        }
+        if (t.action === "Survey")
+          body.rotation.y = t.facing + 1.1 * Math.sin(pack.time * 1.2);
+        if (t.action === "Approach") body.scale.y *= 0.82;
+      }
       legs.forEach(
         (leg, j) =>
           (leg.rotation.x = t.moving
@@ -470,10 +482,12 @@ export function companions(
           Math.sin(pack.time * (t.action === "Watch" ? 5 : 2) + i);
         const site = t.shelter;
         if (site) {
+          const elapsed =
+            t.action === "Lookout" ? pack.time - t.climbedAt : t.age;
           const amount = Math.min(
             1,
-            t.age / 0.62,
-            Math.max(0, (refugeSeconds - t.age) / 0.62),
+            elapsed / 0.62,
+            Math.max(0, (refugeSeconds - elapsed) / 0.62),
           );
           const f = amount * amount * (3 - 2 * amount);
           const dx = site.furniture.x - d.x,
@@ -482,7 +496,7 @@ export function companions(
           body.position.z += dz * f;
           body.rotation.y =
             Math.atan2(dx, dz) +
-            Math.PI * Math.min(1, Math.max(0, (t.age - 0.55) * 2));
+            Math.PI * Math.min(1, Math.max(0, (elapsed - 0.55) * 2));
           if (site.kind === "tree") {
             body.position.y += 1.07 * f + 0.54 * Math.sin(Math.PI * f);
           } else {

@@ -246,7 +246,9 @@ Energetic, curious dogs sometimes chase a nearby cat with a clear escape route. 
 
 ### Homeship dogs
 
-Open **Pets** or press **F7** and select **Export Behavior** to copy a JSON report for every dog. It includes saved learning, current decision scores and the last 12 decisions per dog since loading. Activity, proximity and sleep totals sample every quarter second and restart when the pack reloads.
+Pets pause to sniff or look around after exploring. Cats can climb a free cat tree to survey the room. Friends influence where pets explore and settle. Wary pets give rivals space, and timid hens can move away from birds they dislike. Familiar walks no longer build confidence. Daily learning gradually returns toward innate traits when experiences stop reinforcing a change.
+
+Open **Pets** or press **F7** and select **Export Behavior** to copy a compact JSON report (homeship-animals-v3). Each pet keeps 12 recent decisions with a reason and up to three scores, five comfort memories and five recent history entries in the export. Full saves retain all learned places. Activity, proximity and sleep totals sample every quarter second and restart on load. The switches count tracks same-action target changes within a second. The rankingChanges count compares the winning score with the same eligible choices after removing explicit relationship adjustments. It excludes choices already ruled out, such as approaching a distrusted animal.
 
 Look for a sofa and dog pillow at the rear of the Cockpit, the front of the Habitat and the rear of the Greenhouse. In the editor, paint **Dog bed** (Db) to add a pillow or **Floor** to remove one. Stand in front of a sofa and press **E** or tap **Recline**. Move or use **Stand up** to get up. Try the Greenhouse on a clear night to see the stars through the glass roof.
 

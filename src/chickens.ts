@@ -201,12 +201,41 @@ function choose(f: Flock, b: Bird, night: boolean, run: Run, sound?: Sound) {
     (a) => a !== b && a.id !== f.hen && a.action !== "Sleeping",
   );
   const appeal = (a: Bird) =>
-    0.55 * b.affinity[a.id] -
+    1.3 * b.affinity[a.id] -
     (b.nextBond[a.id] > f.elapsed ? 0.28 : 0) +
     (chick && b.mother === a.id ? 2 : 0) -
     distance(b, a) * 0.25;
-  const friend = others.sort((a, c) => appeal(c) - appeal(a))[0];
-  if (friend && random(f) < (chick ? 0.8 : b.social)) {
+  const rival = others.find(
+    (a) => b.affinity[a.id] < -0.15 && distance(b, a) < 0.8,
+  );
+  if (rival && !chick && b.bold < 0.6) {
+    const safe = [pick(), pick(), pick()].sort(
+      (a, c) => distance(c, rival) - distance(a, rival),
+    )[0];
+    if (distance(safe, rival) > distance(b, rival) + 0.3) {
+      record(
+        f.journal,
+        {
+          actor: names[b.id],
+          kind: "Kept distance",
+          other: names[rival.id],
+          time: f.elapsed,
+          at: [Math.round(b.x), Math.round(b.z)].join(),
+          changes: {},
+        },
+        48,
+      );
+      start(b, "Roaming", safe, 3);
+      return;
+    }
+  }
+  const friend = others
+    .filter((a) => b.affinity[a.id] > -0.15 || b.bold > 0.65)
+    .sort((a, c) => appeal(c) - appeal(a))[0];
+  if (
+    friend &&
+    random(f) < (chick ? 0.8 : b.social + 0.35 * b.affinity[friend.id])
+  ) {
     const close = distance(b, friend) < 0.58;
     if (
       close &&

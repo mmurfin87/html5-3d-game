@@ -68,6 +68,9 @@ type Action =
   | "Perch"
   | "Hide"
   | "Rest"
+  | "Sniff"
+  | "Survey"
+  | "Lookout"
   | "Watch"
   | "Wander"
   | "Follow"
@@ -75,7 +78,13 @@ type Action =
   | "Investigate"
   | "Retreat"
   | "Attack";
-type Choice = { action: Action; target: string; score: number };
+type Choice = {
+  action: Action;
+  target: string;
+  score: number;
+  reason?: string;
+  influence?: number;
+};
 type Place = {
   familiarity: number;
   safety: number;
@@ -127,6 +136,10 @@ function observations() {
     barks: 0,
     bites: 0,
     pets: 0,
+    switches: 0,
+    decisions: 0,
+    rankingChanges: 0,
+    socialChoices: {} as Record<string, number>,
     recentDecisions: [] as {
       time: number;
       tile: string;
@@ -134,6 +147,7 @@ function observations() {
       target: string;
       energy: number;
       fear: number;
+      why: string;
       topScores: Choice[];
     }[],
   };
@@ -153,6 +167,10 @@ function task() {
     moving: false,
     waiting: false,
     defending: false,
+    lastPause: -100,
+    lastClimb: -100,
+    climbedAt: 0,
+    sniffNext: true,
     shelter: null as Refuge | null,
     lastWatch: -100,
     lastBite: -Infinity,
@@ -167,6 +185,7 @@ function task() {
     truce: 0,
     display: "",
     displayUntil: 0,
+    withdrawalPending: false,
     avoid: "",
     avoidUntil: 0,
     scares: { Thunder: 0, Gunfire: 0, Call: 0 },
@@ -251,7 +270,15 @@ export class Pack {
         if (cell) this.watch.set(n, { ...cell, deck: pen.deck });
       }
     }
-    this.catSpots = [...new Set([...spots, ...this.watch.keys()])];
+    this.catSpots = [
+      ...new Set([
+        ...spots,
+        ...this.watch.keys(),
+        ...[...this.refuges]
+          .filter(([, site]) => site.kind === "tree")
+          .map(([entry]) => entry),
+      ]),
+    ];
     this.dogs = nodes.length
       ? traits.map((t, i) => {
           const d = save?.dogs?.[i];
@@ -314,6 +341,16 @@ export class Pack {
     this.chaseAfter = this.time + 35;
   }
 
+  private reservedTrees() {
+    const reserved = new Set<string>();
+    if (this.chase) reserved.add(key(this.chase.site.furniture));
+    for (const t of this.tasks) {
+      if (t.action !== "Lookout") continue;
+      const site = this.refuges.get(this.map.cells.get(t.target)!);
+      if (site) reserved.add(key(site.furniture));
+    }
+    return reserved;
+  }
   private pursuit() {
     if (this.chase) {
       const { dog, cat, site, path, until } = this.chase;
@@ -412,7 +449,8 @@ export class Pack {
           start = this.map.cells.get(cat.anchor)!;
         if (!trail(this.map, from, undefined, 3).has(start)) continue;
         const route = escapeRoute(this.map, this.refuges, start, from);
-        if (!route) continue;
+        if (!route || this.reservedTrees().has(key(route.site.furniture)))
+          continue;
         this.chase = {
           dog: i,
           cat: j,
@@ -573,6 +611,7 @@ export class Pack {
             t.displayUntil = u.displayUntil = this.time + (clash ? 1.35 : 0.8);
             t.facing = Math.atan2(a.x - d.x, a.z - d.z);
             u.facing = t.facing + Math.PI;
+            u.withdrawalPending = true;
             u.avoid = d.name;
             u.avoidUntil = this.time + 9;
             this.dogs[j].fear = Math.max(
@@ -634,14 +673,42 @@ export class Pack {
       innate: traits[i],
       personality: this.personality(i),
       territory: this.territory(i),
-      state: d,
-      task: this.tasks[i],
+      state: {
+        name: d.name,
+        anchor: d.anchor,
+        energy: d.energy,
+        fear: d.fear,
+        social: d.social,
+        explore: d.explore,
+        bonds: d.bonds,
+        sounds: d.sounds,
+        evidence: d.evidence,
+        journal: d.journal,
+        values: d.values,
+        history: d.history.slice(0, 5),
+        places: Object.fromEntries(
+          Object.entries(d.places)
+            .filter(([, l]) => l.naps || l.comfort !== 0.5)
+            .sort((a, b) => b[1].comfort - a[1].comfort)
+            .slice(0, 5),
+        ),
+      },
+      task: {
+        action: this.tasks[i].action,
+        target: this.tasks[i].target,
+        age: this.tasks[i].age,
+        arrived: this.tasks[i].arrived,
+        waiting: this.tasks[i].waiting,
+      },
       session: this.stats[i],
     }));
     return JSON.stringify(
       {
-        format: "homeship-animals-v2",
+        format: "homeship-animals-v3",
         birdNames,
+        notes:
+          "switches counts same-action target changes within 1s. rankingChanges counts decisions where removing influence changes the winner. influence is the relationship adjustment to the score. places shows up to five learned comforts.",
+
         limits: {
           dogExperiences: 24,
           catExperiences: 24,
@@ -651,7 +718,37 @@ export class Pack {
         },
         journalTime:
           "seconds on pack or flock clock, oldest first; changes are [before, after]",
-        flock,
+        flock: flock && {
+          elapsed: flock.elapsed,
+          recentSounds: flock.recentSounds,
+          sounds: flock.sounds,
+          journal: flock.journal,
+          birds: flock.birds.map(
+            ({
+              id,
+              mother,
+              age,
+              action,
+              innate,
+              social,
+              bold,
+              affinity,
+              activities,
+              encounters,
+            }) => ({
+              id,
+              mother,
+              age,
+              action,
+              innate,
+              social,
+              bold,
+              affinity,
+              activities,
+              encounters,
+            }),
+          ),
+        },
         day: this.day,
         timeSeconds: this.time,
         recordingStartSeconds: this.recordingStart,
@@ -745,7 +842,16 @@ export class Pack {
     if (!t.target || !t.arrived) return;
     const spot = nearest(isCat(i) ? this.catSpots : this.map.spots, d);
     const loc = place(d, key(spot));
-    if (t.action === "Watch") {
+    if (
+      t.action === "Sniff" ||
+      t.action === "Survey" ||
+      t.action === "Lookout"
+    ) {
+      if (!interrupted) {
+        d.explore *= 0.25;
+        reinforce(d, t.action, t.target, clamp(0.7 - t.peak));
+      }
+    } else if (t.action === "Watch") {
       t.lastWatch = this.time;
       if (!interrupted) {
         d.explore *= 0.35;
@@ -777,7 +883,12 @@ export class Pack {
     } else if (!interrupted) {
       if (t.action === "Wander" || t.action === "Investigate") {
         d.explore *= 0.35;
-        if (t.peak < 0.35) d.evidence.brave += 1 - loc.familiarity;
+        // A safe first visit is weak evidence. Routine travel teaches no courage.
+        if (t.peak < 0.35 && loc.familiarity < 0.15)
+          d.evidence.brave += Math.min(
+            0.08,
+            Math.max(0, 0.6 - d.evidence.brave),
+          );
       }
       if (
         ["Approach", "Follow", "Investigate"].includes(t.action) &&
@@ -826,13 +937,13 @@ export class Pack {
         const before = this.personality(i);
         d.confidence = Math.max(
           -0.3,
-          Math.min(0.3, d.confidence * 0.97 + 0.012 * Math.tanh(e.brave / 4)),
+          Math.min(0.3, d.confidence * 0.92 + 0.012 * Math.tanh(e.brave / 4)),
         );
         d.sociability = Math.max(
           -0.3,
           Math.min(
             0.3,
-            d.sociability * 0.97 + 0.012 * Math.tanh(e.company / 4),
+            d.sociability * 0.92 + 0.012 * Math.tanh(e.company / 4),
           ),
         );
         const after = this.personality(i);
@@ -863,7 +974,52 @@ export class Pack {
               (t.shelter || t.action === "Escape" || t.action === "Chase")) ||
             previous !== t.action)
         ) {
-          const log = this.stats[i].recentDecisions;
+          const stats = this.stats[i],
+            log = stats.recentDecisions;
+          const last = log.at(-1);
+          stats.decisions++;
+          if (
+            last &&
+            this.time - last.time <= 1 &&
+            last.action === t.action &&
+            last.target !== t.target
+          )
+            stats.switches++;
+          const winner = t.choices.find(
+            (c) => c.action === t.action && c.target === t.target,
+          );
+          const scored = winner !== undefined;
+          const why = t.defending
+            ? "Boarder nearby"
+            : t.target === "Call"
+              ? "Player called"
+              : (scored && winner.reason) ||
+                (
+                  {
+                    Chase: "Nearby cat with escape route",
+                    Escape: "Dog in pursuit",
+                    Perch: "Reached cat tree",
+                    Hide: "Reached table",
+                    Watch: "Watch chickens",
+                    Investigate: "Heard a sound",
+                    Follow: "Keep up with player",
+                    Retreat: "Seek safety",
+                  } as Partial<Record<Action, string>>
+                )[t.action] ||
+                t.action;
+          if (scored && !t.defending) {
+            if (winner.influence)
+              stats.socialChoices[why] = (stats.socialChoices[why] ?? 0) + 1;
+            // Compare the same eligible choices without explicit bond bonuses.
+            if (
+              t.choices.some(
+                (c) =>
+                  c.score - (c.influence ?? 0) >
+                  winner.score - (winner.influence ?? 0),
+              )
+            )
+              stats.rankingChanges++;
+          }
           log.push({
             time: this.time,
             tile: d.anchor,
@@ -871,7 +1027,17 @@ export class Pack {
             target: t.target,
             energy: d.energy,
             fear: d.fear,
-            topScores: t.choices.slice(0, 3),
+            why,
+            topScores: scored
+              ? t.choices
+                  .slice(0, 3)
+                  .map(({ action, target, score, influence }) => ({
+                    action,
+                    target,
+                    score,
+                    influence,
+                  }))
+              : [],
           });
           if (log.length > 12) log.shift();
         }
@@ -1102,17 +1268,19 @@ export class Pack {
     const stats = this.stats[i];
     countSample(
       stats.activitySeconds,
-      t.displayUntil > this.time
-        ? t.display
-        : !t.target
-          ? "Idle"
-          : t.waiting
-            ? "Blocked"
-            : t.action === "Watch" && !t.arrived
-              ? "Going to watch"
-              : t.action === "Rest" && !resting
-                ? "Going to rest"
-                : t.action,
+      t.action === "Lookout" && !t.shelter
+        ? "Going to climb"
+        : t.displayUntil > this.time
+          ? t.display
+          : !t.target
+            ? "Idle"
+            : t.waiting
+              ? "Blocked"
+              : t.action === "Watch" && !t.arrived
+                ? "Going to watch"
+                : t.action === "Rest" && !resting
+                  ? "Going to rest"
+                  : t.action,
     );
     countSample(stats.deckSeconds, String(d.deck));
     if (resting) countSample(stats.sleepSecondsByTile, d.anchor);
@@ -1154,11 +1322,15 @@ export class Pack {
       }
     }
     if (
-      t.shelter ||
+      (t.shelter && t.action !== "Lookout") ||
       (t.action === "Escape" && t.target) ||
       (t.action === "Chase" && t.target)
     )
       return;
+    if (t.action === "Lookout" && (t.signal || this.boarders.length)) {
+      t.shelter = null;
+      t.target = "";
+    }
     if (defense && this.defend(i, hops, defense)) {
       t.displayUntil = t.avoidUntil = 0;
       return;
@@ -1199,11 +1371,21 @@ export class Pack {
       if (isCat(i) && t.target === "Call" && !t.arrived) this.meow?.(i);
       t.arrived += 0.25;
     }
+    if (t.action === "Lookout" && t.arrived && t.goal && !t.shelter) {
+      t.shelter = this.refuges.get(t.goal) ?? null;
+      t.climbedAt = this.time;
+    }
+    // A warning interrupts once, then only suppresses returning to the owner.
+    const owner = yielding
+      ? this.dogs.find((a) => a.name === t.avoid)
+      : undefined;
+    const tooClose = owner && distance(d, owner) < 1.6;
     const interrupted =
       !old ||
-      (yielding && t.action !== "Retreat") ||
+      (tooClose && t.withdrawalPending && t.action !== "Retreat") ||
       t.signal === "Call" ||
       (!!t.signal && !tracking);
+    t.withdrawalPending = false;
     if (tracking && t.signal !== "Call") t.signal = "";
     // Time spent getting to bed does not count against sleep. Calls and
     // sounds still trigger a decision, and defense takes priority above.
@@ -1212,24 +1394,47 @@ export class Pack {
         ? !keepSleeping(needs, t.arrived - 0.25, 3, 0.95)
         : (!tracking && t.age > 28) ||
           t.arrived >
-            (t.action === "Watch" ? 7 : t.action === "Follow" ? 6 : 2.5);
+            (t.action === "Lookout"
+              ? refugeSeconds
+              : t.action === "Survey"
+                ? 8
+                : t.action === "Sniff"
+                  ? 5
+                  : t.action === "Watch"
+                    ? 7
+                    : t.action === "Follow"
+                      ? 6
+                      : t.action === "Approach"
+                        ? 4
+                        : 2.5);
     if (interrupted || finished) {
       this.finish(i, interrupted);
+      t.shelter = null;
       const choices: Choice[] = [];
-      function offer(action: Action, target: string, score: number) {
+      function offer(
+        action: Action,
+        target: string,
+        score: number,
+        reason?: string,
+        influence = 0,
+      ) {
         const learned = d.values[action + " " + target]?.reward ?? 0.5;
         choices.push({
           action,
           target,
+          reason,
+          influence: influence || undefined,
           score:
             score +
+            influence +
             0.6 * (learned - 0.5) -
             (action === t.action && target === t.target ? 0.18 : 0),
         });
       }
-      const owner = yielding
-        ? this.dogs.find((a) => a.name === t.avoid)
-        : undefined;
+      const wary = near.filter((a) => bond(d, a.name).trust < 0.46);
+      const favorite = near.filter((a) => bond(d, a.name).affection > 0.52);
+      const avoid = wary.find((a) => distance(a, d) < 2.2);
+      const reserved = this.reservedTrees();
       const homeTerritory = this.territory(i);
       const rivals = this.dogs.map((_, j) =>
         j === i ? undefined : this.territory(j),
@@ -1240,7 +1445,54 @@ export class Pack {
           l = place(d, id),
           occupied = busy(n) ? 1 : 0,
           cost = 0.018 * distance(d, n) + occupied;
-        if (isCat(i) && this.watch.has(n)) {
+        const seconds = travel.seconds.get(n)!;
+        const site = this.refuges.get(n);
+        const unwelcome =
+          wary.find((a) => distance(n, a) < 1.6) ??
+          (owner && distance(n, owner) < 1.6 ? owner : undefined);
+        const companion = favorite.find((a) => distance(n, a) < 1.6);
+        const company = unwelcome ? -0.65 : companion ? 0.13 : 0;
+        if (
+          isCat(i) &&
+          site?.kind === "tree" &&
+          !reserved.has(key(site.furniture)) &&
+          this.time - t.lastClimb > 42 &&
+          !this.boarders.length &&
+          d.energy > 0.32 &&
+          !unwelcome
+        ) {
+          offer(
+            "Lookout",
+            id,
+            0.59 +
+              0.47 * p.curiosity +
+              0.38 * d.explore -
+              0.046 * seconds -
+              occupied -
+              d.fear,
+            "Survey the room from a nearby tree",
+          );
+        }
+        if (
+          n === here &&
+          !t.waypoint &&
+          t.action === "Wander" &&
+          t.arrived &&
+          this.time - t.lastPause > 18 &&
+          d.energy > 0.35 &&
+          !unwelcome
+        ) {
+          const sniff = !isCat(i) && t.sniffNext;
+          offer(
+            sniff ? "Sniff" : "Survey",
+            id,
+            0.57 + 0.58 * p.curiosity + 0.23 * d.explore - 0.6 * d.fear,
+            sniff
+              ? "Investigate scents after exploring"
+              : "Pause to look around",
+          );
+        }
+        if (isCat(i) && this.watch.has(n) && !unwelcome) {
           const recent = this.time - (t.lastWatch ?? -100) < 40;
           offer(
             "Watch",
@@ -1255,7 +1507,6 @@ export class Pack {
           );
         }
         const suitability =
-          (isCat(i) && n.deck === 2 ? 0.125 : 0) +
           0.45 * l.comfort +
           0.12 * (l.safety - 0.5) +
           0.06 * l.familiarity +
@@ -1274,9 +1525,20 @@ export class Pack {
           id,
           restScore(
             needs,
-            suitability + claim - (guarded ? 0.22 : 0),
-            travel.seconds.get(n)!,
+            suitability +
+              claim -
+              Math.max(0, d.energy - 0.75) * 2 -
+              (guarded ? 0.42 : 0),
+            seconds,
           ),
+          companion && !unwelcome
+            ? "Rest near " + companion.name
+            : guarded
+              ? "Contested spot"
+              : this.map.beds.has(n)
+                ? "Comfortable bed"
+                : "Recover energy nearby",
+          company,
         );
         offer(
           "Wander",
@@ -1286,7 +1548,12 @@ export class Pack {
             0.25 * d.energy +
             0.3 * (1 - l.familiarity) -
             cost -
+            0.009 * seconds -
             0.4 * Number(this.time - l.lastVisited < 15),
+          companion && !unwelcome
+            ? "Explore near " + companion.name
+            : "Seek a less familiar spot",
+          company,
         );
         const separation =
           t.shot && t.quiet.Gunfire
@@ -1305,20 +1572,45 @@ export class Pack {
             cost -
             0.3 +
             separation,
+          tooClose
+            ? "Give " + owner.name + " space"
+            : avoid
+              ? "Avoid " + avoid.name
+              : "Seek safety",
+          !tooClose && avoid && distance(n, avoid) > 2.5
+            ? 1.85 - 0.035 * seconds
+            : 0,
         );
       }
       for (const a of near) {
         const b = bond(d, a.name),
           prev = this.previous[actors.indexOf(a)];
-        if (yielding && a.name === t.avoid) continue;
+        if (
+          (yielding && a.name === t.avoid) ||
+          wary.includes(a) ||
+          !hops.has(nearest(nodes, a))
+        )
+          continue;
+        const other = this.tasks[actors.indexOf(a) - 1];
+        const asleep = other?.action === "Rest" && other.arrived > 0;
         const appeal =
           d.social * 0.65 +
+          0.34 *
+            Math.max(0, (d.social - 0.7) / 0.3) *
+            Math.min(1, d.energy * 2) -
+          (asleep ? 0.4 : 0) +
           0.38 * p.sociability +
           0.45 * b.affection -
           0.025 * distance(d, a);
-        offer("Approach", a.name, appeal);
+        const preference = Math.min(
+          0.32,
+          2 * (b.affection - 0.5) + (b.trust - 0.5),
+        );
+        const why =
+          preference > 0.05 ? "Seek trusted company" : "Social interest";
+        offer("Approach", a.name, appeal, why, preference);
         if (prev && distance(prev, a) > 0.05)
-          offer("Follow", a.name, appeal + 0.16);
+          offer("Follow", a.name, appeal + 0.16, why, preference);
         if (b.trust > 0.55)
           offer("Retreat", a.name, 2 * d.fear + 0.4 * b.trust - 0.22);
       }
@@ -1336,6 +1628,11 @@ export class Pack {
         return;
       }
       choices.sort((a, b) => b.score - a.score);
+      if (choices[0].action === "Lookout") t.lastClimb = this.time;
+      if (["Sniff", "Survey"].includes(choices[0].action)) {
+        t.lastPause = this.time;
+        t.sniffNext = choices[0].action === "Survey";
+      }
       Object.assign(t, choices[0], {
         goal: null,
         age: 0,
