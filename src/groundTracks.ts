@@ -236,10 +236,17 @@ export class GroundTracks {
             for(let c=0;c<n;c++){
               const lateral=Math.abs(x+(c+.5)/n-.5-tire.x);
               if(lateral>1) continue;
+              // Successive simulation steps often touch the same tread.
+              // Only upload the patch texture when a sample actually falls.
+              const k=row+c;
+              if(b.samples[k]<=8) continue;
               const groove=Math.cos((pz-this.origin-lateral*.28)*Math.PI*2/.365);
-              b.samples[row+c]=Math.min(b.samples[row+c],groove>0 ? 8 : 50);
+              const pressed=groove>0 ? 8 : 50;
+              if(b.samples[k]>pressed){
+                b.samples[k]=pressed;
+                b.dirty=true;
+              }
             }
-            b.dirty=true;
           }
         }
       }

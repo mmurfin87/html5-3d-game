@@ -132,3 +132,21 @@ test("tire treads deform two strips, persist after rebasing and fill with snowfa
   tracks.roll(-2);
   assert.ok(tracks.depthAt(-4,-7)<ground.depth);
 });
+
+test("repeated tire contact skips uploads until snow changes",()=>{
+  const tracks=new GroundTracks(), ground={mass:10,depth:.1};
+  tracks.update(ground,0);
+  tracks.roll(.01);
+  const near=tracks.near;
+  assert.ok(near.dirty);
+  const pressed=near.samples.slice();
+  near.dirty=false;
+  tracks.roll(.01);
+  assert.equal(near.dirty,false);
+  ground.mass+=.25;
+  tracks.update(ground,0);
+  near.dirty=false;
+  tracks.roll(.01);
+  assert.ok(near.dirty);
+  assert.deepEqual(near.samples,pressed);
+});

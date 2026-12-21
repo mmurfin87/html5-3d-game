@@ -169,11 +169,16 @@ export function climatePlant(j:Journey) {
       if(item)return item;
     }
   }
-  function update(levels:T.Group[],overhead:boolean) {
+  function update(levels:T.Group[],overhead:boolean,wide:boolean) {
     const bus=j.bus;
     for(const s of stations) {
       s.group.visible=s.deck<0 || levels[s.deck].visible;
-      if(s.group.visible){s.orient(overhead);s.update(bus);}
+      if(!s.group.visible)continue;
+      s.orient(overhead);
+      // Keep the housing and LCD in the distant truck shot. Restore the
+      // individual knobs and legends before returning to interactive views.
+      for(const item of s.controls)item.base.visible=!wide;
+      s.update(bus);
     }
   }
   function bind(canvas:HTMLCanvasElement,camera:T.Camera,player:{x:number,z:number},

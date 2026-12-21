@@ -3,7 +3,7 @@ import { fade } from "./affection.ts";
 import { refugeSeconds } from "./refuges.ts";
 import { pillowAt } from "./lounge.ts";
 import * as T from "three";
-import { elevation } from "./model.ts";
+import { elevation, Parts } from "./model.ts";
 import { mixer } from "./audio.ts";
 import { isCat, Pack, type Defense } from "./dogs.ts";
 import { decks, type Walker } from "./ship.ts";
@@ -14,11 +14,23 @@ const fur = [0x596377, 0xe9ac58, 0xb45132, 0xf2a149, 0x424759],
   collars = [0x54debe, 0xff7180, 0x69bdff, 0x68e8c4, 0xda94fc];
 const sizes = [1, 0.78, 0.92, 0.75, 0.71];
 const cube = new T.BoxGeometry();
+const coatMaterial = new T.MeshStandardMaterial();
 function model(i: number) {
+  // Batch rigid markings with the torso. Legs and tails keep their own pivots.
+  const rigid = new Parts();
+  function part(color:number,x:number,y:number,z:number,w:number,h:number,l:number,roll=0) {
+    rigid.box(x,y,z,w,h,l,color,roll);
+  }
+  function finish() {
+    const coat = rigid.finish(coatMaterial);
+    for (const mesh of coat.children) mesh.castShadow = true;
+    body.add(coat);
+    body.scale.setScalar(sizes[i]);
+  }
   const body = new T.Group(),
     cream = 0xffead1,
     black = 0x241d20;
-  function part(
+  function movingPart(
     color: number,
     x: number,
     y: number,
@@ -65,10 +77,10 @@ function model(i: number) {
       body.add(ear);
       part(0xe89688, s * 0.094, 0.556, 0.257, 0.055, 0.056, 0.014);
       for (const z of [-0.14, 0.14])
-        legs.push(part(cream, s * 0.069, 0.104, z, 0.063, 0.208, 0.079));
+        legs.push(movingPart(cream, s * 0.069, 0.104, z, 0.063, 0.208, 0.079));
       for (const y of [0.392, 0.41])
-        part(cream, s * 0.119, y, 0.342, 0.126, 0.007, 0.008).rotation.z =
-          s * (y - 0.401) * 14;
+        part(cream, s * 0.119, y, 0.342, 0.126, 0.007, 0.008,
+          s * (y - 0.401) * 14);
     }
     for (const z of [-0.14, -0.04, 0.06])
       part(mark, 0, 0.34, z, 0.194, 0.016, 0.034);
@@ -81,11 +93,11 @@ function model(i: number) {
       [0.39, -0.121, 0.34, mark],
       [0.456, -0.077, 0.9, cream],
     ]) {
-      const tuft = part(color, 0, y, z, 0.056, y > 0.44 ? 0.102 : 0.19, 0.056);
+      const tuft = movingPart(color, 0, y, z, 0.056, y > 0.44 ? 0.102 : 0.19, 0.056);
       tail.add(tuft);
       tuft.rotation.x = angle;
     }
-    body.scale.setScalar(sizes[i]);
+    finish();
     return { body, legs, tail };
   }
   part(fur[i], 0, 0.26, 0, 0.26, 0.23, 0.48);
@@ -97,7 +109,7 @@ function model(i: number) {
   const legs = [];
   for (const side of [-1, 1]) {
     part(black, side * 0.083, 0.495, 0.36, 0.037, 0.046, 0.018);
-    const ear = part(
+    part(
       i === 1 ? 0x964920 : black,
       side * 0.14,
       i === 1 ? 0.475 : 0.596,
@@ -105,20 +117,20 @@ function model(i: number) {
       0.078,
       i === 1 ? 0.21 : 0.135,
       0.12,
+      side * (i === 1 ? 0.16 : -0.22),
     );
-    ear.rotation.z = side * (i === 1 ? 0.16 : -0.22);
     for (const z of [-0.16, 0.16]) {
-      const leg = part(cream, side * 0.088, 0.11, z, 0.079, 0.22, 0.09);
+      const leg = movingPart(cream, side * 0.088, 0.11, z, 0.079, 0.22, 0.09);
       legs.push(leg);
     }
   }
   const tail = new T.Group();
   body.add(tail);
   tail.position.set(0, 0.29, -0.21);
-  const tip = part(fur[i], 0, 0.09, -0.067, 0.069, 0.25, 0.071);
+  const tip = movingPart(fur[i], 0, 0.09, -0.067, 0.069, 0.25, 0.071);
   tail.add(tip);
   tip.rotation.x = -0.66;
-  body.scale.setScalar(sizes[i]);
+  finish();
   return { body, legs, tail };
 }
 const pct = (x: number) => Math.round(x * 100) + "%";

@@ -1033,7 +1033,7 @@ function render() {
   cockpit.update(journey, cabUI.update(compactControls.matches));
   boards.root.visible = below || !!frontFlight;
   const aim = boards.root.visible ? boards.update(camera, walkingLook() && inEngineering()) : undefined;
-  climate.update(levels,!eyes && !outside);
+  climate.update(levels,!eyes && !outside,overview && introSeconds===null);
   const zone=thermostat.refresh();
   const rocker=lightSwitch();
   const sofa=loungeSeat();
