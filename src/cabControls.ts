@@ -384,12 +384,6 @@ export function cabControls(
     press:cycleHeadlights},()=>view.headlights);
   bank.dashSwitch(-.115,"CAB",{station:"dash", label:() => "Cab light",
     active:() => view.cabLight, press:toggleCabLight});
-  for (const i of [0,1]) {
-    bank.dashSwitch(.115+i*.225,i ? "STBD" : "PORT",{station:"dash",
-      label:() => i ? "Starboard window" : "Port window",
-      active:() => walker.doors.windows[i],
-      press:() => { walker.doors.windows[i] = !walker.doors.windows[i]; }});
-  }
   bank.add(-.31,.204,.27,.185,{station:"nav", label:() => "PILOT",
     disabled:() => !j.stepsUp || !onRoad(j,beatty) || !j.driveOnline,
     active:() => j.autopilot, press:() => { release(); keys.clear(); j.command("nav"); }});
