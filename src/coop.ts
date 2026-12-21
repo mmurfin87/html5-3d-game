@@ -201,6 +201,7 @@ export function coop(vehicle: T.Group) {
       : "Place a Chicken pen in Edit layout to resume the flock.";
   }
   return {
+    get pen(){return active;},
     targets(walker: Walker, heart: (name: string) => void) {
       const targets: AnimalTarget[] = [];
       if (!active || active.deck !== walker.p.deck) return targets;

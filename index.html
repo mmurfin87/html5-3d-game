@@ -879,6 +879,17 @@
         #editorBar button,#editorBar #addLevel {padding:2px;font-size:12px}
         #editor .editActions {padding:2px;gap:2px}
       }
+    body:has(#cctv[open]) #hud {visibility:hidden}
+      #cctv {width:fit-content;max-width:98vw;margin:auto auto 3dvh;padding:8px 12px;border:3px outset #657074;background:linear-gradient(#444e50,#192123);box-shadow:0 6px 20px #000b}
+      #cctv::backdrop {background:repeating-linear-gradient(transparent 0 3px,#0001 3px 4px);box-shadow:inset 0 0 9vw #0009}
+      #cctv form {display:flex;align-items:center;gap:6px}
+      #cctv button {margin:0;min-width:36px;background:#293133;border:2px outset #778185;border-radius:5px}
+      #cctv button:active {border-style:inset}
+      #cctv #selector {width:54px;height:54px;border-radius:50%;touch-action:none;background:radial-gradient(circle at 38% 33%,#697273,#212729 60%,transparent 62%),repeating-conic-gradient(#71787a 0 4deg,#191d1e 4deg 10deg);box-shadow:0 0 0 3px #111,0 4px 7px #000;position:relative}
+      #selector:before {content:"";position:absolute;top:4px;left:46%;width:8%;height:35%;background:#ffce71}
+      #cctv output {background:#101713;border:2px inset #566064;padding:6px;color:#ffce71;font:bold clamp(12px,3.6vw,18px) monospace;text-transform:uppercase;text-shadow:0 0 7px #ffac4066;box-sizing:content-box;width:12ch}
+      #feedSource {display:block;font:11px monospace;color:#9fcebb;margin-top:3px}
+      #noSignal {position:fixed;inset:38% 0 auto;text-align:center;letter-spacing:.2em}
     </style>
   </head>
   <body>
@@ -914,7 +925,7 @@
             <button id="mode" aria-pressed="false">Switch to grenades</button><button id="fire">Fire</button>
           </div>
           <div id="driver">
-            <div><span id="conditions"></span><button id="driverMenu">Menu</button>
+            <div><span id="conditions"></span><button id="cameras">Cameras</button><button id="driverMenu">Menu</button>
               <button id="cabLight" title="B · Cycle Off, White, Red">Cab · Off</button>
               <button id="center" title="C · Face forward">Center</button>
               <button id="rate">Time ×1</button><button id="stand">E · Stand</button></div>
@@ -1090,6 +1101,11 @@
             <option>mi/hr</option>
           </select></label>
         </div>
+        <div><label>Security video <select id="feedRate">
+          <option value="0">Live</option><option value="1">Snapshot every second</option>
+          <option value="2" selected>Snapshot every 2 seconds</option>
+          <option value="5">Snapshot every 5 seconds</option><option value="10">Snapshot every 10 seconds</option>
+        </select></label></div>
         <div id="slots"></div>
         <button id="openWeather">Weather console</button><button id="edit">Edit layout</button><button id="resume">Resume</button>
         <h2 style="margin-top:18px">Choose a vehicle</h2>
@@ -1120,5 +1136,14 @@
       <div id="notice" role="status"></div>
     </dialog>
     <script type="module" src="/src/main.ts"></script>
+    <dialog id="cctv" aria-label="Security monitor">
+      <span id="noSignal" hidden>NO SIGNAL</span>
+      <form method="dialog">
+        <output aria-live="polite"><span id="feedName"></span><span id="feedSource"></span></output>
+        <button type="button" id="previousFeed" aria-label="Previous camera">◀</button>
+        <button type="button" id="selector" autofocus aria-label="Next camera" title="Tap, drag, scroll or use arrow keys"></button>
+        <button>Close</button>
+      </form>
+    </dialog>
   </body>
 </html>

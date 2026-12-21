@@ -1,3 +1,4 @@
+import {security} from "./security.ts";
 import { formatSpeed, formatTemp, roadSpeed } from "./units.ts";
 import {pickedAnimal} from "./petting.ts";
 import {nearbySofa} from "./lounge.ts";
@@ -386,9 +387,17 @@ function weatherReport(detail = false) {
 }
 const radio=radioReceiver(weather);
 let broadcastTime=0;
+const cctv=security(cockpit.overhead,()=>chickens.pen);
+el("cameras").onclick=()=>{
+  if(isVan() || overview || document.querySelector("dialog[open]"))return;
+  keys.clear();
+  cabUI.pause();
+  releaseMouse();
+  cctv.open();
+};
 const cabUI = cabControls(walker, journey, cockpit, camera, canvas, () => overview, keys,weatherReport, walkingLook,radio,beatty,
   () => mouseLocked() || hoverLook, () => lab.stopStrike.hidden && !guns.active && !struggle.active,
-  () => arsenal.armed);
+  () => arsenal.armed,cctv);
 
 const controlPanel = document.querySelector<HTMLDialogElement>('dialog[aria-labelledby="panel-title"]')!;
 controlPanel.addEventListener("close", () => {
@@ -809,6 +818,7 @@ function setText(node: Element, value: string) {
 }
 function render() {
   const compact = isVan();
+  if(cctv.panel.open && (struggle.active || compact || overview))cctv.panel.close();
   const d = player.deck;
   const { x, z } = compact ? vanLocal(player) : player;
   const below = d === -1 && !walker.side && !walker.route;
@@ -824,7 +834,7 @@ function render() {
   if (cabUI.seated) actor.position.set(cabUI.seat.x, 0.2, cabUI.seat.z - 0.09);
   const stern = d >= 2 ? T.MathUtils.smoothstep(z, 6, 8) : 0;
   const outside =
-    overview ||
+    cctv.panel.open || overview ||
     !!guns.active ||
     walker.height > 2 ||
     d === roofDeck ||
@@ -1000,7 +1010,7 @@ function render() {
   // Leave enough room for the treads and both landings in overhead view.
   const focusDistance = overview ? camera.position.length() : guns.active || eyes ? 0 :
     camera.position.distanceTo(actor.position) + (walker.route ? 2 : 0);
-  sky(journey.hour, camera, weather, T.MathUtils.lerp(focusDistance, 1.25, blendSeat), roadRotation);
+  if(!cctv.panel.open) sky(journey.hour, camera, weather, T.MathUtils.lerp(focusDistance, 1.25, blendSeat), roadRotation);
   setText(el("forecast"),weatherAlert() || (weather.strength || weather.local.sight.metres<100 ? weatherReport() : ""));
   cockpit.walls.update(walker.doors,details.visible);
   van.roof.visible = details.visible;
@@ -1031,7 +1041,35 @@ function render() {
   if (compact) {
     for (const obj of [vehicle,camera,dome,diffuser]) obj.position.add(vanOffset);
   }
-  renderer.render(scene, camera);
+  cctv.monitor.visible=!compact;
+  el("cameras").hidden=compact;
+  const nearMonitor=!compact && !overview && (cabUI.seated || (d===0 && z<-7.5 && x<.5 && x>=-3.5));
+  const refresh=cctv.due(camera,nearMonitor);
+  if(refresh && cctv.panel.open){
+    // The expanded feed already uses the complete exterior, without a cutaway.
+    sky(journey.hour,cctv.lens,weather,0,roadRotation);
+    cctv.capture(renderer,scene);
+  } else if(refresh){
+    // Reveal the upper decks only for the monitor pass, then restore the cab view.
+    const visible=levels.map(level=>level.visible);
+    const upper=[canopy,arrays.root,cockpit.walls.greenhouseDoor,rear.base,rear.top];
+    const state=upper.map(obj=>obj.visible);
+    levels.forEach((level,i)=>level.visible=i<levelCount() || (i===roofDeck && factoryBody()));
+    upper.forEach(obj=>obj.visible=factoryBody());
+    chickens.render(levels);
+    dogs.visibility(levels);
+    cockpit.walls.update(walker.doors,true);
+    sky(journey.hour,cctv.lens,weather,0,roadRotation);
+    cctv.capture(renderer,scene);
+    levels.forEach((level,i)=>level.visible=visible[i]);
+    upper.forEach((obj,i)=>obj.visible=state[i]);
+    chickens.render(levels);
+    dogs.visibility(levels);
+    cockpit.walls.update(walker.doors,details.visible);
+    sky(journey.hour,camera,weather,T.MathUtils.lerp(focusDistance,1.25,blendSeat),roadRotation);
+  }
+  if(cctv.panel.open)cctv.present(renderer,camera.aspect);
+  else renderer.render(scene, camera);
   if (compact) {
     for (const obj of [vehicle,camera,dome,diffuser]) {
       obj.position.sub(vanOffset);

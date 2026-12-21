@@ -32,6 +32,7 @@ export function cabControls(
   mouseAim: () => boolean,
   canInteract: () => boolean,
   armed: () => boolean,
+  cctv: ReturnType<typeof import("./security.ts").security>,
 ) {
   const {root, stick, walls} = cockpit;
   const handsFree = () => canInteract() && !armed();
@@ -446,7 +447,10 @@ export function cabControls(
     ()=>"Weather report",()=>use("weather"));
   bank.receiverControl(cockpit.overhead.getObjectByName("radio.display")!,"radio",
     ()=>"Open radio",()=>use("radio"));
-  const dials=[dial,tuning,gain];
+  bank.receiverControl(cctv.screen,"radio",()=>"Security cameras",()=>el("cameras").click());
+  const selector=bank.receiverControl(cctv.dial,"radio",()=>"Next camera",()=>cctv.select(1));
+  selector.rotary=cctv.rotary;
+  const dials=[dial,tuning,gain,{group:cctv.dial,key:selector}];
   window.addEventListener("blur", endPan);
   // Project the physical handle so the hit area follows the camera and viewport.
   let stickClick = false;

@@ -173,6 +173,7 @@ export function keyBank(root: T.Group) {
     outline.visible=false;
     node.add(outline);
     draws.push(()=>{outline.visible=!!focus && keys.get(focus)===key;});
+    return key;
   }
   function radarToggle(parent:T.Group,x:number,title:string,selector:HTMLSelectElement,
     choices:[string,string],labels:[string,string]) {

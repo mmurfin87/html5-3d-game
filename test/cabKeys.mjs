@@ -1,3 +1,4 @@
+import {security} from "../src/security.ts";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import * as T from "three";
@@ -28,6 +29,9 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   globalThis.Option = class {};
   t.after(()=>{ delete globalThis.document; delete globalThis.window; delete globalThis.Option; });
   const cockpit = cab();
+  const monitor=security(cockpit.overhead,()=>undefined);
+  let opened=0;
+  controls.cameras={click:()=>opened++};
   const walker = new Walker({deck:0,x:-1,z:-8.2});
   const j = new Journey();
   const camera = new T.PerspectiveCamera(44,10/7,.06,260);
@@ -35,7 +39,7 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   let aim = false, armed = false, captured = true, canInteract = true;
   const sound={volume:80,muted:false,auto:true,squelch:30};
   const ui = cabControls(walker,j,cockpit,camera,canvas,()=>false,
-    new Set(),()=>"",()=>aim,{canvas:element(),sound},false,()=>aim && captured,()=>canInteract,()=>armed);
+    new Set(),()=>"",()=>aim,{canvas:element(),sound},false,()=>aim && captured,()=>canInteract,()=>armed,monitor);
   const door = walker.doors.leaves[2];
   function click(x,z=-9.046,y=.802,events=["pointerdown","pointerup","click"],pointerType="mouse") {
     cockpit.root.updateMatrixWorld(true);
@@ -533,6 +537,13 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   ui.use("seat");
   assert.ok(ui.seated);
   camera.position.set(-2,1.24,-8.02);
+  for(const node of [monitor.screen,monitor.dial]) {
+    const point=node.getWorldPosition(new T.Vector3());
+    camera.lookAt(point);
+    click(point.x,point.z,point.y);
+  }
+  assert.equal(opened,1);
+  assert.equal(monitor.dial.rotation.z,Math.PI/4);
   camera.lookAt(-1,.8,-9.1);
   click(-.76,-9.029,.805,["pointerdown","pointerup","click"],"touch");
   assert.ok(allManualClosed());
