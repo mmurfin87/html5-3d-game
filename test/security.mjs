@@ -233,3 +233,33 @@ test("each preview brings in smaller meshes independently and reuses shadows",t=
   monitor.open();
   capture(left,4,true);
 });
+
+test("monitor power gates previews, expanded feeds and queued captures independently",t=>{
+  const {monitor,element,left,right}=setup(t);
+  const camera=new T.PerspectiveCamera();
+  camera.position.set(-2,1.24,-8.02);
+  camera.lookAt(-1.4,1.4,-9.29);
+  camera.updateMatrixWorld();
+  element("#feedRate").value="0";
+  monitor.togglePower(left);
+  assert.equal(left.video.color.getHex(),0);
+  assert.equal(left.display.visible,false);
+  assert.deepEqual(monitor.pending(camera,true,false),[right]);
+  monitor.togglePower(right);
+  monitor.activity("Motion");
+  monitor.update(performance.now()+30000);
+  assert.deepEqual(monitor.pending(camera,true,false),[]);
+  monitor.open();
+  assert.deepEqual(monitor.pending(camera,true,false),[]);
+  assert.equal(element("noSignal").textContent,"MONITOR OFF");
+  // A queued capture must return before touching renderer or scene state.
+  monitor.capture(left,null,null);
+  monitor.capture(right,null,null);
+  element("feedPower").onclick();
+  assert.deepEqual(monitor.pending(camera,true,false),[left]);
+  assert.equal(left.video.color.getHex(),0xffffff);
+  assert.equal(left.display.visible,true);
+  monitor.focus(1);
+  assert.deepEqual(monitor.pending(camera,true,false),[]);
+  assert.equal(right.target.width,192);
+});

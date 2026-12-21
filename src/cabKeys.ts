@@ -243,7 +243,7 @@ export function keyBank(root: T.Group) {
       group.add(new T.Mesh(new T.PlaneGeometry(.08,.059),new T.MeshBasicMaterial({map})));
     }
     const update=rocker(group,top?-.007:0);
-    receiverControl(group,name==="radio.power"?"radio":"weather",()=>label+(on()?" · On":" · Off"),press);
+    receiverControl(group,name.startsWith("weather.") || top ? "weather" : "radio",()=>label+(on()?" · On":" · Off"),press);
     draws.push(()=>update(on(),live()));
   }
   function alarmButton(parent:T.Group,clear:HTMLButtonElement) {

@@ -17,7 +17,7 @@ export const systems = [
     main: "Main bus", traction: "Traction motors", dome:"Cab lamp",
   }, equipment: { battery: "Battery management", dash: "Dashboard", nav: "Navigation", steps: "Front steps" } },
   { origin: "Survivor", location: "Starboard rack", circuits: {
-    solar: "Solar charging", actuator: "Wing motors", radar: "Weather radar", weather: "Weather instruments", radio: "Radio mast", hvac: "Climate plant", lamps:"Habitat lighting",
+    solar: "Solar charging", actuator: "Wing motors", radar: "Weather radar", weather: "Weather instruments", radio: "Radio & cameras", hvac: "Climate plant", lamps:"Habitat lighting",
   }, equipment: { wings: "Solar wing controls", habitat: "Habitat", greenhouse: "Greenhouse" } },
 ] as const;
 
@@ -50,11 +50,11 @@ export const secondsPerHour = 10;
 export const kwPerPercentPerSecond = capacityKWh * secondsPerHour / 100;
 export const deviceKW: Record<Device, number> = {
   scanner: 1.5, speed: .01, vane: .01, pressure: .01, probe: .01, humidity: .01,
-  receiver: .1, display: .1, radio: .25,
+  receiver: .1, display: .1, radio: .25, cameraLeft:.02, cameraRight:.02,
 };
 
 export function feed(id: Device) {
-  return id === "radio" ? "radio" : id === "scanner" ? "radar" : "weather";
+  return id === "radio" || id === "cameraLeft" || id === "cameraRight" ? "radio" : id === "scanner" ? "radar" : "weather";
 }
 
 export function balance(circuits: Record<string, boolean>, healthy: Record<Device, boolean>,

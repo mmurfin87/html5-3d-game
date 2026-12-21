@@ -191,7 +191,7 @@ test("charging tracks the covered area of each section and recovers after cyclin
   assert.equal(j.solar,1.5);
   const before=j.charge;
   j.step(1);
-  assert.ok(Math.abs(j.charge - (before + 1.5 - 2 / 50)) < 1e-9);
+  assert.ok(Math.abs(j.charge - (before + 1.5 - 2.04 / 50)) < 1e-9);
   for(const d of panels) eaveStep(d,false,1,20,100,0,0);
   refresh();
   assert.equal(j.solar,0);

@@ -9,7 +9,7 @@ test("cab endurance uses total load less solar in game hours",()=>{
   j.extension=1;
   j.requested=true;
   j.setSun({hours:12,irradiance:12.5});
-  assert.deepEqual(survivorPower(j),{load:"2.00 kW",generation:"1.00 kW",remaining:"50.0 h"});
+  assert.deepEqual(survivorPower(j),{load:"2.04 kW",generation:"1.00 kW",remaining:"48.1 h"});
   j.toggleBreaker("radar");
   assert.equal(survivorPower(j).remaining,"CHARGING");
   j.charge=100;
@@ -17,7 +17,7 @@ test("cab endurance uses total load less solar in game hours",()=>{
   j.toggleBreaker("solar");
   j.toggleBreaker("radar");
   j.charge=.2;
-  assert.equal(survivorPower(j).remaining,"30 min");
+  assert.equal(survivorPower(j).remaining,"29 min");
   j.charge=0;
   assert.equal(survivorPower(j).remaining,"EMPTY");
   j.toggleBreaker("main");

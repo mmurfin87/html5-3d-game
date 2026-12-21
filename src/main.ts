@@ -428,7 +428,7 @@ function weatherReport(detail = false) {
 }
 const radio=radioReceiver(weather);
 let broadcastTime=0;
-const cctv=security(cockpit.overhead,()=>chickens.pen,dogs.pack,dogs.position,roofCamera(levels[roofDeck]));
+const cctv=security(cockpit.overhead,()=>chickens.pen,dogs.pack,dogs.position,roofCamera(levels[roofDeck]),journey,station.rx.online);
 for(const receiver of cctv.receivers)receiver.lens.far=camera.far;
 let penFights:string[]=[];
 el("cameras").onclick=()=>{

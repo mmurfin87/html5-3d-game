@@ -1,3 +1,4 @@
+import {isVan} from "./ship.ts";
 import { condition, thermostats } from "./hvac.ts";
 import { temperatures, zeros } from "./thermal.ts";
 import { mainRating, motorDemand, motorRating, newTrips, strikeCircuit, type Priority } from "./protection.ts";
@@ -42,6 +43,7 @@ export class Journey {
   get enabled() {
     const enabled = { ...this.healthy };
     for (const id of devices) enabled[id] &&= this.switches[id];
+    if(isVan()) enabled.cameraLeft=enabled.cameraRight=false;
     return enabled;
   }
   circuits = connectedCircuits();

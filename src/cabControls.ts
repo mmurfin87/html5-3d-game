@@ -465,6 +465,8 @@ export function cabControls(
   bank.receiverControl(cockpit.overhead.getObjectByName("radio.display")!,"radio",
     ()=>"Open radio",()=>use("radio"));
   const selectors=cctv.receivers.map(r=>{
+    bank.powerSwitch(r.monitor,.109,-.107,"camera."+r.side+".power",r.side?"Right monitor":"Left monitor",
+      ()=>cctv.switchedOn(r),()=>cctv.togglePower(r),()=>r.powered);
     bank.receiverControl(r.screen,"radio",()=>"Security · "+r.mode,()=>{
       cctv.focus(r.side);
       el("cameras").click();

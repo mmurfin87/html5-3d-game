@@ -328,6 +328,8 @@ export function decode(raw: string): Save {
     j.frost = defaults.frost;
   }
   if (j && !Object.hasOwn(j,"switches")) j.switches = defaults.switches;
+  if(j.switches && typeof j.switches==="object" && !Object.hasOwn(j.switches,"cameraLeft") && !Object.hasOwn(j.switches,"cameraRight"))
+    Object.assign(j.switches,{cameraLeft:true,cameraRight:true});
   fields(j.switches, defaults.switches);
   check(!Array.isArray(j.switches));
   fields(j, defaults);

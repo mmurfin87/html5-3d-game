@@ -1,3 +1,4 @@
+import {instruments} from "./devices.ts";
 import {batSwitch} from "./batSwitch.ts";
 import * as T from "three";
 import { elevation } from "./model.ts";
@@ -58,17 +59,19 @@ function receiver(overhead:T.Group,side:number) {
   const ink=strip.getContext("2d")!;
   const texture=new T.CanvasTexture(strip);
   texture.colorSpace=T.SRGBColorSpace;
-  const display=new T.Mesh(new T.PlaneGeometry(.352,.039),new T.MeshBasicMaterial({map:texture}));
-  display.position.set(-.04,-.106,.003);
+  const display=new T.Mesh(new T.PlaneGeometry(.294,.039),new T.MeshBasicMaterial({map:texture}));
+  display.position.set(-.069,-.106,.003);
   monitor.add(display);
 
-  return {monitor,screen,dial,lever,bezel,legends,ink,texture,video,target,lens,
+  const device: "cameraLeft"|"cameraRight"=side===0?"cameraLeft":"cameraRight";
+  return {monitor,screen,display,device,powered:true,dial,lever,bezel,legends,ink,texture,video,target,lens,
     side,index:side===0?0:3,mode:(side===0?"Tour":"Motion") as Mode,
     detail:0,next:0,advance:performance.now()+tourMs,online:true};
 }
 type Receiver=ReturnType<typeof receiver>;
 
-export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, position?:(i:number)=>T.Vector3,ptz?:ReturnType<typeof roofCamera>) {
+export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, position?:(i:number)=>T.Vector3,ptz?:ReturnType<typeof roofCamera>,
+  power={switches:instruments()}, online=power.switches) {
   const panel=document.querySelector<HTMLDialogElement>("#cctv")!;
   const mode=document.querySelector<HTMLSelectElement>("#feedRate")!;
   const knob=document.getElementById("selector")!;
@@ -153,19 +156,41 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
   const buttons=modes.map(name=>document.getElementById("feed"+name)!);
   const sides=["Left","Right"].map(name=>document.getElementById("feed"+name)!);
   const eventLabel=document.getElementById("feedEvent")!;
+  const powerButton=document.getElementById("feedPower")!;
+  const switchedOn=(r:Receiver)=>power.switches[r.device];
+  function refreshPower(r:Receiver){
+    const powered=switchedOn(r) && online[r.device];
+    if(powered===r.powered)return;
+    r.powered=powered;
+    r.display.visible=powered;
+    r.video.color.setHex(0);
+    r.online=false;
+    r.detail=r.next=0;
+    if(powered)tune(r,r.mode==="Motion" && warning?roofIndex:r.index);
+    else if(r===active)sync();
+  }
+  function togglePower(r:Receiver){
+    power.switches[r.device]=!switchedOn(r);
+    refreshPower(r);
+    if(r===active)sync();
+  }
+  powerButton.onclick=()=>togglePower(active);
   function sync(){
     const channel=channels[active.index];
     knob.style.transform="rotate("+(-active.dial.rotation.z)+"rad)";
     label.textContent=channel.name;
-    source.textContent=channel.source+" · Live";
-    document.getElementById("noSignal")!.hidden=active.online;
+    powerButton.setAttribute("aria-pressed",String(switchedOn(active)));
+    source.textContent=active.powered?channel.source+" · Live":"Monitor off";
+    const message=document.getElementById("noSignal")!;
+    message.hidden=active.powered && active.online;
+    message.textContent=active.powered?"NO SIGNAL":switchedOn(active)?"NO POWER":"MONITOR OFF";
     toggle.value=String(modes.indexOf(active.mode));
     toggle.setAttribute("aria-valuetext",active.mode);
     toggle.parentElement?.setAttribute("data-mode",active.mode);
     buttons.forEach((b,i)=>b.setAttribute("aria-pressed",String(active.mode===modes[i])));
     sides.forEach((b,i)=>b.setAttribute("aria-pressed",String(active.side===i)));
-    pad.hidden=active.index!==roofIndex || !!warning || !ptz?.available();
-    eventLabel.textContent=active.index===roofIndex && warning ? warning.title+" · Tracking" :
+    pad.hidden=!active.powered || active.index!==roofIndex || !!warning || !ptz?.available();
+    eventLabel.textContent=!active.powered?"":active.index===roofIndex && warning ? warning.title+" · Tracking" :
       active.mode==="Motion" && latest && latest.until>performance.now()
       ?latest.title:"";
   }
@@ -208,10 +233,10 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
     if(!warning)notifyMotion(index);
   }
   function notifyMotion(index:number){
-    for(const r of receivers)if(r.mode==="Motion")tune(r,index);
+    for(const r of receivers)if(r.powered && r.mode==="Motion")tune(r,index);
     // A driver can jump directly to an alert without interrupting an open feed.
-    if(!panel.open && active.mode!=="Motion"){
-      const motion=receivers.find(r=>r.mode==="Motion");
+    if(!panel.open && (!active.powered || active.mode!=="Motion")){
+      const motion=receivers.find(r=>r.powered && r.mode==="Motion");
       if(motion)focus(motion.side);
     }
   }
@@ -224,7 +249,7 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
     // New radar fixes move the head without restarting the preview timer.
     if(!changed)return;
     if(target)notifyMotion(roofIndex);
-    else for(const r of receivers)if(r.mode==="Motion")tune(r,latest?.index??3);
+    else for(const r of receivers)if(r.powered && r.mode==="Motion")tune(r,latest?.index??3);
     for(const r of receivers)if(r.index===roofIndex)r.next=0;
     sync();
   }
@@ -236,6 +261,7 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
         r.index=setting==="Motion" && index===roofIndex?3:index;
       }
     } catch { /* Use factory settings */ }
+    refreshPower(r);
     tune(r,r.index);
   });
   toggle.oninput=()=>configure(active,modes[Number(toggle.value)]);
@@ -289,13 +315,15 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
       sync();
     }
     for(const r of receivers){
-      if(r.mode!=="Tour" || now<r.advance)continue;
+      refreshPower(r);
+      if(!r.powered || r.mode!=="Tour" || now<r.advance)continue;
       let index=r.index;
       do index=(index+1)%channels.length; while(!available(index));
       tune(r,index);
     }
   }
   function due(r:Receiver,camera:T.PerspectiveCamera,near:boolean){
+    if(!r.powered)return false;
     const now=performance.now();
     if(panel.open){
       if(r!==active)return false;
@@ -371,7 +399,7 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
       }
     });
   }
-  return {receivers,panel,select,activity,weatherAlert,update,due,pending,
+  return {receivers,panel,switchedOn,togglePower,select,activity,weatherAlert,update,due,pending,
     setMode(r:Receiver,mode:Mode=modes[(modes.indexOf(r.mode)+1)%modes.length]){
       configure(r,mode);
     },
@@ -390,6 +418,7 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
     focus,
     open(){sync();panel.showModal();},
     capture(r:Receiver,renderer:T.WebGLRenderer,scene:T.Scene){
+      if(!r.powered)return;
       const preview=!panel.open;
       const shadows=renderer.shadowMap.autoUpdate;
       const matrices=scene.matrixWorldAutoUpdate;
@@ -422,7 +451,7 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
     },
     present(renderer:T.WebGLRenderer,aspect:number){
       quad.material=active.video;
-      quad.visible=active.online;
+      quad.visible=active.powered && active.online;
       const ratio=aspect/active.lens.aspect;
       quad.scale.set(Math.min(1,1/ratio),Math.min(1,ratio),1);
       renderer.render(flat,ortho);

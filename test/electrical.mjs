@@ -55,15 +55,15 @@ test("a game hour debits metered energy and isolated loads stay requested", () =
   const j = new Journey();
   j.hour = 21;
   const start = j.storedKWh;
-  assert.equal(j.bus.runtime, start / 2);
+  assert.equal(j.bus.runtime, start / 2.04);
   j.step(10);
-  assert.equal(j.storedKWh, start - 2);
+  assert.equal(j.storedKWh, start - 2.04);
   j.circuits.radar = false;
   assert.equal(j.bus.requested.radar, 1.5);
   assert.equal(j.bus.delivered.radar, 0);
-  assert.equal(j.bus.load, .5);
+  assert.equal(j.bus.load, .54);
   j.healthy.radio = false;
-  assert.equal(j.bus.load, .25);
+  assert.equal(Math.round(j.bus.load*1000), 290);
 });
 
 test("disconnecting a fully covered section leaves generation unchanged", () => {
@@ -104,7 +104,7 @@ test("cab selector and Habitat loads use independent breakers and respect a main
   assert.equal(j.lights.cab,"Red");
   assert.equal(j.bus.delivered.dome,.006);
   Object.assign(j.lights,{ceiling:true,kitchen:true,bunks:["0,7","1,7"]});
-  assert.ok(Math.abs(j.bus.load-2.176)<1e-8);
+  assert.ok(Math.abs(j.bus.load-2.216)<1e-8);
   j.toggleBreaker("lamps");
   assert.equal(j.bus.delivered.lamps,0);
   assert.equal(j.bus.delivered.dome,.006);
@@ -123,6 +123,10 @@ test("cab switches remove demand without overriding faults or breakers", () => {
   const j = new Journey(), online = instruments();
   j.switches.scanner = j.switches.radio = j.switches.humidity = false;
   assert.equal(j.bus.requested.radar, 0);
+  assert.equal(j.bus.requested.radio, .04);
+  j.switches.cameraLeft=false;
+  assert.equal(j.bus.requested.radio, .02);
+  j.switches.cameraRight=false;
   assert.equal(j.bus.requested.radio, 0);
   assert.equal(Math.round(j.bus.delivered.weather * 1000), 240);
   supply(j.effective, j.enabled, online);
