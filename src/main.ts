@@ -471,8 +471,12 @@ for (const type of ["pointerdown","mousedown","click"] as const) {
     picker.setFromCamera(new T.Vector2(
       2*(e.clientX-rect.left)/rect.width-1, 1-2*(e.clientY-rect.top)/rect.height
     ),camera);
-    const target = zombies.strikeTarget(picker.ray);
-    if (target) zombies.groundStrike(weather.strikeAt(target.x,target.z,journey.distance),journey.distance);
+    const target = zombies.strikeTarget(picker,vehicle);
+    if (!target) return;
+    const event = weather.strikeAt(target.x,target.z,journey.distance,target.y,target.name);
+    if (target.victim) zombies.strikeVictim(target.victim);
+    else if (event.target==="Ground") zombies.groundStrike(event,journey.distance);
+    else journey.lightning(event.target);
   },true);
 }
 const arsenal = combat(scene, camera, canvas, guns, zombies,

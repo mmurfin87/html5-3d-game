@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {Weather} from "../src/weather.ts";
-import {Ray,Vector3,Scene} from "three";
+import {roofCamera} from "../src/roofCamera.ts";
+import {project} from "../src/weatherProjection.ts";
+import {Raycaster,Vector3,Scene,Group,Mesh,BoxGeometry} from "three";
 import {horde} from "../src/horde.ts";
 import {discharge} from "../src/severe.ts";
 
@@ -43,9 +45,9 @@ for (const skitter of [false,true]) test("rocks hit a "+(skitter?"skitter":"zomb
 
 test("lab clicks use the road position and reject sky and distant horizon",()=>{
   const group = horde(new Scene(),[]);
-  const ray = new Ray(new Vector3(-12,10,24),new Vector3(0,-1,0));
-  const target = group.strikeTarget(ray);
-  assert.deepEqual(target,{x:-12,z:24});
+  const picker = new Raycaster(new Vector3(-12,10,24),new Vector3(0,-1,0));
+  const target = group.strikeTarget(picker,new Group());
+  assert.deepEqual(target,{x:-12,y:-4.4,z:24,name:"Ground"});
   const w = new Weather();
   const event = w.strikeAt(target.x,target.z,100);
   assert.equal(event.x,-12*1.8);
@@ -56,19 +58,39 @@ test("lab clicks use the road position and reject sky and distant horizon",()=>{
   assert.notEqual(w.strikeAt(-12,24,100),event);
   assert.equal(w.flash,0);
   assert.equal(w.boltPower,1);
-  ray.direction.y = 1;
-  assert.equal(group.strikeTarget(ray),undefined);
-  ray.direction.set(0,-.01,1).normalize();
-  assert.equal(group.strikeTarget(ray),undefined);
+  picker.ray.direction.y = 1;
+  assert.equal(group.strikeTarget(picker,new Group()),undefined);
+  picker.ray.direction.set(0,-.01,1).normalize();
+  assert.equal(group.strikeTarget(picker,new Group()),undefined);
 });
 
-for (const skitter of [false,true]) test("clicking a "+(skitter?"skitter":"zombie")+" targets its feet",()=>{
+for (const skitter of [false,true]) test("clicking a "+(skitter?"skitter":"zombie")+" hits the visible body",()=>{
   const group = horde(new Scene(),[at(30,skitter)]);
+  tick(group);
   const a = group.voices[0];
-  const ray = new Ray(a.centers[0].clone().add(new Vector3(0,0,12)),new Vector3(0,0,-1));
-  const target = group.strikeTarget(ray);
-  assert.deepEqual(target,{x:a.x,z:a.z});
-  assert.equal(a.wounded,false);
-  group.groundStrike(new Weather().strikeAt(target.x,target.z,100),100);
-  assert.equal(a.flight.lightning,"fatal");
+  const picker = new Raycaster(a.centers[0].clone().add(new Vector3(0,0,12)),new Vector3(0,0,-1));
+  const target = group.strikeTarget(picker,new Group());
+  assert.equal(target.victim,a);
+  assert.ok(target.y>-4.39 && target.z>a.z);
+  group.strikeVictim(target.victim);
+  assert.ok(a.delay>0);
+});
+
+test("a visible PTZ intercepts the strike above the ship and hidden decks are ignored",()=>{
+  const group=horde(new Scene(),[]);
+  const ship=new Group(),roof=new Group();
+  ship.add(roof);
+  roofCamera(roof);
+  const patio=new Mesh(new BoxGeometry(10,.1,22));
+  ship.add(patio);
+  ship.updateMatrixWorld();
+  const picker=new Raycaster(new Vector3(-.46,12,1),new Vector3(0,-1,0));
+  const hit=group.strikeTarget(picker,ship);
+  assert.equal(hit.name,"PTZ camera");
+  const event=new Weather().strikeAt(hit.x,hit.z,100,hit.y,hit.name);
+  assert.ok(project(event.x,event.y,event.altitude,180).distanceTo(new Vector3(-.46,2.653,1))<1e-5);
+  roof.visible=false;
+  assert.equal(group.strikeTarget(picker,ship).name,"Homeship");
+  picker.ray.origin.set(3,12,-9);
+  assert.equal(group.strikeTarget(picker,ship).name,"Patio");
 });

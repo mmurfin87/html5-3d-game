@@ -2,7 +2,7 @@ import { clearFlight, type Eagle } from "./birds.ts";
 import { strikeDust } from "./strikeDust.ts";
 import type { Strike } from "./severe.ts";
 import { elevation } from "./model.ts";
-import { interiorStairs } from "./ship.ts";
+import { tile, interiorStairs } from "./ship.ts";
 import { climb, roofSlope, type Leap, type DeckTarget, type WallPoint, type Search } from "./skitter.ts";
 import { windStep, windThreshold } from "./exposure.ts";
 import { wind, touchdown, projectile, obstacle, type Flight, type Storm } from "./tornadoPhysics.ts";
@@ -109,6 +109,8 @@ export function horde(
     new T.MeshLambertMaterial(),
     capacity * 32 + 1200 + 96,
   );
+  const owners: Zombie[] = [];
+  boxes.count = 0;
   boxes.frustumCulled = false;
   boxes.instanceMatrix.setUsage(T.DynamicDrawUsage);
   scene.add(boxes);
@@ -514,11 +516,13 @@ export function horde(
     const windy = gust && Math.hypot(gust.east,gust.forward)>windThreshold;
     nav.begin(crowd);
     boxes.count = 0;
+    owners.length = 0;
     // Keep hit centers up to date even on floors hidden by the cutaway.
     function drawVisible(a: Zombie) {
       const count = boxes.count;
       draw(a, scroll);
       if (a.skitter && a.aboard && !a.search && a.deck>visibleDeck) boxes.count = count;
+      for (let index=count; index<boxes.count; index++) owners[index]=a;
     }
     timer -= dt;
     for (let i = crowd.length - 1; i >= 0; i--) {
@@ -696,11 +700,10 @@ export function horde(
   const ray = new T.Ray(),
     sphere = new T.Sphere(),
     point = new vector();
-  function trace(ray: T.Ray, nearest: number, outsideOnly = false) {
+  function trace(ray: T.Ray, nearest: number) {
     let victim: Zombie | undefined,
       part = 0;
     for (const a of crowd) {
-      if (outsideOnly && (a.aboard || a.grabbed)) continue;
       if (a.delay > 0 || ray.distanceSqToPoint(a.centers[0]) > 1.8) continue;
       for (let j = 0; j < a.centers.length; j++) {
         if (a.missing & (1 << j)) continue;
@@ -801,14 +804,44 @@ export function horde(
     spawnGroup,
     eagle,
     groundStrike,
-    strikeTarget(ray: T.Ray) {
+    strikeTarget(picker: T.Raycaster, vehicle: T.Object3D) {
+      const ray = picker.ray;
       const floor = ray.intersectPlane(new T.Plane(new vector(0,1,0),-roadHeight),new vector());
-      // Aim at the feet even when a shallow viewing angle puts the ground
-      // behind the clicked head or limb.
-      const {victim} = trace(ray,floor ? floor.distanceToSquared(ray.origin) : Infinity,true);
-      const target = victim ?? floor;
-      if (target && Math.hypot(target.x,target.z)<=240/1.8)
-        return {x:target.x,z:target.z};
+      const limit = floor ? floor.distanceTo(ray.origin) : Infinity;
+      const meshes: T.Mesh[] = [];
+      vehicle.traverseVisible(object=>{
+        if (object instanceof T.Mesh) meshes.push(object);
+      });
+      // The crowd shares one moving instance buffer with debris.
+      if (owners.length && boxes.visible) {
+        boxes.computeBoundingSphere();
+        meshes.push(boxes);
+      }
+      for (const hit of picker.intersectObjects(meshes,false)) {
+        if (hit.distance>limit) break;
+        const mesh = hit.object as T.Mesh;
+        const material = Array.isArray(mesh.material) ? mesh.material[hit.face?.materialIndex ?? 0] : mesh.material;
+        if (!material?.visible || (material.transparent && !material.opacity)) continue;
+        const {x,y,z}=hit.point;
+        if (Math.hypot(x,z)>240/1.8) return;
+        if (mesh===boxes) {
+          const victim=owners[hit.instanceId!];
+          if (!victim || victim.delay) continue;
+          return {x,y,z,name:victim.skitter ? "Skitter" : "Zombie",victim};
+        }
+        let name = Math.abs(y)<.25 && tile(0,Math.round(x),Math.round(z))==="patio" ? "Patio" : "Homeship";
+        for (let part:T.Object3D|null=mesh; part; part=part.parent) {
+          if (part.name==="Roof PTZ") name="PTZ camera";
+          if (part.name==="radio.mast") name="Radio mast";
+        }
+        return {x,y,z,name};
+      }
+      if (floor && Math.hypot(floor.x,floor.z)<=240/1.8)
+        return {x:floor.x,y:-4.4,z:floor.z,name:"Ground"};
+    },
+    strikeVictim(a: Zombie) {
+      burst(a.centers[0],downward,10);
+      kill(a,"LIGHTNING");
     },
     spawnSkitter() {
       return spawnGroup({x: 0, z: -13, heading: 0, count: 1, skitter: true});

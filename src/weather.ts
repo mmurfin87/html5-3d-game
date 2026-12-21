@@ -83,11 +83,11 @@ export class Weather {
   }
   nextStrike = 0;
 
-  strikeAt(x:number,z:number,distance:number) {
+  strikeAt(x:number,z:number,distance:number,height=-4.4,target="Ground") {
     const y = (distance-z)*1.8;
     this.strike = {
       time:this.climateTime, originX:x*1.8, originY:y, x:x*1.8, y,
-      altitude:0, intensity:1, target:"Ground",
+      altitude:(height+4.4)*1.8, intensity:1, target,
     };
     this.#show(this.strike);
     this.arcDelay = 1.65;
