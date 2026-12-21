@@ -21,7 +21,8 @@ export function buildView(renderer: T.WebGLRenderer, scene: T.Scene, vehicle: T.
   const light = new T.HemisphereLight(0xfffaff,0xc4defa,1.6);
   const grid = document.getElementById("plan")!;
   const stage = document.getElementById("stage")!;
-  let angle = Math.PI/4, height = -rise, level = -1, frame = 0;
+  const initialAngle = 3 * Math.PI / 4; // Cab points toward the upper left.
+  let angle = initialAngle, height = -rise, level = -1, frame = 0;
   let changed = 0, from = height;
   let previous: Layout | undefined;
   let preview: T.Group[] = [];
@@ -87,6 +88,7 @@ export function buildView(renderer: T.WebGLRenderer, scene: T.Scene, vehicle: T.
   document.getElementById("leftView")!.onclick = () => rotate(-1);
   document.getElementById("rightView")!.onclick = () => rotate(1);
   return (plan?: Layout, d = -1) => {
+    if (plan && !previous) angle = initialAngle;
     if (plan !== previous || d !== level) {
       preview.forEach(disposeDeck);
       preview = [];
