@@ -10,12 +10,14 @@ export class Weapon {
   cooldown = 0;
   barrel = 0;
 
-  constructor(twin: boolean) {
+  readonly aa?: "quad"|"flak";
+  constructor(twin: boolean, aa?: "quad"|"flak") {
+    this.aa=aa;
     this.twin = twin;
   }
 
   replaceCan() {
-    if (!this.twin && !this.reload && this.rounds < capacity)
+    if (!this.twin && !this.aa && !this.reload && this.rounds < capacity)
       this.reload = reloadSeconds;
   }
 
@@ -33,10 +35,10 @@ export class Weapon {
       return false;
     }
     if (this.cooldown > 1e-8 || !this.rounds) return false;
-    this.cooldown = this.twin ? 1 / 15 : 1 / 10;
-    if (this.twin) {
-      this.barrel = 1 - this.barrel;
-      this.heat = Math.min(100, this.heat + 1.5);
+    this.cooldown = this.aa==="flak" ? .48 : this.aa==="quad" ? 1/30 : this.twin ? 1/15 : 1/10;
+    if (this.twin || this.aa) {
+      this.barrel = (this.barrel+1) % (this.aa==="quad" ? 4 : 2);
+      this.heat = Math.min(100, this.heat + (this.aa==="flak" ? 12.5 : this.aa ? .85 : 1.5));
       this.overheated = this.heat >= 100;
     } else this.rounds--;
     return true;

@@ -2,7 +2,7 @@ import { roomAt } from "./thermal.ts";
 import { cabWindows } from "./doors.ts";
 import { wildlife } from "./wildlife.ts";
 import {radioAudio} from "./radioAudio.ts";
-import { roadRoughness, airLevels, locate, overhead, nearbyVoice, type Listener, type Threat } from "./acoustics.ts";
+import { roadRoughness, airLevels, locate, movingSkitter, nearbyVoice, type Listener, type Threat } from "./acoustics.ts";
 import { tires, axleHeight } from "./tires.ts";
 import type { Journey } from "./power.ts";
 import type { Weather } from "./weather.ts";
@@ -126,19 +126,25 @@ function createMixer() {
     hit(1730,.21,.29,true,.09,0,.042);
   }
 
-  let nextScratch = 0;
-  function scratch(ear: Listener, crowd: readonly Threat[], deck: number) {
-    const now = ctx.currentTime;
-    if (now < nextScratch) return;
-    const a = overhead(ear,crowd,deck);
+  let nextTap=0, foot=0;
+  const spacing=[.055,.087,.061,.136,.064,.094,.058,.158];
+  function skitterFeet(ear: Listener, crowd: readonly Threat[], deck: number, openness:number) {
+    const now=ctx.currentTime;
+    if (now<nextTap) return;
+    const a=movingSkitter(ear,crowd,deck);
     if (!a) return;
-    const {pan,gain} = locate(ear,a,5);
-    const hz = 2250+Math.random()*1050;
-    hit(580,.19*gain,.18,true,0,pan);
-    hit(hz,.31*gain,.22,true,0,pan,.034);
-    hit(hz*.86,.22*gain,.12,true,.046,pan,.012);
-    hit(4200,.22*gain,.055,true,.097,pan,.002);
-    nextScratch = now+.15+Math.random()*.09;
+    const {pan,gain}=locate(ear,a,6);
+    const ceiling=a.surface===Math.PI;
+    const level=gain*(a.aboard || openness>.5 ? 1 : .42);
+    const pitch=(foot%2 ? 1580 : 2210)*(ceiling ? 1.12 : 1);
+    // A short hard contact, a second inharmonic click and a hollow deck knock.
+    hit(pitch,level*.135,.034,false,0,pan,.0007);
+    hit(pitch*1.86,level*.067,.019,false,.001,pan,.0005);
+    hit(ceiling ? 690 : 495,level*.089,.062,false,.002,pan,.001);
+    if (foot===3 && (ceiling || a.climbing))
+      hit(2850,level*.058,.085,true,.012,pan,.006);
+    nextTap=now+spacing[foot];
+    foot=(foot+1)%spacing.length;
   }
 
   // The vehicle PA bypasses distance, cabin filtering and radio reception.
@@ -207,13 +213,6 @@ function createMixer() {
     const clear = a.aboard || openness > 0.5;
     const level = gain * (clear ? 1 : 0.38);
     if (a.skitter) {
-      if (a.climbing) {
-        hit(470, level*.22, .31, true, 0, pan);
-        hit(2180, level*.16, .38, true, .04, pan, .075);
-        hit(1380, level*.08, .25, false, .08, pan);
-      }
-      for (const delay of [0, 0.036, 0.13])
-        hit(clear ? 3400 : 1150, level*0.28, 0.055, true, delay, pan, 0.002);
       if (a.attacking) hit(920, level*0.35, 0.32, true, 0.16, pan);
       nextVoice = now + 0.6 + Math.random()*0.4;
       return;
@@ -331,7 +330,7 @@ function createMixer() {
     }
     const swell = 0.65 + 0.22 * Math.sin(now * 1.3) + 0.13 * Math.sin(now * 2.7);
     distant(52 + 25 * swell, charge * swell * (0.68 + openness * 0.38));
-    scratch(ear, crowd, deck);
+    skitterFeet(ear, crowd, deck, openness);
     threats(ear, crowd, openness);
     servo(660, now < turningUntil ? 0.32 : 0);
     for (const wheel of wheels) {

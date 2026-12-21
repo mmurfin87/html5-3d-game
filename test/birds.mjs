@@ -46,9 +46,52 @@ test("shooting down an eagle cancels the attack and counts one kill",()=>{
   const feet=new V(0,7.13,0);
   for(let i=0;i<600 && eagle.phase!=="dive";i++) step(1/60,feet);
   assert.equal(eagle.phase,"dive");
+  for (const bird of eagle.flock) bird.gone=10; // Isolate the eagle hitbox.
   const start=feet.clone().add(new V(0,1,0));
   for(let i=0;i<4;i++) assert.ok(enemies.hit(start,eagle.p));
   assert.equal(eagle.hp,0);
   assert.match(enemies.status,/KILLS 1 · EAGLE DOWN/);
   for(let i=0;i<180;i++) assert.equal(step(1/60,feet),undefined);
+});
+
+test("dead eagles land and remain in the world after the next eagle arrives",()=>{
+  const e=new Eagle();
+  e.v.set(3,-6,1);
+  e.damage(4);
+  for(let i=0;i<180;i++) e.step(1/60);
+  assert.ok(e.grounded);
+  const landed=e.p.clone();
+  assert.ok(landed.y>-4.4 && landed.y<-3.8);
+  for(let i=0;i<3300;i++) e.step(1/60);
+  assert.equal(e.hp,4);
+  assert.deepEqual(e.remains[0].p,landed);
+});
+
+test("an eagle provokes the flock, gunfire alone never does",()=>{
+  const scene=new Scene(), {step,eagle}=birds(scene);
+  const targets=horde(scene,[],undefined,eagle);
+  const feet=new V(0,7.13,2);
+  const first=eagle.flock[0];
+  eagle.p.set(65,18,0);
+  assert.ok(targets.hit(first.p.clone().add(new V(0,2,0)),first.p));
+  step(1/60,feet);
+  assert.equal(eagle.angry,false);
+  eagle.p.copy(eagle.flock[1].p);
+  let pecked=false;
+  for(let i=0;i<360;i++) if(step(1/60,feet)==="peck") pecked=true;
+  assert.ok(pecked);
+  eagle.damage(4);
+  for(let i=0;i<300;i++) assert.notEqual(step(1/60,feet),"peck");
+  assert.equal(eagle.angry,false);
+});
+
+test("an airburst downs an eagle and several nearby flock members",()=>{
+  const scene=new Scene(), {eagle}=birds(scene);
+  const targets=horde(scene,[],undefined,eagle);
+  const at=eagle.flock[0].p;
+  eagle.p.copy(at);
+  targets.blast(at,5);
+  assert.equal(eagle.hp,0);
+  assert.ok(eagle.flock.filter(b=>b.gone).length>1);
+  assert.ok(eagle.flock.some(b=>!b.gone));
 });

@@ -78,7 +78,7 @@ test("Both turret hatches are clear through the wall and rear glass, with solid 
   }
 });
 
-test("Shots from every mount converge on the camera center and stay there", () => {
+test("Conventional shots converge on the sight and quad tracers stay within the spread cone", () => {
   const { vehicle, camera, walker, keys, guns } = fixture();
   for (const p of access) {
     Object.assign(walker.p, p);
@@ -104,7 +104,7 @@ test("Shots from every mount converge on the camera center and stay there", () =
       assert.ok(error() > 0.01);
       for (let tick = 1; tick <= 45; tick++) {
         guns.step(1 / 60, 0, 0);
-        if (tick >= 8) assert.ok(error() < 1e-8);
+        if (tick >= (guns.active.weapon.aa==="flak" ? 14 : 8)) assert.ok(error() < (guns.active.weapon.aa==="quad" ? .04 : 1e-8));
       }
       guns.step(1, 0, 0);
     }
@@ -280,4 +280,48 @@ test("top-down weapons fire from the walker and aim at the closest unobstructed 
   kit.launch();
   for(let i=0;i<20;i++) kit.step(1/60,0);
   assert.ok(blast.distanceTo(cab.centers[1])<.5);
+});
+
+for (const [aa,z,count] of [["quad",2,4],["flak",-7,2]]) {
+  test(aa+" traverses the whole sky and cycles every barrel",()=>{
+    const {guns,walker,keys}=fixture();
+    Object.assign(walker.p,{deck:3,x:0,z});
+    assert.ok(guns.use());
+    const {weapon,aim,flashes}=guns.active;
+    assert.equal(weapon.aa,aa);
+    assert.equal(flashes.length,count);
+    guns.aim(-Math.PI*2.75,8);
+    assert.ok(aim.rotation.x>0);
+    assert.ok(Math.abs(aim.rotation.y-Math.PI*.75)<1e-6);
+    guns.aim(0,-8);
+    assert.equal(aim.rotation.x,Math.PI/2);
+    keys.add(" ");
+    const fired=new Set();
+    for(let tick=0;tick<60;tick++) {
+      guns.step(1/60,0,0);
+      flashes.forEach((f,i)=>{if(f.visible) fired.add(i);});
+    }
+    assert.equal(fired.size,count);
+    assert.ok(weapon.heat>0);
+  });
+}
+
+test("flak bursts near aircraft or at its range limit, even after dismount",()=>{
+  for(const near of [true,false]) {
+    const blasts=[];
+    const {guns,walker,keys}=fixture({
+      gunshot(){},hit(){assert.fail("flak must use splash damage");},
+      airburst(path){return near && path.end.y>14;},
+      blast(p,r){blasts.push({p:p.clone(),r});}
+    });
+    Object.assign(walker.p,{deck:3,x:0,z:-7});
+    guns.use();
+    keys.add(" ");
+    guns.step(1/60,0,0);
+    guns.leave();
+    for(let i=0;i<90;i++) guns.step(1/60,0,0);
+    assert.equal(blasts.length,1);
+    assert.equal(blasts[0].r,5);
+    assert.equal(blasts[0].p.y<16,near);
+  }
 });

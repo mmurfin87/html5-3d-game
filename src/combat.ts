@@ -36,6 +36,7 @@ export function combat(scene: T.Scene, camera: T.Camera, canvas: HTMLCanvasEleme
   const hands = el("hands"), mode = el("mode"), fire = el("fire");
   function source(): Launcher | undefined {
     const station = guns.active;
+    if (station?.weapon.aa) return;
     if (station) return station.weapon.twin ? station.site.x < 0 ? "port" : "starboard" : "rail";
     if (armed && walking()) return "hand";
   }
@@ -168,7 +169,7 @@ export function combat(scene: T.Scene, camera: T.Camera, canvas: HTMLCanvasEleme
 
   function step(dt: number, scroll: number) {
     const from = source();
-    if (!guns.active && alternate) select(false);
+    if ((!guns.active || guns.active.weapon.aa) && alternate) select(false);
     kit.step(dt, from);
     for (const r of rounds) {
       const {body,blast,velocity} = r;

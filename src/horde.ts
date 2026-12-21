@@ -56,6 +56,7 @@ function spawn(i: number, group: Encounter) {
     speed: 1.2 * (0.65 + rand() * 1.55),
     strike: 0,
     dx: 0,
+    dy: 0,
     dz: 0,
     phase: rand() * 6,
     flight: undefined as Flight | undefined,
@@ -520,6 +521,7 @@ export function horde(
     timer -= dt;
     for (let i = crowd.length - 1; i >= 0; i--) {
       const a = crowd[i];
+      a.dy=0;
       if (a.delay > 0) {
         a.delay -= dt;
         if (a.delay <= 0) crowd.splice(i, 1);
@@ -597,6 +599,7 @@ export function horde(
         a.x = x+pushed.dx;
         a.z = z+pushed.dz;
       }
+      a.dy = a.y-oldY;
       a.dx = a.x - x;
       a.dz = a.z - z;
       if (
@@ -725,14 +728,32 @@ export function horde(
     ray.origin.copy(start);
     ray.direction.subVectors(end, start).normalize();
     const {victim, part, nearest} = trace(ray,start.distanceToSquared(end));
-    if (eagle?.hp) {
-      sphere.center.copy(eagle.p);
-      sphere.radius = .73;
-      if (ray.intersectSphere(sphere,point) && start.distanceToSquared(point)<=nearest &&
-          clearFlight(start,point)) {
-        strikeEagle(1);
-        return true;
+    let closest=nearest;
+    let bird: {p:T.Vector3;gone:number} | undefined;
+    let giant=false;
+    if (eagle) {
+      for (const b of eagle.flock) {
+        if (b.gone) continue;
+        sphere.center.copy(b.p);
+        sphere.radius=.31;
+        if (ray.intersectSphere(sphere,point) && start.distanceToSquared(point)<=closest && clearFlight(start,point)) {
+          closest=start.distanceToSquared(point);
+          bird=b;
+        }
       }
+      sphere.center.copy(eagle.p);
+      sphere.radius=.73;
+      giant=!!eagle.hp && !!ray.intersectSphere(sphere,point) && start.distanceToSquared(point)<=closest &&
+        clearFlight(start,point);
+    }
+    if (giant) {
+      strikeEagle(1);
+      return true;
+    }
+    if (bird) {
+      bird.gone=40;
+      burst(bird.p,ray.direction,4);
+      return true;
     }
     if (!victim) return false;
     const a = victim;
@@ -795,7 +816,16 @@ export function horde(
       shotAge = 0;
     },
     hit,
+    airburst(path:T.Line3,radius:number) {
+      return eagle?.proximity(path,radius) ?? false;
+    },
     blast(center: T.Vector3, radius: number) {
+      if (eagle) for (const b of eagle.flock) {
+        if (!b.gone && b.p.distanceTo(center)<radius && clearFlight(center,b.p)) {
+          b.gone=40;
+          burst(b.p,ray.direction.subVectors(b.p,center).normalize(),4);
+        }
+      }
       if (eagle?.hp && center.distanceTo(eagle.p)<radius && clearFlight(center,eagle.p)) strikeEagle(4);
       for (const a of crowd) {
         if (a.delay > 0 || a.centers[0].distanceToSquared(center) > radius * radius) continue;

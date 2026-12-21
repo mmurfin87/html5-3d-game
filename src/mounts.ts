@@ -55,7 +55,8 @@ export function tracerPoint(out: T.Vector3, muzzle: T.Vector3, travel: number) {
 
 function mount(site: (typeof placements)[number]) {
   const twin = site.deck === 1;
-  const weapon = new Weapon(twin);
+  const aa = site.deck===roofDeck ? (site.z>0 ? "quad" : "flak") : undefined;
+  const weapon = new Weapon(twin,aa);
   const root = new T.Group(),
     aim = new T.Group(),
     gun = new T.Group();
@@ -147,13 +148,21 @@ function mount(site: (typeof placements)[number]) {
     base.box(0, 0.78, 0, 0.08, 0.25, 0.08, dark);
     base.box(0, 0.86, 0, 0.17, 0.045, 0.14, brass);
   }
+  if (aa) {
+    const drum=new T.CylinderGeometry(.5,.5,1,24);
+    base.box(0,.14,0,.94,.28,.94,dark,0,drum);
+    base.box(0,.31,0,.88,.07,.88,brass,0,drum);
+    base.box(0,.58,0,.53,.5,.53,steel,0,drum);
+    aim.rotation.x=.48;
+  }
   root.add(base.finish(), aim);
   aim.position.y = 1.08;
   aim.add(gun);
   const body = new Parts(),
     can = new Parts();
   const flashes = [];
-  for (const x of twin ? [-0.135, 0.135] : [0]) {
+  const barrels=aa==="quad" ? [-.36,-.15,.15,.36] : aa ? [-.23,.23] : twin ? [-.135,.135] : [0];
+  for (const x of barrels) {
     body.box(x, -0.185, -0.28, 0.134, 0.14, 0.4, steel);
     body.box(x, -0.108, -0.31, 0.1, 0.02, 0.29, dark);
     body.box(x, -0.185, -0.73, 0.055, 0.055, 0.62, dark);
@@ -161,11 +170,19 @@ function mount(site: (typeof placements)[number]) {
       body.box(x, -0.185, -0.5 - i * 0.041, 0.074, 0.074, 0.022, steel);
     body.box(x, -0.185, -1, 0.072, 0.072, 0.06, brass);
     body.box(x, -0.185, -1.055, 0.078, 0.078, 0.06, dark);
+    if (aa) {
+      const width=aa==="flak" ? .135 : .068;
+      body.box(x,-.185,-1.08,width,width,.85,steel);
+      body.box(x,-.185,-1.48,width*1.32,width*1.32,.18,dark);
+      body.box(x,-.185,-1.41,width*1.36,width*1.36,.034,brass);
+      body.box(x,-.25,-.31,.18,.2,.46,dark);
+      can.box(x,-.37,-.32,.17,.15,.32,0x597449);
+    }
     const flash = new T.Mesh(
       new T.OctahedronGeometry(0.09),
       new T.MeshBasicMaterial({ color: 0xffdc72 }),
     );
-    flash.position.set(x, -0.185, -1.17);
+    flash.position.set(x, -0.185, aa ? -1.67 : -1.17);
     flash.scale.z = 1.9;
     flash.visible = false;
     gun.add(flash);
@@ -182,7 +199,7 @@ function mount(site: (typeof placements)[number]) {
         brass,
       );
   }
-  if (!twin) {
+  if (!twin && !aa) {
     can.box(-0.21, -0.24, -0.32, 0.16, 0.21, 0.23, 0x597449);
     can.box(-0.21, -0.13, -0.32, 0.18, 0.03, 0.25, 0x344a38);
     can.box(-0.21, -0.112, -0.32, 0.04, 0.01, 0.22, brass);
@@ -202,6 +219,8 @@ export function mounts(
     gunshot(source: {x:number,z:number}): void;
     hit(start: T.Vector3, end: T.Vector3): boolean;
     readonly status: string;
+    airburst?(path:T.Line3,radius:number):boolean;
+    blast?(center:T.Vector3,radius:number):void;
   },
 ) {
   const stations = placements.map(mount);
@@ -214,7 +233,34 @@ export function mounts(
   const fire = element("fire"),
     meter = element("supply") as HTMLProgressElement;
   const forward = new T.Vector3(0, 0, -1);
-  const shots = Array.from({ length: 16 }, () => {
+  const bursts = Array.from({length:4},()=>{
+    const cloud=new T.Group();
+    const smoke=new T.MeshBasicMaterial({color:0xffc957,transparent:true,depthWrite:false});
+    const puff=new T.IcosahedronGeometry(1,0);
+    for (let i=0;i<9;i++) {
+      const piece=new T.Mesh(puff,smoke);
+      piece.position.set(Math.sin(i*2.4),Math.sin(i*5),Math.cos(i*2.4)).multiplyScalar(.55);
+      piece.scale.setScalar(.55+i%3*.08);
+      cloud.add(piece);
+    }
+    vehicle.add(cloud);
+    cloud.visible=false;
+    return {cloud,smoke,age:0};
+  });
+  let burstIndex=0;
+  function detonate(at:T.Vector3) {
+    const b=bursts[burstIndex++%bursts.length];
+    b.cloud.visible=true;
+    b.cloud.position.copy(at);
+    b.cloud.scale.setScalar(.65);
+    b.smoke.color.setHex(0xffdd74);
+    b.smoke.opacity=1;
+    b.age=0;
+    targets?.blast?.(at,5);
+    mixer?.hit(86,.33,.58);
+    mixer?.hit(850,.46,.61,true);
+  }
+  const shots = Array.from({ length: 36 }, () => {
     const tracer = new T.Mesh(
       new T.BoxGeometry(0.032, 0.032, 1),
       new T.MeshBasicMaterial({ color: 0xffdf73 }),
@@ -227,11 +273,20 @@ export function mounts(
       head = new T.Vector3();
     const previous = new T.Vector3(),
       tip = new T.Vector3();
-    let travel = 0;
+    let travel = 0, flak=false;
+    const path=new T.Line3(previous,tip);
     return {
       launch(s: (typeof stations)[number]) {
         frame.position.copy(s.root.position).add(s.aim.position);
         frame.quaternion.copy(s.root.quaternion).multiply(s.aim.quaternion);
+        flak=s.weapon.aa==="flak";
+        tracer.scale.x=tracer.scale.y=flak ? 3.5 : 1;
+        tracer.material.color.setHex(flak ? 0xff823e : 0xffdf73);
+        if (s.weapon.aa==="quad") {
+          const angle=Math.random()*2*Math.PI, spread=Math.sqrt(Math.random())*.023;
+          frame.rotateX(Math.sin(angle)*spread);
+          frame.rotateY(Math.cos(angle)*spread);
+        }
         muzzle.copy(s.flashes[s.weapon.barrel].position).add(s.gun.position);
         frame.visible = true;
         previous
@@ -243,7 +298,8 @@ export function mounts(
       },
       advance(dt: number) {
         if (!frame.visible) return;
-        travel += dt * 95;
+        travel += dt * (flak ? 54 : 95);
+        if (flak) travel=Math.min(40,travel);
         if (travel > 100) {
           frame.visible = false;
           return;
@@ -251,7 +307,12 @@ export function mounts(
         const tail = tracerPoint(tracer.position, muzzle, travel);
         tracerPoint(head, muzzle, travel + 2);
         tip.copy(head).applyQuaternion(frame.quaternion).add(frame.position);
-        if (targets?.hit(previous, tip)) {
+        if (flak && (travel>=40 || targets?.airburst?.(path,3.4))) {
+          detonate(tip);
+          frame.visible=false;
+          return;
+        }
+        if (!flak && targets?.hit(previous, tip)) {
           frame.visible = false;
           return;
         }
@@ -296,6 +357,10 @@ export function mounts(
     mixer?.hit(825, 0.21, 0.17, true, 0.07);
     panel.hidden = false;
     document.body.classList.add("mounted");
+    const aa=!!active.weapon.aa;
+    reload.hidden=element("mode").hidden=element("grenades").hidden=aa;
+    element("gunHint").textContent=aa ? "360° · Mouse, drag or WASD to aim · Hold to fire" :
+      "Mouse, drag or WASD to aim · Fire · Right click for grenade";
     reload.textContent = active.weapon.twin ? "R · Load grenades" : "R · Reload";
     return true;
   }
@@ -336,8 +401,9 @@ export function mounts(
     r.order = "YXZ";
     const oldX = r.x, oldY = r.y;
     const arc = Math.PI / 2;
-    r.y = T.MathUtils.clamp(r.y - dx, -arc, arc);
-    r.x = T.MathUtils.clamp(r.x - dy, -0.75, 0.9);
+    const aa=active.weapon.aa;
+    r.y = aa ? (r.y-dx)%(2*Math.PI) : T.MathUtils.clamp(r.y - dx, -arc, arc);
+    r.x = aa ? T.MathUtils.clamp(r.x-dy,.065,arc) : T.MathUtils.clamp(r.x - dy, -0.75, 0.9);
     if (r.x !== oldX || r.y !== oldY) mixer?.turn();
   }
   canvas.addEventListener("pointermove", (e) => {
@@ -351,13 +417,21 @@ export function mounts(
   let wasFiring = false;
   function step(dt: number, dx: number, dy: number) {
     aim(dx * dt * 1.6, dy * dt * 1.6);
+    for (const b of bursts) if (b.cloud.visible) {
+      b.age+=dt;
+      b.cloud.visible=b.age<.76;
+      b.cloud.scale.setScalar(.65+3.4*(1-Math.exp(-6*b.age)));
+      b.smoke.color.setHex(b.age<.09 ? 0xffdd74 : 0x353338);
+      b.smoke.opacity=Math.max(0,1-b.age/.76);
+    }
     for (const shot of shots) shot.advance(dt);
     for (const s of stations) {
       const w = s.weapon;
       const firing = s === active && (trigger || keys.has(" "));
       const hot = w.overheated, reload = w.reload;
       if (w.step(dt, firing)) {
-        mixer?.shot(w.twin, w.barrel);
+        mixer?.shot(w.twin || !!w.aa, w.barrel%2);
+        if (w.aa==="flak") mixer?.hit(68,.32,.43);
         targets?.gunshot(s.site);
         shots[next++ % shots.length].launch(s);
       }
@@ -372,7 +446,7 @@ export function mounts(
       }
       s.flashes.forEach(
         (f, i) =>
-          (f.visible = i === w.barrel && w.cooldown > (w.twin ? 0.04 : 0.07)),
+          (f.visible = i === w.barrel && w.cooldown > (w.aa==="flak" ? .4 : w.aa ? .01 : w.twin ? 0.04 : 0.07)),
       );
       s.gun.position.z = w.cooldown * 0.34;
       s.feed.position.y =
@@ -385,7 +459,8 @@ export function mounts(
     const station = nearby();
     enter.hidden = !!active || overview || !station;
     if (station)
-      enter.textContent = station.weapon.twin
+      enter.textContent = station.weapon.aa==="quad" ? "E · Quad AA machine gun" :
+        station.weapon.aa==="flak" ? "E · Twin flak cannon" : station.weapon.twin
         ? "E · Enter twin turret"
         : "E · Use rail MG";
     if (!active) return;
@@ -393,7 +468,7 @@ export function mounts(
     active.aim.getWorldQuaternion(camera.quaternion);
     const w = active.weapon;
     if (targets) element("kills").textContent = targets.status;
-    meter.value = w.twin
+    meter.value = w.twin || w.aa
       ? w.heat
       : w.reload
         ? 100 * (1 - w.reload / reloadSeconds)
@@ -402,8 +477,8 @@ export function mounts(
       w.heat > 75 || w.overheated || (!w.twin && !w.rounds)
         ? "#ff704e"
         : "#ffc557";
-    element("readout").textContent = w.twin
-      ? (w.overheated ? "OVERHEATED" : "TWIN MG · HEAT") +
+    element("readout").textContent = w.twin || w.aa
+      ? (w.overheated ? "OVERHEATED" : w.aa==="flak" ? "TWIN FLAK · HEAT" : w.aa ? "QUAD AA · HEAT" : "TWIN MG · HEAT") +
         " " +
         Math.ceil(w.heat) +
         "%"

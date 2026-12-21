@@ -1,3 +1,4 @@
+import { roadHeight } from "./exterior.ts";
 import * as T from "three";
 import { shelter } from "./exposure.ts";
 
@@ -5,7 +6,7 @@ const V = T.Vector3;
 type Bird = {p:T.Vector3; v:T.Vector3; force:T.Vector3};
 
 // Accumulate all steering before integrating so no bird sees tomorrow's flock.
-export function steer(flock:Bird[], goal:T.Vector3, predator:T.Vector3) {
+export function steer(flock:Bird[], goal:T.Vector3, predator?:T.Vector3) {
   const offset = new V(), alignment = new V(), cohesion = new V();
   for (const a of flock) {
     const f = a.force.subVectors(goal,a.p).multiplyScalar(.48);
@@ -26,8 +27,10 @@ export function steer(flock:Bird[], goal:T.Vector3, predator:T.Vector3) {
       f.addScaledVector(cohesion,.55/count);
       f.add(alignment.divideScalar(count).sub(a.v));
     }
-    offset.subVectors(a.p,predator);
-    if (offset.lengthSq()<81) f.addScaledVector(offset.normalize(),24);
+    if (predator) {
+      offset.subVectors(a.p,predator);
+      if (offset.lengthSq()<81) f.addScaledVector(offset.normalize(),24);
+    }
     f.clampLength(0,16);
   }
 }
@@ -39,7 +42,22 @@ export function clearFlight(from:T.Vector3,to:T.Vector3) {
     (ray.intersectBox(box,new V())?.distanceToSquared(from) ?? Infinity)<from.distanceToSquared(to));
 }
 
+export const restingHeight = roadHeight+.38;
+type FlockMember = Bird & {gone:number; retreat:number};
+
 export class Eagle {
+  flock:FlockMember[]=[];
+  remains:{p:T.Vector3; heading:T.Vector3}[]=[];
+  grounded=false;
+  angry=false;
+
+  // Consider only live birds, even when a spent eagle is still in view.
+  proximity(segment:T.Line3, radius:number) {
+    const point = new V();
+    const near = (p:T.Vector3)=>segment.closestPointToPoint(p,true,point).distanceToSquared(p)<=radius*radius;
+    return (!!this.hp && near(this.p)) || this.flock.some(b=>!b.gone && near(b.p));
+  }
+
   p = new V(18,13,-12);
   v = new V();
   goal = new V();
@@ -50,7 +68,9 @@ export class Eagle {
   hp = 4;
 
   damage(amount:number) {
+    if (!this.hp) return false;
     this.hp = Math.max(0,this.hp-amount);
+    if (!this.hp) this.angry=false;
     if (this.hp) return false;
     this.phase = "down";
     this.time = 0;
@@ -61,9 +81,19 @@ export class Eagle {
     this.time += dt;
     this.angle += dt*.44;
     if (this.phase==="down") {
-      this.v.y -= dt*15;
-      this.p.addScaledVector(this.v,dt);
+      if (!this.grounded) {
+        this.v.y -= dt*15;
+        this.p.addScaledVector(this.v,dt);
+        if (this.p.y<=restingHeight) {
+          this.p.y=restingHeight;
+          this.grounded=true;
+          this.v.y=0;
+          this.v.normalize();
+        }
+      }
       if (this.time>55) {
+        this.remains.push({p:this.p.clone(),heading:this.v.clone()});
+        this.grounded=false;
         this.p.set(28,17,-26);
         this.hp=4;
         this.phase="circle";
@@ -127,11 +157,11 @@ export class Eagle {
 
 export function birds(scene:T.Scene) {
   const eagle = new Eagle();
-  const flock = Array.from({length:24},(_,i)=>({
+  const flock = eagle.flock = Array.from({length:24},(_,i)=>({
     p:new V(8+(i%6)*1.8,10+Math.sin(i)*1.4,-16+Math.floor(i/6)*2),
-    v:new V(-5,0,Math.sin(i)),force:new V(),
+    v:new V(-5,0,Math.sin(i)),force:new V(),gone:0,retreat:0,
   }));
-  const mesh = new T.InstancedMesh(new T.BoxGeometry(),new T.MeshStandardMaterial({roughness:.84}),180);
+  let mesh = new T.InstancedMesh(new T.BoxGeometry(),new T.MeshStandardMaterial({roughness:.84}),256);
   mesh.frustumCulled=false;
   scene.add(mesh);
   const pose = new T.Object3D(), base = new T.Object3D(), color = new T.Color();
@@ -145,16 +175,17 @@ export function birds(scene:T.Scene) {
   }
   let t=0, wingPhase=0;
   const goal = new V();
-  function draw(p:T.Vector3,v:T.Vector3,beat:number,large=false) {
+  function draw(p:T.Vector3,v:T.Vector3,beat:number,large=false,dead=false) {
     base.position.copy(p);
     base.rotation.set(-Math.atan2(v.y,Math.hypot(v.x,v.z))*(large ? .38 : .75),Math.atan2(v.x,v.z),0,"YXZ");
+    if (dead) base.rotation.z=Math.PI;
     base.scale.setScalar(large?4:1);
     base.updateMatrix();
     const dark=0x282431, rust=0x774037, bone=0xe4d5ac;
     part(dark,0,0,0,.21,.19,.58);
     part(large?bone:dark,0,.075,.28,.2,.18,.23);
     part(large?bone:dark,0,.02,-.37,.31,.045,.25);
-    const flap=Math.sin(beat)*.52+.12;
+    const flap=dead ? -.12 : Math.sin(beat)*.52+.12;
     for (const side of [-1,1]) {
       const x = side*Math.cos(flap), y = Math.sin(flap);
       part(large?rust:dark,.32*x,.32*y,0,.57,.07,.29,side*flap);
@@ -167,7 +198,7 @@ export function birds(scene:T.Scene) {
       }
       part(0xb22218,side*.098,.11,.34,.05,.064,.14);
       part(0xffbb22,side*.117,.113,.37,.03,.032,.054);
-      const reach=eagle.phase==="dive" ? .19 : .05+.14*Math.max(0,1-eagle.time*4)*Number(eagle.phase==="climb");
+      const reach=dead ? .02 : eagle.phase==="dive" ? .19 : .05+.14*Math.max(0,1-eagle.time*4)*Number(eagle.phase==="climb");
       part(0xbd7627,side*.09,-.1-reach/2,.04,.063,reach+.06,.08);
       for (let j=-1;j<=1;j++) {
         const toe=side*.09+j*.045;
@@ -182,6 +213,7 @@ export function birds(scene:T.Scene) {
       for (let j=0;j<4;j++) part(rust,0,.18-j*.022,.23-j*.087,.05,.155,.066,0,-.6);
     }
   }
+  let peckDelay=0;
   function step(dt:number,feet?:T.Vector3,motion?:T.Matrix4) {
     t+=dt;
     goal.set(18*Math.cos(t*.32),11+2*Math.sin(t*.6),17*Math.sin(t*.42));
@@ -191,25 +223,74 @@ export function birds(scene:T.Scene) {
         b.p.applyMatrix4(motion);
         b.v.applyMatrix3(rotation);
       }
+      for (const body of eagle.remains) {
+        body.p.applyMatrix4(motion);
+        body.heading.applyMatrix3(rotation);
+      }
       eagle.p.applyMatrix4(motion);
       eagle.v.applyMatrix3(rotation);
       if (eagle.phase==="dive") eagle.goal.applyMatrix4(motion);
     }
-    steer(flock,goal,eagle.p);
-    mesh.count=0;
-    for (const [i,b] of flock.entries()) {
-      b.v.addScaledVector(b.force,dt).clampLength(3,8);
-      b.p.addScaledVector(b.v,dt);
-      b.p.y=Math.max(8,b.p.y);
-      if (Math.hypot(b.p.x,b.p.z)>85) b.p.set(i%6*2,12+i%3,-54+i*.8);
-      draw(b.p,b.v,t*15+i);
-    }
     const event=eagle.step(dt,feet);
+    const live=flock.filter(b=>{
+      if (!b.gone) return true;
+      b.gone=Math.max(0,b.gone-dt);
+      if (b.gone) return false;
+      b.p.copy(goal).add(new V(0,4,-24));
+      b.v.set(0,0,6);
+      return true;
+    });
+    // Hysteresis keeps the flock together as it leaves the eagle to make a pass.
+    const range=eagle.angry ? 24 : 15;
+    eagle.angry=!!eagle.hp && live.some(b=>b.p.distanceToSquared(eagle.p)<range*range);
+    const target=eagle.angry && feet ? feet.clone().add(new V(0,1.42,0)) : undefined;
+    steer(live,target ?? goal);
+    peckDelay=Math.max(0,peckDelay-dt);
+    let peck=false;
+    // Keep every landing in road space. Budget instances only for nearby bodies.
+    const visible=eagle.remains.filter(body=>body.p.lengthSq()<150*150);
+    const required=5*live.length+48*(1+visible.length);
+    if (mesh.instanceMatrix.count<required) {
+      const old=mesh;
+      mesh=new T.InstancedMesh(old.geometry,old.material,required*2);
+      mesh.frustumCulled=false;
+      scene.remove(old);
+      old.dispose();
+      scene.add(mesh);
+    }
+    mesh.count=0;
+    for (const [i,b] of live.entries()) {
+      b.retreat=Math.max(0,b.retreat-dt);
+      const diving=target && !b.retreat && clearFlight(b.p,target);
+      if (diving) {
+        // Preserve some separation while the birds close on the player.
+        b.force.multiplyScalar(.35).addScaledVector(new V().subVectors(target,b.p).normalize(),26);
+      } else if (b.p.y<8 || target) {
+        b.force.y+=28;
+        if (target && !b.retreat) b.force.addScaledVector(new V().subVectors(target,b.p).setY(0).normalize(),10);
+      }
+      b.v.addScaledVector(b.force,dt).clampLength(3,diving ? 13 : 8);
+      const next=b.p.clone().addScaledVector(b.v,dt);
+      if (Math.min(b.p.y,next.y)>7 || clearFlight(b.p,next)) b.p.copy(next);
+      else b.v.set(0,7,0);
+      b.p.y=Math.max(roadHeight+.4,b.p.y);
+      if (diving && b.p.distanceToSquared(target)<.85) {
+        b.retreat=1.6+i%5*.19;
+        b.v.set(Math.cos(i*2.4)*6,6,Math.sin(i*2.4)*6);
+        if (!peckDelay) {
+          peck=true;
+          peckDelay=.85;
+        }
+      }
+      if (Math.hypot(b.p.x,b.p.z)>85) b.p.set(i%6*2,12+i%3,-54+i*.8);
+      draw(b.p,b.v,t*(target ? 21 : 15)+i);
+    }
+    for (const body of visible) draw(body.p,body.heading,0,true,true);
     wingPhase+=dt*(eagle.phase==="climb" ? 9 : eagle.phase==="dive" ? 1.6 : 5);
-    if (eagle.p.y>-5) draw(eagle.p,eagle.v,wingPhase,true);
+    if (eagle.p.y>-5) draw(eagle.p,eagle.v,wingPhase,true,!eagle.hp);
     mesh.instanceMatrix.needsUpdate=true;
     mesh.instanceColor!.needsUpdate=true;
-    return event;
+    return event ?? (peck ? "peck" : undefined);
   }
   mesh.count=0;
   return {step,eagle};

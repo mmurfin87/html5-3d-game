@@ -598,12 +598,16 @@ function step(dt: number) {
   const wind = {east:surface.east*gust,forward:surface.forward*gust};
   const indoorDeck = player.deck>=-1 && player.deck<=2 && Number.isInteger(player.deck);
   const motion = roadMotion(previousRoad,journey,beatty);
-  const exposed = walker.exposed && !cabUI.seated && !guns.active && !struggle.active;
+  const exposed = walker.exposed && !cabUI.seated && (!guns.active || guns.active.weapon.aa) && !struggle.active;
   const strike = skyBirds.step(dt,exposed ? new T.Vector3(player.x,elevation(walker.height),player.z) : undefined,motion);
   scratched = Math.max(0,scratched-dt);
   if (strike==="call") {
     mixer?.hit(1380,.085,.7,false,0,0,.07);
     mixer?.hit(2150,.21,.65,true,.045);
+  } else if (strike==="peck") {
+    scratched=Math.max(scratched,.24);
+    mixer?.hit(2600,.18,.13,true);
+    mixer?.hit(490,.14,.09,false,.04);
   } else if (strike==="scratch") {
     scratched=.58;
     mixer?.hit(114,.22,.22);
@@ -939,7 +943,7 @@ function render() {
       : hoverLook ? "Move mouse to look · F for top down"
       : "Click to capture mouse · Drag on touch · F for top down"
     : insideFlight || custom.length ? "Follow the arrows to climb or descend"
-    : d === roofDeck ? "↑ Rail MG at bow · Rail MG midway"
+    : d === roofDeck ? "↑ Twin flak at bow · Quad AA midway"
     : d === 1 ? "Twin turrets · Both front corners"
     : d >= 2 && z >= 7.5
       ? "Roof  ↓ → ↑　·　Greenhouse  ↓ ← ↑"
