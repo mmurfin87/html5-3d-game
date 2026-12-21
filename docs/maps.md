@@ -70,3 +70,21 @@ npm run dev
 - Tests exercise split and reversed ways, clipping gaps, shared junctions, layer closure, roof coverage, street snapping, saved journeys, one-way routing, disconnected tracks and vehicle motion. When a named fixture or OSM way changes, inspect its replacement before updating the test.
 - Open the local game with `?route=beatty`. Check Region and Town streets, the truck marker, the US 95 bend, the channel east of town, Center Street, Airport Road and SR 374. Test manual steering, dev dragging, multi-turn navigation, save and reload. Check the default straight highway too.
 - If the import fails, the previous generated file remains intact. For a bad completed refresh, recover the previous generated file from version control, rerun checks and retain the failed input for diagnosis. For changes spanning the schema or save loader, revert the whole migration together. Commit the generated database alongside importer and test changes. Record new baseline counts here when selection rules change.
+
+## Runtime storage and scaling
+
+### What ships today
+
+The checked-in TypeScript data is about 682 KiB before bundling for the initial migration. It contains selected vector features and tags. The build includes this data in the application bundle. The Nevada PBF, source imagery, generated meshes, individual facade details and collision samples are absent from the shipped map. The current ground is flat. Building height or level tags describe structures, not terrain.
+
+When the Beatty route starts, [main.ts](../src/main.ts) calls `beattyDrive`. It constructs every road surface, all building meshes and every ground layer for the region. A seeded generator places rocks. The same construction pass registers obstacles. Two adjacent scene copies share geometry and materials to repeat the highway. Frustum culling saves drawing work outside the camera, but the geometry and obstacle records stay in memory. Saves reference the map through road keys and journey state. Reloading reconstructs the scenery from the installed map and generator.
+
+### Proposed US-scale design
+
+This section describes future work. There is no tile loader, terrain height dataset or nationwide routing index in this release.
+
+- **Publish data tiles.** Keep source extracts in the build archive. Publish a versioned manifest, compressed local vector features, terrain height grids from a separately licensed source if needed, and a routing graph. Use shared regional boundaries and stable feature IDs. Assign each building one owner tile and retain references in neighboring tiles. Keep shared road endpoints connected across seams.
+- **Separate navigation from rendering.** Use a coarse routing graph and simplified map layers for long trips. Fetch detailed road connectivity along the route. Planning a trip across the country should never construct the buildings along its entire length.
+- **Bound memory.** Load a neighborhood around the homeship, prefetch along its heading and build detailed meshes and collisions near the vehicle. Use lower detail at distance. Cancel stale work after a developer teleport. Do not allow motion into an area whose collisions have not loaded. Evict distant tiles and dispose unshared GPU resources. A bounded disk cache or explicitly downloaded regions can support offline travel.
+- **Make regeneration deterministic.** Derive seeds from feature IDs, world coordinates and generator version so load order cannot change scenery. Save only persistent changes such as destroyed structures or looted containers keyed by feature ID, plus world and generator versions. Migrate or flag unmatched changes when map features split or disappear.
+- **Validate before expansion.** Profile tile load latency, peak memory, frame time and cache size in dense urban areas. Test border crossings, long routes, revisits, missing tiles, cold offline starts and saves across map updates. Set budgets from those measurements before choosing tile dimensions or cache limits.
