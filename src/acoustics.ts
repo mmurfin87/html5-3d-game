@@ -1,6 +1,6 @@
 type Point = {x:number, y:number, z:number};
 export type Listener = Point & {rightX:number, rightZ:number};
-export type Threat = Point & {skitter?:boolean, delay:number, attacking:boolean, aboard:boolean, dx:number, dz:number};
+export type Threat = Point & {skitter?:boolean, climbing?:boolean, delay:number, attacking:boolean, aboard:boolean, dx:number, dz:number};
 
 // Coordinates are relative to the truck. The horizontal camera right vector
 // keeps stereo aligned with the screen even in the overhead view.

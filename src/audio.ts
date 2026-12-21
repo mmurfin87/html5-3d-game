@@ -130,6 +130,11 @@ function createMixer() {
     const clear = a.aboard || openness > 0.5;
     const level = gain * (clear ? 1 : 0.38);
     if (a.skitter) {
+      if (a.climbing) {
+        hit(470, level*.22, .31, true, 0, pan);
+        hit(2180, level*.16, .38, true, .04, pan, .075);
+        hit(1380, level*.08, .25, false, .08, pan);
+      }
       for (const delay of [0, 0.036, 0.13])
         hit(clear ? 3400 : 1150, level*0.28, 0.055, true, delay, pan, 0.002);
       if (a.attacking) hit(920, level*0.35, 0.32, true, 0.16, pan);

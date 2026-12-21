@@ -1,3 +1,4 @@
+import { tires, axles, axleHeight, tireRadius } from "./tires.ts";
 import type { Point } from "./roaming.ts";
 import { nearbyTarget } from "./roaming.ts";
 import type { approach } from "./zombieNavigation.ts";
@@ -8,7 +9,8 @@ import { rise, elevation } from "./model.ts";
 import { roadHeight } from "./exterior.ts";
 
 const ceiling = rise - 0.22;
-const edge = 5.55;
+const edge = tires[1].maxX + 0.55;
+export type Leap = {elapsed:number; startX:number; run:number; rolling:boolean};
 type Stop = Point & { door?: string };
 // Follow the wall clockwise or counterclockwise, including the projecting cab.
 const perimeter: Stop[] = [
@@ -80,6 +82,8 @@ type Crawler = ReturnType<typeof approach> & {
   surface: number;
   tuck: number;
   search?: Search;
+  leap?: Leap;
+  runTime?: number;
   wallTurn: number;
 };
 type Route = (cell: Position, target?: DeckTarget, anchor?: boolean) => Position | undefined;
@@ -97,7 +101,7 @@ function landing(stop: Stop, axis: "x"|"z") {
 // Climb outside independently of the stairs, then roll through an open door.
 // Surface angle runs from zero on asphalt through pi/2 on steel to pi overhead.
 export function climb(a: Crawler, step: number, scroll: number, player: Point | undefined,
-  range: number, target: DeckTarget | undefined, route: Route, doors?: CabDoors) {
+  range: number, target: DeckTarget | undefined, route: Route, doors?: CabDoors, dt = 1/60) {
   const side = Math.sign(a.x) || 1;
   const inward = -side * Math.PI / 2;
   function toward(x: number, y: number, z: number) {
@@ -114,16 +118,60 @@ export function climb(a: Crawler, step: number, scroll: number, player: Point | 
   }
   if (!a.aboard) {
     const prey = nearbyTarget(a.x, a.z+scroll, player, range);
-    if (!prey || prey === player || Math.abs(scroll) > 0.3) return false;
+    if (!a.leap && (!prey || prey === player)) {
+      a.runTime = 0;
+      return false;
+    }
     a.z += scroll;
     a.attacking = false;
-    // Round the front or rear before turning alongside the hull.
-    const outside = Math.abs(a.x) >= edge;
-    const x = side*edge, z = outside ? -5 : a.z;
-    a.yaw = Math.atan2(x-a.x,z-a.z);
-    if (toward(x,roadHeight,z) && z === -5) {
-      a.aboard = true;
-      a.climbing = true;
+    const speed = dt ? scroll/dt : 0;
+    const x = side*edge;
+    if (a.leap) {
+      const jump = a.leap;
+      jump.elapsed += dt;
+      const t = Math.min(1,jump.elapsed/(jump.rolling ? .62 : .48));
+      const arc = 4*t*(1-t);
+      if (jump.rolling) {
+        a.x = x + side*1.8*t;
+        a.y = roadHeight + (1-t)*(3.4+arc);
+        a.wallTurn = 0;
+        if (t===1) a.leap = undefined;
+      } else {
+        // Keep the launch velocity in world space. Acceleration can spoil the catch.
+        a.z -= jump.run*dt;
+        a.x = jump.startX + (x-jump.startX)*t;
+        a.y = roadHeight + 3.4*t + 1.22*arc;
+        if (t===1) {
+          if (Math.abs(a.z)<=7 && Math.abs(speed-jump.run)<=7) {
+            a.aboard = a.climbing = true;
+            a.leap = undefined;
+          } else {
+            jump.rolling = true;
+            jump.elapsed = 0;
+          }
+        }
+      }
+      a.yaw = inward;
+      a.surface = jump.rolling ? 0 : t*Math.PI/2;
+      a.tuck = .48*arc;
+      return true;
+    }
+    // Round the end of the chassis before turning alongside a wheel.
+    const outside = Math.abs(a.x)>=edge;
+    const axle = axles.reduce((best,z)=>Math.abs(z-a.z)<Math.abs(best-a.z)?z:best);
+    const moving = Math.abs(speed)>.25;
+    const z = !outside ? a.z : moving ? -Math.sign(speed)*6 : axle;
+    const alongside = moving && outside && Math.abs(a.x)<=edge+2.7 && Math.abs(a.z)<=8;
+    a.runTime = alongside ? (a.runTime ?? 0)+dt : 0;
+    if (alongside && a.runTime >= Math.min(.28,1.8/Math.abs(speed))) {
+      a.leap = {elapsed:0,startX:a.x,run:Math.max(-6.8,Math.min(6.8,speed)),rolling:false};
+      a.runTime = 0;
+      return true;
+    }
+    const lane = moving && outside ? side*(edge+1.65) : x;
+    a.yaw = Math.atan2(lane-a.x,z-a.z);
+    if (toward(lane,roadHeight,z) && outside && !moving) {
+      a.aboard = a.climbing = true;
       a.yaw = inward;
     }
     return true;
@@ -132,13 +180,17 @@ export function climb(a: Crawler, step: number, scroll: number, player: Point | 
   const separated = doors?.leaves.some(d=>d.name==="Cockpit" && shut(d));
   if (a.climbing) {
     if (!a.search && a.y < 0.72) {
-      toward(side*edge,0.72,-5);
+      // Pull over the tire shoulder into the recessed wheel well.
+      const shoulder = axleHeight+tireRadius;
+      const inset = Math.min(.83,Math.max(0,a.y-shoulder)*.9);
+      toward(side*(edge-inset),0.72,a.z);
       a.surface = Math.min(1,(a.y-roadHeight)/0.6)*Math.PI/2;
       a.tuck = Math.max(0,Math.min(1,a.y+0.28));
       return true;
     }
+    const nearestDoor = a.z < -2.5 ? -5 : a.z > 2.5 ? 5 : 0;
     const search: Search = a.search ??= {
-      index: perimeter.findIndex(p=>p.x*side>0 && p.z===-5),
+      index: perimeter.findIndex(p=>p.x*side>0 && p.z===nearestDoor),
       direction: side, entering:false,
     };
     const stop = perimeter[search.index];

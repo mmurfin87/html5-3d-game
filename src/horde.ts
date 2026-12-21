@@ -2,7 +2,7 @@ import { strikeDust } from "./strikeDust.ts";
 import type { Strike } from "./severe.ts";
 import { elevation } from "./model.ts";
 import { interiorStairs } from "./ship.ts";
-import { climb, roofSlope, type DeckTarget, type WallPoint, type Search } from "./skitter.ts";
+import { climb, roofSlope, type Leap, type DeckTarget, type WallPoint, type Search } from "./skitter.ts";
 import { windStep, windThreshold } from "./exposure.ts";
 import { wind, touchdown, projectile, obstacle, type Flight, type Storm } from "./tornadoPhysics.ts";
 import type { CabDoors } from "./doors.ts";
@@ -49,6 +49,8 @@ function spawn(i: number, group: Encounter) {
     search: undefined as Search | undefined,
     wallTurn: 0,
     tuck: 0,
+    leap: undefined as Leap | undefined,
+    hop: 0,
     cycle: 0,
     speed: 1.2 * (0.65 + rand() * 1.55),
     strike: 0,
@@ -155,7 +157,10 @@ export function horde(
     frame.scale(new vector(1-0.58*fold,1-0.73*fold,1-0.53*fold));
     if (a.deck===2 && a.surface===Math.PI && !a.fall)
       frame.premultiply(new T.Matrix4().makeRotationZ(-Math.sign(a.x)*Math.atan(roofSlope)));
-    frame.setPosition(a.x,a.y,a.z);
+    if (a.leap?.rolling)
+      frame.multiply(new T.Matrix4().makeRotationX(Math.PI*(-.5+2.5*a.leap.elapsed/.62)));
+    const bound = a.hop/.38;
+    frame.setPosition(a.x,a.y+3.2*bound*(1-bound),a.z);
     const shell = 0x292332, joint = 0x674339, ivory = 0xe0c398;
     const live = 1 - a.fall;
     const snap = a.strike * Math.max(0, Math.sin(a.cycle * 11)) ** 5;
@@ -537,6 +542,8 @@ export function horde(
         a.z += scroll;
         const state = wind(a, core, dt);
         if (state) {
+          a.leap = undefined;
+          a.hop = 0;
           nav.release(a);
           a.attacking = false;
           a.strike = a.dx = a.dz = 0;
@@ -564,7 +571,7 @@ export function horde(
       const x = a.x,
         z = a.z + (a.aboard ? 0 : scroll);
       const oldY = a.y;
-      const attached = a.skitter && climb(a,dt*speed*(1-0.45*a.tuck),scroll,player,range,deckPlayer,nav.ceilingRoute,doors);
+      const attached = a.skitter && climb(a,dt*speed*(1-0.45*a.tuck),scroll,player,range,deckPlayer,nav.ceilingRoute,doors,dt);
       if (!attached) nav.advance(
         a,
         dt * speed,
@@ -577,6 +584,12 @@ export function horde(
         deckPlayer?.deck ? undefined : deckPlayer,
         doors,
       );
+      if (a.skitter) {
+        // Occasionally bound during a long rush, keeping the ground navigation intact.
+        if (a.aboard || a.leap || a.attacking) a.hop = 0;
+        else if (a.cycle<dt && speed && Math.hypot(a.x-x,a.z-z)>0 && rand()<.32) a.hop = .38;
+        else a.hop = Math.max(0,a.hop-dt);
+      }
       if (windy && !a.climbing && !a.aboard) {
         const pushed = windStep(a.x-x,a.z-z,dt,gust);
         a.x = x+pushed.dx;

@@ -172,7 +172,7 @@ for (const side of [-1, 1]) test("Skitter climbs side " + side + ", hunts overhe
     tick();
     if (a.surface === Math.PI/2 && a.y <= .72) {
       wall = true;
-      assert.ok(a.centers[0].x*side > 5.55);
+      assert.ok(a.centers[0].x*side > (a.y < -.27 ? 5.55 : 4.72));
       assert.ok(a.centers[1].y > a.centers[0].y);
     }
   }
@@ -187,4 +187,42 @@ for (const side of [-1, 1]) test("Skitter climbs side " + side + ", hunts overhe
   assert.match(targets.status,/HEADSHOT/);
   for(let i=0;i<30;i++) tick();
   assert.equal(a.y,0);
+});
+
+for (const hz of [30, 120]) for (const speed of [4,-4,22]) {
+  test(`Skitter moving leap at ${speed} m\/s and ${hz} Hz`,()=>{
+    const targets = horde(new Scene(), [{x:7,z:-Math.sign(speed)*5,count:1,heading:0,skitter:true}]);
+    const a = targets.voices[0];
+    let airborne = false, tumble = false;
+    for (let i=0;i<2*hz;i++) {
+      targets.step(1/hz,speed/hz);
+      if (a.leap && a.y>-2) airborne=true;
+      if (a.leap?.rolling) tumble=true;
+    }
+    assert.ok(airborne);
+    assert.equal(tumble,speed===22);
+    assert.equal(a.aboard,speed!==22);
+    assert.equal(a.leap,undefined);
+    assert.equal(a.delay,0);
+  });
+}
+
+test("accelerating during a leap can leave the Skitter behind",()=>{
+  const targets = horde(new Scene(), [{x:-7,z:-5,count:1,heading:0,skitter:true}]);
+  const a = targets.voices[0];
+  for (let i=0;i<24;i++) targets.step(1/60,3/60);
+  assert.ok(a.leap);
+  for (let i=0;i<30;i++) targets.step(1/60,16/60);
+  assert.ok(a.leap?.rolling && !a.aboard);
+});
+
+test("occasional chase bounds lift the Skitter hitboxes then land",t=>{
+  const targets = horde(new Scene(), [{x:13,z:0,count:1,heading:0,skitter:true}]);
+  const a = targets.voices[0];
+  t.mock.method(Math,"random",()=>.1);
+  a.cycle = 2.295;
+  for (let i=0;i<12;i++) targets.step(1/60,0);
+  assert.ok(a.centers[0].y-a.y>1);
+  for (let i=0;i<14;i++) targets.step(1/60,0);
+  assert.ok(a.centers[0].y-a.y<.6 && !a.aboard);
 });
