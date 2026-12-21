@@ -412,7 +412,7 @@ for (const target of [canvas, el("mount"), el("station"), el("stand")]) {
   });
 }
 function mouseLook(e: MouseEvent) {
-  if (cabUI.twisting || !canLook()) return;
+  if (thermostat.twisting || cabUI.twisting || !canLook()) return;
   if (guns.active) guns.aim(e.movementX * 0.004, e.movementY * 0.004);
   else cabUI.view.move(e.movementX * 0.0025, e.movementY * 0.0025);
 }
@@ -443,10 +443,10 @@ function openCabinet(room?:ReturnType<typeof roomAt>) {
   electrical.show(room);
 }
 breakers.onclick = () => openCabinet();
-function thermostat() {
-  if(walkingLook() && !walker.route && !cabUI.seated)
-    return climate.target(camera,roomAt(walker.snowPosition));
-}
+const thermostat=climate.bind(canvas,camera,player,()=>{
+  if(!overview && !walker.route && !cabUI.seated && !reclining && !guns.active && !struggle.active &&
+    lab.stopStrike.hidden && !document.querySelector("dialog[open]"))return roomAt(walker.snowPosition);
+},()=>walkingLook() && (mouseLocked() || hoverLook || arsenal.armed),()=>arsenal.armed,openCabinet);
 const lever = document.querySelector<HTMLButtonElement>("#lever")!;
 function lightSwitch() {
   if(walkingLook() && !walker.route && player.deck===1 && !cabUI.seated)
@@ -469,8 +469,7 @@ function useLever() {
   if(reclining){standUp();return true;}
   const rocker=lightSwitch();
   if(rocker){rocker.toggle();return true;}
-  const zone=thermostat();
-  if(zone) {openCabinet(zone);return true;}
+  if(thermostat.use())return true;
   const aim = walkingLook() && inEngineering() ? boards.target(camera) : undefined;
   if (!aim) {
     const seat=loungeSeat();
@@ -892,15 +891,15 @@ function render() {
   cockpit.update(journey, cabUI.update(compactControls.matches));
   boards.root.visible = below || !!frontFlight;
   const aim = boards.root.visible ? boards.update(camera, walkingLook() && inEngineering()) : undefined;
-  climate.update(levels);
-  const zone=thermostat();
+  climate.update(levels,!eyes && !outside);
+  const zone=thermostat.refresh();
   const rocker=lightSwitch();
   const sofa=loungeSeat();
   lever.hidden = !aim && !zone && !rocker && !sofa && !reclining;
   lever.classList.toggle("sofa",!!reclining || (!!sofa&&!rocker&&!zone&&!aim));
   if(sofa)setText(lever,sofa.deck===2?"E · Recline under the stars":"E · Recline on sofa");
   if(rocker)setText(lever,"E · "+rocker.label+" · "+(rocker.selected()?"Off":"On"));
-  if(zone)setText(lever,"E · "+zone+" thermostat");
+  if(zone)setText(lever,"E · "+zone);
   setText(breakers, aim || zone ? "Diagnostics" : "Electrical · E");
   if (aim) {
     const op = journey.trips[aim.id] ? "Reset" : journey.circuits[aim.id] ? "Isolate" : "Connect";

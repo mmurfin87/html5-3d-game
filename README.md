@@ -66,7 +66,9 @@ Engineering shows stored energy, solar generation, live demand and estimated gam
 
 **Room temperatures**
 
-Read the temperature beside your location or check all five rooms in Engineering. Storage is the main Cockpit deck behind the cab. Sun warms the glass, driving warms Engineering and open windows and doors let heat escape. The insulated Habitat cools slowly. The greenhouse can get hot in sunlight and cool rapidly after sunset. These are passive temperatures until heating and cooling equipment arrives in Stage 7E.
+Read the temperature beside your location or check all five rooms in Engineering. Storage is the main Cockpit deck behind the cab. Sun warms the glass, driving warms Engineering and open windows and doors let heat escape. The insulated Habitat cools slowly. The greenhouse can get hot in sunlight and cool rapidly after sunset.
+
+Each room has a wall thermostat. Turn **TEMP** to set 5–30°C and **MODE** to select Auto, Heat, Cool or Off. Drag with a mouse or touch, or tap or press **E** to step through settings. Flip **VENT** to open or close the room vent. Select the display for full controls and diagnostics. With a weapon equipped, aim at a control and press **E**.
 
 Watch the window edges frost over in freezing weather and thaw in sunlight. Below 7°C you can see your breath unless reduced motion is enabled. Temperatures and frost persist across saves.
 
