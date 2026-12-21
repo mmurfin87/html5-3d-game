@@ -11,15 +11,20 @@
 7. Terrain may use regular grids. Share border heights, include neighbors for normals and stitch resolution changes. Physics and roads must keep a stable elevation and triangle interpolation when visual detail changes.
 8. Give buildings and structures stable identities. Preserve shared topology for large polygon subdivisions. Seed procedural scenery by world coordinates and feature identity. Persist gameplay edits separately from cached tiles.
 
-## Implemented road surface prototype
+## Streamed roads
 
 Run `npm run dev` with Node 24. The dev and build hooks generate static files from the checked-in Orlando export. No remote map service is required. Open `/?route=orlando&start=interchange&stream=1`. Try `start=offramp` and `start=onramp` for the semi. Remove `stream=1` for the resident comparison.
 
-- `maps/orlando/manifest.json` contains the road snapshot hash, tile size in metres and occupied keys. Absent keys are empty. The origin is the first main route node. X increases east and Z south using the route projection. Keys are floor indices joined by an underscore.
-- `maps/orlando/{version}/{x}_{z}.json` contains `{version, edges, scenery}`. Each entry is `[roadIndex, ordinal, start, end]`. Each endpoint is `[nodeId, longitude, latitude]`. The source is © OpenStreetMap contributors under ODbL. See [map provenance](maps.md).
-- The client requests a 7 × 7 window of 512 m tiles, validates endpoint pairs against the resident graph and batches each edge under one owner. Entering a new cell fetches missing tiles only. Geometry uses the full route spline and the original bridge tessellation. Each deck strip belongs to the edge containing its arc midpoint. Removed batches release GPU resources.
-- Inspect browser Network requests for the manifest and versioned JSON. On failure the last successful window remains and requests retry after two seconds. A cold failure or driving past the loaded area can leave pavement missing. There is no driving interlock yet.
-- Road surfaces, buildings, vegetation, land cover and USGS detail stream together. The routing graph and bridge fixtures remain resident. Independent routing, persistent caching and background mesh construction remain future work.
+- `manifest.json` under `maps/orlando/` lists the snapshot, tile and routing page keys, projection origin, starts, road names, lengths, save identifiers, coarse chart lines and waterways. The chart supports distant destination selection. It lacks the junction graph and exact road controls. X increases east and Z south. Keys are floor indices joined by an underscore.
+- Each `{version}/{x}_{z}.json` carries roads and scenery. Road entries start with the exported road index, edge ordinal and two complete endpoints in [node ID, longitude, latitude] order. Extra controls, arc distances, road attributes and local bridge data reproduce the original curves, markings and deck heights even in isolation. The source is © OpenStreetMap contributors under ODbL. See [map provenance](maps.md).
+- The client requests a 7 × 7 window of 512 m tiles, checks shared endpoints and assembles continuous runs of unique edges. Each deck strip belongs to the edge containing its arc midpoint. The window supplies driving geometry, junctions and bridge fixtures. Only missing tiles are fetched on moves. Departing batches release GPU resources.
+- Failed requests retain the previous window and retry after two seconds. Driving waits for initial publication and pauses beyond 2.5 tile widths on either axis from the published center.
+
+### Pathfinding beyond the window
+
+The local planner follows connected edges through shared OSM node IDs and respects one-way travel. If it cannot complete a trip, the static server supplies 4,096 m routing pages at `{version}/route_{x}_{z}.json`. Search starts with the rectangle between endpoints and expands in rings until a route connects. The client keeps the itinerary and releases the temporary graph. A disconnected search can fetch every page. The first connected search area may exclude a shorter detour.
+
+These pages cover one Orlando extract. For separate regions, a server could index directed connections between extracts by stable source IDs, search a coarse graph of those crossings and refine each leg using detailed roads. It would need connected coverage between regions, turn restrictions and vehicle clearance data. Return ordered edges and maneuvers so the client can prefetch the next corridor while driving.
 
 Run `node --test test/roadTiles.mjs` to check coverage, stale loads, ownership during I-4 travel and byte-level triangle positions with material colors against the resident USGS-draped interchange.
 
@@ -46,6 +51,6 @@ For verification, watch Network for local base blocks and numbered terrain tiles
 
 The simulator generator uses the existing Orlando route and building models to calculate collision-free tree positions in the original seeded order. Each 512 m file includes every building, tree and land-cover feature whose bounds touch the tile. Complete rings retain their geographic coordinates. Trees carry the original map-space center and height. Keys use building IDs, snapshot-local layer indices or the side and sample number of a tree. One active tile owns each key. Moving ownership replaces the complete batch and releases its old buffers. Building footprints are indexed from the live batches while bridge clearance spans stay registered separately.
 
-Request terrain for the complete polygon bounds before creating meshes. At publication, position signs and piers using their original offsets plus the current ground height. The chart uses a resident road network and overview waterways from `network.json`. Its three detailed sheets load their own outlines on demand. The full Orlando scenery module is only needed for the build and resident comparison.
+Request terrain for the complete polygon bounds before creating meshes. At publication, position signs and piers using their original offsets plus the current ground height. The chart uses the manifest overview. Its three detailed sheets load their own outlines on demand. The full Orlando scenery module is only needed for the build and resident comparison.
 
 The I-4 interchange window contains water polygons but no building or tree samples in this export. Check street geometry there, then use Kissimmee and downtown Orlando for the building and vegetation crossing tests. The scenery window extends three tiles in each direction, so distant buildings can appear as the window advances.

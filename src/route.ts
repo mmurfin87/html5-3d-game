@@ -1,9 +1,12 @@
+import {pageRoute} from "./pageRoute.ts";
+import {WindowCurve,edgeRuns,splineRun} from "./edgeCurve.ts";
+import {size as tileSize,type Tile} from "./roadTiles.ts";
 import {articulate,maxBend} from "./trailer.ts";
 import {mapMetres} from "./worldScale.ts";
-import {profiles,halfWidth} from "./interchange.ts";
-import {network,straightPlan,type Itinerary,type Stop} from "./planner.ts";
+import {gradeProfile,profiles,halfWidth} from "./interchange.ts";
+import {localNetwork,network,straightPlan,type Itinerary,type Stop} from "./planner.ts";
 import * as T from "three";
-import {mainWay,spurWay,streets,buildings,layers,mainName,spurName,city} from "./region.ts";
+import {atlas,mainWay,spurWay,streets,buildings,layers,mainName,spurName,city} from "./region.ts";
 
 // Local east / south coordinates in the game's 1.8 metre units.
 type Point = [string, number, number];
@@ -12,13 +15,19 @@ const scale = 111195 / 1.8;
 export function project([,x,y]: Point) {
   return new T.Vector3((x-lon)*scale*Math.cos(lat*Math.PI/180), 0, (lat-y)*scale);
 }
-function path(points: Point[]) {
+function path(points: Point[],index:number):T.CatmullRomCurve3 {
+  if(atlas){
+    const {line,length}=atlas.chart[index];
+    const curve=new WindowCurve(line.map(([x,z])=>new T.Vector3(x/2,0,z/2)));
+    curve.distance=length;
+    return curve;
+  }
   const curve = new T.CatmullRomCurve3(points.map(project));
   curve.arcLengthDivisions = points.length * 80;
   return curve;
 }
-export const mainRoad = path(mainWay.points);
-export const branch = path(spurWay.points);
+export const mainRoad = path(mainWay.points,0);
+export const branch = path(spurWay.points,1);
 export const terrain=layers.map(({points,kind,tags})=>({
   kind,tags,points:points.map(([x,y])=>project(["",x,y]))
 }));
@@ -46,7 +55,7 @@ function junctionDistance() {
   }
   return high*length;
 }
-export const junction=junctionDistance();
+export const junction=atlas?.junction??junctionDistance();
 export const turnLead=26;
 export const turnCutoff=2;
 export function roadLabel(j:Journey,beatty:boolean) {
@@ -103,12 +112,12 @@ export function viewAt(distance:number, airportRoad=false, alignment:Alignment={
 // Project onto a road only to identify pavement and provide a reference for
 // the map and autopilot. Retain both residual coordinates, including at ends.
 export const roads=[mainWay,spurWay,...streets].map((way,index)=>{
-  const curve=index===0 ? mainRoad : index===1 ? branch : path(way.points);
+  const curve=index===0 ? mainRoad : index===1 ? branch : path(way.points,index);
   const kind=way.tags.highway;
   const width=city ? (index===0 ? 12 : kind==="motorway" ? 10 : kind==="motorway_link" ? 6 : kind==="residential" ? 7 : 9) : index===0 ? 21 : kind==="track" ? 10 : kind==="service" ? 11 : ["primary","secondary"].includes(kind) ? 17 : 15;
   const name=index===0 ? mainName : way.tags.name || (kind.endsWith("_link") ? "Ramp" : kind==="track" ? "Dirt track" : "Service road");
-  const samples=curve.getSpacedPoints(Math.max(2,Math.ceil(curve.getLength()/3)));
-  const key=!city && index===0 ? "us95" : !city && index===1 ? "airport" : way.id+"@"+way.points[0][0]+"@"+way.points[way.points.length-1][0];
+  const samples=atlas ? curve.points : curve.getSpacedPoints(Math.max(2,Math.ceil(curve.getLength()/3)));
+  const key=atlas ? atlas.chart[index].key : !city && index===0 ? "us95" : !city && index===1 ? "airport" : way.id+"@"+way.points[0][0]+"@"+way.points[way.points.length-1][0];
   return {curve,index,key,way,kind,width,name,samples,bounds:new T.Box3().setFromPoints(samples)};
 });
 export const grades=profiles(roads);
@@ -117,12 +126,13 @@ export function pavementLift(index:number,distance:number){
 }
 // Dense towns query the pavement tens of thousands of times while placing
 // buildings. Include every sampled segment within 24 units of a grid cell.
-type Segment={road:typeof roads[number]; i:number};
+type Segment={road:typeof roads[number]; a:T.Vector3;b:T.Vector3;i:number;count:number};
 const nearby=new Map<string,Segment[]>();
 const cell=(value:number)=>Math.floor(value/32);
-if(city) for(const road of roads) for(let i=1;i<road.samples.length;i++){
-  const a=road.samples[i-1],b=road.samples[i];
-  const segment={road,i};
+if(city && !atlas) for(const road of roads) for(let i=1;i<road.samples.length;i++)
+  indexSegment({road,a:road.samples[i-1],b:road.samples[i],i,count:road.samples.length-1});
+function indexSegment(segment:Segment){
+  const {a,b}=segment;
   for(let x=cell(Math.min(a.x,b.x)-24);x<=cell(Math.max(a.x,b.x)+24);x++)
     for(let z=cell(Math.min(a.z,b.z)-24);z<=cell(Math.max(a.z,b.z)+24);z++){
       const key=x+","+z;
@@ -132,13 +142,12 @@ if(city) for(const road of roads) for(let i=1;i<road.samples.length;i++){
 }
 function localRoad(p:T.Vector3,current:number,lift?:number) {
   let best=Infinity,index=0,t=0;
-  for(const {road,i} of nearby.get(cell(p.x)+","+cell(p.z))??[]) {
-    const {samples}=road;
-    const a=samples[i-1],b=samples[i],x=b.x-a.x,z=b.z-a.z;
+  for(const {road,i,a,b,count} of nearby.get(cell(p.x)+","+cell(p.z))??[]) {
+    const x=b.x-a.x,z=b.z-a.z;
     const f=T.MathUtils.clamp(((p.x-a.x)*x+(p.z-a.z)*z)/(x*x+z*z||1),0,1);
     const gap=Math.sqrt((p.x-a.x-f*x)**2+(p.z-a.z-f*z)**2)-(road.index===current?.3:0);
-    if(lift!==undefined && Math.abs(pavementLift(road.index,(i-1+f)/(samples.length-1)*road.curve.getLength())-lift)>.7) continue;
-    if(gap<best-1e-8) {best=gap;index=road.index;t=(i-1+f)/(samples.length-1);}
+    if(lift!==undefined && Math.abs(pavementLift(road.index,(i-1+f)/count*road.curve.getLength())-lift)>.7) continue;
+    if(gap<best-1e-8) {best=gap;index=road.index;t=(i-1+f)/count;}
   }
   return {index,t,gap:best+(index===current?.3:0)};
 }
@@ -235,7 +244,39 @@ function poseAt(j:Journey,distance:number,beatty:boolean) {
   return {p:new T.Vector3().setFromMatrixPosition(pose),heading:Math.atan2(-pose.elements[8],pose.elements[10])};
 }
 
-export const planRoute=network([mainWay,spurWay,...streets],roads);
+export let planRoute=atlas ? localNetwork([],roads) : network([mainWay,spurWay,...streets],roads);
+const installed=new Set<WindowCurve>();
+let loadedCenter:{east:number;south:number}|undefined;
+export function installRoads(tiles:Map<string,Tile>,east:number,south:number){
+  if(!atlas) return;
+  const runs=edgeRuns([...tiles.values()].flatMap(tile=>tile.edges));
+  for(const curve of installed) curve.runs=[];
+  installed.clear();
+  grades.clear();
+  nearby.clear();
+  loadedCenter={east,south};
+  for(const tile of tiles.values()){
+    for(const [id,profile] of Object.entries(tile.profiles)) grades.set(Number(id),gradeProfile(profile));
+    for(const [id,attributes] of Object.entries(tile.attributes)) Object.assign(roads[Number(id)],attributes);
+  }
+  for(const edges of runs){
+    const road=roads[edges[0][0]],curve=road.curve as WindowCurve;
+    const run=splineRun(edges,project);
+    curve.runs.push(run);
+    installed.add(curve);
+    // Keep the same sampling phase used by the resident road's spatial index.
+    const count=Math.max(2,Math.ceil(curve.distance/3));
+    const start=Math.floor(run.from/curve.distance*count);
+    const end=Math.min(count,Math.ceil(run.end/curve.distance*count));
+    let a=curve.getPointAt(start/count);
+    for(let i=start+1;i<=end;i++){
+      const b=curve.getPointAt(i/count);
+      indexSegment({road,a,b,i,count});
+      a=b;
+    }
+  }
+  planRoute=localNetwork(runs,roads);
+}
 const straightLength=5000/1.8;
 type Guidance={
   plan:Itinerary;
@@ -255,16 +296,51 @@ function routeStart(j:Journey,beatty:boolean) {
   return {road,at:T.MathUtils.clamp(at,0,roads[road].curve.getLength())};
 }
 
+const searches=new WeakMap<Journey,AbortController>();
+const restoring=new WeakMap<Journey,Stop>();
+export function restoreDestination(j:Journey,loaded:Promise<void>){
+  if(!atlas || !j.destinationBeatty || j.destinationRoad<0 || j.arrived) return;
+  const goal={road:j.destinationRoad,at:j.destinationAt};
+  restoring.set(j,goal);
+  void loaded.then(()=>{
+    if(restoring.get(j)===goal) return requestDestination(j,true,goal);
+  }).catch(error=>{
+    if(restoring.get(j)===goal) console.warn("Saved route unavailable",error);
+  }).finally(()=>{
+    if(restoring.get(j)===goal) restoring.delete(j);
+  });
+}
 export function clearRoute(j:Journey) {
+  searches.get(j)?.abort();
+  searches.delete(j);
+  restoring.delete(j);
   guidance.delete(j);
   j.destinationRoad=-1;
   j.destinationAt=0;
   j.arrived=false;
 }
 
-export function selectDestination(j:Journey,beatty:boolean,goal:Stop) {
+export async function requestDestination(j:Journey,beatty:boolean,goal:Stop){
+  searches.get(j)?.abort();
+  const local=selectDestination(j,beatty,goal);
+  if(local || !atlas || !beatty) return local;
+  const search=new AbortController();
+  searches.set(j,search);
+  try{
+    const start=routeStart(j,true);
+    const plan=await pageRoute(atlas,roads,project,start,goal,search.signal);
+    if(search.signal.aborted || !plan) return;
+    const current=routeStart(j,true);
+    if(current.road!==start.road || Math.abs(current.at-start.at)>1) throw Error("Start moved during search");
+    return selectDestination(j,true,goal,plan);
+  }finally{
+    if(searches.get(j)===search) searches.delete(j);
+  }
+}
+
+export function selectDestination(j:Journey,beatty:boolean,goal:Stop,prepared?:Itinerary) {
   const start=routeStart(j,beatty);
-  const plan=beatty ? planRoute(start,goal) : straightPlan(start.at,goal.at,j.lateral);
+  const plan=prepared??(beatty ? planRoute(start,goal) : straightPlan(start.at,goal.at,j.lateral));
   if(!plan) return;
   const pose=poseAt(j,j.distance,beatty);
   if(!beatty) pose.p.z=-start.at;
@@ -291,6 +367,7 @@ export function activeRoute(j:Journey,beatty:boolean) {
 
 export function routeSpeed(j:Journey,beatty:boolean) {
   if(!j.autopilot || j.destinationRoad<0) return Infinity;
+  if(restoring.has(j)) return 0;
   const state=activeRoute(j,beatty);
   if(!state) {j.command("stop"); return 0;}
   const left=state.plan.total-state.progress;
@@ -357,6 +434,14 @@ export function driveStep(j:Journey,previous:number,beatty:boolean,obstacles?:im
   const travel=j.distance-previous;
   if(!travel) return 0;
   j.distance=previous;
+  // Keep one tile of margin for the trailer and road furniture while a
+  // replacement window is delayed. Do not drive on the coarse chart.
+  const ground=atlas?poseAt(j,previous,beatty).p:undefined;
+  if(ground && (restoring.has(j) || !loadedCenter ||
+    Math.max(Math.abs(ground.x*mapMetres-loadedCenter.east),Math.abs(ground.z*mapMetres-loadedCenter.south))>tileSize*2.5)){
+    j.odometer=Math.max(0,j.odometer-Math.abs(travel));
+    return 0;
+  }
   const sign=j.reversed ? -1 : 1;
   if(j.autopilot && !onRoad(j,beatty)) {
     j.odometer=Math.max(0,j.odometer-Math.abs(travel));
@@ -458,6 +543,7 @@ export function roadMotion(previous:ReturnType<typeof roadFrame>, j:Journey, bea
 }
 
 export function floridaEntry(start:string) {
+  if(atlas) return atlas.starts[start];
   if(start==="downtown") return {street:0,distance:length-975};
   if(start==="interchange"){
     const road=roads.find(r=>r.name==="I-4 E")!;
@@ -482,6 +568,7 @@ export function floridaEntry(start:string) {
 // Anchor the two demonstration drives to ramp nodes, independent of the
 // order in which ways appear in the next Orlando extract.
 export function rampDrive(start:string){
+  if(atlas) return atlas.starts[start];
   const exit=start==="offramp";
   const ramp=roads.find(r=>r.way.id===(exit?"710290090":"603480680"))!;
   const merge=roads.find(r=>r.way.id===(exit?"975286324":"603480678"))!;

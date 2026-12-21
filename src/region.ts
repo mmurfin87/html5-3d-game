@@ -11,12 +11,23 @@ export const city = region==="orlando" || region==="breckenridge";
 export const place = region==="orlando" ? "Kissimmee → Orlando, FL" :
   region==="breckenridge" ? "Breckenridge, CO" : "Beatty, NV";
 export const streaming=region==="orlando" && new URLSearchParams(globalThis.location?.search).get("stream")==="1";
-async function network(){
-  const response=await fetch("./maps/orlando/network.json");
-  if(!response.ok) throw Error("Orlando network unavailable");
+type Start={street:number;distance:number};
+export type Atlas={version:string;size:number;keys:string[];origin:[string,number,number];junction:number;
+  chart:{key:string;name:string;kind:string;length:number;line:[number,number][]}[];
+  starts:Record<string,Start & {goal:{road:number;at:number}}>;routing:string[];layers:typeof import("./beatty.ts").layers};
+async function readAtlas():Promise<Atlas>{
+  const response=await fetch("./maps/orlando/manifest.json");
+  if(!response.ok) throw Error("Orlando map directory unavailable");
   return response.json();
 }
-const data:typeof import("./beatty.ts") = streaming ? await network() : region==="orlando" ? await import("./orlando.ts")
+export const atlas=streaming?await readAtlas():undefined;
+function chartData(data:Atlas){
+  const [us95,airportRoad,...streets]=data.chart.map(({key,name,kind})=>({
+    id:key.split("@")[0],tags:{name,highway:kind},points:[data.origin]
+  }));
+  return {us95,airportRoad,streets,buildings:[],layers:data.layers};
+}
+const data:typeof import("./beatty.ts") = atlas ? chartData(atlas) : region==="orlando" ? await import("./orlando.ts")
   : region==="breckenridge" ? await import("./breckenridge.ts") : await import("./beatty.ts");
 export const {us95:mainWay,airportRoad:spurWay,streets,buildings,layers}=data;
 export const mainName=city ? mainWay.tags.name : "US 95";

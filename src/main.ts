@@ -17,7 +17,7 @@ import { switchboard } from "./switchboard.ts";
 import {Obstacles} from "./obstacles.ts";
 import {highwayTileLength} from "./exterior.ts";
 import { modes } from "./doors.ts";
-import {rampDrive,selectDestination,laneCenter,floridaEntry,driveStep,routeSpeed,clearRoute,roadFrame,roadMotion} from "./route.ts";
+import {rampDrive,restoreDestination,selectDestination,laneCenter,floridaEntry,driveStep,routeSpeed,clearRoute,roadFrame,roadMotion} from "./route.ts";
 import { Struggle } from "./struggle.ts";
 import { grabView } from "./grabView.ts";
 import { beattyDrive } from "./beattyDrive.ts";
@@ -1333,6 +1333,7 @@ function applyLayout(plan:Layout){
     parent.add(next);
   }
 }
+if(mappedRoad?.preload) await mappedRoad.preload(journey);
 const startVehicle=demo ? "semi" : new URLSearchParams(location.search).get("vehicle");
 if(startVehicle==="van" || startVehicle==="semi"){
   applyLayout(startVehicle==="semi" ? semiLayout() : camperVan());
@@ -1355,6 +1356,7 @@ const management=menu(new LocalStore(),walker,
       clearRoute(journey);
       journey.command("stop");
     }
+    if(mappedRoad?.preload) restoreDestination(journey,mappedRoad.preload(journey));
     if (!beatty) Object.assign(journey,{airportRoad:false,street:0,turnStart:0,spurOrigin:0,longitudinal:0});
     weather.flushSnow();
     weather.clearBoltTails();
@@ -1404,10 +1406,7 @@ Object.assign(window,{
   }
 });
 document.addEventListener("visibilitychange",()=>stats.pause());
-if(mappedRoad?.preload){
-  await mappedRoad.preload(journey);
-  last=performance.now();
-}
+last=performance.now();
 renderer.setAnimationLoop((now) => {
   if ((mouseLocked() || hoverLook) && !canLook()) releaseMouse();
   if(management.open){stats.pause();last=now;carry=0;return;}

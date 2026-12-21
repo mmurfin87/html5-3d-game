@@ -1,6 +1,6 @@
 import {buildings,streaming,city,floridaStart,region as mapId,place as mapName,mainWay} from "./region.ts";
 import * as T from "three";
-import { project,activeRoute,clearRoute,selectDestination,onRoad,terrain,blocks, roads, closestRoad, viewAt, length, type Alignment } from "./route.ts";
+import { project,activeRoute,clearRoute,requestDestination,onRoad,terrain,blocks, roads, closestRoad, viewAt, length, type Alignment } from "./route.ts";
 import type { Journey } from "./power.ts";
 
 // North points right on the landscape paper. East points down.
@@ -109,13 +109,15 @@ function editor(canvas:HTMLCanvasElement,beatty:boolean,getSheet:()=>Sheet) {
     else if(!journey.stepsUp) journey.toggleSteps();
     else if(activeRoute(journey,beatty)) journey.command("nav");
   };
+  let selection=0;
   clear.onclick=()=>{
+    selection++;
     if(!journey) return;
     if(journey.autopilot) journey.command("stop");
     clearRoute(journey);
     message="";
   };
-  canvas.onclick=e=>{
+  canvas.onclick=async e=>{
     if(toggle.checked || !journey || drag) return;
     const p=point(e);
     const target=snap(p.x,p.y,journey.distance,beatty,getSheet());
@@ -125,8 +127,14 @@ function editor(canvas:HTMLCanvasElement,beatty:boolean,getSheet:()=>Sheet) {
       message="Drive onto a road before planning a route.";
       return;
     }
-    const plan=selectDestination(journey,beatty,{road,at});
-    message=plan ? "" : "No connected route. Previous selection unchanged.";
+    const ticket=++selection;
+    message="Finding route…";
+    try{
+      const plan=await requestDestination(journey,beatty,{road,at});
+      if(ticket===selection) message=plan ? "" : "No connected route. Previous selection unchanged.";
+    }catch{
+      if(ticket===selection) message="Route unavailable. Try again when stopped.";
+    }
   };
   function reset() {
     message="";

@@ -1,3 +1,4 @@
+import {packets} from "./edge-packets.mjs";
 import {sceneryTiles} from "./scenery-tiles.mjs";
 import {publishElevation} from "./elevation-tiles.mjs";
 import {mkdir,writeFile} from "node:fs/promises";
@@ -24,7 +25,8 @@ if(import.meta.main){
   globalThis.location={search:"?route=orlando"};
   const tiles=roadTiles(),scenery=await sceneryTiles();
   for(const key of scenery.keys()) if(!tiles.has(key)) tiles.set(key,[]);
-  const version=createHash("sha256").update(JSON.stringify([size,us95,airportRoad,streets,[...scenery]])).digest("hex").slice(0,16);
+  const {payload,pages,chart,starts,junction}=await packets(tiles);
+  const version=createHash("sha256").update("edge-v3").update(JSON.stringify([size,us95,airportRoad,streets,[...scenery]])).digest("hex").slice(0,16);
   const dir="public/maps/orlando";
   await publishElevation(dir);
   await mkdir(dir+"/"+version,{recursive:true});
@@ -37,10 +39,12 @@ if(import.meta.main){
     const ground=layers.filter(l=>l.kind==="waterway"||chart(l.points));
     await writeFile(dir+"/chart-"+(i+1)+".json",JSON.stringify({outlines,ground}));
   }
-  await writeFile(dir+"/network.json",JSON.stringify({us95,airportRoad,streets,buildings:[],
-    layers:layers.filter(l=>l.kind==="waterway")}));
-  for(const [key,edges] of tiles)
-    await writeFile(dir+"/"+version+"/"+key+".json",JSON.stringify({version,edges,scenery:scenery.get(key)??[]}));
-  await writeFile(dir+"/manifest.json",JSON.stringify({version,size,keys:[...tiles.keys()]}));
+  for(const [key,page] of pages)
+    await writeFile(dir+"/"+version+"/route_"+key+".json",JSON.stringify([...page.values()]));
+  for(const [key,packet] of payload)
+    await writeFile(dir+"/"+version+"/"+key+".json",JSON.stringify({version,...packet,scenery:scenery.get(key)??[]}));
+  const origin=us95.points[0];
+  await writeFile(dir+"/manifest.json",JSON.stringify({version,size,keys:[...tiles.keys()],origin,chart,starts,junction,
+    routing:[...pages.keys()],layers:layers.filter(l=>l.kind==="waterway")}));
   console.log(tiles.size,"Orlando road tiles",version);
 }

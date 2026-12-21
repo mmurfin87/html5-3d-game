@@ -25,25 +25,36 @@ function add(graph:Graph,a:Link,b:Link,road:number) {
 }
 
 export function network(ways:Way[], roads:Road[]) {
-  const nodes=ways.map((way,i)=>stations(way,roads[i]));
+  return routes(ways.map((way,road)=>({list:stations(way,roads[road]),road,direction:way.tags.oneway})),roads);
+}
+
+type Prepare=(ids:Set<number>)=>void;
+export function localNetwork(runs:import("./edgeCurve.ts").Segment[][],roads:Road[],prepare?:Prepare){
+  return routes(runs.map(run=>{
+    const [road,,a,,meta]=run[0];
+    return {road,direction:meta.direction,list:[{id:a[0],at:meta.from},...run.map(e=>({id:e[3][0],at:e[4].end}))]};
+  }),roads,prepare);
+}
+
+function routes(nodes:{road:number;list:Link[];direction?:string}[],roads:Road[],prepare?:Prepare){
   return (start:Stop,goal:Stop)=>{
     // Insert the two exact road positions as temporary nodes. Shared OSM
     // node IDs are the only places the search can switch streets.
     const graph:Graph=new Map();
-    nodes.forEach((list,road)=>{
+    nodes.forEach(({list,road,direction})=>{
       let links=list;
       if(road===start.road || road===goal.road) {
         links=list.slice();
-        if(road===start.road) links.push({id:"start",at:start.at});
-        if(road===goal.road) links.push({id:"goal",at:goal.at});
+        const covers=(at:number)=>at>=list[0].at && at<=list.at(-1)!.at;
+        if(road===start.road && covers(start.at)) links.push({id:"start",at:start.at});
+        if(road===goal.road && covers(goal.at)) links.push({id:"goal",at:goal.at});
         links.sort((a,b)=>a.at-b.at);
       }
-      const direction=ways[road].tags.oneway;
       for(let i=1;i<links.length;i++) {
         const a=links[i-1], b=links[i];
         const same=b.at-a.at<1e-7;
         if(same || direction!=="-1") add(graph,a,b,road);
-        if(same || !["yes","1","true"].includes(direction)) add(graph,b,a,road);
+        if(same || !["yes","1","true"].includes(direction??"")) add(graph,b,a,road);
       }
     });
     const costs=new Map([["start",0]]);
@@ -79,6 +90,7 @@ export function network(ways:Way[], roads:Road[]) {
         last.end=edge.end;
       else legs.push({...edge});
     }
+    prepare?.(new Set([goal.road,...legs.map(l=>l.road)]));
     return itinerary(legs,roads,goal);
   };
 }

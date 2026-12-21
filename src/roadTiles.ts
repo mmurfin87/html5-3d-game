@@ -1,12 +1,19 @@
 import {mapMetres} from "./worldScale.ts";
 
 export type NodePoint=[string,number,number];
-export type Edge=[number,number,NodePoint,NodePoint];
+export type Edge=[number,number,NodePoint,NodePoint,import("./edgeCurve.ts").Context?];
 export type Feature={key:string} & (
   {building:typeof import("./orlando.ts").buildings[number]} |
   {layer:typeof import("./orlando.ts").layers[number]} |
   {tree:[number,number,number]});
-export type Tile={version:string,edges:Edge[],scenery:Feature[]};
+export type Tile={
+  version:string;
+  edges:import("./edgeCurve.ts").Segment[];
+  attributes:Record<number,{key:string;kind:string;name:string;width:number}>;
+  scenery:Feature[];
+  profiles:Record<number,import("./interchange.ts").GradeData>;
+  fixtures:import("./interchange.ts").Fixture[];
+};
 
 // Stable window order gives each complete footprint one rendering owner.
 export function featureGroups(tiles:Map<string,Tile>){

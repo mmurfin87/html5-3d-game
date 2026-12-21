@@ -2,7 +2,7 @@ import {featureGroups,type Feature,type Tile} from "./roadTiles.ts";
 import {streamRoads,type Ranges} from "./streamRoads.ts";
 import {horizontalScale,verticalScale} from "./worldScale.ts";
 import {grades,pavementLift} from "./route.ts";
-import {interchange} from "./interchange.ts";
+import {interchange,placeFixture} from "./interchange.ts";
 import {region,city,place,streaming} from "./region.ts";
 import {drape,type Land} from "./relief.ts";
 import {buildingModel,townBuildings} from "./architecture.ts";
@@ -254,10 +254,8 @@ export function beattyDrive(scene: T.Scene, obstacles:Obstacles, land?:Land) {
     ground.position.y=-4.5;
     scene.add(ground);
   }
-  const fixtures=new T.Group();
-  if(grades.size) interchange(streaming?fixtures:world,roads,grades,streaming?()=>0:height,obstacles,streaming?"fixtures":"all");
-  const offsets=fixtures.children.map(child=>child.position.y);
-  if(streaming) world.add(fixtures);
+  if(grades.size && !streaming) interchange(world,roads,grades,height,obstacles);
+  const fixtures=new Map<string,T.Group>();
   const sceneryWindow=streaming?sceneryRenderer(world,obstacles,height,placeSurfaces):undefined;
   const stream=streaming?streamRoads(world,ranges=>{
     const surfaces=new T.Group(),group=new T.Group();
@@ -266,7 +264,22 @@ export function beattyDrive(scene: T.Scene, obstacles:Obstacles, land?:Land) {
     interchange(group,roads,grades,height,obstacles,ranges);
     return group;
   },land,tiles=>{
-    fixtures.children.forEach(({position:p},i)=>{p.y=offsets[i]+height(p.x,p.z);});
+    obstacles.clearSpans();
+    for(const [key,group] of fixtures) if(!tiles.has(key)){
+      world.remove(group);
+      group.traverse(m=>{
+        if(m instanceof T.Mesh){m.geometry.dispose();m.material.map?.dispose();m.material.dispose();}
+      });
+      fixtures.delete(key);
+    }
+    for(const [key,tile] of tiles){
+      const existing=fixtures.get(key),group=existing??new T.Group();
+      for(const f of tile.fixtures){
+        if(f.type==="span" || !existing) placeFixture(group,obstacles,height,f);
+        else if(f.type==="pier") obstacles.span(f.x,f.z,f.angle,.6,0,f.lift);
+      }
+      if(!existing){fixtures.set(key,group);world.add(group);}
+    }
     sceneryWindow!(tiles);
   }):undefined;
   scene.add(world);

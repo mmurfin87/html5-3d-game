@@ -30,6 +30,7 @@ export class Obstacles {
     this.vehicleReach=(camper ? camperSize.length/2-camperSize.width/2 : 6)/horizontal;
   }
   private spans:{x:number;z:number;cos:number;sin:number;half:number;base:number;top:number}[]=[];
+  clearSpans(){this.spans.length=0;}
   span(x:number,z:number,angle:number,half:number,base:number,top:number){
     this.spans.push({x,z,cos:Math.cos(angle),sin:Math.sin(angle),half,base,top});
   }

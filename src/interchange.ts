@@ -6,12 +6,37 @@ import type {roads} from "./route.ts";
 type Road=typeof roads[number];
 export const metre=1/mapMetres, slab=1.5*metre, level=interstateClearance*metre+slab;
 type Section={a:number;b:number;lanes:number;layer:number};
-type Profile={sections:Section[];lift:(at:number)=>number};
+export type GradeData={sections:Section[];nodes:[number,number|null,number|null][]};
+type Profile=GradeData & {lift:(at:number)=>number};
+export type Fixture=
+  | {type:"span";args:[number,number,number,number,number,number]}
+  | {type:"pier";x:number;z:number;angle:number;half:number;lift:number}
+  | {type:"sign";x:number;y:number;z:number;angle:number;label:string;ref:string};
+
+export function gradeProfile({sections,nodes}:GradeData):Profile{
+  return {sections,nodes,lift(d){
+    if(d<sections[0].a || d>sections.at(-1)!.b) return 0;
+    let lo=0,hi=nodes.length-1;
+    while(hi-lo>1){
+      const mid=(lo+hi)>>1;
+      if(nodes[mid][0]<d) lo=mid; else hi=mid;
+    }
+    let y=0;
+    for(const i of [1,2]){
+      const h=level*i;
+      const left=nodes[lo][i]??Infinity,right=nodes[hi][i]??Infinity;
+      const gap=left===0 && right===0 ? 0 : Math.min(left+d-nodes[lo][0],right+nodes[hi][0]-d);
+      y=Math.max(y,h*(1-T.MathUtils.smoothstep(gap,0,h*25)));
+    }
+    return y;
+  }};
+}
 
 // Approach distances propagate through shared nodes, never through a
 // geometric crossing. A cubic transition peaks at a 6% approach grade.
 export function profiles(network:Road[]){
   const result=new Map<number,Profile>();
+  const pending:{index:number;sections:Section[];nodes:{id:string;d:number}[]}[]=[];
   const edges:{a:string;b:string;length:number}[]=[];
   const sources=[new Map<string,number>(),new Map<string,number>()];
   for(const road of network){
@@ -26,22 +51,7 @@ export function profiles(network:Road[]){
     const first=sections[0].a,last=sections.at(-1)!.b;
     const nodes=points.map(([id],i)=>({id,d:at(i)})).filter(n=>n.d>=first && n.d<=last);
     for(let i=1;i<nodes.length;i++) edges.push({a:nodes[i-1].id,b:nodes[i].id,length:nodes[i].d-nodes[i-1].d});
-    result.set(road.index,{sections,lift(d){
-      if(d<first || d>last) return 0;
-      let lo=0,hi=nodes.length-1;
-      while(hi-lo>1){
-        const mid=(lo+hi)>>1;
-        if(nodes[mid].d<d) lo=mid; else hi=mid;
-      }
-      let y=0;
-      for(const [i,dist] of sources.entries()){
-        const h=level*(i+1);
-        const left=dist.get(nodes[lo].id)??Infinity,right=dist.get(nodes[hi].id)??Infinity;
-        const gap=left===0 && right===0 ? 0 : Math.min(left+d-nodes[lo].d,right+nodes[hi].d-d);
-        y=Math.max(y,h*(1-T.MathUtils.smoothstep(gap,0,h*25)));
-      }
-      return y;
-    }});
+    pending.push({index:road.index,sections,nodes});
   }
   for(const dist of sources){
     let changed=true;
@@ -54,6 +64,8 @@ export function profiles(network:Road[]){
       }
     }
   }
+  for(const {index,sections,nodes} of pending)
+    result.set(index,gradeProfile({sections,nodes:nodes.map(({id,d})=>[d,sources[0].get(id)??null,sources[1].get(id)??null])}));
   return result;
 }
 
@@ -63,8 +75,12 @@ export function halfWidth(lanes:number){
 
 // Build the local road cross sections in map coordinates. Like the streets,
 // all faces are split and draped against the same USGS grid afterwards.
-export function interchange(world:T.Group,network:Road[],grades:Map<number,Profile>,height:Land["height"],obstacles:Obstacles,mode:"all"|"fixtures"|import("./streamRoads.ts").Ranges="all"){
+export function interchange(world:T.Group,network:Road[],grades:Map<number,Profile>,height:Land["height"],obstacles:Obstacles,mode:"all"|"fixtures"|import("./streamRoads.ts").Ranges="all",record?:Fixture[]){
   const ranges=typeof mode==="string"?undefined:mode;
+  function emit(f:Fixture){
+    if(record) record.push(f);
+    else placeFixture(world,obstacles,height,f);
+  }
   const batches=new Map<number,number[]>();
   const concrete=0xb5aca0,edge=0xe4dfcf,asphalt=0x47484b;
   function quad(color:number,a:T.Vector3,b:T.Vector3,c:T.Vector3,d:T.Vector3){
@@ -95,15 +111,18 @@ export function interchange(world:T.Group,network:Road[],grades:Map<number,Profi
         if(after && b-d<taper) return T.MathUtils.lerp((halfWidth(after.lanes)+half)/2,half,(b-d)/taper);
         return half;
       }
-      let prev=slice(a),previousWidth=widthAt(a);
+      // The global sampling phase stays fixed, but the tile only needs
+      // controls for the quads it owns, including their two cross-sections.
+      let previous:ReturnType<typeof slice>|undefined;
       for(let i=1;i<=n;i++){
-        const at=T.MathUtils.lerp(a,b,i/n),cur=slice(at);
-        const width=widthAt(at);
-        // Keep the original continuous sampling phase across tile changes.
         const mid=a+(b-a)*(i-.5)/n;
         if(selected && !selected.some(([lo,hi])=>mid>=lo && mid<hi)){
-          prev=cur;previousWidth=width;continue;
+          previous=undefined;
+          continue;
         }
+        const before=T.MathUtils.lerp(a,b,(i-1)/n),at=T.MathUtils.lerp(a,b,i/n);
+        const prev=previous??slice(before),cur=slice(at);
+        const previousWidth=widthAt(before),width=widthAt(at);
         const ribbon=(color:number,x:number,y:number,u:number,v:number)=>
           mode!=="fixtures" &&
           quad(color,prev.point(x*previousWidth/half,y),prev.point(u*previousWidth/half,v),
@@ -133,7 +152,7 @@ export function interchange(world:T.Group,network:Road[],grades:Map<number,Profi
             ribbon(0x796f64,x,-slab,x,0);
           }
           if(cur.lift>slab){
-            if(!ranges) obstacles.span(cur.p.x,cur.p.z,cur.angle,width,cur.lift-slab,cur.lift);
+            if(!ranges) emit({type:"span",args:[cur.p.x,cur.p.z,cur.angle,width,cur.lift-slab,cur.lift]});
             // Soft contact shade where the sun shadow map is out of range.
             const ground=(s:typeof cur,x:number)=>s.point(x,.035-s.lift);
             quad(0,ground(prev,-previousWidth),ground(prev,previousWidth),ground(cur,width),ground(cur,-width));
@@ -142,44 +161,22 @@ export function interchange(world:T.Group,network:Road[],grades:Map<number,Profi
             for(const x of [-half,half]) ribbon(concrete,x,-slab,x,-cur.lift-.1);
           }
         }
-        prev=cur;previousWidth=width;
+        previous=cur;
       }
     }
     const tags=road.way.tags;
-    if(!ranges && tags.destination && road.kind==="motorway_link" && typeof document!=="undefined"){
-      const sign=document.createElement("canvas");
-      if(!sign.getContext) continue;
-      sign.width=512;sign.height=144;
-      const c=sign.getContext("2d")!;
-      c.fillStyle="#0d654e";c.fillRect(0,0,512,144);
-      c.strokeStyle="white";c.lineWidth=6;c.strokeRect(5,5,502,134);
-      c.textAlign="center";c.fillStyle="white";c.font="bold 45px sans-serif";
-      c.fillText(tags.destination.split(";")[0],256,62,480);
-      c.fillText(tags["destination:ref"] || "↑",256,118,480);
-      const tex=new T.CanvasTexture(sign);tex.colorSpace=T.SRGBColorSpace;
-      const board=new T.Mesh(new T.PlaneGeometry(4,1.125),new T.MeshBasicMaterial({map:tex}));
+    if(!ranges && tags.destination && road.kind==="motorway_link"){
       const s=slice(Math.min(length*.3,10)),p=s.point(halfWidth(g.sections[0].lanes)+2.5,0);
-      const y=height(p.x,p.z)+p.y;
-      board.position.set(p.x,y+2,p.z);board.rotation.y=s.angle;
-      const post=new T.Mesh(new T.BoxGeometry(.08,2,.08),new T.MeshLambertMaterial({color:concrete}));
-      post.position.set(p.x,y+1,p.z);world.add(board,post);
+      emit({type:"sign",x:p.x,y:p.y,z:p.z,angle:s.angle,label:tags.destination.split(";")[0],ref:tags["destination:ref"]||"↑"});
     }
   }
   // Never plant a pier in a lower carriageway.
-  const pierMaterial=new T.MeshLambertMaterial({color:concrete});
   let last:T.Vector3|undefined;
   for(const {p,lift,angle,half} of supports){
     if(last && last.distanceToSquared(p)<17**2) continue;
     if(decks.some(d=>d.lift<lift-.8 && p.distanceToSquared(d.p)<(d.half+.9)**2)) continue;
     last=p;
-    const h=lift-slab,base=height(p.x,p.z);
-    for(const [w,y,t] of [[1.1,h/2,h],[half*1.6,h-.23,.46]]){
-      const pier=new T.Mesh(new T.BoxGeometry(w,t,.94),pierMaterial);
-      pier.position.set(p.x,base+y,p.z);pier.rotation.y=angle;
-      pier.castShadow= pier.receiveShadow=true;
-      world.add(pier);
-    }
-    obstacles.span(p.x,p.z,angle,.6,0,lift);
+    emit({type:"pier",x:p.x,z:p.z,lift,angle,half});
   }
   for(const [color,positions] of batches){
     const geometry=new T.BufferGeometry();
@@ -190,4 +187,37 @@ export function interchange(world:T.Group,network:Road[],grades:Map<number,Profi
     mesh.castShadow=mesh.receiveShadow=color!==0;
     world.add(mesh);
   }
+}
+
+export function placeFixture(world:T.Group,obstacles:Obstacles,height:Land["height"],f:Fixture){
+  if(f.type==="span"){obstacles.span(...f.args);return;}
+  const concrete=0xb5aca0;
+  if(f.type==="sign"){
+      if(typeof document==="undefined") return;
+      const sign=document.createElement("canvas");
+      if(!sign.getContext) return;
+      sign.width=512;sign.height=144;
+      const c=sign.getContext("2d")!;
+      c.fillStyle="#0d654e";c.fillRect(0,0,512,144);
+      c.strokeStyle="white";c.lineWidth=6;c.strokeRect(5,5,502,134);
+      c.textAlign="center";c.fillStyle="white";c.font="bold 45px sans-serif";
+      c.fillText(f.label,256,62,480);
+      c.fillText(f.ref,256,118,480);
+      const tex=new T.CanvasTexture(sign);tex.colorSpace=T.SRGBColorSpace;
+      const board=new T.Mesh(new T.PlaneGeometry(4,1.125),new T.MeshBasicMaterial({map:tex}));
+      const y=height(f.x,f.z)+f.y;
+      board.position.set(f.x,y+2,f.z);board.rotation.y=f.angle;
+      const post=new T.Mesh(new T.BoxGeometry(.08,2,.08),new T.MeshLambertMaterial({color:concrete}));
+      post.position.set(f.x,y+1,f.z);world.add(board,post);
+      return;
+  }
+  const {x,z,lift,angle,half}=f,h=lift-slab,base=height(x,z);
+  const pierMaterial=new T.MeshLambertMaterial({color:concrete});
+  for(const [w,y,t] of [[1.1,h/2,h],[half*1.6,h-.23,.46]]){
+    const pier=new T.Mesh(new T.BoxGeometry(w,t,.94),pierMaterial);
+    pier.position.set(x,base+y,z);pier.rotation.y=angle;
+    pier.castShadow=pier.receiveShadow=true;
+    world.add(pier);
+  }
+  obstacles.span(x,z,angle,.6,0,lift);
 }

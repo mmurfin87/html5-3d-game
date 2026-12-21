@@ -1,13 +1,19 @@
+import {atlas} from "./region.ts";
 import {includeBounds,roadBounds} from "./elevationTiles.ts";
 import type {Land} from "./relief.ts";
 import * as T from "three";
 import {RoadWindow,size,tileIndex,type Edge,type Tile} from "./roadTiles.ts";
-import {project,roads} from "./route.ts";
+import {installRoads,project,roads} from "./route.ts";
 
 export type Ranges=Map<number,[number,number][]>;
 export function rangesFor(edges:Edge[]){
   const ranges:Ranges=new Map();
-  for(const [index,i] of edges){
+  for(const [index,i,,,context] of edges){
+    if(context){
+      if(!ranges.has(index)) ranges.set(index,[]);
+      ranges.get(index)!.push([context.from,context.end]);
+      continue;
+    }
     const curve=roads[index].curve,lengths=curve.getLengths();
     const distance=(n:number)=>{
       const t=n*(lengths.length-1)/(curve.points.length-1),j=Math.floor(t);
@@ -22,9 +28,8 @@ export function rangesFor(edges:Edge[]){
 export function terrainKeys(x:number,z:number,tiles:Map<string,Tile>){
   const keys=new Set<string>();
   includeBounds(keys,(x-5)*size,(z-5)*size,(x+6)*size,(z+6)*size);
-  for(const tile of tiles.values()) for(const [index,i] of tile.edges){
-    const points=roads[index].curve.points;
-    roadBounds(keys,points[i],points[i+1]);
+  for(const tile of tiles.values()) for(const [,,a,b] of tile.edges){
+    roadBounds(keys,project(a),project(b));
   }
   // A polygon can extend beyond the 7x7 window. Keep all of its ground
   // samples while any intersecting tile still references the feature.
@@ -44,7 +49,7 @@ export function terrainKeys(x:number,z:number,tiles:Map<string,Tile>){
 
 export function streamRoads(world:T.Group,build:(ranges:Ranges)=>T.Group,land:Land|undefined,scenery:(tiles:Map<string,Tile>)=>void){
   const active=new RoadWindow(),meshes=new Map<string,T.Group>();
-  let manifest:{version:string;size:number;keys:string[]}|undefined;
+
   let center="",retry=0;
   let pending:AbortController|undefined;
   const read=async(path:string,signal:AbortSignal)=>{
@@ -61,7 +66,7 @@ export function streamRoads(world:T.Group,build:(ranges:Ranges)=>T.Group,land:La
     center=key;
     const east=(x+.5)*size,south=(z+.5)*size;
     try{
-      const data=manifest??=await read("manifest",signal);
+      const data=atlas!;
       if(signal.aborted) return;
       if(data.size!==size) throw Error("Tile size mismatch");
       const available=new Set(data.keys),keys:string[]=[];
@@ -70,13 +75,13 @@ export function streamRoads(world:T.Group,build:(ranges:Ranges)=>T.Group,land:La
       await active.move(keys,async k=>{
         const tile:Tile=await read(data.version+"/"+k,signal);
         if(tile.version!==data.version) throw Error("Tile version mismatch");
-        for(const [r,i,a,b] of tile.edges){
-          const points=roads[r].way.points;
-          if(JSON.stringify([points[i],points[i+1]])!==JSON.stringify([a,b]))
-            throw Error("Road graph mismatch "+k);
+        for(const [r,i,a,b,c] of tile.edges){
+          if(!tile.attributes[r] || !a || !b || !c || i<0 || i+1>=c.count || c.length!==data.chart[r]?.length || c.end<c.from)
+            throw Error("Invalid edge in "+k);
         }
         return tile;
       },(changes,tiles)=>{
+        installRoads(tiles,east,south);
         scenery(tiles);
         const next=new Map<string,T.Group>();
         for(const [k,edges] of changes) if(edges.length) next.set(k,build(rangesFor(edges)));

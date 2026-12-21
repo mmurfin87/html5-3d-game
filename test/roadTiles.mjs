@@ -1,3 +1,7 @@
+import {packets} from "../scripts/edge-packets.mjs";
+import {WindowCurve,edgeRuns,splineRun} from "../src/edgeCurve.ts";
+import {gradeProfile} from "../src/interchange.ts";
+import {localNetwork} from "../src/planner.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -14,7 +18,7 @@ import {Obstacles} from "../src/obstacles.ts";
 import {landscape,floridaGrid} from "../src/relief.ts";
 
 globalThis.location={search:"?route=orlando&start=interchange"};
-const {roads,grades}=await import("../src/route.ts");
+const {roads,grades,project}=await import("../src/route.ts");
 const {rangesFor,terrainKeys}=await import("../src/streamRoads.ts");
 
 async function fixture(t){
@@ -56,12 +60,13 @@ test("shared edges survive unload, late requests and failed replacements",async(
 
 test("all I-4 / Turnpike deck triangles match resident USGS-draped geometry across tile boundaries",async t=>{
   const tiles=roadTiles(),window=new RoadWindow();
+  const {payload}=await packets(tiles);
   const {height}=landscape(Uint8Array.from(readFileSync("src/orlando-dem.bin")).buffer,0,floridaGrid);
   const streamed=await fixture(t);
   const counts=new Map();
-  function collect(ranges,sign){
+  function collect(ranges,sign,network=roads,profiles=grades){
     const root=new Group();
-    interchange(root,roads,grades,sign===1?height:streamed.height,new Obstacles(),ranges);
+    interchange(root,network,profiles,sign===1?height:streamed.height,new Obstacles(),ranges);
     for(const mesh of root.children){
       if(mesh.geometry.type!=="BufferGeometry") continue;
       const a=mesh.geometry.attributes.position.array;
@@ -77,7 +82,7 @@ test("all I-4 / Turnpike deck triangles match resident USGS-draped geometry acro
   collect("all",1);
   assert.ok(counts.size>1000);
   const keys=[...tiles.keys()].filter(k=>tiles.get(k).some(([r])=>grades.has(r)));
-  await window.move(keys.reverse(),key=>({edges:tiles.get(key)}),()=>{});
+  await window.move(keys.reverse(),key=>JSON.parse(JSON.stringify(payload.get(key))),()=>{});
   const patches=terrainKeys(0,0,window.tiles);
   streamed.refresh((await streamed.stream.prepare(patches,-4800,-21600))(),-4800,-21600);
   // Fixtures are anchored after elevation publication.
@@ -92,9 +97,22 @@ test("all I-4 / Turnpike deck triangles match resident USGS-draped geometry acro
     if(grades.has(r) && window.owners.get(edgeId(e))!==key) shared++;
   }
   assert.ok(shared>10);
-  for(const edges of window.groups.values()){
-    const ramps=edges.filter(([r])=>grades.has(r));
-    if(ramps.length) collect(rangesFor(ramps),-1);
+  for(const [key,edges] of window.groups){
+    // Reconstruct each tile independently. No neighboring tile, chart
+    // previews or resident controls are available to the streamed renderer.
+    const tile=window.tiles.get(key),network=[],profiles=new Map();
+    for(const run of edgeRuns(edges)){
+      const [r,,,,meta]=run[0];
+      if(!tile.profiles[r]) continue;
+      if(!network[r]){
+        const curve=new WindowCurve([]);
+        curve.distance=meta.length;
+        network[r]={curve,way:{tags:{}}};
+        profiles.set(r,gradeProfile(tile.profiles[r]));
+      }
+      network[r].curve.runs.push(splineRun(run,project));
+    }
+    if(profiles.size) collect(rangesFor(edges),-1,network,profiles);
   }
   assert.equal(counts.size,0);
 });
@@ -328,4 +346,24 @@ test("streaming starts from the datum and local elevation tiles without a region
   land.refresh(publish(),east,south);
   assert.ok(paths.some(path=>path.includes("base_")));
   assert.ok(paths.every(path=>!path.includes("overview.bin") && !path.includes("-dem.bin")));
+});
+
+test("disjoint runs of one carriageway cannot bridge a missing tile",()=>{
+  const edge=i=>[0,i,[String(i),i,0],[String(i+1),i+1,0],{from:i,end:i+1,direction:"yes"}];
+  const runs=edgeRuns([edge(0),edge(2),edge(0)]);
+  assert.equal(runs.length,2);
+  const plan=localNetwork(runs,[]);
+  assert.equal(plan({road:0,at:.2},{road:0,at:2.8}),undefined);
+  assert.equal(plan({road:0,at:.8},{road:0,at:.2}),undefined);
+});
+
+test("stream-only Orlando drives both ramps and loads routing pages only for distant goals",async()=>{
+  const {execFileSync}=await import("node:child_process");
+  const {us95}=await import("../src/orlando.ts");
+  const {chart,starts,payload,pages,junction}=await packets(roadTiles());
+  const files={"manifest.json":{size:512,version:"test",keys:[...payload.keys()],origin:us95.points[0],
+    chart,starts,junction,layers:[],routing:[...pages.keys()]}};
+  for(const [key,tile] of payload) files[key+".json"]={...tile,version:"test",scenery:[]};
+  for(const [key,page] of pages) files["route_"+key+".json"]=[...page.values()];
+  execFileSync(process.execPath,["scripts/check-stream-drive.mjs"],{input:JSON.stringify(files)});
 });
