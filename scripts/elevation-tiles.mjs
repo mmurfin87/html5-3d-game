@@ -41,7 +41,7 @@ export async function publishElevation(dir){
   const version=createHash("sha256").update("blocks-v1").update(heights).update(base).digest("hex").slice(0,16);
   const path=dir+"/terrain/"+version;
   await mkdir(path,{recursive:true});
-  await writeFile(path+"/overview.bin",base);
+  const datum=heights[southOrigin*columns+eastOrigin];
   const at=decodeOverview(base);
   for(let x=0;x*block<columns-1;x++) for(let z=0;z*block<rows-1;z++){
     await writeFile(path+"/base_"+x+"_"+z+".bin",overviewBlock(at,x,z));
@@ -50,5 +50,5 @@ export async function publishElevation(dir){
     const key=x+"_"+z;
     await writeFile(path+"/"+key+".bin",Uint16Array.from(patchIndices(key),i=>heights[i]));
   }
-  await writeFile(dir+"/terrain/manifest.json",JSON.stringify({version,block,cells,spacing,...floridaGrid}));
+  await writeFile(dir+"/terrain/manifest.json",JSON.stringify({version,datum,block,cells,spacing,...floridaGrid}));
 }

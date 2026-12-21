@@ -79,6 +79,12 @@ export class Obstacles {
         }
     }
   }
+  // Bridge spans use a separate index and survive scenery window changes.
+  replaceFootprints(groups:Iterable<Obstacles>){
+    this.items=[];
+    this.cells.clear();
+    for(const group of groups) for(const p of group.items) this.add(p.x,p.z,p.radius);
+  }
   repeat(matrix:Matrix4,count:number) {
     for(let i=0;i<count;i++) {
       const {x,z,radius}=this.items[i];

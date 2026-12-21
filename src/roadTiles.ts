@@ -2,7 +2,25 @@ import {mapMetres} from "./worldScale.ts";
 
 export type NodePoint=[string,number,number];
 export type Edge=[number,number,NodePoint,NodePoint];
-export type Tile={version:string,edges:Edge[]};
+export type Feature={key:string} & (
+  {building:typeof import("./orlando.ts").buildings[number]} |
+  {layer:typeof import("./orlando.ts").layers[number]} |
+  {tree:[number,number,number]});
+export type Tile={version:string,edges:Edge[],scenery:Feature[]};
+
+// Stable window order gives each complete footprint one rendering owner.
+export function featureGroups(tiles:Map<string,Tile>){
+  const seen=new Set<string>(),groups=new Map<string,Feature[]>();
+  for(const [key,tile] of tiles){
+    const batch:Feature[]=[];
+    for(const f of tile.scenery) if(!seen.has(f.key)){
+      seen.add(f.key);
+      batch.push(f);
+    }
+    if(batch.length) groups.set(key,batch);
+  }
+  return groups;
+}
 export const size=512;
 export const tileIndex=(n:number)=>Math.floor(n*mapMetres/size);
 export const edgeId=([road,i]:Edge)=>road+":"+i;
@@ -31,7 +49,7 @@ export class RoadWindow {
   owners=new Map<string,string>();
   groups=new Map<string,Edge[]>();
   generation=0;
-  async move(keys:string[],load:(key:string)=>Promise<Tile>,commit:(changes:Map<string,Edge[]>)=>void,
+  async move(keys:string[],load:(key:string)=>Promise<Tile>,commit:(changes:Map<string,Edge[]>,tiles:Map<string,Tile>)=>void,
     prepare?:(tiles:Map<string,Tile>)=>Promise<()=>void>){
     const ticket=++this.generation;
     const tiles=new Map(await Promise.all(keys.map(async k=>[k,this.tiles.get(k)??await load(k)] as const)));
@@ -53,7 +71,7 @@ export class RoadWindow {
     // Retained owners can only gain edges.
     for(const [key,edges] of groups) if(edges.length!==this.groups.get(key)?.length) changes.set(key,edges);
     publish?.();
-    commit(changes);
+    commit(changes,tiles);
     this.tiles=tiles; this.owners=owners; this.groups=groups;
   }
 }

@@ -83,21 +83,19 @@ export function overviewBlock(at:ReturnType<typeof decodeOverview>,x:number,z:nu
 }
 
 export class ElevationWindow {
-  bootstrap?:ReturnType<typeof decodeOverview>;
   pages=new Map<string,Uint16Array>();
   active=new Map<string,Uint16Array>();
   datum:number;
   read:(key:string,signal?:AbortSignal)=>Promise<ArrayBuffer>;
-  constructor(base:ReturnType<typeof decodeOverview>,read:(key:string,signal?:AbortSignal)=>Promise<ArrayBuffer>){
-    this.bootstrap=base;
-    this.datum=base(eastOrigin,southOrigin);
+  constructor(datum:number,read:(key:string,signal?:AbortSignal)=>Promise<ArrayBuffer>){
+    this.datum=datum;
     this.read=read;
   }
   at(i:number,j:number){
     const x=Math.floor(Math.min(columns-2,i)/cells),z=Math.floor(Math.min(rows-2,j)/cells);
     const patch=this.active.get(x+"_"+z);
     if(patch) return patch[(j-z*cells)*(cells+1)+i-x*cells];
-    return overviewAt(this.pages,i,j)??this.bootstrap?.(i,j)??this.datum;
+    return overviewAt(this.pages,i,j)??this.datum;
   }
   async prepare(keys:Set<string>,east:number,south:number,signal?:AbortSignal){
     signal?.throwIfAborted();
@@ -109,9 +107,7 @@ export class ElevationWindow {
       wanted.add(Math.floor(x*cells/block)+"_"+Math.floor(z*cells/block));
     }
     await Promise.all([...wanted].map(async key=>{
-      const [x,z]=key.split("_").map(Number);
-      const page=this.pages.get(key)??(this.bootstrap
-        ?overviewBlock(this.bootstrap,x,z):new Uint16Array(await this.read("base_"+key,signal)));
+      const page=this.pages.get(key)??new Uint16Array(await this.read("base_"+key,signal));
       if(page.length!==(block+1)**2) throw Error("Incomplete overview block "+key);
       pages.set(key,page);
     }));
@@ -141,7 +137,6 @@ export class ElevationWindow {
       for(const key of next.keys()) if(!this.active.has(key)) dirty.push(...patchIndices(key));
       this.pages=pages;
       this.active=next;
-      this.bootstrap=undefined;
       return dirty;
     };
   }

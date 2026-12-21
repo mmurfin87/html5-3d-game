@@ -1,15 +1,16 @@
+import {featureGroups,type Feature,type Tile} from "./roadTiles.ts";
 import {streamRoads,type Ranges} from "./streamRoads.ts";
 import {horizontalScale,verticalScale} from "./worldScale.ts";
 import {grades,pavementLift} from "./route.ts";
 import {interchange} from "./interchange.ts";
-import {region,city,place} from "./region.ts";
+import {region,city,place,streaming} from "./region.ts";
 import {drape,type Land} from "./relief.ts";
-import {townBuildings} from "./architecture.ts";
+import {buildingModel,townBuildings} from "./architecture.ts";
 import {mergeGeometries} from "three/addons/utils/BufferGeometryUtils.js";
 import {Obstacles,sceneryRandom} from "./obstacles.ts";
 import * as T from "three";
 import { Parts } from "./model.ts";
-import { terrain, roads, clearOfRoads, branch, frame, mainRoad, repeat, viewAt } from "./route.ts";
+import { project,terrain, roads, clearOfRoads, branch, frame, mainRoad, repeat, viewAt } from "./route.ts";
 
 function strip(curve: T.Curve<T.Vector3>, offset: number, width: number, y: number, color: number, start=0,end=curve.getLength()) {
   const count = Math.ceil((end-start)/4);
@@ -33,10 +34,10 @@ function strip(curve: T.Curve<T.Vector3>, offset: number, width: number, y: numb
 }
 
 // Reuse one mesh per surface type for the street grid.
-function townStreets(tile:T.Group,ranges?:Ranges,groundOnly=false) {
+function townStreets(tile:T.Group,ranges?:Ranges,groundOnly=false,layers=terrain) {
   // Ground lies at -.03 in tile coordinates. Keep water and lots below pavement.
   const surfaces=new Map<number,T.BufferGeometry[]>();
-  if(!ranges) for(const {points,kind,tags} of terrain) {
+  if(!ranges) for(const {points,kind,tags} of layers) {
     let geometry:T.BufferGeometry, color:number;
     if(kind==="waterway") {
       const river=tags.waterway==="river";
@@ -147,19 +148,18 @@ export function beattyDrive(scene: T.Scene, obstacles:Obstacles, land?:Land) {
   document.body.append(credit);
 
   const tile = new T.Group();
-  const streaming=region==="orlando" && new URLSearchParams(location.search).get("stream")==="1";
   if(!streaming) tile.add(strip(mainRoad,0,roads[0].width+2,0,0x89796b),strip(mainRoad,0,roads[0].width,.02,0x615f62),
     strip(branch,0,city?9:15,.029,0x716b65));
-  townStreets(tile,undefined,streaming);
+  if(!streaming) townStreets(tile);
   const parts = new Parts();
-  const buildings=townBuildings(obstacles);
+  const buildings=streaming?new T.Group():townBuildings(obstacles);
   const scrub = sceneryRandom();
   const rock = new T.IcosahedronGeometry(1);
   const junction = branch.getPointAt(0);
   const pine=new T.ConeGeometry(1,1,7);
   const lots=buildings.children.map(building=>new T.Box3().setFromObject(building).expandByScalar(1.5));
-  for (const side of [-1,1]) {
-    if(!streaming) tile.add(strip(mainRoad,side*(city?5.4:9),.14,.04,0xeee5cf),
+  if(!streaming) for (const side of [-1,1]) {
+    tile.add(strip(mainRoad,side*(city?5.4:9),.14,.04,0xeee5cf),
       strip(mainRoad,side*.18,.12,.04,0xe7b644));
     const count=Math.ceil(mainRoad.getLength()/17);
     for (let i=0; i<count; i++) {
@@ -254,14 +254,21 @@ export function beattyDrive(scene: T.Scene, obstacles:Obstacles, land?:Land) {
     ground.position.y=-4.5;
     scene.add(ground);
   }
-  if(grades.size) interchange(world,roads,grades,height,obstacles,streaming?"fixtures":"all");
+  const fixtures=new T.Group();
+  if(grades.size) interchange(streaming?fixtures:world,roads,grades,streaming?()=>0:height,obstacles,streaming?"fixtures":"all");
+  const offsets=fixtures.children.map(child=>child.position.y);
+  if(streaming) world.add(fixtures);
+  const sceneryWindow=streaming?sceneryRenderer(world,obstacles,height,placeSurfaces):undefined;
   const stream=streaming?streamRoads(world,ranges=>{
     const surfaces=new T.Group(),group=new T.Group();
     townStreets(surfaces,ranges);
     placeSurfaces(surfaces,group,new T.Matrix4());
     interchange(group,roads,grades,height,obstacles,ranges);
     return group;
-  },land):undefined;
+  },land,tiles=>{
+    fixtures.children.forEach(({position:p},i)=>{p.y=offsets[i]+height(p.x,p.z);});
+    sceneryWindow!(tiles);
+  }):undefined;
   scene.add(world);
   const update=(distance:number,j:import("./power.ts").Journey)=>{
     const view=viewAt(distance,j.airportRoad,j);
@@ -279,4 +286,59 @@ export function beattyDrive(scene: T.Scene, obstacles:Obstacles, land?:Land) {
   };
   return Object.assign(update,{preload:stream && ((j:import("./power.ts").Journey)=>
     stream(new T.Vector3().setFromMatrixPosition(viewAt(j.distance,j.airportRoad,j).clone().invert())))});
+}
+
+
+// Window batches own their LOD geometry, instance buffers and ground materials.
+// Facade materials and the two tree primitives are shared across batches.
+export function sceneryRenderer(world:T.Group,obstacles:Obstacles,height:Land["height"],
+  placeSurfaces:(source:T.Group,target:T.Group,transform:T.Matrix4)=>void){
+  const crown=new T.IcosahedronGeometry(1);
+  const point=([lon,lat]:number[])=>project(["",lon,lat]);
+  function build(features:Feature[]){
+    const group=new T.Group(),houses=new T.Group(),ground=new T.Group();
+    const collisions=new Obstacles(),trees=new Parts(),layers:typeof terrain=[];
+    for(const f of features){
+      if("building" in f){
+        const mesh=buildingModel(f.building,f.building.ring.map(point),collisions);
+        mesh.userData.feature=f.key;
+        houses.add(mesh);
+      }else if("layer" in f){
+        layers.push({...f.layer,points:f.layer.points.map(point)});
+      }else{
+        const [x,z,h]=f.tree;
+        const base=height(Math.fround(x),Math.fround(z));
+        trees.box(x,base+h*.36,z,.23,h*.76,.23,0x624731);
+        trees.box(x,base+h*.81,z,2.3,1.9,2.3,0x547f3b,0,crown);
+      }
+    }
+    const town=placeTown(houses,new T.Matrix4(),height);
+    const props=trees.finish();
+    const surfaces=new T.Group();
+    townStreets(surfaces,undefined,true,layers);
+    placeSurfaces(surfaces,ground,new T.Matrix4());
+    group.add(town,props,ground);
+    function dispose(){
+      world.remove(group);
+      town.traverse(m=>{if(m instanceof T.Mesh) m.geometry.dispose();});
+      props.children.forEach(m=>(m as T.InstancedMesh).dispose());
+      ground.traverse(m=>{if(m instanceof T.Mesh){m.geometry.dispose();m.material.dispose();}});
+    }
+    return {group,collisions,dispose,signature:features.map(f=>f.key).join(",")};
+  }
+  const current=new Map<string,ReturnType<typeof build>>();
+  return (tiles:Map<string,Tile>)=>{
+    const next=featureGroups(tiles);
+    for(const [k,batch] of current){
+      if(batch.signature===next.get(k)?.map(f=>f.key).join(",")) continue;
+      batch.dispose();
+      current.delete(k);
+    }
+    for(const [k,features] of next) if(!current.has(k)){
+      const batch=build(features);
+      current.set(k,batch);
+      world.add(batch.group);
+    }
+    obstacles.replaceFootprints([...current.values()].map(b=>b.collisions));
+  };
 }

@@ -1,7 +1,7 @@
 import {terrainMeshes} from "./terrainMeshes.ts";
 import * as T from "three";
 
-import {block,spacing,cells,floridaGrid,ElevationWindow,decodeOverview} from "./elevationTiles.ts";
+import {block,spacing,cells,floridaGrid,ElevationWindow} from "./elevationTiles.ts";
 export {floridaGrid};
 const standardGrid={columns:385,rows:465,eastOrigin:160,southOrigin:304};
 
@@ -122,7 +122,8 @@ export async function loadLandscape(region:"beatty"|"orlando"|"breckenridge"="be
         if(!response.ok) throw Error("Elevation request failed "+key);
         return response.arrayBuffer();
       };
-      const stream=new ElevationWindow(decodeOverview(new Uint8Array(await read("overview"))),read);
+      if(!Number.isFinite(manifest.datum)) throw Error("Missing terrain datum");
+      const stream=new ElevationWindow(manifest.datum,read);
       return landscape(stream,0x799255,floridaGrid);
     }catch(error){
       console.warn("Using resident Orlando elevation",error);

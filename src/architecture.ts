@@ -19,8 +19,10 @@ function clip(points:Point[],distance:(p:Point)=>number,side:number) {
 }
 
 export function model(index:number,obstacles?:Obstacles) {
-  const ring=blocks[index].slice(0,-1);
-  const {tags,id}=buildings[index];
+  return buildingModel(buildings[index],blocks[index],obstacles);
+}
+export function buildingModel({tags,id}:typeof buildings[number],points:T.Vector3[],obstacles?:Obstacles){
+  const ring=points.slice(0,-1);
   const seed=Number(id);
   const canopy=tags.building==="roof", church=tags.building==="church";
   const hotel=tags.building==="hotel" || !!tags.tourism;

@@ -2,7 +2,7 @@ import {includeBounds,roadBounds} from "./elevationTiles.ts";
 import type {Land} from "./relief.ts";
 import * as T from "three";
 import {RoadWindow,size,tileIndex,type Edge,type Tile} from "./roadTiles.ts";
-import {roads} from "./route.ts";
+import {project,roads} from "./route.ts";
 
 export type Ranges=Map<number,[number,number][]>;
 export function rangesFor(edges:Edge[]){
@@ -26,10 +26,23 @@ export function terrainKeys(x:number,z:number,tiles:Map<string,Tile>){
     const points=roads[index].curve.points;
     roadBounds(keys,points[i],points[i+1]);
   }
+  // A polygon can extend beyond the 7x7 window. Keep all of its ground
+  // samples while any intersecting tile still references the feature.
+  const seen=new Set<string>();
+  for(const tile of tiles.values()) for(const f of tile.scenery??[]){
+    if(seen.has(f.key)) continue;
+    seen.add(f.key);
+    if("tree" in f) continue;
+    const points="building" in f?f.building.ring:f.layer.points;
+    const box=new T.Box3();
+    for(const [lon,lat] of points) box.expandByPoint(project(["",lon,lat]));
+    box.expandByScalar(45);
+    includeBounds(keys,box.min.x*1.8,box.min.z*1.8,box.max.x*1.8,box.max.z*1.8);
+  }
   return keys;
 }
 
-export function streamRoads(world:T.Group,build:(ranges:Ranges)=>T.Group,land?:Land){
+export function streamRoads(world:T.Group,build:(ranges:Ranges)=>T.Group,land:Land|undefined,scenery:(tiles:Map<string,Tile>)=>void){
   const active=new RoadWindow(),meshes=new Map<string,T.Group>();
   let manifest:{version:string;size:number;keys:string[]}|undefined;
   let center="",retry=0;
@@ -63,7 +76,8 @@ export function streamRoads(world:T.Group,build:(ranges:Ranges)=>T.Group,land?:L
             throw Error("Road graph mismatch "+k);
         }
         return tile;
-      },changes=>{
+      },(changes,tiles)=>{
+        scenery(tiles);
         const next=new Map<string,T.Group>();
         for(const [k,edges] of changes) if(edges.length) next.set(k,build(rangesFor(edges)));
         for(const k of changes.keys()){

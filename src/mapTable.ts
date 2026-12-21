@@ -1,6 +1,6 @@
-import {buildings,city,floridaStart,region as mapId,place as mapName,mainWay} from "./region.ts";
+import {buildings,streaming,city,floridaStart,region as mapId,place as mapName,mainWay} from "./region.ts";
 import * as T from "three";
-import { activeRoute,clearRoute,selectDestination,onRoad,terrain,blocks, roads, closestRoad, viewAt, length, type Alignment } from "./route.ts";
+import { project,activeRoute,clearRoute,selectDestination,onRoad,terrain,blocks, roads, closestRoad, viewAt, length, type Alignment } from "./route.ts";
 import type { Journey } from "./power.ts";
 
 // North points right on the landscape paper. East points down.
@@ -174,7 +174,12 @@ function editor(canvas:HTMLCanvasElement,beatty:boolean,getSheet:()=>Sheet) {
   return (j:Journey)=>{journey=j; controls(j); return drag?.target ?? j;};
 }
 
-function chart(beatty: boolean,sheet=region) {
+type ChartData={outlines:Pick<typeof buildings[number],"tags"|"ring">[];ground:typeof import("./region.ts").layers};
+function chart(beatty: boolean,sheet=region,data?:ChartData) {
+  const point=([x,y]:number[])=>project(["",x,y]);
+  const lots=data?.outlines??buildings;
+  const rings=data?.outlines.map(b=>b.ring.map(point))??blocks;
+  const ground=data?.ground.map(l=>({...l,points:l.points.map(point)}))??terrain;
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
   canvas.height = 600;
@@ -220,7 +225,7 @@ function chart(beatty: boolean,sheet=region) {
     c.clip();
     c.lineCap="round";
     c.lineJoin="round";
-    for(const {kind,points,tags} of terrain) {
+    for(const {kind,points,tags} of ground) {
       if(!detail && kind!=="waterway") continue;
       c.beginPath();
       for(const point of points) {
@@ -251,8 +256,8 @@ function chart(beatty: boolean,sheet=region) {
         "Stagecoach Hotel and Casino":[367,211],
       };
       c.lineWidth=.55;
-      for(const [i,ring] of blocks.entries()) {
-        const {tags}=buildings[i];
+      for(const [i,ring] of rings.entries()) {
+        const {tags}=lots[i];
         c.beginPath();
         for(const point of ring) {
           const p=paper(point,sheet);
@@ -264,10 +269,10 @@ function chart(beatty: boolean,sheet=region) {
         c.fill();
         c.stroke();
       }
-      for(const [i,{tags}] of buildings.entries()) {
+      for(const [i,{tags}] of lots.entries()) {
         const anchor=landmarks[tags.name];
         if(!anchor) continue;
-        const p=paper(new T.Box3().setFromPoints(blocks[i]).getCenter(new T.Vector3()),sheet);
+        const p=paper(new T.Box3().setFromPoints(rings[i]).getCenter(new T.Vector3()),sheet);
         const [x,y]=anchor;
         c.beginPath();
         c.moveTo(p.x,p.y);
@@ -386,7 +391,22 @@ export function mapTable(width:number,depth:number,beatty:boolean) {
     if(state===previousPlan && previousSheet===sheet) return;
     previousPlan=state;
     previousSheet=sheet;
-    if(!textures.has(sheet)) textures.set(sheet,chart(true,sheet));
+    if(!textures.has(sheet)){
+      textures.set(sheet,chart(true,sheet));
+      if(streaming){
+        const target=sheet;
+        fetch("./maps/orlando/chart-"+sheets.indexOf(target)+".json").then(r=>{
+          if(!r.ok) throw Error(r.statusText);
+          return r.json();
+        }).then((data:ChartData)=>{
+          const texture=chart(true,target,data);
+          const old=textures.get(target);
+          textures.set(target,texture);
+          if(old!==face.material.map) old?.dispose();
+          previousSheet=undefined;
+        }).catch(error=>console.warn("Using road-only chart",error));
+      }
+    }
     const base=textures.get(sheet)!;
     if(![...textures.values()].includes(face.material.map)) face.material.map?.dispose();
     face.material.map=base;

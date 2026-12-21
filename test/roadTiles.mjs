@@ -5,7 +5,7 @@ import {mkdtemp,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {publishElevation} from "../scripts/elevation-tiles.mjs";
-import {decodeOverview,ElevationWindow,patchIndices} from "../src/elevationTiles.ts";
+import {ElevationWindow,patchIndices} from "../src/elevationTiles.ts";
 import {Group,Raycaster,Vector3} from "three";
 import {roadTiles} from "../scripts/road-tiles.mjs";
 import {intersected,RoadWindow,edgeId} from "../src/roadTiles.ts";
@@ -21,9 +21,9 @@ async function fixture(t){
   const dir=await mkdtemp(join(tmpdir(),"orlando-"));
   t.after(()=>rm(dir,{recursive:true,force:true}));
   await publishElevation(dir);
-  const {version}=JSON.parse(readFileSync(dir+"/terrain/manifest.json"));
+  const {version,datum}=JSON.parse(readFileSync(dir+"/terrain/manifest.json"));
   const read=key=>Uint8Array.from(readFileSync(dir+"/terrain/"+version+"/"+key+".bin"));
-  const stream=new ElevationWindow(decodeOverview(read("overview")),async key=>read(key).buffer);
+  const stream=new ElevationWindow(datum,async key=>read(key).buffer);
   return landscape(stream,0,floridaGrid);
 }
 
@@ -58,11 +58,6 @@ test("all I-4 / Turnpike deck triangles match resident USGS-draped geometry acro
   const tiles=roadTiles(),window=new RoadWindow();
   const {height}=landscape(Uint8Array.from(readFileSync("src/orlando-dem.bin")).buffer,0,floridaGrid);
   const streamed=await fixture(t);
-  // Piers are resident. Their bases must already have exact elevations before detail arrives.
-  interchange(new Group(),roads,grades,(x,z)=>{
-    assert.equal(streamed.height(x,z),height(x,z));
-    return height(x,z);
-  },new Obstacles(),"fixtures");
   const counts=new Map();
   function collect(ranges,sign){
     const root=new Group();
@@ -85,6 +80,11 @@ test("all I-4 / Turnpike deck triangles match resident USGS-draped geometry acro
   await window.move(keys.reverse(),key=>({edges:tiles.get(key)}),()=>{});
   const patches=terrainKeys(0,0,window.tiles);
   streamed.refresh((await streamed.stream.prepare(patches,-4800,-21600))(),-4800,-21600);
+  // Fixtures are anchored after elevation publication.
+  interchange(new Group(),roads,grades,(x,z)=>{
+    assert.equal(streamed.height(x,z),height(x,z));
+    return height(x,z);
+  },new Obstacles(),"fixtures");
   let shared=0;
   for(const key of keys) for(const e of tiles.get(key)){
     const [r,i,a,b]=e;
@@ -130,7 +130,6 @@ test("I-4 drive transfers shared edges without dropping or duplicating pavement"
     const buffers=[...land.stream.pages.values(),...land.stream.active.values(),land.samples.image.data];
     peakStorage=Math.max(peakStorage,buffers.reduce((sum,a)=>sum+a.byteLength,0));
     visited.add([...land.stream.active.keys()].sort().join());
-    assert.equal(land.stream.bootstrap,undefined);
     assert.equal(texture,land.samples);
     assert.equal(origin,land.gridOrigin);
     snowOrigins.add(origin.toArray().join());
@@ -217,7 +216,6 @@ test("terrain geometry stays bounded across Orlando, disposes departures and rej
     const keys=terrainKeys(Math.floor(east/512),Math.floor(south/512),new Map());
     const publish=await land.stream.prepare(keys,east,south);
     land.refresh(publish(),east,south);
-    assert.equal(land.stream.bootstrap,undefined);
     assert.ok(land.stream.pages.size<=25);
     assert.equal(land.stream.active.size,keys.size);
     assert.equal(land.samples.image.data.byteLength,4356);
@@ -255,4 +253,79 @@ test("terrain geometry stays bounded across Orlando, disposes departures and rej
       }
     }
   }
+});
+
+test("Orlando scenery shares whole footprints, USGS anchors and collisions across reloads",async t=>{
+  const {sceneryTiles}=await import("../scripts/scenery-tiles.mjs");
+  const {sceneryRenderer}=await import("../src/beattyDrive.ts");
+  const {featureGroups}=await import("../src/roadTiles.ts");
+  const {buildings,layers}=await import("../src/orlando.ts");
+  const scenery=await sceneryTiles();
+  const all=new Map([...scenery].map(([k,features])=>[k,{edges:[],scenery:features}]));
+  const unique=[...featureGroups(all).values()].flat();
+  assert.equal(unique.filter(f=>f.building).length,buildings.length);
+  assert.equal(unique.filter(f=>f.layer).length,layers.length);
+  assert.ok(unique.filter(f=>f.tree).length>900);
+
+  const land=await fixture(t),world=new Group(),obstacles=new Obstacles();
+  const {height}=landscape(Uint8Array.from(readFileSync("src/orlando-dem.bin")).buffer,0,floridaGrid);
+  const render=sceneryRenderer(world,obstacles,(x,z)=>{
+    assert.equal(land.height(x,z),height(x,z));
+    return height(x,z);
+  },()=>{});
+  async function move(x,z,radius=0){
+    const tiles=new Map([...all].filter(([key])=>{
+      const [a,b]=key.split("_").map(Number);
+      return Math.abs(a-x)<=radius && Math.abs(b-z)<=radius;
+    }));
+    const east=(x+.5)*512,south=(z+.5)*512;
+    const publish=await land.stream.prepare(terrainKeys(x,z,tiles),east,south);
+    land.refresh(publish(),east,south);
+    render(tiles);
+    const features=[...featureGroups(tiles).values()].flat();
+    const homes=[],trees=[];
+    world.traverse(m=>{
+      if(m.userData.feature) homes.push(m.userData.feature);
+      if(m.isInstancedMesh && m.geometry.type==="BoxGeometry")
+        for(let i=0;i<m.count;i++) trees.push([...m.instanceMatrix.array.slice(i*16+12,i*16+15)]);
+    });
+    assert.deepEqual(homes.sort(),features.filter(f=>f.building).map(f=>f.key).sort());
+    assert.equal(trees.length,features.filter(f=>f.tree).length);
+    return {homes,trees,collisions:obstacles.size};
+  }
+  const town=await move(0,-2,1);
+  assert.ok(town.homes.length && town.trees.length && town.collisions);
+  const adjacent=await move(1,-2,1);
+  assert.ok(adjacent.homes.some(id=>town.homes.includes(id)));
+  const interchange=await move(-9,-41,3);
+  assert.equal(interchange.collisions,0);
+  const downtown=await move(5,-55,1);
+  assert.ok(downtown.homes.length && downtown.trees.length);
+  assert.deepEqual(await move(0,-2,1),town);
+  render(new Map());
+  assert.equal(obstacles.size,0);
+  assert.equal(world.children.length,0);
+});
+
+test("streaming starts from the datum and local elevation tiles without a regional DEM",async t=>{
+  const dir=await mkdtemp(join(tmpdir(),"orlando-start-"));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  await publishElevation(dir);
+  const {loadLandscape}=await import("../src/relief.ts");
+  const saved=globalThis.location.search;
+  globalThis.location.search+="&stream=1";
+  t.after(()=>{globalThis.location.search=saved;});
+  const paths=[];
+  t.mock.method(globalThis,"fetch",async url=>{
+    const path=String(url).split("/terrain/").at(-1);
+    paths.push(path);
+    return new Response(readFileSync(join(dir,"terrain",path)));
+  });
+  const land=await loadLandscape("orlando");
+  assert.deepEqual(paths,["manifest.json"]);
+  const east=-4352,south=-20736;
+  const publish=await land.stream.prepare(terrainKeys(-9,-41,new Map()),east,south);
+  land.refresh(publish(),east,south);
+  assert.ok(paths.some(path=>path.includes("base_")));
+  assert.ok(paths.every(path=>!path.includes("overview.bin") && !path.includes("-dem.bin")));
 });

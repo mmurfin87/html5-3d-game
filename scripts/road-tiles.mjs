@@ -1,7 +1,8 @@
+import {sceneryTiles} from "./scenery-tiles.mjs";
 import {publishElevation} from "./elevation-tiles.mjs";
 import {mkdir,writeFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
-import {us95,airportRoad,streets} from "../src/orlando.ts";
+import {us95,airportRoad,streets,buildings,layers} from "../src/orlando.ts";
 import {intersected,size} from "../src/roadTiles.ts";
 
 export function roadTiles(width=size){
@@ -20,13 +21,26 @@ export function roadTiles(width=size){
 }
 
 if(import.meta.main){
-  const tiles=roadTiles();
-  const version=createHash("sha256").update(JSON.stringify([size,us95,airportRoad,streets])).digest("hex").slice(0,16);
+  globalThis.location={search:"?route=orlando"};
+  const tiles=roadTiles(),scenery=await sceneryTiles();
+  for(const key of scenery.keys()) if(!tiles.has(key)) tiles.set(key,[]);
+  const version=createHash("sha256").update(JSON.stringify([size,us95,airportRoad,streets,[...scenery]])).digest("hex").slice(0,16);
   const dir="public/maps/orlando";
   await publishElevation(dir);
   await mkdir(dir+"/"+version,{recursive:true});
+  // Keep routing separate from the detail sheets on the paper map.
+  const sheets=[[-81.4065,28.296],[-81.2836,28.248],[-81.376,28.542]];
+  for(const [i,[x,y]] of sheets.entries()){
+    const chart=points=>points.some(([lon,lat])=>Math.abs(x-lon)<.012 && Math.abs(y-lat)<.021);
+    const outlines=buildings.filter(b=>chart(b.ring)).map(({tags,ring})=>({ring,
+      tags:{building:tags.building,tourism:tags.tourism,amenity:tags.amenity}}));
+    const ground=layers.filter(l=>l.kind==="waterway"||chart(l.points));
+    await writeFile(dir+"/chart-"+(i+1)+".json",JSON.stringify({outlines,ground}));
+  }
+  await writeFile(dir+"/network.json",JSON.stringify({us95,airportRoad,streets,buildings:[],
+    layers:layers.filter(l=>l.kind==="waterway")}));
   for(const [key,edges] of tiles)
-    await writeFile(dir+"/"+version+"/"+key+".json",JSON.stringify({version,edges}));
+    await writeFile(dir+"/"+version+"/"+key+".json",JSON.stringify({version,edges,scenery:scenery.get(key)??[]}));
   await writeFile(dir+"/manifest.json",JSON.stringify({version,size,keys:[...tiles.keys()]}));
   console.log(tiles.size,"Orlando road tiles",version);
 }

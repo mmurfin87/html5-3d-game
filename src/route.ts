@@ -9,7 +9,7 @@ import {mainWay,spurWay,streets,buildings,layers,mainName,spurName,city} from ".
 type Point = [string, number, number];
 const [, lon, lat] = mainWay.points[0];
 const scale = 111195 / 1.8;
-function project([,x,y]: Point) {
+export function project([,x,y]: Point) {
   return new T.Vector3((x-lon)*scale*Math.cos(lat*Math.PI/180), 0, (lat-y)*scale);
 }
 function path(points: Point[]) {
