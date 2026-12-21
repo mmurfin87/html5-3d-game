@@ -500,3 +500,15 @@ test("older saves and chicken saves load, malformed flocks are rejected",async()
   s.flock.birds[0].goal.x=100;
   assert.throws(()=>decode(JSON.stringify(s)));
 });
+
+test("storm settings round-trip, migrate and reject unsafe multipliers",()=>{
+  const save=snapshot();
+  const defaults={...save.weather.tuning};
+  save.weather.tuning.duration=2;
+  save.weather.tuning.snow=.5;
+  assert.deepEqual(decode(JSON.stringify(save)).weather.tuning,save.weather.tuning);
+  save.weather.tuning.duration=0;
+  assert.throws(()=>decode(JSON.stringify(save)));
+  delete save.weather.tuning;
+  assert.deepEqual(decode(JSON.stringify(save)).weather.tuning,defaults);
+});

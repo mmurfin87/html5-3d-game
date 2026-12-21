@@ -1,3 +1,4 @@
+import {stormDefaults, stormKeys, minScale, maxScale} from "./stormSettings.ts";
 import {devices,labels,type Device} from "./devices.ts";
 import { panelCover, snowReport, surfaces, snowPace } from "./snow.ts";
 import { scenarios, type Scenario } from "./severe.ts";
@@ -42,6 +43,12 @@ export function weatherLab(w: Weather, j: Journey, spawnGroup: (single?: boolean
           <button>Develop</button>
           <div role="status">Aims at the pin or vehicle position. Allow 15–45 climate seconds.</div>
         </div>
+        <details class="tuning">
+          <summary>Storm settings</summary>
+          <p>Size and duration affect new storms. Rain, snow and extra lightning bolts change live. Saved with this game.</p>
+          <div></div>
+          <button>Reset storm defaults</button>
+        </details>
         <div>
           <button class="spawn">Spawn zombie group</button>
           <button class="skitter">Spawn Skitter</button>
@@ -105,6 +112,38 @@ export function weatherLab(w: Weather, j: Journey, spawnGroup: (single?: boolean
   stopStrike.hidden = true;
   document.body.append(panel, hud, stopStrike);
   const slider = panel.querySelector<HTMLInputElement>("[type=range]")!;
+  const tuning = panel.querySelector(".tuning")!;
+  const names = {size:"Storm size",duration:"Duration",lightning:"Extra bolts",snow:"Snowfall",rain:"Rainfall"};
+  const controls = stormKeys.map(key=>{
+    const row = document.createElement("label");
+    const input = document.createElement("input");
+    const value = document.createElement("span");
+    value.setAttribute("aria-hidden","true");
+    input.type="range";
+    input.min=String(minScale);
+    input.max=String(maxScale);
+    input.step="0.1";
+    function sync(){
+      input.value=String(w.tuning[key]);
+      value.textContent=w.tuning[key].toFixed(1)+"×";
+      input.setAttribute("aria-valuetext",value.textContent);
+    }
+    input.oninput=()=>{
+      w.tuning[key]=input.valueAsNumber;
+      sync();
+      w.refresh(j.hour,j.distance*1.8);
+      update();
+    };
+    row.append(names[key],input,value);
+    tuning.querySelector("div")!.append(row);
+    return sync;
+  });
+  tuning.querySelector("button")!.onclick=()=>{
+    Object.assign(w.tuning,stormDefaults);
+    controls.forEach(sync=>sync());
+    w.refresh(j.hour,j.distance*1.8);
+    update();
+  };
   const keep = panel.querySelector<HTMLInputElement>("[type=checkbox]")!;
   const rate = panel.querySelector<HTMLSelectElement>(".rate")!;
   const layer = panel.querySelector<HTMLSelectElement>(".layer")!;
@@ -258,6 +297,7 @@ export function weatherLab(w: Weather, j: Journey, spawnGroup: (single?: boolean
     open() {
       clearInterval(timer);
       hud.hidden = true;
+      controls.forEach(sync=>sync());
       panel.showModal();
       cursor = pinned ?? center;
       cells.forEach(cell => cell.classList.remove("active"));

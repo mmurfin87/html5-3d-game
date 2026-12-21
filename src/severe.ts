@@ -1,4 +1,5 @@
 import { solarRail, solarPose, sectionPosition, sectionCount } from "./solarGeometry.ts";
+import {stormBase, stormDefaults, type StormSettings} from "./stormSettings.ts";
 import type { Cell } from "./fronts.ts";
 
 export const scenarios = ["Downpour", "Blizzard", "Dense fog", "Hail", "Thunderstorm", "Tornado"] as const;
@@ -6,13 +7,14 @@ export type Scenario = typeof scenarios[number];
 
 // A local air mass approaches from ahead. It loses its initial steering
 // gradually as it mixes with the background upper wind.
-export function disturbance(kind: Scenario, x: number, y: number) {
+export function disturbance(kind: Scenario, x: number, y: number, settings:StormSettings=stormDefaults) {
   const snow = kind === "Blizzard", fog = kind === "Dense fog";
   const rotating = kind === "Tornado";
+  const base = snow ? stormBase.blizzard : stormBase.seeded;
   const electric = rotating || kind === "Thunderstorm" || kind === "Hail";
   return {
-    x:x+(rotating ? 28 : 0), y:y+210, vx:0, vy:-5, radius:fog || rotating ? 700 : snow ? 1050 : 840,
-    age:0, life:fog || rotating ? 120 : snow ? 180 : 150,
+    x:x+(rotating ? 28 : 0), y:y+210, vx:0, vy:-5, radius:fog || rotating ? 700 : base.radius*settings.size,
+    age:0, life:fog || rotating ? 120 : Math.round(base.life*settings.duration),
     moisture:1, charge:electric ? .98 : 0,
     peak:fog ? 0 : rotating ? 7 : kind==="Thunderstorm" ? 18 : snow ? 44 : 105,
     airMass:snow ? -15 : fog ? 9 : 25, windTarget:snow ? 57 : fog ? 0 : 15,

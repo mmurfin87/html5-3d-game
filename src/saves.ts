@@ -14,7 +14,8 @@ import { roofIndex, newSnow, bare, surfaces } from "./snow.ts";
 import { strikeModel } from "./severe.ts";
 import { turretEntries, wallKey } from "./walls.ts";
 import { Journey } from "./power.ts";
-import { cellModel, maxCellLife } from "./fronts.ts";
+import {stormBase, stormDefaults, stormKeys, minScale, maxScale} from "./stormSettings.ts";
+import { cellModel } from "./fronts.ts";
 import { Weather } from "./weather.ts";
 import {
   getLayout,
@@ -74,7 +75,7 @@ export function capture(
     },
     layout: getLayout(),
     journey: { ...j, lights:structuredClone(j.lights), controls: structuredClone(j.controls), rooms: {...j.rooms}, frost: {...j.frost}, trips: {...j.trips}, circuits: {...j.circuits}, throttle: 0, steering: 0 },
-    weather: { ...weather, snow: weather.snapshotSnow(), strike: {...weather.strike}, cells: structuredClone(weather.cells) },
+    weather: { ...weather, tuning:{...weather.tuning}, snow: weather.snapshotSnow(), strike: {...weather.strike}, cells: structuredClone(weather.cells) },
     settings,
     ...(flock ? {flock} : {}),
     ...(dogs ? { dogs } : {}),
@@ -289,7 +290,10 @@ export function decode(raw: string): Save {
     s.weather.boltPower=s.weather.flash;
     s.weather.arcDelay=0;
   }
+  if(s.weather && !Object.hasOwn(s.weather,"tuning")) s.weather.tuning={...stormDefaults};
   fields(s.weather, new Weather());
+  fields(s.weather.tuning,stormDefaults);
+  for(const key of stormKeys) check(within(s.weather.tuning[key],minScale,maxScale));
   fields(s.weather.visibleStrike,strikeModel);
   check(within(s.weather.visibleStrike.intensity,0,1) && within(s.weather.boltPower,0,1));
   check(Number.isSafeInteger(s.weather.powderTicks) && s.weather.powderTicks>=0);
@@ -341,7 +345,7 @@ export function decode(raw: string): Save {
   for (const c of s.weather.cells) {
     fields(c,cellModel);
     check(within(c.airMass,-50,50) && within(c.windTarget,0,100) && within(c.shearBoost,0,110));
-    check(within(c.life,1,maxCellLife) && within(c.age,0,c.life) && within(c.radius,1,3000)
+    check(within(c.life,1,stormBase.life[1]*maxScale) && within(c.age,0,c.life) && within(c.radius,1,stormBase.radius[1]*maxScale)
       && within(c.moisture,0,1) && within(c.charge,0,1) && within(c.peak,0,200));
   }
   for (const seed of [s.weather.seed, s.weather.stormSeed])

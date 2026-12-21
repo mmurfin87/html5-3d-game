@@ -2,7 +2,8 @@ import {sweepPanels} from "./eaveSnow.ts";
 import {solarPose} from "./solarGeometry.ts";
 import { newSnow, snowSample, applySnow, type SnowSample } from "./snow.ts";
 import { discharge, disturbance, strikeModel, type Scenario } from "./severe.ts";
-import { conditions, evolve, maxCellLife, type Cell } from "./fronts.ts";
+import {stormBase, stormDefaults, type StormSettings} from "./stormSettings.ts";
+import { conditions, evolve, type Cell } from "./fronts.ts";
 
 type SnowStats={snowPhysicsMs:number; snowTicks:number};
 
@@ -43,6 +44,7 @@ export class Weather {
   climateTime = 0;
   seed = Math.floor(Math.random() * 4294967296);
   stormSeed = this.seed;
+  tuning:StormSettings = {...stormDefaults};
   cells: Cell[] = [];
   snow = newSnow();
   drift = 0;
@@ -70,7 +72,7 @@ export class Weather {
   arcDelay = 0;
   trigger(kind: Scenario, x: number, y: number) {
     if (this.cells.length>=96) return false;
-    this.cells.push(disturbance(kind,x,y));
+    this.cells.push(disturbance(kind,x,y,this.tuning));
     return true;
   }
   get warning() {
@@ -100,7 +102,7 @@ export class Weather {
   // Keep underlying visibility and temperature so the developer can
   // inspect accumulation without triggering a whiteout in clear weather.
   sample(hour: number, x: number, y: number, time=this.climateTime) {
-    const air=conditions(this.seed,time,hour,x,y,this.cells);
+    const air=conditions(this.seed,time,hour,x,y,this.cells,this.tuning);
     if(this.powderTicks){
       air.type="Snow";
       air.mm=120;
@@ -131,8 +133,8 @@ export class Weather {
     this.stormSeed = this.seed;
     this.cells = [];
     this.strike = {...strikeModel};
-    for (let t=Math.floor(time)-maxCellLife+1;t<=time;t++)
-      evolve(this.cells,this.seed,t,(hour+24+(t-time)/10)%24,road,this.#random);
+    for (let t=Math.floor(time)-Math.round(stormBase.life[1]*this.tuning.duration)+1;t<=time;t++)
+      evolve(this.cells,this.seed,t,(hour+24+(t-time)/10)%24,road,this.#random,this.tuning);
     this.flash = this.nextStrike = this.arcDelay = this.boltPower = 0;
     this.clearBoltTails();
     this.visibleStrike = this.strike;
@@ -167,7 +169,7 @@ export class Weather {
     this.arcDelay -= dt;
     this.nextStrike -= dt;
     for (let t=start+1;t<=this.climateTime;t++) {
-      evolve(this.cells,this.seed,t,hour,road,this.#random);
+      evolve(this.cells,this.seed,t,hour,road,this.#random,this.tuning);
       const powder=this.powderTicks>0;
       const air=this.sample(hour,0,road,t);
       this.#pending.push(snowSample(air,extension,powder));
@@ -202,7 +204,7 @@ export class Weather {
         const cloud=Math.hypot(x,y-road)<100 || Math.sin(phase)>.55;
         this.#show({time:this.climateTime,originX:cell.x,originY:cell.y,
           x,y,altitude:cloud?75:0,intensity:cell.charge*.8,target:cloud?"Cloud":"Ground"});
-        this.arcDelay=1.25+.25*Math.cos(phase);
+        this.arcDelay=(stormBase.boltDelay+.25*Math.cos(phase))/this.tuning.lightning;
       } else this.arcDelay=.25;
     }
     this.refresh(hour,road);

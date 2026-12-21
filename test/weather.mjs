@@ -334,3 +334,21 @@ test("inactive cells and frozen weather do not generate background bolts",()=>{
   w.step(.1,1);
   assert.equal(w.boltPower,0);
 });
+
+test("storm controls scale new cells and live precipitation independently",()=>{
+  for(const [kind,key] of [["Blizzard","snow"],["Downpour","rain"]]){
+    const w=new Weather();
+    w.tuning.size=2;
+    w.tuning.duration=1.5;
+    w.trigger(kind,0,0);
+    const cell=w.cells[0];
+    assert.equal(cell.radius,key==="snow"?2100:1680);
+    assert.equal(cell.life,key==="snow"?270:225);
+    cell.age=30;
+    cell.peak=8;
+    const before=w.sample(12,0,210);
+    assert.ok(before.mm>0);
+    w.tuning[key]=.5;
+    assert.equal(w.sample(12,0,210).mm,before.mm/2);
+  }
+});

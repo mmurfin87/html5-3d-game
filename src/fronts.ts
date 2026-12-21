@@ -2,7 +2,7 @@ import { vortex } from "./severe.ts";
 import { visibility } from "./visibility.ts";
 import { atmosphere, elevation } from "./atmosphere.ts";
 
-export const maxCellLife = 225;
+import {stormBase, stormDefaults, type StormSettings} from "./stormSettings.ts";
 const unit = (n: number) => Math.max(0, Math.min(1, n));
 export const cellModel = {
   airMass:0, windTarget:0, shearBoost:0, spin:false,
@@ -30,7 +30,7 @@ export function environment(seed: number, time: number, hour: number, x: number,
 }
 
 export function evolve(cells: Cell[], seed: number, time: number, hour: number, road: number,
-  random: () => number) {
+  random: () => number, settings:StormSettings=stormDefaults) {
   // One second of simulated weather. Keep a buffer beyond the 4 km map.
   for (let i=cells.length-1; i>=0; i--) {
     const c = cells[i];
@@ -62,13 +62,15 @@ export function evolve(cells: Cell[], seed: number, time: number, hour: number, 
     const potential = a.moisture * a.lift;
     if (potential < .09 || random() > .23*potential || cells.length >= 96 ||
         cells.some(c => Math.hypot(c.x-x,c.y-y)<1500)) continue;
-    cells.push({...cellModel,x,y,vx:a.upper.east/3.6,vy:a.upper.forward/3.6,age:0,radius:1140+random()*1260,life:81+Math.floor(random()*(maxCellLife-80)),
+    cells.push({...cellModel,x,y,vx:a.upper.east/3.6,vy:a.upper.forward/3.6,age:0,
+      radius:(stormBase.radius[0]+random()*(stormBase.radius[1]-stormBase.radius[0]))*settings.size,
+      life:Math.round((stormBase.life[0]+Math.floor(random()*(stormBase.life[1]-stormBase.life[0]+1)))*settings.duration),
       moisture:.65+.35*a.moisture,charge:a.instability,
       peak: (8+random()*34+48*a.instability)*(.5+potential)});
   }
 }
 
-export function conditions(seed: number, time: number, hour: number, x: number, y: number, cells: Cell[]) {
+export function conditions(seed: number, time: number, hour: number, x: number, y: number, cells: Cell[], settings:StormSettings=stormDefaults) {
   const a = environment(seed,time,hour,x,y);
   const s = a.surface;
   const fraction = time-Math.floor(time);
@@ -130,13 +132,14 @@ export function conditions(seed: number, time: number, hour: number, x: number, 
   s.temperature -= 4*cooling;
   s.humidity += (100-s.humidity)*cooling;
   const wet = s.temperature - (100-s.humidity)*.04;
+  const rainRate = mm*stormBase.rain*settings.rain;
   const type = !mm ? cover>.65 ? "Overcast" : cover>.3 ? "Cloudy" : "Clear"
     : wet<=0 && a.upper.temperature<0 ? "Snow" : wet<2 ? "Sleet"
     : charge>.73 && a.upper.temperature < -6 && mm>28 ? "Hail"
-    : mm*1.5<1 ? "Drizzle" : "Rain";
+    : rainRate<1 ? "Drizzle" : "Rain";
   // Boost precipitation after resolving the phase so harder rain stays rain.
-  if (type==="Snow") mm = Math.min(120,mm*3);
-  if (type==="Rain" || type==="Drizzle") mm = Math.min(120,mm*1.5);
+  if (type==="Snow") mm = Math.min(120,mm*stormBase.snow*settings.snow);
+  if (type==="Rain" || type==="Drizzle") mm = Math.min(120,rainRate);
   const strength = unit(Math.sqrt(mm/40));
   const gustScale = .12+.85*core+.35*a.lift*unit(-a.tendency/2);
   const gust = 1 + gustScale*(.6+.4*Math.sin(time*1.6));
