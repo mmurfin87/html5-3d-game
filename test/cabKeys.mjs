@@ -85,6 +85,13 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   const bolt = cockpit.root.getObjectByName("Cockpit deadbolt");
   const knob = bolt.getObjectByName("thumbturn");
   const brass = knob.children[0].material;
+  const display = bolt.getObjectByName("mode window");
+  assert.equal(display.parent,bolt);
+  assert.equal(display.material.name,"Auto");
+  assert.equal(knob.children[0].geometry.parameters.radiusBottom,.094);
+  for (const mesh of bolt.children)
+    if (mesh.isMesh && mesh.material.visible)
+      assert.ok((mesh.geometry.parameters.radiusBottom ?? 0)<=.107);
   const leaf = cockpit.walls.leaves[2];
   assert.equal(cockpit.root.getObjectByName("Cockpit pull"),undefined);
   const turn = Math.PI/3;
@@ -97,6 +104,7 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
     assert.ok(ui.useDoor());
     ui.update(false);
     assert.equal(door.mode,mode);
+    assert.equal(display.material.name,mode);
     assert.equal(walker.doors.leaves[1].mode,"Auto");
   }
   canvas.dispatchEvent(new Event("pointerleave"));
@@ -123,9 +131,14 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   ui.update(false);
   assert.ok(knob.rotation.y>0 && knob.rotation.y<turn);
   assert.equal(door.mode,"Locked");
+  arc(0,["pointermove"]);
+  ui.update(false);
+  assert.equal(display.material.name,"Manual");
+  assert.equal(door.mode,"Locked");
   arc(0,["pointercancel"]);
   ui.update(false);
   assert.equal(knob.rotation.y,turn);
+  assert.equal(display.material.name,"Locked");
   for (const type of ["mouse","touch"]) {
     door.setMode("Locked");
     ui.update(false);

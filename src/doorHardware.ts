@@ -8,39 +8,39 @@ const stops = ["Locked","Manual","Auto"] as const;
 const step = Math.PI/3;
 const angle = (door:Door) => (stops.indexOf(door.mode)-1)*step;
 
-function escutcheon() {
-  const canvas = document.createElement("canvas");
-  canvas.width=canvas.height=512;
+// The fixed spindle carries one enamel indication at a time. Share the
+// three faces across doors, including when a remote control changes mode.
+function indicator(mode:Door["mode"],label:string,color:string) {
+  const canvas=document.createElement("canvas");
+  canvas.width=256;
+  canvas.height=112;
   const c=canvas.getContext("2d")!;
-  c.fillStyle="#172529";
-  c.fillRect(0,0,512,512);
-  c.font="bold 34px sans-serif";
+  c.fillStyle="#171711";
+  c.fillRect(0,0,256,112);
+  c.fillStyle=color;
+  c.fillRect(7,8,242,97);
+  c.fillStyle="#101b20";
   c.textAlign="center";
-  ["LOCK","MAN","AUTO"].forEach((text,i)=>{
-    const a=(i-1)*step;
-    c.fillStyle=["#ff9877","#9ddcff","#83efba"][i];
-    c.fillText(text,256+Math.sin(a)*191,267-Math.cos(a)*191);
-    c.save();
-    c.translate(256,256);
-    c.rotate(a);
-    c.fillRect(-5,-160,10,28);
-    c.restore();
-  });
-  for (const x of [117,395]) {
-    c.fillStyle="#abb2a6";
-    c.beginPath();
-    c.arc(x,396,12,0,Math.PI*2);
-    c.fill();
-    c.fillStyle="#273134";
-    c.fillRect(x-9,394,18,4);
-  }
-  const map = new T.CanvasTexture(canvas);
+  c.textBaseline="middle";
+  c.font="900 83px sans-serif";
+  c.fillText(label,128,60,226);
+  c.fillStyle="rgba(255,255,255,.26)";
+  c.fillRect(7,8,242,7);
+  const map=new T.CanvasTexture(canvas);
   map.colorSpace=T.SRGBColorSpace;
-  return new T.MeshBasicMaterial({map});
+  return new T.MeshBasicMaterial({map,name:mode});
 }
 
 export function doorHardware(doors:CabDoors, leaves:ReturnType<typeof cab>["walls"]["leaves"]) {
-  const plate = escutcheon();
+  const faces={
+    Locked:indicator("Locked","LOCK","#ff866b"),
+    Manual:indicator("Manual","MAN","#91d7ff"),
+    Auto:indicator("Auto","AUTO","#80e6ba"),
+  };
+  const lens=new T.PlaneGeometry(.106,.046).rotateX(-Math.PI/2);
+  // Preserve a little room for fingers tracing an arc outside the brass.
+  const touchArea=new T.CylinderGeometry(.14,.14,.1,32);
+  const invisible=new T.MeshBasicMaterial({visible:false});
   const steel = new T.MeshLambertMaterial({color:0x53636a});
   const index = new T.MeshBasicMaterial({color:0xfff1b0});
   const hardware = doors.leaves.map((door,i)=>{
@@ -57,21 +57,26 @@ export function doorHardware(doors:CabDoors, leaves:ReturnType<typeof cab>["wall
       mesh.position.set(x,y,z);
       parent.add(mesh);
     }
-    part(lock,new T.CylinderGeometry(.196,.204,.034,48),brass,0,-.012,0);
-    part(lock,new T.CircleGeometry(.186,48).rotateX(-Math.PI/2),plate,0,.006,0);
-    part(lock,new T.CylinderGeometry(.099,.107,.023,40),steel,0,.018,0);
+    part(lock,touchArea,invisible,0,.05,0);
+    part(lock,new T.CylinderGeometry(.099,.107,.06,40),steel,0,0,0);
     part(thumbturn,new T.CylinderGeometry(.086,.094,.025,40),brass,0,.043,0);
     // Rounded thumb grip with a single enamel stripe pointing at the detent.
     part(thumbturn,new T.BoxGeometry(.046,.066,.134),brass,0,.084,0);
     for (const end of [-1,1])
       part(thumbturn,new T.CylinderGeometry(.023,.023,.066,16),brass,0,.084,end*.067);
-    part(thumbturn,new T.BoxGeometry(.014,.003,.057),index,0,.118,-.052);
-    return {door,lock,panel,thumbturn,brass,finish,glass,edge};
+    part(thumbturn,new T.BoxGeometry(.014,.003,.021),index,0,.118,-.075);
+    // A stationary inset keeps lettering level as the two brass ends turn.
+    part(lock,new T.CylinderGeometry(.06,.063,.068,40),steel,0,.086,0);
+    const display=new T.Mesh(lens,faces[door.mode]);
+    display.name="mode window";
+    display.position.y=.121;
+    lock.add(display);
+    return {door,lock,panel,thumbturn,display,brass,finish,glass,edge};
   });
   type Hardware = typeof hardware[number];
   type Target = {item:Hardware; bolt:boolean};
   function place(p:{x:number;z:number;deck:number},eyes:boolean,overview:boolean,drag?:Target) {
-    for (const {door,lock,thumbturn,panel} of hardware) {
+    for (const {door,lock,thumbturn,panel,display} of hardware) {
       lock.visible=!overview && p.deck===door.deck && Math.hypot(door.x-p.x,door.z-p.z)<3;
       if (!lock.visible) continue;
       panel.updateWorldMatrix(true,true);
@@ -80,6 +85,8 @@ export function doorHardware(doors:CabDoors, leaves:ReturnType<typeof cab>["wall
       // Offset the overhead dial to leave the sliding surface exposed.
       lock.position.set(0,eyes ? 1.38 : 1.73+.04/scale,eyes ? face*.083 : -.20);
       if (drag?.item.thumbturn!==thumbturn) thumbturn.rotation.y=-angle(door);
+      const slot=Math.round(-thumbturn.rotation.y/step)+1;
+      display.material=faces[stops[slot]];
       lock.scale.y=1/scale;
       lock.rotation.set(eyes ? Math.PI/2 : 0,eyes && face<0 ? Math.PI : 0,0,"YXZ");
       lock.updateWorldMatrix(true,true);
