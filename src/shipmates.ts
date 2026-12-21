@@ -1,0 +1,300 @@
+import * as T from "three";
+import type { Sky } from "./animalWeather.ts";
+import { mixer } from "./audio.ts";
+import type { coop } from "./coop.ts";
+import { Crew, onShift, roster, skills, traits } from "./crew.ts";
+import { animalJobs, breakerJobs, gunJobs } from "./crewJobs.ts";
+import type { Defense, Pack } from "./dogs.ts";
+import { fillRows, meter, pct } from "./inspector.ts";
+import { nearbySofa } from "./lounge.ts";
+import { elevation, outfit, person } from "./model.ts";
+import type { mounts } from "./mounts.ts";
+import type { AnimalTarget } from "./petting.ts";
+import type { Journey } from "./power.ts";
+import { decks, type Walker } from "./ship.ts";
+import type { Deposit } from "./snow.ts";
+
+const clothes: Record<string, Partial<typeof outfit>> = {
+  Mara: { shirt: 0x4d5d3c, sleeve: 0x65784d, trim: 0xc7b07a, skin: 0x8a5638, hair: 0x9c2f2a, pack: 0x2f2b28 },
+  Theo: { shirt: 0xd9a441, sleeve: 0xefc271, trim: 0x7a4a2b, skin: 0xe0ac86, hair: 0x6d4526, pack: 0x8a5b33 },
+  Imogen: { shirt: 0x2d6f9e, sleeve: 0x4793c4, trim: 0xffe08a, skin: 0xc98d62, hair: 0xe7e2d4, pack: 0xb9471f },
+  Dez: { shirt: 0x8b4a9c, sleeve: 0xab69bb, trim: 0x7fe0c8, skin: 0x6b412b, hair: 0x1c1a22, pack: 0x23636b },
+};
+// The player's eyes sit above their own model, so match them in first person.
+const eyeScale = 1.38;
+
+function model(name: string) {
+  const { actor, limbs } = person({ ...outfit, ...clothes[name] });
+  const cube = new T.BoxGeometry();
+  const blanket = new T.Mesh(cube, new T.MeshStandardMaterial({ color: 0x33898c }));
+  const ball = new T.Mesh(new T.SphereGeometry(0.055, 10, 8), new T.MeshStandardMaterial({ color: 0xff6a4d }));
+  actor.traverse((o) => { if (o instanceof T.Mesh && !o.material.transparent) o.castShadow = true; });
+  return { actor, limbs, blanket, ball };
+}
+type Limb = ReturnType<typeof person>["limbs"][number];
+// Swing from the shoulder and hip rather than the middle of each box.
+function raise({ arm, s }: Limb, forward: number, inward = 0) {
+  arm.rotation.set(forward, 0, 0);
+  arm.position.set((0.218 - inward) * s, 0.757 - 0.177 * Math.cos(forward), -0.177 * Math.sin(forward));
+}
+function stepLeg({ leg }: Limb, angle: number) {
+  leg.rotation.x = angle;
+  leg.position.set(leg.position.x, 0.43 - 0.215 * Math.cos(angle), -0.215 * Math.sin(angle));
+}
+
+export function shipmates(
+  vehicle: T.Group,
+  walker: Walker,
+  pack: Pack,
+  flock: ReturnType<typeof coop>,
+  guns: ReturnType<typeof mounts>,
+  journey: Journey,
+) {
+  const crew = new Crew(pack);
+  const providers = [
+    gunJobs(crew, guns),
+    breakerJobs(crew, journey),
+    animalJobs(crew, pack, flock, () => !journey.daylight),
+  ];
+  pack.heard = (s, intensity) => crew.sound(s, intensity);
+  const models = new Map(roster.map((r) => [r.name, model(r.name)]));
+  const root = new T.Group();
+  vehicle.add(root);
+  for (const m of models.values()) root.add(m.actor, m.blanket, m.ball);
+
+  const field = (id: string) => document.getElementById("crew" + id)!;
+  const panel = field("Inspector"), toast = field("Notice"), toggle = document.getElementById("crew")!;
+  const hold = document.getElementById("holdFire")!;
+  let selected = roster[0].name, until = 0, refresh = 0, eyes = false;
+  function tell(text: string, seconds = 5) {
+    toast.textContent = text;
+    toast.hidden = false;
+    until = crew.time + seconds;
+  }
+  crew.say = (i, line) => tell(crew.members[i].name + ": “" + line + "”", 6);
+  crew.notice = (message) => tell(message);
+
+  const tabs = roster.map(({ name }) => {
+    const button = document.createElement("button"), status = document.createElement("small");
+    button.append(name, status);
+    button.onclick = () => {
+      selected = name;
+      field("Readout").scrollTop = 0;
+      inspect();
+    };
+    field("Tabs").append(button);
+    return { name, button, status };
+  });
+  const meters = ["Energy", "Fear", "Wants company", "Wants to explore", "Wants animals", "Wants to work"]
+    .map((label) => meter(field("Vitals"), label));
+  const place = (deck: number) => deck === -1 ? "Engineering" : (decks[deck] ?? "Stairs");
+  const text = (node: Element, value: string) => { if (node.textContent !== value) node.textContent = value; };
+  const clock = (h: number) => String(h).padStart(2, "0") + ":00";
+  function activity(i: number) {
+    const t = crew.tasks[i];
+    if (!t.job) return "Thinking it over";
+    if (t.arrived || ["Shelter", "Defend"].includes(t.job.kind)) return t.job.label;
+    return t.job.kind === "Sleep" ? "Heading to bed" : "On the way · " + t.job.label;
+  }
+  function inspect() {
+    for (const { name, button, status } of tabs) {
+      const i = crew.members.findIndex((m) => m.name === name);
+      button.setAttribute("aria-pressed", String(name === selected));
+      text(status, i < 0 ? "No bunk" : crew.tasks[i].job?.kind === "Gun" ? "On a gun" : crew.asleep(i) ? "Asleep"
+        : crew.tasks[i].job?.critical ? "Responding" : onShift(roster.findIndex((r) => r.name === name), journey.hour) ? "On shift" : "Off shift");
+    }
+    hold.setAttribute("aria-pressed", String(crew.holdFire));
+    text(hold, crew.holdFire ? "Holding fire · Tap to allow" : "Fire at will · Tap to hold");
+    const r = roster.find((r) => r.name === selected)!;
+    const i = crew.members.findIndex((m) => m.name === selected), m = crew.members[i];
+    text(field("Name"), r.name);
+    text(field("Role"), r.role + (m ? " · " + place(m.deck) : ""));
+    field("Vitals").hidden = !m;
+    for (const d of field("Readout").querySelectorAll("details")) d.hidden = !m;
+    if (!m) {
+      text(field("Activity"), "Waiting for a bunk");
+      text(field("Nearby"), "Place another Bed in Edit layout to bring " + r.name + " aboard.");
+      return;
+    }
+    const t = crew.tasks[i], bed = crew.bed(i)!;
+    text(field("Activity"), activity(i));
+    field("Activity").classList.toggle("alert", !!t.job?.critical);
+    text(field("Nearby"), "Bunk · " + place(bed.deck) + " (" + bed.x + "," + bed.z + ") · Sleeps " + clock(r.bed) + "–" + clock(r.wake));
+    [m.energy, m.fear, m.social, m.explore, m.play, m.duty].forEach((v, j) => meters[j](v));
+    const title = (s: string) => s[0].toUpperCase() + s.slice(1);
+    fillRows(field("Skills"), skills.map((s) => [title(s), pct(m.skills[s])]));
+    fillRows(field("Traits"), traits.map((s) => [title(s), pct(r[s])]));
+    const bonds = Object.entries(m.bonds).sort((a, b) => b[1].affection - a[1].affection);
+    fillRows(field("Bonds"), bonds.length ? [["Name", "Affection", "Trust"],
+      ...bonds.map(([n, b]) => [n === "Player" ? "You" : n, pct(b.affection), pct(b.trust)])] : [["Still getting to know everyone"]]);
+    const events = m.journal.recent.slice(-6).reverse();
+    fillRows(field("Events"), events.length ? events.map((e) => [
+      Object.keys(e.changes).length ? e.kind + " · " + (e.other === "Player" ? "You" : e.other) : e.other,
+      Math.round(crew.time - e.time) + " s ago"]) : [["Nothing to report"]]);
+    fillRows(field("Scores"), t.choices.map((c) => [c.label, c.score.toFixed(2)]));
+  }
+  function show(open: boolean) {
+    panel.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    if (!open) return;
+    // The two inspectors share the same corner of the screen.
+    if (!document.getElementById("petInspector")!.hidden) document.getElementById("closePets")!.click();
+    inspect();
+  }
+  toggle.onclick = () => show(!!panel.hidden);
+  document.getElementById("closeCrew")!.onclick = () => show(false);
+  document.getElementById("pets")!.addEventListener("click", () => show(false));
+  hold.onclick = () => {
+    crew.holdFire = !crew.holdFire;
+    tell(crew.holdFire ? "Crew holding fire" : "Crew free to fire", 3);
+    inspect();
+  };
+
+  function pose(i: number) {
+    const m = crew.members[i], t = crew.tasks[i];
+    const { actor, limbs, blanket, ball } = models.get(m.name)!;
+    const time = crew.time + i * 1.7, scale = eyes ? eyeScale : 1;
+    const kind = t.arrived > 0 && !t.waypoint ? t.job?.kind : undefined;
+    const talking = t.paused > crew.time && !t.waypoint;
+    actor.scale.setScalar(scale);
+    actor.position.set(m.x, elevation(crew.height(i)) + 0.045, m.z);
+    actor.rotation.x = actor.rotation.z = 0;
+    blanket.visible = ball.visible = false;
+    for (const l of limbs) {
+      l.leg.visible = l.arm.visible = true;
+      stepLeg(l, 0);
+      raise(l, 0);
+    }
+    function look(p: { x: number; z: number }) {
+      if (Math.hypot(p.x - m.x, p.z - m.z) < 0.05) return;
+      actor.rotation.y = Math.atan2(m.x - p.x, m.z - p.z);
+    }
+    if (t.moving && t.waypoint) {
+      look(t.waypoint);
+      const run = !!t.job?.critical;
+      const swing = Math.sin(time * (run ? 18 : 12)) * (run ? 0.8 : 0.55);
+      for (const l of limbs) {
+        stepLeg(l, l.s * swing);
+        raise(l, -l.s * swing);
+      }
+      return;
+    }
+    if (talking && kind !== "Gun" && t.facing) {
+      look(t.facing);
+      raise(limbs[1], 0.7 + 0.35 * Math.sin(time * 5));
+      return;
+    }
+    const face = t.job?.face;
+    if (kind && face) look(face);
+    if (kind === "Sleep") {
+      const bed = crew.bed(i)!;
+      const y = elevation(bed.deck);
+      // Lie face up with the head on the pillow and a rising, falling blanket.
+      actor.scale.setScalar(1);
+      actor.rotation.set(Math.PI / 2, Math.PI, 0, "YXZ");
+      actor.position.set(bed.x, y + 0.64, bed.z + 0.62);
+      for (const { leg } of limbs) leg.visible = false;
+      blanket.visible = true;
+      blanket.position.set(bed.x, y + 0.59 + 0.012 * Math.sin(time * 1.6), bed.z + 0.1);
+      blanket.scale.set(0.8, 0.3, 0.62);
+    } else if (kind === "Relax") {
+      const seat = nearbySofa(m);
+      if (seat) {
+        // Settle on a cushion, facing back into the room.
+        actor.position.set(Math.round(m.x), elevation(seat.deck) + 0.08, seat.z);
+        actor.rotation.y = seat.yaw;
+        for (const l of limbs) {
+          stepLeg(l, 1.45);
+          l.leg.position.set(l.leg.position.x, 0.41, -0.22);
+          raise(l, 0.5);
+        }
+      }
+    } else if (kind === "Gun" || kind === "Watch") {
+      const index = Number(t.job!.id.slice(4)), sight = guns.sight(index);
+      actor.rotation.y = Math.atan2(m.x - sight.x, m.z - sight.z);
+      const post = guns.posts(0).find((p) => p.index === index);
+      if (post?.site.deck === 1) {
+        // Climb through the hatch into the bubble.
+        actor.scale.setScalar(1);
+        actor.position.set(post.site.x - Math.sign(post.site.x) * 0.12, elevation(1) + 0.4, post.site.z);
+      }
+      for (const l of limbs) raise(l, 1.35 + sight.pitch, 0.06);
+    } else if (kind === "Breaker") {
+      raise(limbs[1], 1.7 + 0.25 * Math.sin(time * 9));
+      raise(limbs[0], 0.9);
+    } else if (kind === "Play" && face) {
+      const cat = t.job!.seconds < 7;
+      if (cat) {
+        actor.rotation.x = -0.42;
+        raise(limbs[1], 1.15 + 0.2 * Math.sin(time * 6));
+      } else {
+        // Toss a ball back and forth.
+        const f = 0.5 - 0.5 * Math.cos(time * 3);
+        ball.visible = true;
+        ball.position.set(m.x + (face.x - m.x) * (0.25 + 0.6 * f),
+          actor.position.y + 0.25 + 0.5 * scale * (1 - f) + 0.55 * Math.sin(Math.PI * f), m.z + (face.z - m.z) * (0.25 + 0.6 * f));
+        raise(limbs[1], 1.1 + 0.9 * Math.cos(time * 3));
+      }
+    } else if (kind === "Comfort" || kind === "Tend") {
+      actor.rotation.x = -0.38;
+      for (const l of limbs) raise(l, 1.1 + 0.15 * Math.sin(time * 4 + l.s));
+    } else if (kind === "Defend") {
+      raise(limbs[1], 2.3 - 1.6 * Math.max(0, Math.sin(time * 5.2)));
+      raise(limbs[0], 1);
+    } else if (kind === "Talk") raise(limbs[1], 0.7 + 0.35 * Math.sin(time * 5));
+    else if (kind === "Stroll") actor.rotation.y += 0.004 * Math.sin(time * 0.9);
+  }
+  return {
+    crew,
+    step(dt: number, defense: Defense, snow: Deposit[], sky: Sky, gust: number, firstPerson: boolean) {
+      eyes = firstPerson;
+      crew.step(dt, {
+        player: walker.p.deck >= -1 ? walker.snowPosition : undefined,
+        hour: journey.hour, jobs: () => providers.flatMap((p) => p()), defense, snow, sky, gust,
+      });
+      crew.members.forEach((_, i) => pose(i));
+      if (crew.time >= until) toast.hidden = true;
+      if (!panel.hidden && crew.time >= refresh) {
+        inspect();
+        refresh = crew.time + 0.25;
+      }
+    },
+    key(code: string) {
+      if (code === "KeyP") show(!!panel.hidden);
+      else {
+        if (code === "F7") show(false);
+        return false;
+      }
+      return true;
+    },
+    targets(): AnimalTarget[] {
+      return crew.members.flatMap((m, i) => crew.canTalk(walker.p, i) ? [{
+        name: m.name, prompt: "Talk to " + m.name, body: models.get(m.name)!.actor,
+        distance: Math.hypot(walker.p.x - m.x, walker.p.z - m.z),
+        pet: () => {
+          crew.talk(walker.p, i);
+          mixer?.hit(420, 0.04, 0.1);
+        },
+      }] : []);
+    },
+    visibility(levels: T.Group[], camera: T.Camera) {
+      for (const [name, { actor, blanket, ball }] of models) {
+        const i = crew.members.findIndex((m) => m.name === name);
+        const height = i < 0 ? 0 : crew.height(i);
+        const shown = i >= 0 && (height < 0 || !!levels[Math.min(3, Math.floor(height))]?.visible);
+        // Never fill the view from inside someone standing on the same cell.
+        actor.visible = shown && !(eyes && Math.hypot(camera.position.x - actor.position.x, camera.position.z - actor.position.z) < 0.4 &&
+          Math.abs(camera.position.y - actor.position.y) < 1.6);
+        const asleep = i >= 0 && crew.asleep(i);
+        blanket.visible = shown && asleep;
+        const job = crew.tasks[i]?.job;
+        ball.visible = shown && job?.kind === "Play" && job.seconds >= 7 && crew.tasks[i].arrived > 0 && !crew.tasks[i].waypoint;
+      }
+    },
+    restore(save?: ReturnType<Crew["save"]>) {
+      crew.reset(save, journey.hour);
+      until = refresh = 0;
+      toast.hidden = true;
+    },
+  };
+}

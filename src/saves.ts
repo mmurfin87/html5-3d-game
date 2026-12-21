@@ -2,6 +2,7 @@ import {city,region} from "./region.ts";
 import { modes as climateModes } from "./hvac.ts";
 import {validFlock,type Flock} from "./chickens.ts";
 import {validPack} from "./dogs.ts";
+import {validCrew,type Crew} from "./crew.ts";
 import { priorities, validTrip } from "./protection.ts";
 import {legacyLength,legacyStreets} from "./legacyRoads.ts";
 import {length,roads} from "./route.ts";
@@ -65,6 +66,7 @@ export function capture(
   settings: Settings,
   dogs?: ReturnType<import("./dogs.ts").Pack["save"]>,
   flock?: Flock,
+  crew?: ReturnType<Crew["save"]>,
 ) {
   return {
     version: 1,
@@ -83,6 +85,7 @@ export function capture(
     settings,
     ...(flock ? {flock} : {}),
     ...(dogs ? { dogs } : {}),
+    ...(crew ? { crew } : {}),
     player: { ...w.p },
     route: w.route ? structuredClone(w.route) : null,
     manualDoors: w.doors.leaves.filter(d => d.mode === "Manual")
@@ -266,6 +269,7 @@ export function decode(raw: string): Save {
   check(s?.version === 1 && within(s.savedAt, 0, 8.64e15));
   if(s.flock!==undefined) check(validFlock(s.flock));
   if(s.dogs!==undefined) check(validPack(s.dogs));
+  if(s.crew!==undefined) check(validCrew(s.crew));
   const { journey: j, settings: v, player: p } = s;
   if (Array.isArray(s.locks)) s.locks = s.locks.filter(name => name !== "Starboard fore");
   if (Array.isArray(s.manualDoors)) s.manualDoors = s.manualDoors.filter(d => d?.name !== "Starboard fore");

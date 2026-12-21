@@ -1,6 +1,7 @@
 import {coatView,pawTrail} from "./coatView.ts";
 import {shakeSeconds} from "./petCoat.ts";
 import {reactionSeconds,type Sky} from "./animalWeather.ts";
+import { fillRows, meter, pct } from "./inspector.ts";
 import { spar, exchange, rubSeconds } from "./animalDisplay.ts";
 import { fade } from "./affection.ts";
 import { refugeSeconds } from "./refuges.ts";
@@ -137,7 +138,6 @@ function model(i: number) {
   finish();
   return { body, legs, tail };
 }
-const pct = (x: number) => Math.round(x * 100) + "%";
 export function companions(
   vehicle: T.Group,
   walker: Walker,
@@ -269,40 +269,9 @@ export function companions(
     return true;
   }
   const field = (id: string) => document.getElementById("pet" + id)!;
-  // Update only changed values so live data never resets scrolling or open sections.
-  function rows(id: string, values: string[][]) {
-    const box = field(id);
-    while (box.childElementCount > values.length)
-      box.lastElementChild!.remove();
-    values.forEach((values, i) => {
-      const row =
-        box.children[i] ?? box.appendChild(document.createElement("div"));
-      row.className = "petRow";
-      while (row.childElementCount > values.length)
-        row.lastElementChild!.remove();
-      values.forEach((value, j) => {
-        const cell =
-          row.children[j] ??
-          row.appendChild(document.createElement(j ? "b" : "span"));
-        if (cell.textContent !== value) cell.textContent = value;
-      });
-    });
-  }
+  const rows = (id: string, values: string[][]) => fillRows(field(id), values);
   const meters = ["Energy", "Fear", "Wants company", "Wants to explore"].map(
-    (label) => {
-      const block = document.createElement("div");
-      block.innerHTML =
-        '<div class="petRow"><span></span><b></b></div><div class="track"><i></i></div>';
-      block.querySelector("span")!.textContent = label;
-      field("Vitals").append(block);
-      return (value: number) => {
-        const percent = pct(value);
-        if (block.querySelector("b")!.textContent !== percent) {
-          block.querySelector("b")!.textContent = percent;
-          block.querySelector("i")!.style.width = percent;
-        }
-      };
-    },
+    (label) => meter(field("Vitals"), label),
   );
   function spot(id: string) {
     const [deck, cell] = id.includes(":") ? id.split(":") : ["0", id];

@@ -4,7 +4,8 @@ import type {Deposit} from "./snow.ts";
 import { spar } from "./animalDisplay.ts";
 import { fade, clucks } from "./affection.ts";
 import { inReach, type AnimalTarget } from "./petting.ts";
-import type { Walker } from "./ship.ts";
+import type { Position, Walker } from "./ship.ts";
+import type { CabDoors } from "./doors.ts";
 import * as T from "three";
 import { Parts, elevation } from "./model.ts";
 import {
@@ -253,6 +254,22 @@ export function coop(vehicle: T.Group, activity?:(title:string)=>void) {
         rooster.body.position.z,
       );
       return targets;
+    },
+    // A crew member reaches over the fence to the closest waking bird.
+    tend(who: Position & { name: string }, doors: CabDoors) {
+      if (!active) return;
+      const { deck } = active;
+      const bird = flock.birds
+        .filter((b) => b.fightUntil <= flock.elapsed && b.action !== "Sleeping" &&
+          inReach(who, { deck, x: b.x, z: b.z }, doors, true))
+        .sort((a, b) => Math.hypot(a.x - who.x, a.z - who.z) - Math.hypot(b.x - who.x, b.z - who.z))[0];
+      if (!bird) return;
+      const strength = birdResponse(flock, bird.id);
+      const name = petBird(flock, bird.id, who.name);
+      if (!name) return;
+      pets.set(bird.id, { start: flock.elapsed, strength });
+      sound("cluck", bird, strength * 0.6);
+      return name;
     },
     fights() {
       if (!active) return [];

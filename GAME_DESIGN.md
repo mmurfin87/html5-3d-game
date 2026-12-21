@@ -429,6 +429,10 @@ Use the existing pantry and automatic crew meals. At the galley, brew coffee, he
 
 Let the player claim a bunk, set a wake time and sleep while parked or on autopilot. Preview expected charge at wake-up using current draw. Advance the same weather, travel, energy and growing systems during sleep. Interrupt time acceleration for serious weather, a stopped truck or an intruder. Wake to daylight, rain or the radio and summarize what changed overnight.
 
+**Built so far.** Four crew claim beds, sleep in shifts and choose their own work and leisure. `src/crew.ts` holds needs, personality and coordination. It shares the floor graph, movement, rest scoring, weather and experience journals with the pets. Player sleep and wake times remain to be built.
+
+Ship systems offer jobs in `src/crewJobs.ts`. A job names a place, an urgency, a skill and the work done there. Critical jobs go to the best available person. To add gardening or repair, add the skill to `skills`, give each crew member a starting value, default it in older saves and offer jobs from the new system.
+
 ### Stage 7I · Greenhouse gardening
 
 Plant vegetables, herbs, berries and flowers in individual beds. Show seedlings, mature plants and harvests over multiple days. Give sunlight, temperature and water visible effects. Cold slows growth before it damages a crop, giving the player time to intervene. Add timers for grow lights, optional irrigation and the ability to move potted flowers into Habitat. Start with a hand-watered bed and a harvest that reaches the pantry.

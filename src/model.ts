@@ -672,7 +672,8 @@ export function chassis() {
   body.add(shell, service, fixed.finish(), stairs);
   return { body, wheels, stairs, shell, service, engineering };
 }
-export function person() {
+export const outfit = { shirt: 0xe76128, sleeve: 0xff8c37, trim: 0xffdf99, skin: 0xb87851, hair: 0x212e32, pack: 0x464836, legs: dark };
+export function person(wear = outfit) {
   const actor = new T.Group();
   function piece(
     x: number,
@@ -690,17 +691,17 @@ export function person() {
     return m;
   }
   const torso = new Parts();
-  torso.box(0, 0.59, 0, 0.35, 0.37, 0.23, 0xe76128);
-  torso.box(0, 0.67, 0, 0.36, 0.053, 0.24, 0xffdf99);
-  torso.box(0, 0.85, -0.02, 0.255, 0.25, 0.24, 0xb87851);
-  torso.box(0, 0.965, 0, 0.3, 0.14, 0.29, 0x212e32);
-  torso.box(0, 0.92, -0.16, 0.29, 0.045, 0.13, 0x212e32);
-  torso.box(0, 0.56, 0.15, 0.25, 0.29, 0.13, 0x464836);
+  torso.box(0, 0.59, 0, 0.35, 0.37, 0.23, wear.shirt);
+  torso.box(0, 0.67, 0, 0.36, 0.053, 0.24, wear.trim);
+  torso.box(0, 0.85, -0.02, 0.255, 0.25, 0.24, wear.skin);
+  torso.box(0, 0.965, 0, 0.3, 0.14, 0.29, wear.hair);
+  torso.box(0, 0.92, -0.16, 0.29, 0.045, 0.13, wear.hair);
+  torso.box(0, 0.56, 0.15, 0.25, 0.29, 0.13, wear.pack);
   actor.add(torso.finish(new T.MeshStandardMaterial()));
   const limbs = [];
   for (const s of [-1, 1]) {
-    const leg = piece(0.093 * s, 0.215, 0, 0.15, 0.43, 0.18, dark);
-    const arm = piece(0.218 * s, 0.58, 0, 0.096, 0.355, 0.16, 0xff8c37);
+    const leg = piece(0.093 * s, 0.215, 0, 0.15, 0.43, 0.18, wear.legs);
+    const arm = piece(0.218 * s, 0.58, 0, 0.096, 0.355, 0.16, wear.sleeve);
     limbs.push({ leg, arm, s });
   }
   const shadow = new T.Mesh(

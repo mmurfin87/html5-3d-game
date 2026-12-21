@@ -3,6 +3,7 @@ import { turretEntries } from "./walls.ts";
 import * as T from "three";
 import { Parts, rise, ridgeRise } from "./model.ts";
 import { factoryBody, roofDeck, switchback, type Position, type Walker } from "./ship.ts";
+import { Gunner, foes, type Foe, type Raider } from "./gunner.ts";
 import { Weapon, capacity, reloadSeconds } from "./weapons.ts";
 
 const dark = 0x172934,
@@ -51,6 +52,14 @@ export function withinReach(p: Position, site: (typeof placements)[number]) {
 export function tracerPoint(out: T.Vector3, muzzle: T.Vector3, travel: number) {
   const offset = Math.max(0, 1 - travel / 12);
   return out.set(muzzle.x * offset, muzzle.y * offset, muzzle.z - travel);
+}
+
+export function stationName(site: (typeof placements)[number]) {
+  if (site.deck === roofDeck) return site.z > 0 ? "quad AA" : "twin flak";
+  const side = site.x < 0 ? "port" : "starboard";
+  if (site.deck === 1) return side + " twin turret";
+  if (site.deck) return "rear stair MG";
+  return site.z < -8 ? "patio MG" : side + (site.z < 0 ? " fore MG" : " aft MG");
 }
 
 function mount(site: (typeof placements)[number]) {
@@ -206,7 +215,9 @@ function mount(site: (typeof placements)[number]) {
   }
   const feed = can.finish();
   gun.add(body.finish(), feed);
-  return { site, root, aim, gun, feed, flashes, weapon };
+  aim.rotation.order = "YXZ";
+  const post = { origin: root.position.clone().add(aim.position), yaw: site.yaw, weapon };
+  return { site, root, aim, gun, feed, flashes, weapon, post, gunner: undefined as Gunner | undefined };
 }
 
 export function mounts(
@@ -221,6 +232,8 @@ export function mounts(
     readonly status: string;
     airburst?(path:T.Line3,radius:number):boolean;
     blast?(center:T.Vector3,radius:number):void;
+    readonly voices?: readonly Foe[];
+    readonly eagle?: Raider;
   },
 ) {
   const stations = placements.map(mount);
@@ -260,7 +273,7 @@ export function mounts(
     mixer?.hit(86,.33,.58);
     mixer?.hit(850,.46,.61,true);
   }
-  const shots = Array.from({ length: 36 }, () => {
+  const shots = Array.from({ length: 96 }, () => {
     const tracer = new T.Mesh(
       new T.BoxGeometry(0.032, 0.032, 1),
       new T.MeshBasicMaterial({ color: 0xffdf73 }),
@@ -273,13 +286,15 @@ export function mounts(
       head = new T.Vector3();
     const previous = new T.Vector3(),
       tip = new T.Vector3();
-    let travel = 0, flak=false;
+    let travel = 0, flak=false, shooter: Gunner | undefined;
     const path=new T.Line3(previous,tip);
     return {
       launch(s: (typeof stations)[number]) {
         frame.position.copy(s.root.position).add(s.aim.position);
         frame.quaternion.copy(s.root.quaternion).multiply(s.aim.quaternion);
         flak=s.weapon.aa==="flak";
+        shooter=s===active ? undefined : s.gunner;
+        if(shooter)shooter.shots++;
         tracer.scale.x=tracer.scale.y=flak ? 3.5 : 1;
         tracer.material.color.setHex(flak ? 0xff823e : 0xffdf73);
         if (s.weapon.aa==="quad") {
@@ -308,11 +323,13 @@ export function mounts(
         tracerPoint(head, muzzle, travel + 2);
         tip.copy(head).applyQuaternion(frame.quaternion).add(frame.position);
         if (flak && (travel>=40 || targets?.airburst?.(path,3.4))) {
+          if(shooter && travel<40)shooter.hits++;
           detonate(tip);
           frame.visible=false;
           return;
         }
         if (!flak && targets?.hit(previous, tip)) {
+          if(shooter)shooter.hits++;
           frame.visible = false;
           return;
         }
@@ -352,6 +369,7 @@ export function mounts(
     }
     active = nearby();
     if (!active) return false;
+    active.gunner = undefined; // The player relieves whoever is on this gun.
     keys.clear();
     mixer?.hit(176, 0.14, 0.19);
     mixer?.hit(825, 0.21, 0.17, true, 0.07);
@@ -427,7 +445,8 @@ export function mounts(
     for (const shot of shots) shot.advance(dt);
     for (const s of stations) {
       const w = s.weapon;
-      const firing = s === active && (trigger || keys.has(" "));
+      const firing = s === active ? trigger || keys.has(" ")
+        : !!s.gunner && factoryBody() && s.gunner.step(dt, s.post, s.aim.rotation, targets?.voices ?? [], targets?.eagle);
       const hot = w.overheated, reload = w.reload;
       if (w.step(dt, firing)) {
         mixer?.shot(w.twin || !!w.aa, w.barrel%2);
@@ -463,6 +482,7 @@ export function mounts(
         station.weapon.aa==="flak" ? "E · Twin flak cannon" : station.weapon.twin
         ? "E · Enter twin turret"
         : "E · Use rail MG";
+    if (station?.gunner) enter.textContent += " · Relieve " + station.gunner.name;
     if (!active) return;
     active.aim.getWorldPosition(camera.position);
     active.aim.getWorldQuaternion(camera.quaternion);
@@ -488,7 +508,29 @@ export function mounts(
           ? "RAIL MG · " + w.rounds + " / " + capacity
           : "EMPTY · Reload";
   }
+  const heading = new T.Vector3();
   return {
+    // Crew see every station except the one the player is using.
+    posts(limit = 6) {
+      if (!factoryBody()) return [];
+      return stations.flatMap((s, index) => s === active ? [] : [{
+        index, site: s.site, name: stationName(s.site), aa: !!s.weapon.aa,
+        gunner: s.gunner,
+        threats: foes(s.post, targets?.voices ?? [], targets?.eagle, limit).length,
+      }]);
+    },
+    crew(index: number, gunner: Gunner) {
+      if (stations[index] !== active) stations[index].gunner = gunner;
+    },
+    relieve(gunner: Gunner) {
+      for (const s of stations) if (s.gunner === gunner) s.gunner = undefined;
+    },
+    // A point down the barrel, for turning the gunner's body.
+    sight(index: number) {
+      const s = stations[index];
+      s.aim.getWorldDirection(heading);
+      return { x: s.site.x - heading.x * 3, z: s.site.z - heading.z * 3, pitch: s.aim.rotation.x };
+    },
     setAlternate(value: boolean) {
       alternate = value;
       if (value) trigger = false;

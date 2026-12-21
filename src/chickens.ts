@@ -112,6 +112,7 @@ function experience(
   kind: string,
   quality: number,
   courage: number,
+  who = kind === "Pet" ? "Player" : "",
 ) {
   const social = b.social,
     bold = b.bold;
@@ -145,7 +146,7 @@ function experience(
     {
       actor: names[b.id],
       kind,
-      other: other ? names[other.id] : kind === "Pet" ? "Player" : "",
+      other: other ? names[other.id] : who,
       time: f.elapsed,
       at: Math.round(b.x) + "," + Math.round(b.z),
       changes,
@@ -162,14 +163,14 @@ export function birdResponse(f: Flock, id: number) {
   const trust = 1 - 0.65 * Math.pow(0.8, count);
   return response(b?.social ?? 0.55, b?.bold ?? 0.9, trust);
 }
-export function petBird(f: Flock, id: number) {
+export function petBird(f: Flock, id: number, who = "Player") {
   if (id === -1) {
     record(
       f.journal,
       {
         actor: "Rooster",
         kind: "Pet",
-        other: "Player",
+        other: who,
         time: f.elapsed,
         at: "Pen",
         changes: {},
@@ -180,7 +181,7 @@ export function petBird(f: Flock, id: number) {
   }
   const bird = f.birds[id];
   if (!bird || bird.fightUntil > f.elapsed) return;
-  experience(f, bird, undefined, "Pet", 0.05, 0.012);
+  experience(f, bird, undefined, "Pet", 0.05, 0.012, who);
   return names[id];
 }
 function random(f: Flock) {

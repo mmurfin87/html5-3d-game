@@ -13,7 +13,8 @@ import {
 import { pens } from "./pen.ts";
 import { names as birdNames } from "./chickens.ts";
 import { adjust, journal, record, validJournal } from "./experiences.ts";
-import { footing, snowPace, leaveTracks, type Deposit } from "./snow.ts";
+import { footing, type Deposit } from "./snow.ts";
+import { beside, flightHeight, settleTraveler, travel as walk } from "./travel.ts";
 import { tile, fitsFloor, type Position } from "./ship.ts";
 import { keepSleeping, restScore } from "./rest.ts";
 import { CabDoors } from "./doors.ts";
@@ -185,6 +186,7 @@ function task() {
     lastBite: -Infinity,
     lastBark: -Infinity,
     lastPet: -Infinity,
+    lastPlay: -Infinity,
     delight: 0,
     facing: 0,
     goal: null as Position | null,
@@ -249,6 +251,9 @@ export class Pack {
   previous: Position[] = [];
   doors: CabDoors;
   boarders: Boarder[] = [];
+  // Crew the pets can notice, befriend and follow, like the player.
+  people: (Position & { name: string })[] = [];
+  heard?: (s: Sound, intensity: number) => void;
   lastAlert = -Infinity;
   onPrint?:(p:Position,yaw:number,wet:number,cat:boolean)=>void;
   onShake?:(i:number,flakes:boolean)=>void;
@@ -314,22 +319,7 @@ export class Pack {
           copy.coat ??= dryCoat();
           copy.journal ??= journal();
           copy.deck ??= 0;
-          const from = this.map.cells.get(copy.anchor);
-          const to = this.map.cells.get(copy.transit);
-          // Resume an interrupted crossing only if the edited map still has that edge.
-          if (
-            from &&
-            nodes.includes(from) &&
-            from.deck === copy.deck &&
-            to &&
-            this.map.edges.get(from)?.some((e) => e.to === to) &&
-            Math.abs(flat(copy, from) + flat(copy, to) - flat(from, to)) < 1e-6
-          ) {
-            this.tasks[i].waypoint = to;
-          } else {
-            const cell = nearest(nodes, copy);
-            Object.assign(copy, cell, { anchor: key(cell), transit: "" });
-          }
+          this.tasks[i].waypoint = settleTraveler(this.map, copy, nearest(nodes, copy));
           return copy;
         })
       : [];
@@ -550,7 +540,7 @@ export class Pack {
   }
   // Evaluate both perspectives before the dogs move. A dispute locks both participants.
   interactions(player: Position) {
-    const companions = [...this.dogs, { ...player, name: "Player" }];
+    const companions = [...this.dogs, { ...player, name: "Player" }, ...this.people];
     this.dogs.forEach((d, i) => {
       const t = this.tasks[i];
       const nap = t.action === "Rest" && t.arrived > 0;
@@ -801,6 +791,7 @@ export class Pack {
     intensity = 1,
     source?: { x: number; z: number; deck?: number },
   ) {
+    this.heard?.(s, intensity);
     this.dogs.forEach((d, i) => {
       const t = this.tasks[i],
         p = this.personality(i);
@@ -867,6 +858,50 @@ export class Pack {
     this.stats[i].pets++;
     return d.name;
   }
+  // Pets decline while asleep, hiding, quarrelling, chasing or facing a boarder.
+  canPlay(i: number, rest = 0) {
+    const t = this.tasks[i];
+    return (
+      !!this.dogs[i] &&
+      !t.shelter &&
+      !t.defending &&
+      !t.signal &&
+      t.target !== "Call" &&
+      !(t.target === "Player" && t.action === "Follow") &&
+      !["Chase", "Escape", "Retreat"].includes(t.action) &&
+      !(t.action === "Rest" && t.arrived > 0) &&
+      this.time >= t.displayUntil &&
+      this.time - Math.max(t.lastPlay, t.lastPet) > rest
+    );
+  }
+  // Turn a pet's attention to someone who has come over to it.
+  invite(i: number, name: string) {
+    if (!this.canPlay(i)) return false;
+    this.finish(i, true);
+    Object.assign(this.tasks[i], {
+      action: "Approach", target: name, goal: null, age: 0, arrived: 0,
+      pet: false, choices: [],
+    });
+    return true;
+  }
+  // The same evidence as petting, credited to a crew member's bond.
+  playWith(i: number, person: Position & { name: string }, skill: number) {
+    const d = this.dogs[i], t = this.tasks[i];
+    if (!d || t.shelter || !inReach(person, d, this.doors)) return;
+    const { sociability, confidence } = this.personality(i);
+    const scared = d.fear > 0.25;
+    t.delight = response(sociability, confidence, bond(d, person.name).trust, d.fear);
+    t.lastPet = t.lastPlay = this.time;
+    this.experience(i, person.name, scared ? "Comforted" : isCat(i) ? "Stroked" : "Played together",
+      (scared ? 0.16 : 0.1) + 0.12 * skill, scared ? 1 + skill : 0.15);
+    d.social *= 0.5;
+    d.fear *= 0.75 - 0.35 * skill;
+    if (!scared && !isCat(i)) {
+      d.explore *= 0.6;
+      d.energy = clamp(d.energy - 0.03);
+    }
+    return { delight: t.delight, scared };
+  }
   finish(i: number, interrupted = false) {
     const d = this.dogs[i],
       t = this.tasks[i];
@@ -929,12 +964,7 @@ export class Pack {
     }
   }
   height(i: number) {
-    const d = this.dogs[i],
-      from = this.map.cells.get(d.anchor)!,
-      to = this.tasks[i].waypoint;
-    if (!to || from.deck === to.deck) return d.deck;
-    const progress = clamp((flat(from, d) - 0.5) / (flat(from, to) - 1));
-    return from.deck + (to.deck - from.deck) * progress;
+    return flightHeight(this.map, this.dogs[i], this.tasks[i].waypoint);
   }
   step(dt: number, player: Position, day: number, defense?: Defense, snow?: Deposit[],sky?:Sky) {
     this.time += dt;
@@ -961,7 +991,7 @@ export class Pack {
       this.pursuit();
       this.interactions(player);
     }
-    const actors = [{ ...player, name: "Player" }, ...this.dogs];
+    const actors = [{ ...player, name: "Player" }, ...this.dogs, ...this.people];
     this.dogs.forEach((d, i) => {
       if (day !== this.day) {
         const e = d.evidence;
@@ -1107,9 +1137,6 @@ export class Pack {
         t.moving = false;
         return;
       }
-      const to = t.waypoint,
-        from = this.map.cells.get(d.anchor)!;
-      const n = flat(to, d);
       const speed =
         t.action === "Escape"
           ? 2.6
@@ -1122,75 +1149,16 @@ export class Pack {
               : t.action === "Retreat"
                 ? 2.7
                 : walkingSpeed(traits[i].activity);
-      let step = Math.min(n, dt * speed);
-      if (!n) {
-        t.waypoint = null;
-        d.transit = "";
-        t.moving = false;
-        return;
-      }
-      if (snow) {
-        const flight = from.deck !== to.deck;
-        const ahead = flight ? {
-          x: d.x + (to.x - d.x) * step / n,
-          z: d.z + (to.z - d.z) * step / n,
-          deck: n - step < flat(from, to) / 2 ? to.deck : from.deck,
-        } : d;
-        const pace = snowPace(footing(snow, ahead));
-        if (!pace || (flight && !snowPace(footing(snow, to)))) {
-          t.moving = false;
-          return;
-        }
-        step = Math.min(n, dt * speed * pace);
-      }
-      const dx = ((to.x - d.x) * step) / n,
-        dz = ((to.z - d.z) * step) / n;
-      if (from.deck === to.deck) {
-        this.doors.sense(d, dx, dz);
-        if (
-          this.doors.blocksSkitter(d, { x: d.x + dx, z: d.z + dz }, 0.2, d.deck)
-        ) {
-          t.moving = false;
-          // Back out to the last cell if a closing leaf cuts this edge.
-          if (
-            this.map.edges
-              .get(from)
-              ?.some(
-                (e) =>
-                  e.to === to &&
-                  e.door &&
-                  e.door.mode !== "Auto" &&
-                  !e.door.manualOpen,
-              )
-          ) {
-            t.waypoint = from;
-            d.transit = d.anchor;
-          }
-          return;
-        }
-      }
-      t.moving = true;
-      d.x += dx;
-      d.z += dz;
-      if (d.coat.paws>.05 && from.deck===to.deck && Number.isInteger(d.deck)) {
+      const step = walk(this.map, this.doors, d, t, speed, dt, snow);
+      if (!step) return;
+      const { dx, dz, flight } = step;
+      if (d.coat.paws>.05 && !flight && Number.isInteger(d.deck)) {
         const mark=pawStep(t.stride,dx,dz,isCat(i)?.76:1);
         if (mark && footing(snow,d)<.01 &&
             ["floor","room","cab","walk","patio","door","platform"].includes(tile(d.deck,Math.round(d.x),Math.round(d.z)))) {
           this.onPrint?.({deck:d.deck,x:d.x+mark.x,z:d.z+mark.z},mark.yaw,d.coat.paws,isCat(i));
           d.coat.paws*=.965;
         }
-      }
-      if (snow && step > 0) {
-        // As for the player, use the destination deck past mid-flight.
-        const p = from.deck !== to.deck && flat(d, to) < flat(d, from)
-          ? { x: d.x, z: d.z, deck: to.deck }
-          : d;
-        leaveTracks(snow, p, dx, dz);
-      }
-      if (step === n) {
-        Object.assign(d, to, { anchor: key(to), transit: "" });
-        t.waypoint = null;
-        t.moving = false;
       }
     });
     if (sample)
@@ -1774,20 +1742,7 @@ export class Pack {
       return;
     }
     if (!spots.includes(goal)) {
-      const options = [
-        end,
-        ...this.map.edges
-          .get(end)!
-          .filter((e) => !e.door || e.door.mode === "Auto" || e.door.manualOpen)
-          .map((e) => e.to),
-      ].filter(
-        (n) =>
-          n.deck === goal.deck &&
-          hops.has(n) &&
-          !busy(n) &&
-          distance(n, goal) <= 1.45 &&
-          distance(n, goal) > 0.48,
-      );
+      const options = beside(this.map, hops, goal, end, distance).filter((n) => !busy(n));
       if (options.length)
         end = t.goal && options.includes(t.goal) ? t.goal : nearest(options, d);
     }

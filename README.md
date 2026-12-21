@@ -243,6 +243,30 @@ A shower on the patio, snowflakes on the roof and snow underfoot are separate ex
 
 Sheltered pens stay dry. Hens and chicks that walk through a doorway drift can hop, investigate or shake and move to a clear patch of the pen. Reactions last six seconds and each animal gets at most one new experience per condition per minute of uninterrupted play.
 
+### Crew
+
+Four people live aboard. Each has a personality, a shift and skills that improve with practice.
+
+| Crew | Known for | Sleeps |
+| --- | --- | --- |
+| Mara | Gunnery, steady nerves | 21:00–05:00 |
+| Theo | Animals, easily startled | 22:00–06:00 |
+| Imogen | Electrical work, night shift | 08:00–16:00 |
+| Dez | A bit of everything, never sits still | 00:00–08:00 |
+
+Everyone claims a bunk and sleeps there on their off hours. Beds decide how many crew are aboard. Remove one in **Edit layout** and its owner leaves until you place another reachable **Bed**, keeping their skills and friendships. The van and semi have two bunks.
+
+With time to spare, crew play fetch with dogs, fuss over cats, tend the chickens, keep watch at the guns, talk to each other, stroll or settle on a sofa. Needs, talents, distance, weather and past experiences decide what comes next. Pets befriend them in return.
+
+Urgent work goes to whoever suits it best:
+
+- **Zombies in range.** Mara, Dez and Imogen take the guns covering them. Skill affects reaction time, aim and overheating. The roof guns answer eagle attacks. Crew never fire at zombies already aboard. Use an occupied gun yourself to relieve its gunner.
+- **Tripped breaker.** An electrician walks to Engineering and resets it. Main power is worth waking up for. Circuits you isolated stay isolated.
+- **Frightened pet.** Theo or Dez comes to comfort it.
+- **Boarder.** Confident crew fight it. Others get clear. Crew cannot be injured in this prototype.
+
+Press **P** or tap **Crew** to see what everyone is doing, their skills, friendships and decision scores. **Fire at will / Holding fire** controls whether they shoot. Gunfire draws more zombies and scares the pets. Stand near someone and press **E** or tap **Talk**. Saves keep the crew. Older saves gain all four automatically.
+
 ### Homeship cats
 
 Miso, a friendly ginger tabby, starts in the Habitat. Soot, an independent charcoal cat, starts in the Greenhouse. Both roam, seek cozy naps, watch the flock from outside the pen and learn from their encounters with you, each other and the dogs. Cats retreat from nearby boarders. They meow on arrival when called and purr when petted.

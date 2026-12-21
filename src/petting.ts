@@ -29,6 +29,8 @@ export type AnimalTarget = {
   name: string;
   body: T.Object3D;
   distance: number;
+  // Crew join the same target list with their own prompt.
+  prompt?: string;
   pet: () => void;
 };
 export function pickedAnimal(targets: AnimalTarget[], ray: T.Raycaster) {

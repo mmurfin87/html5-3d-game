@@ -5,13 +5,14 @@ import {roofCamera,tornadoTarget} from "./roofCamera.ts";
 import {security} from "./security.ts";
 import {loadLandscape} from "./relief.ts";
 import { formatSpeed, formatTemp, roadSpeed } from "./units.ts";
-import {pickedAnimal} from "./petting.ts";
+import {pickedAnimal,type AnimalTarget} from "./petting.ts";
 import {nearbySofa} from "./lounge.ts";
 import { habitatLights } from "./lighting.ts";
 import { birds } from "./birds.ts";
 import { climatePlant } from "./thermostats.ts";
 import {coop} from "./coop.ts";
 import { companions } from "./companions.ts";
+import { shipmates } from "./shipmates.ts";
 import { advanceRooms, envelope, roomAt } from "./thermal.ts";
 import { breath, windowIce } from "./cold.ts";
 import { switchboard } from "./switchboard.ts";
@@ -360,6 +361,7 @@ const zombies = horde(scene,undefined,source=>{
 const struggle = new Struggle();
 const drawGrab = grabView(struggle, captureMouse);
 const guns = mounts(vehicle, levels, walker, canvas, keys, zombies);
+const crew = shipmates(vehicle,walker,dogs.pack,chickens,guns,journey);
 let firstPerson = false;
 const walkingLook = () => !struggle.active && firstPerson && !overview && !guns.active;
 function togglePerspective(mouse: boolean) {
@@ -556,10 +558,14 @@ function loungeSeat(){
   if(!overview&&!walker.route&&!cabUI.seated&&!guns.active&&!struggle.active)
     return nearbySofa(player);
 }
-function animalTargets(){
+// A console, gun or breaker within reach keeps E for itself.
+function crewTargets(){
+  return el("station").hidden && el("mount").hidden && !inEngineering() ? crew.targets() : [];
+}
+function animalTargets():AnimalTarget[]{
   if (overview || walker.route || cabUI.seated || reclining || guns.active ||
       struggle.active || !lab.stopStrike.hidden || document.querySelector("dialog[open]")) return [];
-  return [...dogs.targets(), ...chickens.targets(walker,dogs.heart)]
+  return [...dogs.targets(), ...chickens.targets(walker,dogs.heart), ...crewTargets()]
     .sort((a,b)=>a.distance-b.distance);
 }
 
@@ -675,7 +681,7 @@ addEventListener("keydown", (e) => {
   if (e.key.startsWith("Arrow")) e.preventDefault();
 
   if (!e.repeat && !e.metaKey && !e.ctrlKey) {
-    if (!document.querySelector("dialog[open]") && dogs.key(e.code)) {e.preventDefault();return}
+    if (!document.querySelector("dialog[open]") && (crew.key(e.code) || dogs.key(e.code))) {e.preventDefault();return}
     if (e.code==="Escape" && reclining) {standUp();return;}
     if (e.code === "KeyO") nearbyDoor()?.toggleManual();
     if (e.code === "KeyL") cycleDoor();
@@ -827,6 +833,7 @@ function step(dt: number) {
   guns.step(dt, horizontal, vertical);
   chickens.step(dt,!journey.daylight,weather.snow,weather.local);
   dogs.step(dt,journey.day,weather.strike,journey.distance*1.8,zombies,weather.snow,weather.local);
+  crew.step(dt,zombies,weather.snow,weather.local,Math.hypot(surface.east,surface.forward)*gust,walkingLook());
   arsenal.step(dt, cabTravel);
   if (guns.active || struggle.active) {
     walker.doors.step(player, 0, 0, dt);
@@ -980,6 +987,7 @@ function render() {
   if(fights.length)setText(fightNotice,fights.join("\n"));
   chickens.render(levels);
   dogs.visibility(levels);
+  crew.visibility(levels,camera);
   rear.top.visible = rear.base.visible &&
     (eyes || outside || rearFlight || (d === 2 && Math.abs(x) > 1.25));
   const roadRotation = road(journey.distance,journey);
@@ -1166,7 +1174,7 @@ function render() {
   lever.hidden = !aim && !zone && !rocker && !sofa && !animal && !reclining;
   lever.classList.toggle("sofa",!!animal || !!reclining || (!!sofa&&!rocker&&!zone&&!aim));
   if(sofa)setText(lever,sofa.deck===2?"E · Recline under the stars":"E · Recline on sofa");
-  if(animal)setText(lever,"E · Pet "+animal.name);
+  if(animal)setText(lever,"E · "+(animal.prompt ?? "Pet "+animal.name));
   if(rocker)setText(lever,"E · "+rocker.label+" · "+(rocker.selected()?"Off":"On"));
   if(zone)setText(lever,"E · "+zone);
   setText(breakers, aim || zone ? "Diagnostics" : "Electrical · E");
@@ -1208,12 +1216,14 @@ function render() {
     upper.forEach(obj=>obj.visible=factoryBody());
     chickens.render(levels);
     dogs.visibility(levels);
+    crew.visibility(levels,camera);
     cockpit.walls.update(walker.doors,true);
     captureFeeds();
     levels.forEach((level,i)=>level.visible=visible[i]);
     upper.forEach((obj,i)=>obj.visible=state[i]);
     chickens.render(levels);
     dogs.visibility(levels);
+    crew.visibility(levels,camera);
     cockpit.walls.update(walker.doors,details.visible);
     sky(journey.hour,camera,weather,T.MathUtils.lerp(focusDistance,1.25,blendSeat),roadRotation);
   }
@@ -1318,7 +1328,7 @@ function render() {
             ? "← → Walk beside wheels　·　↑ Climb on stripes"
             : walker.side
               ? "← → Walk along rail　·　↑ Enter doorway"
-              : compact ? "WASD · Walk to cab · E to interact · F7 pets" : "WASD · Follow stair arrows · F7 pets";
+              : compact ? "WASD · Walk to cab · E to interact · P crew · F7 pets" : "WASD · Follow stair arrows · P crew · F7 pets";
   if (footer.hidden !== overview) footer.hidden = overview;
   if (footer.textContent !== help) footer.textContent = help;
   const percent = Math.round(walker.stamina * 100);
@@ -1375,6 +1385,7 @@ function applyLayout(plan:Layout){
   penFights=[];
   cctv.reset();
   dogs.pack.reset(dogs.pack.save());
+  crew.crew.reset(crew.crew.save());
   for (let i = -1; i < 3; i++) {
     const old = i === -1 ? truck.engineering : levels[i];
     const parent = i === -1 ? shell : vehicle;
@@ -1404,7 +1415,7 @@ if(atlas){
   if(!route) journey.command("stop");
 }
 const management=menu(new LocalStore(),walker,
-  ()=>capture(journey,walker,weather,{overview,fast,run:runEnabled,ammo:arsenal.save(),...cabUI.settings()},dogs.pack.save(),chickens.save()),
+  ()=>capture(journey,walker,weather,{overview,fast,run:runEnabled,ammo:arsenal.save(),...cabUI.settings()},dogs.pack.save(),chickens.save(),crew.crew.save()),
   save=>{
     introSeconds = null;
     applyLayout(save.layout);
@@ -1423,6 +1434,7 @@ const management=menu(new LocalStore(),walker,
     Object.assign(weather,save.weather);
     chickens.restore(save.flock);
     dogs.restore(save.dogs,weather.strike);
+    crew.restore(save.crew);
     weather.refresh(journey.hour,journey.distance*1.8);
     journey.setSun(weather.local,sectionCover(weather.snow, panelSnow));
     Object.assign(player,save.player);

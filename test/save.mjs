@@ -428,6 +428,16 @@ test("Save slots retain dog learning and reject corrupted dog state", () => {
   assert.throws(() => decode(JSON.stringify(save)));
 });
 
+import { Crew } from "../src/crew.ts";
+test("Save slots retain the crew, accept older saves and reject corrupted crew state", () => {
+  const save = snapshot();
+  assert.equal(decode(JSON.stringify(save)).crew, undefined);
+  save.crew = new Crew(new Pack()).save();
+  assert.deepEqual(decode(JSON.stringify(save)).crew, save.crew);
+  save.crew.members[0].skills.gunnery = 7;
+  assert.throws(() => decode(JSON.stringify(save)));
+});
+
 test("temperature and frost are saved independently and older trucks start warm",()=>{
   const save=snapshot(), j=save.journey;
   j.rooms.Greenhouse=-7.5;
