@@ -284,7 +284,7 @@ el("time").onclick = () => (fast = !fast);
 const player = { x: -5, z: -8, deck: 0 };
 const walker = new Walker(player);
 const keys = new Set<string>();
-const dogs = companions(vehicle,player);
+const dogs = companions(vehicle, walker);
 const zombies = horde(scene,undefined,source=>dogs.pack.sound("Gunfire",1,source));
 const struggle = new Struggle();
 const drawGrab = grabView(struggle, captureMouse);
@@ -686,7 +686,7 @@ function render() {
     (g, i) => (g.visible = eyes || outside || (!cutaway && i <= Math.floor(walker.height))),
   );
   cockpit.walls.greenhouseDoor.visible = levels[2].visible;
-  dogs.root.visible = levels[0].visible;
+  dogs.visibility(levels);
   rear.base.visible = levels[2].visible;
   rear.top.visible = rear.base.visible &&
     (eyes || outside || rearFlight || (d === 2 && Math.abs(x) > 1.25));

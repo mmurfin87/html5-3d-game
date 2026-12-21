@@ -1,10 +1,7 @@
-import { fitsFloor, type Position } from "./ship.ts";
-type Point = { x: number; z: number };
-const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
+import type { Position } from "./ship.ts";
+import { CabDoors } from "./doors.ts";
+import { distance, flat, key, nearest, floor } from "./dogRoutes.ts";
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
-const nearest = (points: Point[], p: Point) =>
-  points.reduce((a, b) => (distance(p, a) <= distance(p, b) ? a : b));
-const key = (p: Point) => p.x + "," + p.z;
 const traits = [
   {
     name: "Willow",
@@ -44,9 +41,11 @@ type Place = {
 type Bond = { familiarity: number; trust: number; affection: number };
 type Value = { reward: number; count: number };
 type Entry = { action: string; target: string; before: number; after: number };
-function create(i: number, p: Point) {
+function create(i: number, p: Position) {
   return {
     ...p,
+    anchor: key(p),
+    transit: "",
     name: traits[i].name,
     confidence: 0,
     sociability: 0,
@@ -77,9 +76,10 @@ function task() {
     peak: 0,
     choices: [] as Choice[],
     moving: false,
-    goal: null as Point | null,
-    waypoint: null as Point | null,
-    shot: null as Point | null,
+    waiting: false,
+    goal: null as Position | null,
+    waypoint: null as Position | null,
+    shot: null as Position | null,
     signal: "" as Sound | "",
     quiet: { Thunder: 0, Gunfire: 0, Call: 0 },
     noticed: [] as string[],
@@ -114,45 +114,6 @@ function reinforce(d: Dog, action: Action, target: string, outcome: number) {
   v.count++;
   remember(d, action, target, before, v.reward);
 }
-// Build the largest connected Engineering floor region only on layout changes.
-// Precompute one next hop per pair so chasing moving actors needs no path search.
-function floor() {
-  const cells: Point[] = [];
-  for (let z = -6; z <= 6; z++)
-    for (let x = -3; x <= 3; x++)
-      if (fitsFloor({ deck: 0, x, z })) cells.push({ x, z });
-  const next = new Map<Point, Map<Point, Point>>();
-  let nodes: Point[] = [];
-  for (const end of cells) {
-    const hops = new Map([[end, end]]);
-    for (const p of hops.keys())
-      for (const q of cells) {
-        if (hops.has(q) || distance(p, q) !== 1) continue;
-        if (!fitsFloor({ deck: 0, x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 }))
-          continue;
-        hops.set(q, p);
-      }
-    next.set(end, hops);
-    if (hops.size > nodes.length) nodes = [...hops.keys()];
-  }
-  const spots: Point[] = [];
-  for (const [x, z] of [
-    [-2, -6],
-    [2, -6],
-    [0, -3],
-    [-2, 0],
-    [2, 0],
-    [0, 3],
-    [-2, 6],
-    [2, 6],
-  ]) {
-    if (nodes.length) {
-      const n = nearest(nodes, { x, z });
-      if (!spots.includes(n)) spots.push(n);
-    }
-  }
-  return { nodes, spots, next };
-}
 export class Pack {
   map!: ReturnType<typeof floor>;
   dogs: Dog[] = [];
@@ -160,12 +121,14 @@ export class Pack {
   time = 0;
   day = 1;
   tick = 0;
-  previous: Point[] = [];
-  constructor() {
+  previous: Position[] = [];
+  doors: CabDoors;
+  constructor(doors = new CabDoors()) {
+    this.doors = doors;
     this.reset();
   }
   reset(save?: { dogs: Dog[]; day: number; time: number }) {
-    this.map = floor();
+    this.map = floor(this.doors);
     this.day = save?.day ?? 1;
     this.time = save?.time ?? 0;
     this.tick = 0;
@@ -178,11 +141,23 @@ export class Pack {
           if (!d || d.name !== t.name)
             return create(i, spots[i % spots.length]);
           const copy = structuredClone(d);
+          copy.deck ??= 0;
+          const from = this.map.cells.get(copy.anchor);
+          const to = this.map.cells.get(copy.transit);
+          // Resume an interrupted crossing only if the edited map still has that edge.
           if (
-            !fitsFloor({ ...copy, deck: 0 }) ||
-            distance(copy, nearest(nodes, copy)) > 0.51
-          )
-            Object.assign(copy, nearest(nodes, copy));
+            from &&
+            nodes.includes(from) &&
+            from.deck === copy.deck &&
+            to &&
+            this.map.edges.get(from)?.some((e) => e.to === to) &&
+            Math.abs(flat(copy, from) + flat(copy, to) - flat(from, to)) < 1e-6
+          ) {
+            this.tasks[i].waypoint = to;
+          } else {
+            const cell = nearest(nodes, copy);
+            Object.assign(copy, cell, { anchor: key(cell), transit: "" });
+          }
           return copy;
         })
       : [];
@@ -199,7 +174,11 @@ export class Pack {
       sociability: clamp(t.sociability + d.sociability),
     };
   }
-  sound(s: Sound, intensity = 1, source?: Point) {
+  sound(
+    s: Sound,
+    intensity = 1,
+    source?: { x: number; z: number; deck?: number },
+  ) {
     this.dogs.forEach((d, i) => {
       const t = this.tasks[i],
         p = this.personality(i);
@@ -213,7 +192,9 @@ export class Pack {
                 d.sounds[s].danger,
           );
         if (s === "Gunfire")
-          t.shot = source ? nearest(this.map.spots, source) : null;
+          t.shot = source
+            ? nearest(this.map.spots, { ...source, deck: source.deck ?? 0 })
+            : null;
         t.signal = s;
         t.peak = Math.max(t.peak, d.fear);
       }
@@ -221,11 +202,17 @@ export class Pack {
     });
   }
   pet(player: Position) {
-    if (!this.dogs.length || player.deck !== 0) return;
+    if (!this.dogs.length || player.deck < -1) return;
     const i = this.dogs.indexOf(nearest(this.dogs, player) as Dog),
       d = this.dogs[i],
       t = this.tasks[i];
-    if (distance(d, player) > 1.25 || t.pet) return;
+    if (
+      d.deck !== player.deck ||
+      distance(d, player) > 1.25 ||
+      t.pet ||
+      this.doors.blocksSkitter(d, player, 0.15, d.deck)
+    )
+      return;
     t.pet = true;
     const b = bond(d, "Player"),
       before = b.affection;
@@ -267,6 +254,14 @@ export class Pack {
         reinforce(d, t.action, t.target, clamp(0.65 - t.peak));
     }
   }
+  height(i: number) {
+    const d = this.dogs[i],
+      from = this.map.cells.get(d.anchor)!,
+      to = this.tasks[i].waypoint;
+    if (!to || from.deck === to.deck) return d.deck;
+    const progress = clamp((flat(from, d) - 0.5) / (flat(from, to) - 1));
+    return from.deck + (to.deck - from.deck) * progress;
+  }
   step(dt: number, player: Position, day: number) {
     this.time += dt;
     this.tick += dt;
@@ -288,36 +283,90 @@ export class Pack {
       }
       const t = this.tasks[i];
       t.age += dt;
-      if (sample) this.observe(i, actors, player.deck === 0);
+      if (sample) this.observe(i, actors, player.deck >= -1);
       if (!t.waypoint) return;
-      const n = distance(t.waypoint, d);
-      const step = Math.min(
-        n,
-        dt * (t.action === "Retreat" ? 2.7 : 1 + traits[i].activity),
-      );
-      t.moving = n > 0.001;
-      if (n > 0) {
-        d.x += ((t.waypoint.x - d.x) * step) / n;
-        d.z += ((t.waypoint.z - d.z) * step) / n;
+      const to = t.waypoint,
+        from = this.map.cells.get(d.anchor)!;
+      const n = flat(to, d);
+      const speed =
+        t.target === "Call" || t.action === "Follow"
+          ? 4.1
+          : t.action === "Retreat"
+            ? 2.7
+            : 1 + traits[i].activity;
+      const step = Math.min(n, dt * speed);
+      if (!n) {
+        t.waypoint = null;
+        d.transit = "";
+        t.moving = false;
+        return;
+      }
+      const dx = ((to.x - d.x) * step) / n,
+        dz = ((to.z - d.z) * step) / n;
+      if (from.deck === to.deck) {
+        this.doors.sense(d, dx, dz);
+        if (
+          this.doors.blocksSkitter(d, { x: d.x + dx, z: d.z + dz }, 0.2, d.deck)
+        ) {
+          t.moving = false;
+          // Back out to the last cell if a newly locked leaf cuts this edge.
+          if (
+            this.map.edges
+              .get(from)
+              ?.some(
+                (e) =>
+                  e.to === to &&
+                  e.door &&
+                  e.door.mode !== "Auto" &&
+                  !e.door.manualOpen,
+              )
+          ) {
+            t.waypoint = from;
+            d.transit = d.anchor;
+          }
+          return;
+        }
+      }
+      t.moving = true;
+      d.x += dx;
+      d.z += dz;
+      if (step === n) {
+        Object.assign(d, to, { anchor: key(to), transit: "" });
+        t.waypoint = null;
+        t.moving = false;
       }
     });
-    if (sample) this.previous = actors.map(({ x, z }) => ({ x, z }));
+    if (sample)
+      this.previous = actors.map(({ x, z, deck }) => ({ x, z, deck }));
     this.day = day;
   }
-  observe(i: number, actors: (Point & { name: string })[], onDeck: boolean) {
+  observe(i: number, actors: (Position & { name: string })[], onDeck: boolean) {
     const d = this.dogs[i],
       p = this.personality(i),
       t = this.tasks[i],
-      { nodes, spots, next } = this.map;
-    const here = nearest(nodes, d),
+      { nodes, spots } = this.map;
+    const here = this.map.cells.get(d.anchor)!,
       home = nearest(spots, d),
       loc = place(d, key(home));
-    const playerInside =
-      onDeck && distance(actors[0], nearest(nodes, actors[0])) < 1.1;
-    const busy = (n: Point) =>
+    const hops = this.map.routes(here);
+    const tracking =
+      t.target === "Call" ||
+      (t.target === "Player" &&
+        (t.action === "Follow" || t.action === "Approach"));
+    const playerMoved =
+      this.previous[0] && distance(actors[0], this.previous[0]) > 0.05;
+    if (tracking && onDeck && playerMoved) {
+      if (t.target === "Player") t.action = "Follow";
+      if (t.target !== "Call") t.arrived = 0;
+    }
+    const busy = (n: Position) =>
       this.tasks.some((other, j) => i !== j && other.goal === n);
     const near = actors.filter(
-      (a, j) => a !== d && (j !== 0 || playerInside) && distance(a, d) < 7,
+      (a, j) =>
+        a !== d &&
+        a.deck === d.deck &&
+        (j !== 0 || onDeck) &&
+        distance(a, d) < 7,
     );
     t.noticed = near.map((a) => a.name);
     const friends = near.filter((a) => distance(a, d) < 1.5);
@@ -351,25 +400,38 @@ export class Pack {
         if (s !== "Call") remember(d, "Habituate", s, before, sound.danger);
       }
     }
-    const targets = new Map<string, Point>(spots.map((n) => [key(n), n]));
+    const targets = new Map<string, Position>(spots.map((n) => [key(n), n]));
     for (const a of near) targets.set(a.name, a);
-    if (onDeck)
-      targets.set(
-        "Call",
-        playerInside ? actors[0] : nearest(nodes, { x: 0, z: -6 }),
-      );
+    if (onDeck) {
+      targets.set("Call", actors[0]);
+      if (tracking) targets.set("Player", actors[0]);
+    }
     if (t.shot) targets.set("Gunfire", t.shot);
-    const old = targets.get(t.target);
+    let old = targets.get(t.target);
+    const responding = t.target === "Call" && t.arrived > 0 && playerMoved;
+    if (responding && onDeck) {
+      if (!t.pet) reinforce(d, "Investigate", "Call", 0.65);
+      t.action = "Follow";
+      t.target = "Player";
+      t.pet = false;
+      t.arrived = 0;
+      old = actors[0];
+    }
     if (
       old &&
+      !t.waypoint &&
+      (!tracking || !playerMoved) &&
+      hops.has(nearest(nodes, old)) &&
       (distance(d, old) < (spots.includes(old) ? 0.14 : 1.05) ||
         (t.goal && distance(d, t.goal) < 0.02 && distance(t.goal, old) < 1.55))
     )
       t.arrived += 0.25;
-    const interrupted = !!t.signal || !old;
+    const interrupted =
+      !old || t.signal === "Call" || (!!t.signal && !tracking);
+    if (tracking && t.signal !== "Call") t.signal = "";
     if (
       interrupted ||
-      t.age > 14 ||
+      (!tracking && t.age > 28) ||
       t.arrived > (resting ? 8 : t.action === "Follow" ? 6 : 2.5)
     ) {
       this.finish(i, interrupted);
@@ -386,6 +448,7 @@ export class Pack {
         });
       }
       for (const n of spots) {
+        if (!hops.has(n)) continue;
         const id = key(n),
           l = place(d, id),
           cost = 0.018 * distance(d, n) + (busy(n) ? 1 : 0);
@@ -425,13 +488,17 @@ export class Pack {
           offer("Retreat", a.name, 2 * d.fear + 0.4 * b.trust - 0.22);
       }
       if (t.signal === "Call" && onDeck)
-        offer("Investigate", "Call", 1.1 + p.sociability * 0.6);
+        offer("Investigate", "Call", 3 + p.sociability * 0.6);
       if (t.signal === "Gunfire" && t.shot) {
         offer(
           "Investigate",
           "Gunfire",
           0.6 + p.curiosity + p.confidence * 0.3 - d.fear,
         );
+      }
+      if (!choices.length) {
+        t.moving = false;
+        return;
       }
       choices.sort((a, b) => b.score - a.score);
       Object.assign(t, choices[0], {
@@ -445,27 +512,46 @@ export class Pack {
       });
     }
     const goal = targets.get(t.target);
+    if (t.waypoint) return;
+    t.waiting = false;
     if (!goal) {
       t.waypoint = null;
       t.moving = false;
       return;
     }
     let end = nearest(nodes, goal);
+    if (!hops.has(end)) {
+      // Keep an active call or follow pending while a manual door is shut.
+      t.goal = null;
+      t.moving = false;
+      t.arrived = 0;
+      t.waiting = t.target === "Call" || t.target === "Player";
+      if (!t.waiting) t.age = 29;
+      return;
+    }
     if (!spots.includes(goal)) {
-      // Reserve a separate cell beside a shared companion, leaving room for other dogs.
-      const options = nodes.filter(
+      const options = [
+        end,
+        ...this.map.edges
+          .get(end)!
+          .filter((e) => !e.door || e.door.mode === "Auto" || e.door.manualOpen)
+          .map((e) => e.to),
+      ].filter(
         (n) =>
-          !busy(n) && distance(n, goal) <= 1.45 && distance(n, goal) > 0.48,
+          n.deck === goal.deck &&
+          hops.has(n) &&
+          !busy(n) &&
+          distance(n, goal) <= 1.45 &&
+          distance(n, goal) > 0.48,
       );
       if (options.length)
         end = t.goal && options.includes(t.goal) ? t.goal : nearest(options, d);
     }
     t.goal = end;
-    const stop = distance(end, d) < 0.01;
-    if (stop) t.waypoint = null;
-    else if (!t.waypoint || distance(d, t.waypoint) < 0.001)
-      t.waypoint = next.get(end)!.get(here)!;
-    if (!t.waypoint) t.moving = false;
+    if (end !== here) {
+      t.waypoint = hops.get(end)!;
+      d.transit = key(t.waypoint);
+    } else t.moving = false;
   }
 }
 
@@ -485,6 +571,12 @@ export function validPack(save: ReturnType<Pack["save"]>) {
         d?.name === traits[i].name &&
         Number.isFinite(d.x) &&
         Number.isFinite(d.z) &&
+        (d.deck === undefined ||
+          (Number.isFinite(d.deck) &&
+            d.deck >= -1 &&
+            d.deck <= 3 &&
+            typeof d.anchor === "string" &&
+            typeof d.transit === "string")) &&
         [
           d.confidence,
           d.sociability,

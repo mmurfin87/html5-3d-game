@@ -1,6 +1,7 @@
 import * as T from "three";
+import { elevation } from "./model.ts";
 import { Pack } from "./dogs.ts";
-import type { Position } from "./ship.ts";
+import { decks, type Walker } from "./ship.ts";
 import type { Strike } from "./severe.ts";
 import { strikeDistance } from "./thunder.ts";
 
@@ -61,8 +62,9 @@ function model(i: number) {
   return { body, legs, tail };
 }
 const pct = (x: number) => Math.round(x * 100);
-export function companions(vehicle: T.Group, player: Position) {
-  const pack = new Pack(),
+export function companions(vehicle: T.Group, walker: Walker) {
+  const player = walker.p,
+    pack = new Pack(walker.doors),
     root = new T.Group(),
     models = fur.map((_, i) => model(i));
   vehicle.add(root);
@@ -89,8 +91,8 @@ export function companions(vehicle: T.Group, player: Position) {
       selected = (selected + 1) % models.length;
       readout.scrollTop = 0;
     } else if (code === "KeyJ" || code === "KeyK") {
-      let message = "Visit the dogs on Engineering";
-      if (player.deck === 0) {
+      let message = "Return aboard to interact with the dogs";
+      if (player.deck >= -1) {
         if (code === "KeyJ") {
           pack.sound("Call");
           message = "Called the dogs";
@@ -123,8 +125,14 @@ export function companions(vehicle: T.Group, player: Position) {
     )[0];
     readout.textContent = [
       pack.dogs.map((a, j) => (i === j ? "● " : "") + a.name).join("  "),
-      d.name + "  ·  " + t.action + " → " + t.target,
-      "Position " +
+      d.name +
+        "  ·  " +
+        t.action +
+        " → " +
+        t.target +
+        (t.waiting ? " (route blocked)" : ""),
+      (d.deck === -1 ? "Engineering" : (decks[d.deck] ?? "Stairs")) +
+        " · " +
         d.x.toFixed(1) +
         ", " +
         d.z.toFixed(1) +
@@ -196,7 +204,7 @@ export function companions(vehicle: T.Group, player: Position) {
       pack.sound("Thunder", strike.intensity / (1 + m / 800));
     }
     last = strike;
-    pack.step(dt, player, day);
+    pack.step(dt, walker.snowPosition, day);
     models.forEach(({ body, legs, tail }, i) => {
       const d = pack.dogs[i],
         t = pack.tasks[i];
@@ -204,7 +212,7 @@ export function companions(vehicle: T.Group, player: Position) {
       if (!d) return;
       const scale = [1, 0.78, 0.92][i],
         rest = t.action === "Rest" && t.arrived > 0;
-      body.position.set(d.x, 0.025, d.z);
+      body.position.set(d.x, elevation(pack.height(i)) + 0.025, d.z);
       if (t.moving && t.waypoint)
         body.rotation.y = Math.atan2(t.waypoint.x - d.x, t.waypoint.z - d.z);
       body.scale.y =
@@ -226,7 +234,15 @@ export function companions(vehicle: T.Group, player: Position) {
     }
   }
   return {
-    root,
+    visibility(levels: T.Group[]) {
+      models.forEach(({ body }, i) => {
+        const dog = pack.dogs[i];
+        if (dog) {
+          const height = pack.height(i);
+          body.visible = height < 0 || levels[Math.floor(height)].visible;
+        }
+      });
+    },
     key,
     step,
     pack,
