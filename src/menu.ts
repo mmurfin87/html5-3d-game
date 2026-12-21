@@ -4,7 +4,7 @@ import { straight, directions, occupies, turn, turns, type Landing, type Heading
 import { turretEntry, faces, fittings, slots as wallSlots, wallKey } from "./walls.ts";
 import {
 
-  decks, interiorStairs, bareChassis, camperVan, isVan, levelCount, fitsFloor,
+  decks, interiorStairs, bareChassis, semiLayout, isSemi, camperVan, isVan, levelCount, fitsFloor,
   flightAt,
   stairsFor,
   passage,
@@ -366,8 +366,8 @@ export function menu(
     const unavailable = ["void","room","mounts","stairs","turn","rotate"];
     if (van && unavailable.includes(brush)) brush = "floor";
     if (van) {
-      deck.options[1].text = "Camper van";
-      deck.options[0].text = "Van exterior";
+      deck.options[1].text = isSemi(draft) ? "Sleeper cab" : "Camper van";
+      deck.options[0].text = isSemi(draft) ? "Semi exterior" : "Van exterior";
     } else deck.options[0].text = "Level 0 · Chassis";
     add.hidden = van;
     add.disabled = van || count === 3;
@@ -595,7 +595,7 @@ export function menu(
     (el("undo") as HTMLButtonElement).disabled = !history.undo.length;
     (el("redo") as HTMLButtonElement).disabled = !history.redo.length;
     message.textContent =
-      van ? "Camper van · One level · Use Floor to clear furniture. Keep the cab aisle open." :
+      van ? (isSemi(draft) ? "Semi" : "Camper van")+" · One level · Use Floor to clear furniture. Keep the cab aisle open." :
       d === -1 ? "Fixed chassis · Cab and engineering are built in. " + (count ? "Select a level to edit." : "Add Level to start building.") :
       brush === "pen" ? "Paint adjoining tiles to expand the pen. The flock lives in the largest connected pen."
         : brush === "mounts" ? "Choose a perimeter cell. ▤ Furniture · □ Window · Solid clears a fitting."
@@ -629,6 +629,7 @@ export function menu(
     modal.show();
     draw();
   };
+  el("semi").onclick = () => enterEditor(false,semiLayout());
   el("van").onclick = () => enterEditor(false,camperVan());
   el("factoryTruck").onclick = () => enterEditor(false,{});
   el("edit").onclick = () => enterEditor(false);
@@ -676,7 +677,7 @@ export function menu(
       navigate(e.shiftKey || e.code === "KeyY" ? "redo" : "undo");
     }
   });
-  el("resetPlan").onclick = () => change(isVan(draft) ? camperVan() : draft.levels === undefined ? {} : bareChassis());
+  el("resetPlan").onclick = () => change(isSemi(draft) ? semiLayout() : isVan(draft) ? camperVan() : draft.levels === undefined ? {} : bareChassis());
   function leaveEditor() {
     previewWorld();
     modal.close();

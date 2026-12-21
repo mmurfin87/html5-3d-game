@@ -1,7 +1,7 @@
 import * as T from "three";
 import { deck, rise } from "./model.ts";
 import { vanOffset, type camper } from "./camper.ts";
-import { isVan, factoryBody, getLayout, setLayout, type Layout } from "./ship.ts";
+import { isSemi, isVan, factoryBody, getLayout, setLayout, type Layout } from "./ship.ts";
 
 export function disposeDeck(group: T.Group) {
   group.traverse(obj => {
@@ -16,7 +16,7 @@ export function disposeDeck(group: T.Group) {
 // focus, touch targets and the stair planner aligned even during a level change.
 export function buildView(renderer: T.WebGLRenderer, scene: T.Scene, vehicle: T.Group,
   base: T.Object3D[], shell: T.Group, lamps: T.Group, sideDoors: T.Group,
-  van: ReturnType<typeof camper>, cab:T.Group, truckOnly:T.Group) {
+  van: ReturnType<typeof camper>, semi:ReturnType<typeof import("./semi.ts").semiTruck>, cab:T.Group, truckOnly:T.Group) {
   const camera = new T.OrthographicCamera(-1,1,1,-1,0.1,180);
   const light = new T.HemisphereLight(0xfffaff,0xc4defa,1.6);
   const grid = document.getElementById("plan")!;
@@ -56,11 +56,12 @@ export function buildView(renderer: T.WebGLRenderer, scene: T.Scene, vehicle: T.
     const x = project(-4.5,-7.5).sub(o).divideScalar(40);
     const z = project(-5.5,-6.5).sub(o).divideScalar(40);
     grid.style.transform = 'matrix('+[x.x,x.y,z.x,z.y,o.x,o.y].join()+')';
-    const visibility = new Map([...vehicle.children,shell,lamps,sideDoors,truckOnly,van.roof].map(child => [child,child.visible]));
-    for (const child of vehicle.children) child.visible = compact ? child === cab || child === van.root : base.includes(child);
+    const visibility = new Map([...vehicle.children,shell,lamps,sideDoors,truckOnly,van.roof,semi.roof,semi.walls].map(child => [child,child.visible]));
+    for (const child of vehicle.children) child.visible = compact ? child === cab || child === (isSemi(previous) ? semi.root : van.root) : base.includes(child);
     truckOnly.visible = !compact;
     const wallScale = van.walls.scale.y;
     if (compact) {
+      semi.roof.visible=semi.walls.visible=level<0;
       van.roof.visible = level < 0;
       van.walls.scale.y = level < 0 ? 1 : .18;
       for (const obj of [vehicle,camera,...preview]) obj.position.add(vanOffset);

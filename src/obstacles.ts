@@ -1,4 +1,4 @@
-import {horizontalScale,verticalScale,camperSize} from "./worldScale.ts";
+import {horizontalScale,verticalScale,camperSize,semiSize} from "./worldScale.ts";
 import { Matrix4, Vector3 } from "three";
 
 // A capsule around the chassis against round footprints. The same footprints
@@ -10,9 +10,19 @@ export class Obstacles {
   vehicleRadius=5;
   vehicleReach=6;
   camper=false;
-  configure(camper:boolean,shipHeight:number,mapped:boolean){
+  private rearOffset=0;
+  configure(camper:boolean,shipHeight:number,mapped:boolean,semi=false){
     this.camper=camper;
     const horizontal=mapped ? horizontalScale : 1;
+    this.rearOffset=0;
+    if(semi){
+      const rear=semiSize.trailerFront+semiSize.trailerLength+.22;
+      this.vehicleHeight=semiSize.height/(mapped ? verticalScale : 1);
+      this.vehicleRadius=semiSize.width/(2*horizontal);
+      this.vehicleReach=(rear-semiSize.front)/(2*horizontal)-this.vehicleRadius;
+      this.rearOffset=(rear+semiSize.front)/(2*horizontal);
+      return;
+    }
     this.vehicleHeight=(camper ? camperSize.height : shipHeight)/(mapped ? verticalScale : 1);
     this.vehicleRadius=(camper ? camperSize.width/2 : 5)/horizontal;
     this.vehicleReach=(camper ? camperSize.length/2-camperSize.width/2 : 6)/horizontal;
@@ -24,7 +34,9 @@ export class Obstacles {
   // Project the chassis capsule onto narrow transverse slices of each deck.
   clearance(x:number,z:number,heading:number,floor:number){
     let free=Infinity;
-    const dx=Math.sin(heading),dz=-Math.cos(heading);
+    const dx=Math.sin(heading), dz=-Math.cos(heading);
+    x-=this.rearOffset*dx;
+    z-=this.rearOffset*dz;
     const steps=Math.ceil(this.vehicleReach*2);
     for(const s of this.spans){
       if(s.top-floor<1.2 || Math.abs(x-s.x)>24 || Math.abs(z-s.z)>24) continue;
@@ -52,6 +64,8 @@ export class Obstacles {
   get size() {return this.items.length;}
   blocked(x:number,z:number,heading:number) {
     const dx=Math.sin(heading), dz=-Math.cos(heading);
+    x-=this.rearOffset*dx;
+    z-=this.rearOffset*dz;
     for(const item of this.items) {
       const reach=this.vehicleRadius+item.radius;
       const a=item.x-x;

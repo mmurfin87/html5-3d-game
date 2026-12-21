@@ -98,8 +98,15 @@ export function camperVan(): Layout {
     "0,-3,-3":"bed", "0,-3,-2":"bed", "0,0,-4":"table",
     "0,0,-3":"sofa", "0,0,-2":"plant"};
 }
+export function semiLayout():Layout {
+  return {...camperVan(),vehicle:"semi"};
+}
+export function isSemi(plan=layout){
+  return plan.vehicle==="semi";
+}
+// Both vehicles use the same one-level cab and boarding controls.
 export function isVan(plan = layout) {
-  return plan.vehicle === "van";
+  return plan.vehicle === "van" || isSemi(plan);
 }
 export function vanCell(d:number,x:number,z:number) {
   return d === 0 && x >= -3 && x <= 0 && z >= -7 && z <= -2;

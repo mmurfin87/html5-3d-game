@@ -125,7 +125,7 @@ The elevation script samples every 75 m and prints source hashes. The grid origi
 
 ### Vehicle and map scale
 
-Routes, elevation data, navigation, odometers and saved positions use 1.8 metres per map unit. The renderer scales imported terrain, roads, bridge decks and buildings around the unchanged camper mesh. Its 4.24-unit body width represents 2.12 m and its 2.97-unit height through the roof vent represents 2.25 m. These are independent reference dimensions. Fixed steps increase its overall width to 2.51 m. A 3.65 m lane leaves about 57 cm on each side and a 5 m bridge leaves 2.75 m above the vent. Vehicles, animals and cameras keep their native proportions. The procedural highway keeps its hand-built dimensions.
+Routes, elevation data, navigation, odometers and saved positions use 1.8 metres per map unit. The renderer scales imported terrain, roads, bridge decks and buildings around the unchanged camper mesh. Its 4.24-unit body width represents 2.12 m and its 2.97-unit height through the roof vent represents 2.25 m. These are independent reference dimensions. Fixed steps increase its overall width to 2.51 m. A 3.65 m lane leaves about 57 cm on each side and a 16 ft bridge leaves 2.63 m above the vent. Vehicles, animals and cameras keep their native proportions. The procedural highway keeps its hand-built dimensions.
 
 The same conversion applies to every vehicle on imported maps. Collision checks convert vehicle dimensions back to map units. The interchange start accepts `&vehicle=van` for a direct comparison with the homeship.
 
@@ -133,6 +133,13 @@ The same conversion applies to every vehicle on imported maps. Collision checks 
 
 The Orlando importer keeps the first and last point indices, lane count and bridge layer of individual ways in the interchange. The JSON array in the sections tag preserves these details even when many ways share one continuous driving curve. The interchange also includes nearby I-4 Express ways. Short ramp segments can inherit elevation across a shared node.
 
-Each positive OSM level adds 6.5 m above local ground, with 1.5 m of structure, leaving 5 m between consecutive levels. These are estimates for testing, with no surveyed clearance data. All dimensions use the existing 1.8 m per map unit. Approaches use a cubic easing curve with up to 6% additional grade. Lanes use 3.65 m plus 1.2 m shoulders on each side. Missing lane counts default to three for the main carriageways, two for express and one for ramps.
+Each positive OSM level adds 6.3768 m above local ground, with 1.5 m of structure, leaving 4.8768 m between consecutive levels. These are estimates for testing, with no surveyed clearance data. All dimensions use the existing 1.8 m per map unit. Approaches use a cubic easing curve with up to 6% additional grade. Lanes use 3.65 m plus 1.2 m shoulders on each side. Missing lane counts default to three for the main carriageways, two for express and one for ramps.
 
 Driving uses the same lift profile as the mesh. Deck slices and piers block the vehicle's chassis capsule when there is insufficient vertical space. The roof height estimate uses the current deck count and omits rooftop equipment. Barrier faces, signs and lane paint are visual. The vehicle remains level on a slope. The navigation graph follows shared nodes and does not filter paths by vehicle size.
+
+
+### Tractor-trailer clearance
+
+The [Florida height limit](https://www.flsenate.gov/Laws/Statutes/2025/316.515) of 13 ft 6 in (4.1148 m) is the reference height for the 53 ft dry van. The [FHWA history of Interstate clearance standards](https://highways.dot.gov/history/interstate-system/50th-anniversary/right-passage-controversy-over-vertical-clearance) describes the 16 ft requirement for rural Interstates and a designated route in urban areas. Older structures and other urban routes may have lower clearance. The game assumes a 16 ft opening here, giving the trailer 30 inches (0.762 m) of headroom.
+
+Both the trailer roof and bridge underside use the same vertical calibration. The tractor shares the compact cab controls and one-level editor. Its trailer follows as a rigid extension with a full-length collision envelope. Separate trailer steering, cargo access and loading are not simulated.

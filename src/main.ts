@@ -45,7 +45,8 @@ import {LocalStore,capture} from "./saves.ts";
 import {buildView, disposeDeck} from "./buildView.ts";
 import {vanFloorHeight,vanLocal} from "./vanSpace.ts";
 import {camper,vanOffset} from "./camper.ts";
-import {camperVan,setLayout,isVan,factoryBody,levelCount,type Layout} from "./ship.ts";
+import {semiTruck} from "./semi.ts";
+import {isSemi,semiLayout,camperVan,setLayout,isVan,factoryBody,levelCount,type Layout} from "./ship.ts";
 import {Weather} from "./weather.ts";
 import {storm, windshield} from "./storm.ts";
 import { cabControls } from "./cabControls.ts";
@@ -136,7 +137,8 @@ const canopy = roof(),
   details = fittings();
 const vehicle = new T.Group();
 const van = camper();
-vehicle.add(van.root);
+const semi=semiTruck();
+vehicle.add(van.root,semi.root);
 const climate=climatePlant(journey);
 journey.lights.ceiling=true;
 const habitat=habitatLights(journey);
@@ -719,7 +721,7 @@ function step(dt: number) {
     const conditioning=journey.step(dt,routeSpeed(journey,beatty),surface.temperature);
     advanceRooms(journey.rooms, journey.frost, hull, walker.doors, dt, surface.temperature,
       weather.local.irradiance, Math.hypot(surface.east,surface.forward)*gust, journey.driveKW, conditioning);
-    obstacles.configure(isVan(),4.47+elevation(levelCount()),beatty);
+    obstacles.configure(isVan(),4.47+elevation(levelCount()),beatty,isSemi());
     cabTravel+=travelScale*driveStep(journey,beforeStep,beatty,obstacles);
     if(journey.extension<extension){
       const start=performance.now();
@@ -889,7 +891,12 @@ function render() {
     d === roofDeck ||
 
     (Math.abs(side) > 0.93 && walker.side !== 0);
-  van.root.visible = compact;
+  const tractor=isSemi();
+  van.root.visible = compact && !tractor;
+  semi.root.visible=tractor;
+  semi.roof.visible=outside;
+  semi.walls.visible=outside;
+  if(tractor) for(const wheel of semi.wheels) wheel.rotation.x=(journey.reversed?1:-1)*travelScale*journey.distance/.91;
   body.visible = cockpit.truckOnly.visible = cockpit.walls.serviceDoor.visible = !compact;
   gangs.visible = cockpit.walls.sideDoors.visible = factoryBody();
   canopy.visible = factoryBody() && (eyes || outside);
@@ -1007,12 +1014,12 @@ function render() {
     camera.lookAt(focus);
   }
   if (compact) {
-    const focus = new T.Vector3(-1.5,.42,-5.65);
+    const focus = new T.Vector3(-1.5,.42,tractor && overview ? 9 : -5.65);
     if (!overview) {
       const follow = T.MathUtils.smoothstep(Math.max(Math.abs(x+1.5),Math.abs(z+5.65)),2,5);
       focus.lerp(new T.Vector3(x,y,z),follow);
     }
-    const range = overview ? Math.max(12,14/camera.aspect) : Math.max(14.8,7.4/camera.aspect);
+    const range = overview && tractor ? Math.max(41,60/camera.aspect) : overview ? Math.max(12,14/camera.aspect) : Math.max(14.8,7.4/camera.aspect);
     camera.position.set(overview ? -.84 : 0,overview ? .46 : 1,overview ? -.74 : .25)
       .normalize().multiplyScalar(range).add(focus);
     camera.lookAt(focus);
@@ -1041,7 +1048,7 @@ function render() {
     if(bridgeCamera){
       const aerial=bridgeCamera===1;
       const wide=Math.max(1,1.5/camera.aspect)*(aerial ? horizontalScale : 1);
-      camera.position.set(aerial?-105:-21,aerial?98:9,aerial?60:33).multiplyScalar(wide);
+      camera.position.set(aerial?-105:tractor?-39:-21,aerial?98:tractor?15:9,aerial?60:tractor?59:33).multiplyScalar(wide);
       camera.lookAt(0,aerial?0:1,aerial?-85*horizontalScale:-54);
     }
   }
@@ -1197,7 +1204,7 @@ function render() {
             ? "01 / Cab"
             : d === -1
               ? "Wheel gangway"
-              : "0" + (d + 1) + " / " + (compact ? "Camper van" : walker.side ? "Catwalk" : decks[d]);
+              : "0" + (d + 1) + " / " + (tractor ? "Sleeper cab" : compact ? "Camper van" : walker.side ? "Catwalk" : decks[d]);
   setText(status, journey.blocked && journey.clearance ? "Low bridge · "+journey.clearance.toFixed(1)+" m" : !pace ? "Blocked · "+Math.floor(depth*100)+" cm snow" :
     walker.snowBlocked ? "Snow blocks path" :
     location + (overview ? "" : " · " + formatTemp(degrees, 0)) + (pace<1 ? " · "+Math.floor(depth*100)+" cm snow" : ""));
@@ -1261,7 +1268,7 @@ function render() {
   el("fill").style.transform = "scaleX(" + journey.charge / 100 + ")";
   setText(el("pilot"), journey.autopilot ? "Autopilot on" : "Autopilot off");
   setText(el("perspective"), eyes ? "Top down" : "First person");
-  setText(el("view"), overview ? "Walk" : compact ? "Van view" : "Truck view");
+  setText(el("view"), overview ? "Walk" : tractor ? "Semi view" : compact ? "Van view" : "Truck view");
   setText(el("time"), fast ? "Time ×8" : "Time ×1");
   if (el("time").getAttribute("aria-pressed") !== String(fast))
     el("time").setAttribute("aria-pressed", String(fast));
@@ -1307,8 +1314,9 @@ function applyLayout(plan:Layout){
     parent.add(next);
   }
 }
-if(new URLSearchParams(location.search).get("vehicle")==="van"){
-  applyLayout(camperVan());
+const startVehicle=new URLSearchParams(location.search).get("vehicle");
+if(startVehicle==="van" || startVehicle==="semi"){
+  applyLayout(startVehicle==="semi" ? semiLayout() : camperVan());
   Object.assign(player,{x:0,z:-7,deck:0});
   journey.lateral=laneCenter(journey.street,journey.distance);
 }
@@ -1361,7 +1369,7 @@ const management=menu(new LocalStore(),walker,
     guns.leave();
     cabUI.pause();
   },()=>lab.open(),buildView(renderer,scene,vehicle,
-    [body,cockpit.root,cockpit.walls.serviceDoor,details],shell,lampsGroup,cockpit.walls.sideDoors,van,cockpit.root,cockpit.truckOnly));
+    [body,cockpit.root,cockpit.walls.serviceDoor,details],shell,lampsGroup,cockpit.walls.sideDoors,van,semi,cockpit.root,cockpit.truckOnly));
 management.onclose=()=>{keys.clear();viewportChanged=true;last=performance.now()};
 const stats=new FrameStats();
 Object.assign(window,{

@@ -1,9 +1,10 @@
 import {drape,type Land} from "./relief.ts";
 import type {Obstacles} from "./obstacles.ts";
+import {interstateClearance,mapMetres} from "./worldScale.ts";
 import * as T from "three";
 import type {roads} from "./route.ts";
 type Road=typeof roads[number];
-export const metre=1/1.8, level=6.5*metre, slab=1.5*metre;
+export const metre=1/mapMetres, slab=1.5*metre, level=interstateClearance*metre+slab;
 type Section={a:number;b:number;lanes:number;layer:number};
 type Profile={sections:Section[];lift:(at:number)=>number};
 
