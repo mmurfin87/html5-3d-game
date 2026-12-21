@@ -717,6 +717,33 @@ function radioMast() {
   return mast;
 }
 
+// Follow the wall mullions up to the rafters, splitting the door bay at the ridge.
+function greenhouseGables(frame: Parts, color: number) {
+  const positions: number[] = [], uv: number[] = [], indices: number[] = [];
+  const posts = [-4.5, -3.5, -2.5, -1.5, -.5, 0, .5, 1.5, 2.5, 3.5, 4.5];
+  const height = (x: number) => 1.36 * (1 - Math.abs(x) / 4.5);
+  for (const z of [-7.5, 7.5]) {
+    frame.box(0, 1.68, z, 9, .06, .08, color);
+    for (let i = 1; i < posts.length; i++) {
+      const left = posts[i - 1], right = posts[i];
+      const a = height(left), b = height(right);
+      if (b > 0) frame.box(right, 1.68 + b / 2, z, .055, b, .08, color);
+      // Restart the frost texture at each pane, including the triangular tips.
+      const n = positions.length / 3;
+      positions.push(left, 1.68, z, right, 1.68, z, right, 1.68 + b, z, left, 1.68 + a, z);
+      uv.push(0, 0, 1, 0, 1, 1, 0, 1);
+      if (b > 0) indices.push(n, n + 1, n + 2);
+      if (a > 0) indices.push(n, n + 2, n + 3);
+    }
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 export function roof() {
   const p = new Parts(),
     b = p.box.bind(p),
@@ -739,6 +766,7 @@ export function roof() {
     }
   }
   b(0, 3.06, 0, 0.13, 0.12, 15.15, frame);
+  const gables = greenhouseGables(p, frame);
   const g = p.finish(),
     windows = glass.finish();
   const pane = new T.MeshStandardMaterial({
@@ -749,7 +777,10 @@ export function roof() {
   });
   pane.userData.zone = "Greenhouse";
   windows.children.forEach((m) => ((m as T.Mesh).material = pane));
-  g.add(windows);
+  const endGlass = pane.clone();
+  endGlass.side = T.DoubleSide;
+  endGlass.forceSinglePass = true;
+  g.add(windows, new T.Mesh(gables, endGlass));
   g.position.y = rise * 2;
   return g;
 }
