@@ -4,7 +4,7 @@ import { decks, tile } from "./ship.ts";
 
 type Door = CabDoors["leaves"][number];
 const ink = "#263c48";
-const colors = { Auto:"#086450", Manual:"#185495", Locked:"#a03425" };
+const colors = { Auto:"#086450", Manual:"#185495" };
 const X = (x:number) => 300 + 22*x;
 const Y = (z:number) => 306 + 22*z;
 

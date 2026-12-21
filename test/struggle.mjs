@@ -69,12 +69,12 @@ function patrol(side){
   return {doors,a,tick,player};
 }
 
-for (const [side,mode] of [[1,"Locked"],[-1,"Manual"]])
-  test("Skitter bypasses "+mode+" fore door via mid entrance",()=>{
+for (const side of [1,-1])
+  test("Skitter bypasses "+(side>0?"starboard":"port")+" fore door via mid entrance",()=>{
     const {doors,a,tick} = patrol(side);
     const prefix = side>0 ? "Starboard " : "Port ";
     const fore = doors.leaves.find(d=>d.name===prefix+"fore");
-    fore.setMode(mode);
+    fore.setMode("Manual");
     const mid = doors.leaves.find(d=>d.name===prefix+"mid");
     if (side<0) {
       mid.setMode("Manual");
@@ -96,7 +96,7 @@ for (const [side,mode] of [[1,"Locked"],[-1,"Manual"]])
 
 test("a sealed vehicle keeps the Skitter outside until it revisits a reopened door",()=>{
   const {doors,a,tick} = patrol(1);
-  doors.setAll("Locked");
+  doors.setAll("Manual");
   let crossedRear = false, crossedCab = false;
   for(let i=0;i<3600 && !crossedCab;i++){
     tick();
@@ -113,7 +113,7 @@ test("a sealed vehicle keeps the Skitter outside until it revisits a reopened do
 
 test("a port cab entry leads across the seat to the cockpit doorway",()=>{
   const {doors,a,tick} = patrol(1);
-  doors.setAll("Locked");
+  doors.setAll("Manual");
   for(const d of doors.leaves)
     if (d.name==="Port" || d.name==="Cockpit") d.setMode("Auto");
   let enteredCab = false;
@@ -128,7 +128,7 @@ test("a Skitter cut off by the cockpit bulkhead goes outside and enters the cab"
   const {doors,a,tick,player} = patrol(1);
   for(let i=0;i<480 && !a.attacking;i++) tick();
   assert.ok(a.attacking);
-  doors.leaves.find(d=>d.name==="Cockpit").setMode("Locked");
+  doors.leaves.find(d=>d.name==="Cockpit").setMode("Manual");
   Object.assign(player,{x:-1,z:-8});
   let outside = false;
   for(let i=0;i<3600;i++){

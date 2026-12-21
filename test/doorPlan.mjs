@@ -27,7 +27,7 @@ test("schematic reports physical travel independently of commanded mode", () => 
   step(.1);
   assert.equal(positionText(door),"Opening");
   step(1);
-  door.setMode("Locked");
+  system.lockdown();
   assert.equal(positionText(door),"Open");
   step(.1);
   assert.equal(positionText(door),"Closing");

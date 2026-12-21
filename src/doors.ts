@@ -16,7 +16,7 @@ export const entrances = [
   }))),
 ] as const;
 
-export const modes = ["Auto", "Manual", "Locked"] as const;
+export const modes = ["Auto", "Manual"] as const;
 type Mode = typeof modes[number];
 
 export const cabWindows = [
@@ -44,6 +44,15 @@ export class CabDoors {
     for (const door of this.leaves) door.setMode(mode);
   }
 
+  lockdown() {
+    this.setAll("Manual");
+    // Reissuing lockdown must also close doors already in Manual.
+    for (const door of this.leaves) {
+      door.manualOpen = false;
+      door.hold = 0;
+    }
+  }
+
   nearest(p: Position) {
     let range = 1.1;
     let nearest: typeof this.leaves[number] | undefined;
@@ -60,14 +69,14 @@ export class CabDoors {
   sense(p: Position, dx: number, dz: number, skitter = false) {
     for (const door of this.leaves) {
       // Only Auto responds to a Skitter. The player safety hold must never
-      // reverse a manual close or a lock for an approaching creature.
+      // reverse a manual close for an approaching creature.
       if (skitter && door.mode !== "Auto") continue;
       const side = door.axis === "x";
       const distance = p[door.axis] - door[door.axis];
       const across = side ? p.z - door.z : p.x - door.x;
       const approaching =
         distance * (side ? dx : dz) < 0 && Math.abs(distance) < 1.25;
-      // A lock waits for an occupied threshold, but cannot trigger a closed leaf.
+      // Manual closing waits for a clear threshold, but cannot trigger a closed leaf.
       const occupied = door.mode !== "Auto" ? door.open > 0 && Math.abs(distance) < 0.2 : Math.abs(distance) < 0.3;
       if (
         p.deck === door.deck &&
@@ -102,7 +111,7 @@ export class CabDoors {
       const t = Math.min(1, start / (start - end));
       const across = from[cross] + (to[cross] - from[cross])*t - d[cross];
       if (Math.abs(across) >= 0.5 + radius) return false;
-      return d.mode === "Locked" || (d.mode === "Manual" && !d.manualOpen) ||
+      return (d.mode === "Manual" && !d.manualOpen) ||
         Math.abs(across - d.slide*d.open) < 0.5 + radius - 1e-8;
     });
   }

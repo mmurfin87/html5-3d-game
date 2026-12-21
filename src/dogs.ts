@@ -341,7 +341,7 @@ export class Pack {
           this.doors.blocksSkitter(d, { x: d.x + dx, z: d.z + dz }, 0.2, d.deck)
         ) {
           t.moving = false;
-          // Back out to the last cell if a newly locked leaf cuts this edge.
+          // Back out to the last cell if a closing leaf cuts this edge.
           if (
             this.map.edges
               .get(from)

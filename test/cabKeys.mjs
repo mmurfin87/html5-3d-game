@@ -63,7 +63,7 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
       assert.ok((mesh.geometry.parameters.radiusBottom ?? 0)<=.107);
   const leaf = cockpit.walls.leaves[2];
   assert.equal(cockpit.root.getObjectByName("Cockpit pull"),undefined);
-  const turn = Math.PI/3;
+  const turn = Math.PI/6;
   assert.equal(knob.rotation.y,-turn);
   click(0,-7.7,.59,["pointermove"]);
   ui.update(false);
@@ -80,10 +80,10 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   click(0,-7.7,.59);
   assert.equal(door.mode,"Auto");
   assert.ok(ui.useFocusedControl());
-  assert.equal(door.mode,"Locked");
+  assert.equal(door.mode,"Manual");
   door.setMode("Auto");
   armed=false;
-  for (const mode of ["Locked","Manual","Auto"]) {
+  for (const mode of ["Manual","Auto"]) {
     assert.ok(ui.useFocusedControl());
     ui.update(false);
     assert.equal(door.mode,mode);
@@ -96,7 +96,7 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   assert.equal(outline.visible,false);
   assert.equal(brass.emissive.getHex(),0);
   click(0,-7.7,.59);
-  assert.equal(door.mode,"Locked");
+  assert.equal(door.mode,"Manual");
   ui.update(false);
   assert.equal(knob.rotation.y,turn);
   click(.3,-7.5,.45,["pointermove"]);
@@ -104,9 +104,10 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   assert.ok(leaf.finish.emissive.getHex());
   assert.equal(ui.onDeadbolt,false);
   click(.3,-7.5,.45);
-  assert.equal(door.mode,"Locked");
+  assert.ok(door.manualOpen);
+  click(.3,-7.5,.45);
   assert.equal(door.manualOpen,false);
-  // Begin at the left stop and trace a clockwise arc toward twelve o'clock.
+  // Begin at the left stop and trace a clockwise arc to the right stop.
   function arc(a,events,type="mouse") {
     click(.12*Math.sin(a),-7.7-.12*Math.cos(a),.59,events,type);
   }
@@ -114,25 +115,26 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   arc(-turn/2,["pointermove"]);
   ui.update(false);
   assert.ok(knob.rotation.y>0 && knob.rotation.y<turn);
-  assert.equal(door.mode,"Locked");
-  arc(0,["pointermove"]);
+  assert.equal(door.mode,"Manual");
+  arc(turn,["pointermove"]);
   ui.update(false);
-  assert.equal(display.material.name,"Manual");
-  assert.equal(door.mode,"Locked");
-  arc(0,["pointercancel"]);
+  assert.equal(display.material.name,"Auto");
+  assert.equal(door.mode,"Manual");
+  arc(turn,["pointercancel"]);
   ui.update(false);
   assert.equal(knob.rotation.y,turn);
-  assert.equal(display.material.name,"Locked");
+  assert.equal(display.material.name,"Manual");
   for (const type of ["mouse","touch"]) {
-    door.setMode("Locked");
+    door.setMode("Manual");
     ui.update(false);
     arc(-turn,["pointerdown"],type);
     arc(-turn/2,["pointermove"],type);
-    arc(0,["pointermove","pointerup","click"],type);
-    assert.equal(door.mode,"Manual");
+    arc(turn,["pointermove","pointerup","click"],type);
+    assert.equal(door.mode,"Auto");
     ui.update(false);
-    assert.equal(Math.abs(knob.rotation.y),0);
+    assert.equal(knob.rotation.y,-turn);
   }
+  door.setMode("Manual");
   click(.3,-7.5,.45,["pointermove"]);
   ui.update(false);
   assert.equal(ui.focusedDoor,door);
@@ -176,7 +178,7 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
     click(0,-7.683,1.38);
     assert.equal(ui.twisting,false);
     assert.equal(door.mode,"Manual");
-    for (const mode of ["Auto","Locked","Manual"]) {
+    for (const mode of ["Auto","Manual"]) {
       assert.ok(ui.useFocusedControl());
       assert.equal(door.mode,mode);
       ui.update(false);
@@ -249,7 +251,7 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
     const x = d.x+(dx ? -.083 : 0);
     const z = d.z+(dz ? .083 : 0);
     click(x,z,elevation(d.deck)+1.38);
-    assert.equal(d.mode,"Locked",d.name);
+    assert.equal(d.mode,"Manual",d.name);
     d.setMode("Manual");
     d.toggleManual();
     walker.doors.step(walker.p,0,0,1);
@@ -389,16 +391,18 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   }
   walker.p.x=-1;
   const doors=walker.doors.leaves;
-  const allLocked=()=>doors.every(d=>d.mode==="Locked" && !d.manualOpen);
+  const allManualClosed=()=>doors.every(d=>d.mode==="Manual" && !d.manualOpen);
   door.setMode("Manual");
   door.toggleManual();
   door.open=1;
   click(-.76);
-  assert.ok(allLocked());
-  assert.equal(cockpit.survivor.status().locked,doors.length);
+  assert.ok(allManualClosed());
+  assert.equal(cockpit.survivor.status().manual,doors.length);
   assert.ok(cockpit.survivor.status().open>0);
+  door.toggleManual();
+  assert.ok(door.manualOpen);
   click(-.76);
-  assert.ok(allLocked());
+  assert.ok(allManualClosed());
   walker.doors.setAll("Auto");
   aim = true;
   for (const unit of cockpit.overhead.children) unit.rotation.x=.15;
@@ -407,7 +411,7 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   click(-.76,-9.029,.805,["pointermove"]);
   ui.update(false);
   assert.ok(ui.useFocusedControl());
-  assert.ok(allLocked());
+  assert.ok(allManualClosed());
   armed=false;
   walker.doors.setAll("Auto");
   aim = false;
@@ -417,7 +421,7 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   camera.position.set(-2,1.24,-8.02);
   camera.lookAt(-1,.8,-9.1);
   click(-.76,-9.029,.805,["pointerdown","pointerup","click"],"touch");
-  assert.ok(allLocked());
+  assert.ok(allManualClosed());
   const deployed = j.requested;
   click(-1.34);
   assert.equal(j.requested,!deployed);

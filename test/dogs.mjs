@@ -128,7 +128,7 @@ test("A closed greenhouse exit holds a call until manual opening", () => {
   const p = new Pack(),
     roof = { deck: 3, x: 0, z: 0 };
   const door = p.doors.leaves.find((d) => d.name === "Greenhouse");
-  door.setMode("Locked");
+  door.setMode("Manual");
   p.sound("Call");
   advance(p, 15, roof);
   door.setMode("Manual");
@@ -138,14 +138,14 @@ test("A closed greenhouse exit holds a call until manual opening", () => {
   door.toggleManual();
   meet(p, roof);
 });
-test("Automatic doors open for dogs and a new lock diverts the pack", () => {
+test("Automatic doors open for dogs and a closed Manual door diverts the pack", () => {
   const p = new Pack(),
     target = { deck: 0, x: 3, z: -9 };
   p.sound("Call");
   const door = p.doors.leaves.find((d) => d.name === "Main patio");
   for (let j = 0; j < 300 && door.open === 0; j++) advance(p, 1 / 60, target);
   assert.ok(door.open > 0);
-  door.setMode("Locked");
+  door.setMode("Manual");
   meet(p, target);
 });
 test("An edited switchback supports continuous stair heights and mid-flight saves", (t) => {

@@ -4,12 +4,12 @@ import type { cab } from "./model.ts";
 import type { CabDoors } from "./doors.ts";
 
 type Door = CabDoors["leaves"][number];
-const stops = ["Locked","Manual","Auto"] as const;
-const step = Math.PI/3;
-const angle = (door:Door) => (stops.indexOf(door.mode)-1)*step;
+const stops = ["Manual","Auto"] as const;
+const step = Math.PI/6;
+const angle = (door:Door) => door.mode==="Auto" ? step : -step;
 
 // The fixed spindle carries one enamel indication at a time. Share the
-// three faces across doors, including when a remote control changes mode.
+// two faces across doors, including when a remote control changes mode.
 function indicator(mode:Door["mode"],label:string,color:string) {
   const canvas=document.createElement("canvas");
   canvas.width=256;
@@ -33,7 +33,6 @@ function indicator(mode:Door["mode"],label:string,color:string) {
 
 export function doorHardware(doors:CabDoors, leaves:ReturnType<typeof cab>["walls"]["leaves"]) {
   const faces={
-    Locked:indicator("Locked","LOCK","#ff866b"),
     Manual:indicator("Manual","MAN","#91d7ff"),
     Auto:indicator("Auto","AUTO","#80e6ba"),
   };
@@ -97,7 +96,7 @@ export function doorHardware(doors:CabDoors, leaves:ReturnType<typeof cab>["wall
       // Offset the overhead dial to leave the sliding surface exposed.
       lock.position.set(0,eyes ? 1.38 : 1.73+.04/scale,eyes ? face*.083 : -.20);
       if (drag?.item.thumbturn!==thumbturn) thumbturn.rotation.y=-angle(door);
-      const slot=Math.round(-thumbturn.rotation.y/step)+1;
+      const slot=thumbturn.rotation.y<0 ? 1 : 0;
       display.material=faces[stops[slot]];
       lock.scale.y=1/scale;
       lock.rotation.set(eyes ? Math.PI/2 : 0,eyes && face<0 ? Math.PI : 0,0,"YXZ");
@@ -151,7 +150,7 @@ export function doorHardware(doors:CabDoors, leaves:ReturnType<typeof cab>["wall
         return gesture.moved;
       },
       commit() {
-        door.setMode(stops[Math.round(gesture.angle/step)+1]);
+        door.setMode(stops[gesture.angle>0 ? 1 : 0]);
       },
     };
   }

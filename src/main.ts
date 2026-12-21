@@ -1092,7 +1092,7 @@ const management=menu(new LocalStore(),walker,
     walker.doors.windows = [...save.windows];
     for (const door of walker.doors.leaves) {
       const manual = save.manualDoors.find(d => d.name === door.name);
-      door.setMode(manual ? "Manual" : save.locks.includes(door.name) ? "Locked" : "Auto");
+      door.setMode(manual ? "Manual" : "Auto");
       door.manualOpen = manual?.open ?? false;
     }
     walker.resetInput();

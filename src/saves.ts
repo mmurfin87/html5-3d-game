@@ -80,7 +80,6 @@ export function capture(
     windows: [...w.doors.windows],
     manualDoors: w.doors.leaves.filter(d => d.mode === "Manual")
       .map(d => ({name: d.name, open: d.manualOpen})),
-    locks: w.doors.leaves.filter(d => d.mode === "Locked").map(d => d.name),
     stamina: w.stamina,
     exhausted: w.exhausted,
     recoveryDelay: w.recoveryDelay,
@@ -191,17 +190,20 @@ function restoreMap(s:Save) {
 }
 
 export function decode(raw: string): Save {
-  const s: Save = JSON.parse(raw);
+  const s: Save & {locks?:string[]} = JSON.parse(raw);
   check(s?.version === 1 && within(s.savedAt, 0, 8.64e15));
   if(s.dogs!==undefined) check(validPack(s.dogs));
   const { journey: j, settings: v, player: p } = s;
-  if (!Object.hasOwn(s, "locks")) s.locks = [];
-  check(Array.isArray(s.locks) && s.locks.every(name => entrances.some(d => d.name === name)));
+  const locks = s.locks === undefined ? [] : s.locks;
+  check(Array.isArray(locks) && locks.every(name => entrances.some(d => d.name === name)));
   if (!Object.hasOwn(s, "windows")) s.windows = [false, false];
   check(Array.isArray(s.windows) && s.windows.length === 2 && s.windows.every(v => typeof v === "boolean"));
   if (!Object.hasOwn(s, "manualDoors")) s.manualDoors = [];
   check(Array.isArray(s.manualDoors) && s.manualDoors.every(d =>
-    typeof d?.open === "boolean" && entrances.some(e => e.name === d.name) && !s.locks.includes(d.name)));
+    typeof d?.open === "boolean" && entrances.some(e => e.name === d.name) && !locks.includes(d.name)));
+  // Legacy locks are closed Manual doors.
+  for (const name of new Set(locks)) s.manualDoors.push({name,open:false});
+  delete s.locks;
   // Older saves lifted the steps automatically while driving.
   if (j && typeof j === "object" && !Object.hasOwn(j, "stepsRequestedUp")) {
     j.stepsRequestedUp = Boolean(j.speed || j.autopilot);

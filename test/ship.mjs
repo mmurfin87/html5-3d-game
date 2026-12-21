@@ -329,9 +329,9 @@ test("the grille door opens from both sides only on the service deck", () => {
   }
 });
 
-test("the starboard gangway connects both ways to the patio with all doors locked", () => {
+test("the starboard gangway connects both ways to the patio with all doors closed", () => {
   const w = new Walker({deck:0, x:3, z:-8});
-  w.doors.setAll("Locked");
+  w.doors.setAll("Manual");
   function walk(x,z,frames) {
     for (let i=0; i<frames; i++) {
       w.step(x,z,1/60);

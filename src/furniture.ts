@@ -109,7 +109,7 @@ function target(
 export const targets = {
   dash: target("dash", "Read instruments", "use"),
   nav: target("nav", "Navigation controls", "configure"),
-  solar: target("solar", "Survivor · Solar & locks", "configure"),
+  solar: target("solar", "Survivor · Solar & security", "configure"),
   radio: target("nav", "Tune radio", "configure", -.07, .36),
   map: target("map", "View map", "use"),
   weather: target("nav", "Weather report", "use", -.36, -.08),

@@ -339,13 +339,14 @@ test("old saves inherit the active lightning bolt",()=>{
   assert.equal(loaded.boltPower,loaded.flash);
 });
 
-test("lock selections persist and older saves start unlocked", () => {
-  const walker = new Walker({...spawn});
-  walker.doors.leaves.find(d => d.name === "Greenhouse").setMode("Locked");
-  const save = snapshot(walker);
-  assert.deepEqual(decode(JSON.stringify(save)).locks, ["Greenhouse"]);
-  delete save.locks;
-  assert.deepEqual(decode(JSON.stringify(save)).locks, []);
+test("legacy locks migrate to closed Manual doors alongside existing commands", () => {
+  const save = snapshot(new Walker({...spawn}));
+  assert.ok(!("locks" in save));
+  save.locks=["Greenhouse"];
+  save.manualDoors=[{name:"Cockpit",open:true}];
+  const loaded=decode(JSON.stringify(save));
+  assert.deepEqual(loaded.manualDoors,[{name:"Cockpit",open:true},{name:"Greenhouse",open:false}]);
+  assert.ok(!("locks" in loaded));
 });
 
 test("manual door commands survive saves and older lock-only journeys decode", () => {

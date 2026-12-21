@@ -935,8 +935,7 @@ function cabWalls() {
         // Keep the mode indicator visible beside the cutaway surface.
         strip.position.z = full ? 0 : .17;
         strip.scale.z = full ? 1 : .32;
-        strip.material.color.setHex(door.mode === "Locked" ? (door.open ? 0xffb135 : 0xff3939)
-          : door.mode === "Manual" ? 0x509aff : 0x52fabc);
+        strip.material.color.setHex(door.mode === "Manual" ? 0x509aff : 0x52fabc);
       });
     },
   };

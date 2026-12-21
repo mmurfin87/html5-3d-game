@@ -374,13 +374,13 @@ export function cabControls(
   }
   cockpit.survivor.status=()=>{
     const doors=walker.doors.leaves;
-    return {total:doors.length, locked:doors.filter(d=>d.mode==="Locked").length,
+    return {total:doors.length, manual:doors.filter(d=>d.mode==="Manual").length,
       open:doors.filter(d=>d.open>0).length};
   };
   bank.panelControl(-.34,.179,"SOLAR",{station:"solar", label:() => "Solar panels",
     active:() => j.requested, press:() => j.command("solar")});
-  bank.panelControl(.24,.179,"LOCKDOWN",{station:"solar", label:() => "Lockdown · Lock all doors",
-    press:() => walker.doors.setAll("Locked")},"stop");
+  bank.panelControl(.24,.179,"LOCKDOWN",{station:"solar", label:() => "Lockdown · Close all doors",
+    press:() => walker.doors.lockdown()},"stop");
   let panelFocus: ReturnType<typeof reachableKey>;
   bank.panelControl(-.34,.208,"LIGHTS",{station:"dash", label:() => "Headlights · "+view.headlights,
     press:cycleHeadlights},()=>view.headlights);

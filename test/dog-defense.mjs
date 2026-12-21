@@ -80,11 +80,11 @@ test("Skitter on the hull is ignored, ceiling triggers alarm, only grounded Skit
   advance(10);
   assert.ok(a.delay > 0);
 });
-test("Defenders route across decks and cannot bite through locked greenhouse door", () => {
+test("Defenders route across decks and cannot bite through closed greenhouse door", () => {
   const { a, pack, advance } = fixture();
   Object.assign(a, { aboard: true, deck: 2, x: 0, z: 8 });
   const door = pack.doors.leaves.find((d) => d.name === "Greenhouse");
-  door.setMode("Locked");
+  door.setMode("Manual");
   advance(12);
   assert.equal(a.wounded, false);
   door.setMode("Auto");

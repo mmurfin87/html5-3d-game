@@ -89,7 +89,7 @@ type Crawler = ReturnType<typeof approach> & {
 type Route = (cell: Position, target?: DeckTarget, anchor?: boolean) => Position | undefined;
 
 const shut = (d: CabDoors["leaves"][number]) =>
-  d.mode==="Locked" || (d.mode==="Manual" && !d.manualOpen);
+  d.mode==="Manual" && !d.manualOpen;
 const inCab = (p: Point) => p.z < -7.5 && p.x > -3.5 && p.x < .5;
 const cabEntry = (p: Stop) => p.door==="Port" || p.door==="Patio";
 function landing(stop: Stop, axis: "x"|"z") {

@@ -2,7 +2,7 @@ import { mapTable } from "./mapTable.ts";
 import * as T from "three";
 import type { Journey } from "./power.ts";
 
-export type SurvivorDisplay = {status?:()=>{total:number,locked:number,open:number}};
+export type SurvivorDisplay = {status?:()=>{total:number,manual:number,open:number}};
 
 export function instruments(id: string, width: number, depth: number, beatty = false, survivor?:SurvivorDisplay) {
   if (id === "map") return mapTable(width,depth,beatty);
@@ -71,7 +71,7 @@ export function instruments(id: string, width: number, depth: number, beatty = f
       id === "dash"
         ? [j.speed, j.batteryLabel].join()
         : id === "solar"
-          ? [j.generationKW.toFixed(1),Math.round(j.extension*100),door?.total,door?.locked,door?.open].join()
+          ? [j.generationKW.toFixed(1),Math.round(j.extension*100),door?.total,door?.manual,door?.open].join()
           : id === "nav"
             ? [j.autopilot,j.cruise].join()
             : id;
@@ -102,9 +102,9 @@ export function instruments(id: string, width: number, depth: number, beatty = f
       label("kW",81,207,30,"#afff79");
       label(Math.round(j.extension*100)+"%",81,268,34);
       if (door) {
-        const lockdown=door.locked===door.total;
+        const lockdown=door.manual===door.total && !door.open;
         label(lockdown ? "LOCKDOWN" : "DOORS",337,86,47,lockdown ? "#ff8566" : cream);
-        label(door.locked+"/"+door.total+" LOCKED",337,181,39,cyan);
+        label(door.manual+"/"+door.total+" MANUAL",337,181,39,cyan);
         label(door.open ? door.open+" OPEN" : "ALL CLOSED",337,262,40,door.open ? cream : "#afff79");
       }
     }

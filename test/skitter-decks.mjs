@@ -87,10 +87,10 @@ test("edited switchbacks work in both directions",t=>{
   }
 });
 
-test("Engineering uses the exterior grille and respects its locked door",()=>{
+test("Engineering uses the exterior grille and respects its closed door",()=>{
   const {follow,doors} = hunt();
   const door = doors.leaves.find(d=>d.name==="Engineering");
-  door.setMode("Locked");
+  door.setMode("Manual");
   let reached=false;
   follow({deck:-1,x:0,z:-8},a=>{
     if (a.z< -9.6 && Math.abs(a.x)<.1 && !reached) {
