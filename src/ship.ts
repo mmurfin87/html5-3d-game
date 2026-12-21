@@ -1,3 +1,4 @@
+import { vanDoorway, vanLocal, vanRoad, vanRoadFits } from "./vanSpace.ts";
 import {rearStairs,switchback,roadDeck,frontStairs,ladderFoot,ladderTop,wheelStops} from "./exterior.ts";
 import { footing, snowPace, snowLimit, type Deposit } from "./snow.ts";
 import { exposed, windStep, type Wind } from "./exposure.ts";
@@ -113,6 +114,7 @@ export function buildCell(d: number, x: number, z: number) {
 }
 export function baseTile(d: number, x: number, z: number, plan: Layout) {
   if (isVan(plan)) {
+    if (d === roadDeck) return vanRoadFits({deck:d,x,z}) ? "road" : "void";
     if (d === 0 && x >= -3 && x <= 0 && (z === -8 || z === -9)) return "cab";
     if (!vanCell(d,x,z)) return "void";
     if (x === 0 && z === -7) return "door";
@@ -215,6 +217,10 @@ export function partition(d: number, x: number, z: number, plan = layout) {
 }
 
 export function fitsFloor(p: Position, plan = layout) {
+  if (isVan(plan)) {
+    if (p.deck === roadDeck) return vanRoadFits(p);
+    if (p.deck === 0 && p.x >= -3.5 && p.x <= .5 && vanDoorway(p.x,p.z)) return true;
+  }
   if (wallBlocked(p, radius, plan) || blocked(p, radius)) return false;
   for (const i of [-radius, radius]) for (const j of [-radius, radius]) {
     const x = Math.round(p.x + i), z = Math.round(p.z + j);
@@ -260,6 +266,7 @@ export function passage(
   plan = layout,
   vertical?: number,
 ): Passage | undefined {
+  if (isVan(plan)) return;
   if (p.deck >= 2 && p.z >= 7.5) return rearPassages(p)[0];
   const x = Math.round(p.x),
     z = Math.round(p.z),
@@ -287,7 +294,7 @@ export function passage(
   }
 }
 export class Walker {
-  readonly doors = new CabDoors();
+  readonly doors = new CabDoors(isVan);
   p: Position;
   route?: Passage;
   // Keep the direction of a held key through a camera cut until the next input.
@@ -300,6 +307,9 @@ export class Walker {
     return (
       this.route?.start.deck === roadDeck || this.route?.end.deck === roadDeck
     );
+  }
+  get doorPosition() {
+    return isVan() ? vanLocal(this.p) : this.p;
   }
   get offboard() {
     return this.p.deck === roadDeck || this.onLadder;
@@ -335,12 +345,13 @@ export class Walker {
     this.previous="";
     this.frame=this.side;
     this.running=false;
+    const local = this.doorPosition;
     for (const door of this.doors.leaves) {
       door.hold = 0;
-      door.open = this.p.deck === door.deck && Math.abs(this.p[door.axis]-door[door.axis]) < .2 &&
-        Math.hypot(this.p.x-door.x,this.p.z-door.z) < .74 ? 1 : 0;
+      door.open = local.deck === door.deck && Math.abs(local[door.axis]-door[door.axis]) < .2 &&
+        Math.hypot(local.x-door.x,local.z-door.z) < .74 ? 1 : 0;
     }
-    this.doors.step(this.p,0,0,1);
+    this.doors.step(local,0,0,1);
   }
 
   step(horizontal: number, vertical: number, dt: number, parked = true, run = false, wind?: Wind, snow?: Deposit[]) {
@@ -378,7 +389,7 @@ export class Walker {
     }
     const x = this.frame ? vertical * this.frame : horizontal;
     const z = this.frame ? -horizontal * this.frame : vertical;
-    this.doors.step(p,x,z,dt);
+    this.doors.step(this.doorPosition,x,z,dt);
     const pace = snowPace(footing(snow,p));
     if (!this.route && !pace) return stop();
     // On flights, apply the destination pace after resolving wind so
@@ -386,7 +397,7 @@ export class Walker {
     const elapsed = this.route ? dt : dt*pace;
     const scale = (elapsed * 2.9) / Math.max(1, Math.hypot(x, z));
     const distance = run ? scale * 1.7 : scale;
-    if (!this.route && this.frame === this.side) {
+    if (!isVan() && !this.route && this.frame === this.side) {
       const options = Math.round(p.z) === ladderTop.z ? frontPassages(p)
         : p.deck >= 2 && p.z >= 7.5 ? rearPassages(p) : customPassages(p);
       const candidate = options.length
@@ -478,6 +489,33 @@ export class Walker {
     }
     const before = { ...p };
     const motion = wind ? windStep(x*distance,z*distance,elapsed,wind) : {dx:x*distance,dz:z*distance};
+    if (isVan() && (p.deck === roadDeck || p.z < -7)) {
+      const start = vanLocal(before);
+      const local = {...start};
+      const attempt = (nx:number,nz:number) => {
+        const crossing = vanDoorway(nx,nz);
+        const outside = crossing ? nx < -3.5 || nx > .5 : p.deck === roadDeck;
+        if (outside !== (p.deck === roadDeck) && !parked) return false;
+        if ((!outside || crossing) && this.doors.blocks(nx,nz,radius)) return false;
+        const next = outside ? vanRoad(nx,nz) : {deck:0,x:nx,z:nz};
+        if (!fitsFloor(next) || footing(snow,next)>=snowLimit) return false;
+        Object.assign(p,next);
+        local.x=nx;
+        local.z=nz;
+        return true;
+      };
+      if (!attempt(local.x+motion.dx,local.z) && x && !z && Math.abs(local.z+8)<.75) {
+        // A straight approach passes the seat through the front aisle, then
+        // aligns with the opening. The leaf must still clear the player's width.
+        const atDoor = Math.abs(Math.abs(local.x+1.5)-2)<.65;
+        const target = atDoor ? -8 : -8.53;
+        const delta = target-local.z;
+        attempt(local.x,local.z+Math.sign(delta)*Math.min(scale,Math.abs(delta)));
+      }
+      attempt(local.x,local.z+motion.dz);
+      const dx=local.x-start.x, dz=local.z-start.z;
+      return {x:dx,z:dz,climbing:false,stride:dx*x+dz*z>0};
+    }
     move(p, motion.dx, motion.dz, this.doors);
     // Center a doorway crossing on the narrow gangway.
     if (p.deck === -1 && this.side) p.x = Math.sign(p.x) * 7;

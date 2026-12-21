@@ -25,6 +25,11 @@ export const cabWindows = [
 ];
 
 export class CabDoors {
+  private readonly camper: () => boolean;
+  constructor(camper = () => false) { this.camper = camper; }
+  private get physical() {
+    return this.camper() ? this.cabLeaves : this.leaves;
+  }
   windows = cabWindows.map(() => false);
   readonly leaves = entrances.map((door) => ({ ...door, open: 0, hold: 0, mode: "Auto" as Mode, manualOpen: false,
     setMode(mode: Mode) {
@@ -39,6 +44,8 @@ export class CabDoors {
       this.hold = 0;
     },
     slide: door.name === "Port bow" ? 1 : -1 }));
+
+  private readonly cabLeaves = this.leaves.filter(d => d.name === "Port" || d.name === "Patio" || d.name === "Cockpit");
 
   setAll(mode: Mode) {
     for (const door of this.leaves) door.setMode(mode);
@@ -56,7 +63,7 @@ export class CabDoors {
   nearest(p: Position) {
     let range = 1.1;
     let nearest: typeof this.leaves[number] | undefined;
-    for (const door of this.leaves) {
+    for (const door of this.physical) {
       const distance = Math.hypot(p.x - door.x, p.z - door.z);
       if (door.deck === p.deck && distance < range) {
         nearest = door;
@@ -67,7 +74,7 @@ export class CabDoors {
   }
 
   sense(p: Position, dx: number, dz: number, skitter = false) {
-    for (const door of this.leaves) {
+    for (const door of this.physical) {
       // Only Auto responds to a Skitter. The player safety hold must never
       // reverse a manual close for an approaching creature.
       if (skitter && door.mode !== "Auto") continue;
@@ -117,7 +124,7 @@ export class CabDoors {
   }
 
   blocks(x: number, z: number, radius: number, deck = 0) {
-    return this.leaves.some((d) => {
+    return this.physical.some((d) => {
       if (d.deck !== deck) return false;
       const side = d.axis === "x";
       const distance = side ? x - d.x : z - d.z;

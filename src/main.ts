@@ -36,6 +36,7 @@ import { mounts } from "./mounts.ts";
 import {menu} from "./menu.ts";
 import {LocalStore,capture} from "./saves.ts";
 import {buildView, disposeDeck} from "./buildView.ts";
+import {vanFloorHeight,vanLocal} from "./vanSpace.ts";
 import {camper,vanOffset} from "./camper.ts";
 import {setLayout,isVan,factoryBody,levelCount,type Layout} from "./ship.ts";
 import {Weather} from "./weather.ts";
@@ -520,7 +521,7 @@ const status = document.querySelector("#deck")!,
   speed = document.querySelector("#speed")!;
 const localLock = el("localLock");
 function nearbyDoor() {
-  if (!overview && !guns.active && !cabUI.seated && !walker.route) return walker.doors.nearest(player);
+  if (!overview && !guns.active && !cabUI.seated && !walker.route) return walker.doors.nearest(walker.doorPosition);
 }
 function cycleDoor() {
   const door = nearbyDoor();
@@ -714,7 +715,7 @@ function step(dt: number) {
   const { x, z, climbing } = walker.step(
     horizontal, vertical,
     dt,
-    journey.stairLift === 0 && journey.speed === 0,
+    isVan() ? journey.canToggleSteps : journey.stairLift === 0 && journey.speed === 0,
     runEnabled || keys.has("shift"),
     cabUI.seated ? undefined : wind,
     weather.snow,
@@ -730,7 +731,7 @@ function step(dt: number) {
     const travel=Math.hypot(x,z)*1.8;
     if(player.deck===roofDeck && player.z<7.5)
       tread(weather.snow[roofIndex],player.x,player.z,travel);
-    else if(player.deck===-2 && !walker.route && player.z < -11.5) tracks.step(player,x,z);
+    else if(player.deck===-2 && !walker.route && (isVan() || player.z < -11.5)) tracks.step(player,x,z);
     else localSnow(weather.snow,walker.snowPosition,travel,x,z);
     stats.snowPhysicsMs+=performance.now()-start;
   }
@@ -764,16 +765,18 @@ function setText(node: Element, value: string) {
   if (node.textContent !== value) node.textContent = value;
 }
 function render() {
-  const { x, z, deck: d } = player;
+  const compact = isVan();
+  const d = player.deck;
+  const { x, z } = compact ? vanLocal(player) : player;
   const below = d === -1 && !walker.side && !walker.route;
   const eyes = struggle.active || walkingLook();
   const frontFlight = walker.route?.direction && Math.min(walker.route.start.deck,walker.route.end.deck) < 0;
   const rearFlight = walker.route?.direction && Math.max(walker.route.start.deck,walker.route.end.deck) > 2;
   const insideFlight = walker.route?.direction && !frontFlight && !rearFlight;
-  const cutaway = !eyes && !overview && (below || frontFlight || d === -2);
+  const cutaway = !compact && !eyes && !overview && (below || frontFlight || d === -2);
   shell.visible = cockpit.root.visible = !cutaway;
   stairs.scale.y = 1 - 0.42 * journey.stairLift;
-  const y = elevation(walker.height);
+  const y = compact ? vanFloorHeight(player) : elevation(walker.height);
   actor.position.set(x, y + 0.045, z);
   if (cabUI.seated) actor.position.set(cabUI.seat.x, 0.2, cabUI.seat.z - 0.09);
   const stern = d >= 2 ? T.MathUtils.smoothstep(z, 6, 8) : 0;
@@ -784,7 +787,6 @@ function render() {
     d === roofDeck ||
 
     (Math.abs(side) > 0.93 && walker.side !== 0);
-  const compact = isVan();
   van.root.visible = compact;
   body.visible = cockpit.truckOnly.visible = cockpit.walls.serviceDoor.visible = !compact;
   gangs.visible = cockpit.walls.sideDoors.visible = factoryBody();
@@ -794,7 +796,7 @@ function render() {
   levels.forEach((g, i) => {
     // Deck zero also carries the permanent cab doorstep.
     const present = i === 0 || i < levelCount() || (i === roofDeck && factoryBody());
-    g.visible = present && (eyes || outside || (!cutaway && i <= Math.floor(walker.height)));
+    g.visible = present && (eyes || outside || (!cutaway && (compact || i <= Math.floor(walker.height))));
   });
   cockpit.walls.greenhouseDoor.visible = factoryBody() && levels[2].visible;
   rear.base.visible = cockpit.walls.greenhouseDoor.visible;
@@ -892,6 +894,10 @@ function render() {
   }
   if (compact) {
     const focus = new T.Vector3(-1.5,.42,-5.65);
+    if (!overview) {
+      const follow = T.MathUtils.smoothstep(Math.max(Math.abs(x+1.5),Math.abs(z+5.65)),2,5);
+      focus.lerp(new T.Vector3(x,y,z),follow);
+    }
     const range = overview ? Math.max(12,14/camera.aspect) : Math.max(14.8,7.4/camera.aspect);
     camera.position.set(overview ? -.84 : 0,overview ? .46 : 1,overview ? -.74 : .25)
       .normalize().multiplyScalar(range).add(focus);
@@ -1040,7 +1046,7 @@ function render() {
     const hint = cabUI.onDeadbolt ? (arsenal.armed ? " · E Turn" : " · E Turn or drag")
       : cabUI.focusedDoor ? (nearby.mode === "Manual" ? " · E "+action : " · Turn knob to MAN")
       : " · L Mode"+(nearby.mode === "Manual" ? " · O "+action : "");
-    setText(localLock,nearby.name+" · "+nearby.mode+hint);
+    setText(localLock,(compact && nearby.name === "Patio" ? "Starboard" : nearby.name)+" · "+nearby.mode+hint);
   }
   const help = overview || cabUI.seated
     ? ""
@@ -1052,6 +1058,8 @@ function render() {
     : d === 1 ? "Twin turrets · Both front corners"
     : d >= 2 && z >= 7.5
       ? "Roof  ↓ → ↑　·　Greenhouse  ↓ ← ↑"
+    : compact && d === -2 ? "Walk to either cab step · Move toward the door to board"
+    : compact && inCab ? journey.canToggleSteps ? "Walk left or right through a cab door to exit" : "Park and disengage autopilot to exit"
     : d === -2 && !walker.route ? "↓ Return to stairs　·　→ Climb"
     : below && z > -10.5 ? "↑ Front stairs　·　↓ Rear motors"
     : walker.offboard || below || frontFlight

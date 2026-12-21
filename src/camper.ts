@@ -1,9 +1,10 @@
 import * as T from "three";
 import { Parts } from "./model.ts";
+import { vanOrigin } from "./vanSpace.ts";
 import { roadHeight } from "./exterior.ts";
 
 // Keep the shared cockpit and furniture in deck coordinates for input and saves.
-export const vanOffset = new T.Vector3(1.5, roadHeight + 0.89, 5.75);
+export const vanOffset = new T.Vector3(vanOrigin.x, roadHeight + vanOrigin.height, vanOrigin.z);
 
 export function camper() {
   const lower = new Parts(), upper = new Parts(), top = new Parts();
@@ -27,7 +28,7 @@ export function camper() {
     lights.add(beam,beam.target);
     lower.box(x+s*1.53,.14,-10.19,.66,.29,.08,0xfff8bd);
     lower.box(x+s*1.85,.14,-10.2,.11,.3,.1,orange);
-    for (const z of [-8.58,-2.85]) {
+    for (const z of [-9.25,-2.85]) {
       const parts = new Parts();
       for (const [offset,r,w,color] of [[0,.61,.4,0x22232a],[.21,.37,.05,ivory],[.25,.21,.06,black],[.29,.1,.04,teal]]) {
         parts.box(s*offset,0,0,r,w,r,color,Math.PI/2,tire);
@@ -36,8 +37,15 @@ export function camper() {
       wheel.position.set(side-s*.12,-.28,z);
       wheels.push(wheel);
     }
-    upper.box(side,.34,-5.5,.1,.73,8,teal);
-    upper.box(side,.73,-5.5,.12,.09,8,orange);
+    // Leave the sliding door bay open between the wheel arch and living space.
+    for (const [z,length] of [[-9,1],[-4.5,6]]) {
+      upper.box(side,.34,z,.1,.73,length,teal);
+      upper.box(side,.73,z,.12,.09,length,orange);
+    }
+    for (const [reach,y] of [[.12,-.21],[.34,-.5]]) {
+      lower.box(side+s*reach,y,-8,.27,.09,.97,black);
+      lower.box(side+s*reach,y+.05,-8,.24,.02,.91,orange);
+    }
     upper.box(side,1.63,-5.5,.11,.26,8,ivory);
     for (const z of [-7.5,-5.5]) upper.box(side+s*.065,.34,z,.025,.72,.035,black);
     upper.box(side+s*.09,.53,-7.27,.07,.07,.32,ivory);

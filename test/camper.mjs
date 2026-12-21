@@ -40,3 +40,69 @@ test("camper interior and cab navigation survive a journey save",()=>{
     assert.deepEqual(decode(saved).layout,plan);
   } finally {setLayout({});}
 });
+
+function walk(walker,dx,dz,frames,parked=true) {
+  for(let i=0;i<frames;i++){
+    const step=walker.step(dx,dz,1/60,parked);
+    assert.ok(Math.hypot(step.x,step.z)<.06,"crossing the sill must not teleport the stride");
+    assert.ok(fitsFloor(walker.p));
+    assert.equal(walker.route,undefined);
+  }
+}
+
+for(const side of [-1,1]) test("camper cab door "+side+" supports exit, outdoor saves and re-entry",()=>{
+  setLayout(camperVan());
+  try {
+    const walker=new Walker({deck:0,x:side<0?-3:0,z:-8});
+    walk(walker,side,0,40,false);
+    assert.equal(walker.p.deck,0);
+    walk(walker,side,0,23);
+    assert.equal(walker.p.deck,-2);
+    assert.ok(walker.exposed);
+    walk(walker,0,0,60);
+    const settings={overview:false,fast:false,run:false,seated:false,channel:1,
+      headlights:"Auto",cabLight:false,yaw:0,pitch:-0.19};
+    const save=decode(JSON.stringify(capture(new Journey(),walker,new Weather(),settings)));
+    const back=new Walker(save.player);
+    walk(back,-side,0,38);
+    assert.equal(back.p.deck,0);
+    assert.ok(!back.exposed);
+  } finally {setLayout({});}
+});
+
+test("a camper door in manual mode blocks travel from either side until opened",()=>{
+  setLayout(camperVan());
+  try {
+    const w=new Walker({deck:0,x:0,z:-8});
+    const door=w.doors.nearest(w.doorPosition);
+    door.setMode("Manual");
+    walk(w,1,0,45);
+    assert.equal(w.p.deck,0);
+    door.toggleManual();
+    walk(w,1,0,26);
+    assert.equal(w.p.deck,-2);
+    door.toggleManual();
+    walk(w,0,0,45);
+    walk(w,-1,0,30);
+    assert.equal(w.p.deck,-2);
+    assert.equal(w.doors.nearest(w.doorPosition),door);
+    door.toggleManual();
+    walk(w,-1,0,25);
+    assert.equal(w.p.deck,0);
+  } finally {setLayout({});}
+});
+
+test("walk across the cab past the seat, around the nose and back through the opposite door",()=>{
+  setLayout(camperVan());
+  try {
+    const w=new Walker({deck:0,x:0,z:-7});
+    walk(w,0,-1,21);
+    walk(w,-1,0,122);
+    assert.equal(w.p.deck,-2);
+    walk(w,0,-1,75);
+    walk(w,1,0,160);
+    walk(w,0,1,80);
+    walk(w,-1,0,48);
+    assert.equal(w.p.deck,0);
+  } finally {setLayout({});}
+});

@@ -365,7 +365,7 @@ export function cabControls(
     twist:ReturnType<typeof hardware.twist>;
   } | undefined;
   function inReach(door: typeof walker.doors.leaves[number]) {
-    const p = walker.p;
+    const p = walker.doorPosition;
     return !seated && door.deck === p.deck && Math.hypot(door.x-p.x,door.z-p.z)<1.1;
   }
   cockpit.survivor.status=()=>{
@@ -485,7 +485,7 @@ export function cabControls(
   canvas.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || panelDrag || boltDrag) return;
     stickClick = lookedAround = false;
-    const hit = handsFree() && (seated || current("nav") || current("radio") || current("solar") || walker.doors.nearest(walker.p)) ? pick(e) : undefined;
+    const hit = handsFree() && (seated || current("nav") || current("radio") || current("solar") || walker.doors.nearest(walker.doorPosition)) ? pick(e) : undefined;
     const key=hit && reachableKey(hit.object);
     const control=key?.rotary && dials.find(d=>d.key===key);
     if (hit && control && key?.rotary && !overview() && !walker.route && !pan && drag===undefined) {
@@ -786,8 +786,8 @@ export function cabControls(
     },
     seat: cabItems.seat,
     update(compact: boolean) {
-      hardware.place(walker.p,seated || walkingLook(),overview(),inReach,lookedAround ? boltDrag?.target : undefined);
-      const near = seated || walker.doors.nearest(walker.p) || current();
+      hardware.place(walker.doorPosition,seated || walkingLook(),overview(),inReach,lookedAround ? boltDrag?.target : undefined);
+      const near = seated || walker.doors.nearest(walker.doorPosition) || current();
       const ready = near && !overview() && !walker.route && canInteract() && !document.querySelector("dialog[open]");
       const weapon = armed();
       const aiming = walkingLook() && (weapon || mouseAim());

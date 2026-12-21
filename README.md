@@ -162,7 +162,7 @@ Each slot includes your deck edits, position and stair progress, stamina, day an
 
 ## Choosing a vehicle
 
-Open **Menu → Choose a vehicle**. **Camper van** comes with a furnished 4 × 6 living space behind the cab. Select **Van exterior** to inspect the roof and body, then **Camper van** to rearrange the furniture. The shell and floor are permanent. Use **Floor** to clear an item. The van has no exterior steps to raise before driving.
+Open **Menu → Choose a vehicle**. **Camper van** comes with a furnished 4 × 6 living space behind the cab. Select **Van exterior** to inspect the roof and body, then **Camper van** to rearrange the furniture. The shell and floor are permanent. Use **Floor** to clear an item. To leave, stop the van, disengage autopilot and walk left or right across the cab. The sliding doors open automatically. Walk back toward either orange step to board. In Manual mode, press **O** to open or close the nearest door, or **L** to change its mode. The steps are fixed, so there is nothing to raise before driving.
 
 **Homeship** restores the factory truck. **Bare truck** starts an empty build. Each choice opens a preview. **Apply** replaces your current layout while keeping the journey. Save to a slot first to keep a custom layout, or use **Cancel** to return without changing vehicles.
 
