@@ -141,6 +141,7 @@ function drawFlight(
   origin: number,
   style: "front" | "inside" | "turn",
   segment = 0,
+  markers?: Parts,
 ) {
   const { x: dx, z: dz } = f.direction;
   const count = style === "front" ? 11 : style === "inside" ? 9 : 8;
@@ -152,6 +153,9 @@ function drawFlight(
     const x = f.start.x + dx * (0.5 + t),
       z = f.start.z + dz * (0.5 + t);
     const y = y0 + slope * t;
+    // Self-powered tread markers stay visible when the main bus opens.
+    for(const side of [-1,1]) markers?.box(x+side*dz*.31,y+.024,z-side*dx*.31,
+      dx?.044:.094,.012,dz?.044:.094,0x81e5cd);
     const width = style === "inside" ? 0.87 : 0.91;
     const depth = 1.15 / count;
     b(
@@ -226,12 +230,12 @@ function drawLanding(parts: Parts, s: Staircase, p: Landing, origin: number, str
   }
 }
 
-function interior(parts: Parts, s: Staircase, d: number) {
+function interior(parts: Parts, s: Staircase, d: number, markers:Parts) {
   if (d < s.landings[0].deck || d > s.landings.at(-1)!.deck) return;
   for (const f of s.flights) {
     for (let i = 0; i < f.run; i++)
       if (Math.floor(f.start.deck) + i === d)
-        drawFlight(parts, f, d, f.thirds === 1 ? "turn" : "inside", i);
+        drawFlight(parts, f, d, f.thirds === 1 ? "turn" : "inside", i,markers);
   }
   for (const p of s.landings)
     if (!Number.isInteger(p.deck) && Math.floor(p.deck) === d) drawLanding(parts, s, p, d);
@@ -271,7 +275,8 @@ export function deck(d: number) {
   const parts = new Parts(),
     b = parts.box.bind(parts);
   const stairs = interiorStairs();
-  for (const s of stairs) interior(parts,s,d);
+  const markers=new Parts();
+  for (const s of stairs) interior(parts,s,d,markers);
   for (let x = -5; x <= 5; x++)
     for (let z = d === 0 && x === 5 ? -8 : -7; z <= 7; z++) {
       const t = tile(d, x, z);
@@ -410,6 +415,7 @@ export function deck(d: number) {
       }
     }
   const level=finishDeck(d, parts);
+  if(markers.groups.size)level.add(markers.finish(new T.MeshBasicMaterial()));
   if(d===roofDeck) level.add(radioMast());
   return level;
 }
@@ -985,6 +991,7 @@ export function cab(beatty = false) {
 function furnishCab(root: T.Group, beatty: boolean) {
   const stick=new T.Group();
   const updates: ((j: Journey) => void)[] = [];
+  const faces:T.MeshBasicMaterial[]=[];
   const groups = new Map<Target, T.Group>();
   const disc = new T.CylinderGeometry(0.5, 0.5, 1, 12);
   const red = 0xe94724,
@@ -1028,6 +1035,7 @@ function furnishCab(root: T.Group, beatty: boolean) {
     );
     display.face.position.set(0, 0.75, nav ? -0.01 : solar ? -0.165 : table ? 0 : -0.05);
     updates.push(display.update);
+    if(!table) faces.push(display.face.material);
     if (table) {
       for (let i = -4; i <= 4; i++)
         b(i * 0.1, 0.746, 0, 0.002, 0.002, d, 0x512c20);
@@ -1150,10 +1158,13 @@ function furnishCab(root: T.Group, beatty: boolean) {
     stick.rotation.x=-j.throttle*0.55;
     stick.rotation.z=-j.steering*0.5;
     for (const draw of updates) draw(j);
+    const night=j.lights.cab==="Red" && j.bus.delivered.dome>0;
+    for(const face of faces)face.color.setHex(night?0xff6652:0xffffff);
     outline.visible = !!selected;
     for (const [id, g] of groups) {
       const mat = (g.children[0] as T.Mesh).material as T.MeshLambertMaterial;
-      mat.emissive.setHex(id === selected ? 0x594919 : 0);
+      mat.emissive.setHex(id === selected ? 0x594919 :
+        night && id!=="map" ? 0x380704 : 0);
       if (id === selected) outline.box.setFromObject(g).expandByScalar(0.012);
     }
   }

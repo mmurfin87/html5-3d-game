@@ -1,3 +1,4 @@
+import { roomAt } from "./thermal.ts";
 import { cabWindows } from "./doors.ts";
 import { wildlife } from "./wildlife.ts";
 import {radioAudio} from "./radioAudio.ts";
@@ -349,7 +350,9 @@ function createMixer() {
     const breeze = Math.min(1, Math.hypot(surface.east, surface.forward) * gust / 90 + speed * 0.38);
     outdoors(j, w, openness, breeze);
     const air = airLevels(breeze, now, openness, outside, cockpitDeck);
-    fan(deck === -1 ? 960 : cockpitDeck ? 360 : 510, air.fan);
+    const zone=cab?"Cab":roomAt(walker.snowPosition);
+    const blowing=zone ? Math.min(1,Math.abs(j.air.output[zone])/6) : 0;
+    fan(deck === -1 ? 960 : cockpitDeck ? 360 : 510, air.fan*.3+blowing*.115);
     wind(240 + breeze * 490, air.wind, doorway);
     rustle(1050 + 1500 * openness, air.rustle * (0.11 + w.strength * 0.08), 0.6 * Math.sin(now * 0.32));
     const wet = type === "Snow" ? 0 : w.strength;
@@ -359,7 +362,7 @@ function createMixer() {
     runoff(870, wet ** 2 * 0.14 * (0.3 + openness), -0.56);
     whistle(540 + breeze * 370, (breeze ** 3 + (type === "Snow" ? w.strength : 0)) * (0.03 + openness * 0.17), 0.43);
     aperture(470 + 670 * breeze + 28 * Math.sin(now * 4), opening * breeze ** 2 * 0.85, doorway);
-    const stress = Math.max(breeze - 0.68, 1 - w.local.nearest / 500);
+    const stress = Math.max(breeze - 0.68, 1 - w.local.nearest / 500, speed*.13);
     const flex = Math.max(0, Math.min(1, stress * 3));
     const sway = Math.sin(now * 1.7 + Math.sin(now * 0.73));
     strain(174 + 43 * sway, flex * (0.5 + 0.4 * sway) * (outside ? 0.45 : 1.1), -0.4 * sway);

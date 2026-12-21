@@ -7,9 +7,9 @@ import type { Journey } from "./power.ts";
 // Pixel coordinates on the face, viewed looking aft. The centre aisle stays clear.
 const scale = 1.92 / 1024, height = .94, faceZ = -7.55;
 const labels = { main:"MAIN BUS", traction:"TRACTION", solar:"ARRAYS", actuator:"MOTORS",
-  radar:"RADAR", weather:"WEATHER", radio:"RADIO", hvac:"HVAC" };
+  radar:"RADAR", weather:"WEATHER", radio:"RADIO", hvac:"HVAC", lamps:"LAMPS", dome:"CAB" };
 function layout(factory: boolean) {
-  const ids = factory ? ["main","traction"] as const : ["solar","actuator","radar","weather","radio","hvac"] as const;
+  const ids = factory ? ["main","traction","dome"] as const : ["solar","actuator","radar","weather","radio","hvac","lamps"] as const;
   const cells = ids.map((id,i) => ({
     id: String(id), label: labels[id] as string, x: 32 + (i+.5)*960/ids.length,
     y: factory ? 324 : 291, w: 960/ids.length-14, h: factory ? 344 : 302,
@@ -80,13 +80,13 @@ export function switchboard(j: Journey) {
       rect(x-w/2,y-h/2,w,h,aimed?"#fffbd2":"#10191b");
       rect(x-w/2+5,y-h/2+5,w-10,h-10,"#273033");
       rect(x-w/2+10,y-h/2+11,w-20,mini?32:46,factory?"#c0d6d5":"#e5cda1");
-      text(label,x,y-h/2+(mini?36:45),factory?38:mini?26:25,ink);
+      text(label,x,y-h/2+(mini?36:45),factory?38:mini?26:22,ink);
       rect(x-w*.2,y-h*.22,w*.4,h*.48,"#080e10");
       const lampY=y+h/2-(mini?46:65);
       c.shadowColor=color; c.shadowBlur=16;
       rect(x-w*.26,lampY,w*.52,11,color); c.shadowBlur=0;
       const short=state==="Connected"?"ON":state==="Tripped"?"TRIP":state==="Isolated"?"OFF":state.toUpperCase();
-      text(short,x,y+h/2-14,mini?19:factory?36:22,color);
+      text(short,x,y+h/2-14,mini?19:factory?36:18,color);
       const pos = j.trips[id] ? 0 : j.circuits[id] ? 1 : -1;
       const gripY=height+(384-y+pos*h*.115)*scale;
       const gripX=centre+(512-x)*scale;

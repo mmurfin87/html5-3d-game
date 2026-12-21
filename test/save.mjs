@@ -475,3 +475,18 @@ test("legacy street indices and reordered destination keys resolve to the origin
   assert.equal(stopped.destinationRoad,-1);
   assert.equal(stopped.autopilot,false);
 });
+test("lighting saves keep individual bunks and migrate legacy white cab lamps",()=>{
+  const s=snapshot();
+  const read=()=>decode(JSON.stringify(s)).journey;
+  s.journey.lights={cab:"Red",ceiling:true,kitchen:false,bunks:["0,7"]};
+  assert.deepEqual(read().lights,s.journey.lights);
+  s.journey.lights.bunks.push("0,7");
+  assert.throws(read);
+  delete s.journey.lights;
+  for(const id of ["dome","lamps"]){
+    delete s.journey.circuits[id];
+    delete s.journey.trips[id];
+  }
+  assert.equal(read().lights.cab,"White");
+  assert.ok(read().circuits.lamps);
+});

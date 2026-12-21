@@ -71,7 +71,7 @@ export function capture(
       destination: roads[j.destinationRoad]?.key ?? "",
     },
     layout: getLayout(),
-    journey: { ...j, controls: structuredClone(j.controls), rooms: {...j.rooms}, frost: {...j.frost}, trips: {...j.trips}, circuits: {...j.circuits}, throttle: 0, steering: 0 },
+    journey: { ...j, lights:structuredClone(j.lights), controls: structuredClone(j.controls), rooms: {...j.rooms}, frost: {...j.frost}, trips: {...j.trips}, circuits: {...j.circuits}, throttle: 0, steering: 0 },
     weather: { ...weather, snow: weather.snapshotSnow(), strike: {...weather.strike}, cells: structuredClone(weather.cells) },
     settings,
     ...(dogs ? { dogs } : {}),
@@ -225,6 +225,15 @@ export function decode(raw: string): Save {
     Object.assign(j.circuits,{hvac:true});
     Object.assign(j.trips,{hvac:""});
   }
+  if (j && !Object.hasOwn(j,"lights")) {
+    j.lights={...defaults.lights,cab:v?.cabLight?"White":"Off"};
+    Object.assign(j.circuits,{dome:true,lamps:true});
+    Object.assign(j.trips,{dome:"",lamps:""});
+  }
+  fields(j.lights,defaults.lights);
+  const {cab,bunks}=j.lights;
+  check(["White","Red","Off"].includes(cab) && Array.isArray(bunks) && bunks.length<=135 &&
+    new Set(bunks).size===bunks.length && bunks.every(id=>typeof id==="string" && /^-?[0-4],-?[0-7]$/.test(id)));
   fields(j.controls,defaults.controls);
   for(const zone of Object.values(j.controls)) {
     fields(zone,defaults.controls.Cab);

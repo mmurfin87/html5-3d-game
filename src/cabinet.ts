@@ -112,8 +112,8 @@ export function cabinet(journey: Journey) {
         text += "\n" + bus.load.toFixed(2) + " / " + mainRating + " kW";
         if (journey.peakFaultKW) text += "\n" + (trip ? "F01" : "Last F01") + " · Overload at "
           + journey.peakFaultKW.toFixed(2) + " kW" + (trip ? "\nReduce load before restarting drive." : "");
-      } else if (id==="hvac" || aux || id === "traction" || id === "actuator") {
-        text += "\n" + bus.delivered[id].toFixed(2) + " kW";
+      } else if (id==="lamps" || id==="dome" || id==="hvac" || aux || id === "traction" || id === "actuator") {
+        text += "\n" + (id==="lamps" || id==="dome" ? Math.round(bus.delivered[id]*1000)+" W" : bus.delivered[id].toFixed(2)+" kW");
         if (bus.requested[id] > bus.delivered[id]) text += " of " + bus.requested[id].toFixed(2) + " requested";
         if (id === "traction" && !journey.mainOnline) text += "\nF02 · Supply lost at main breaker";
       }

@@ -105,7 +105,7 @@ export function keyBank(root: T.Group) {
     }
     plaque(0,.094,-.048,.211,.067,.72)(title);
     part(.208,.065,.018,0x192930,.048,-.061);
-    if (beam) plaque(0,.019,.05,.207,.032,.32)("OFF  AUTO  ON");
+    if (beam) plaque(0,.019,.05,.207,.032,.32)(title==="CAB"?"OFF WHITE RED":"OFF  AUTO  ON");
     const speed=typeof kind==="object" ? kind.speed : undefined;
     const outline=new T.Box3Helper(new T.Box3(
       new T.Vector3(-.106,0,-.079),new T.Vector3(speed ? .307 : .106,.125,.069)),0xfff191);
@@ -120,7 +120,11 @@ export function keyBank(root: T.Group) {
       part(.182,.008,.029,0x080f12,.021);
       const grip=part(.051,.034,.048,0xbb8644,.04);
       part(.007,.002,.043,0xffedab,.018,0,grip);
-      sync=()=>{ grip.position.x=beam()==="Auto" ? 0 : beam()==="On" ? .066 : -.066; };
+      sync=()=>{
+        const mode=beam();
+        grip.position.x=mode==="Off" ? -.066 : mode==="Auto" || mode==="White" ? 0 : .066;
+        grip.material.emissive.setHex(mode==="Red"?0xff1504:mode==="White"?0xffca83:0);
+      };
     } else if (kind==="stop" || speed) {
       const stop=kind==="stop";
       function disc(radius:number,height:number,y:number,color:number) {

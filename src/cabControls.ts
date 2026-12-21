@@ -70,7 +70,7 @@ export function cabControls(
   function refresh() {
     switch (active) {
       case "dash":
-        show("panelCabLight", "Cab lights · " + (view.cabLight ? "On" : "Off"));
+        show("panelCabLight", "Cab lights · " + j.lights.cab);
         el("panelCabLight").setAttribute("aria-pressed",String(view.cabLight));
         command.textContent = "Headlights · " + view.headlights;
         return (
@@ -298,7 +298,7 @@ export function cabControls(
     yaw: 0,
     pitch: -0.13,
     headlights: "Auto" as "Auto" | "On" | "Off",
-    cabLight: false,
+    get cabLight() { return j.lights.cab!=="Off"; },
     move(dx: number, dy: number) {
       if (!seated) {
         walk.yaw -= dx;
@@ -340,7 +340,7 @@ export function cabControls(
   }
   el("headlights").onclick = cycleHeadlights;
   function toggleCabLight() {
-    view.cabLight = !view.cabLight;
+    j.cycleCab();
   }
   el("panelCabLight").onclick = el("cabLight").onclick = toggleCabLight;
   window.addEventListener("keydown", (e) => {
@@ -384,8 +384,8 @@ export function cabControls(
   let panelFocus: ReturnType<typeof reachableKey>;
   bank.panelControl(-.34,.208,"LIGHTS",{station:"dash", label:() => "Headlights · "+view.headlights,
     press:cycleHeadlights},()=>view.headlights);
-  bank.panelControl(-.115,.208,"CAB",{station:"dash", label:() => "Cab light",
-    active:() => view.cabLight, press:toggleCabLight});
+  bank.panelControl(-.115,.208,"CAB",{station:"dash", label:() => "Cab · "+j.lights.cab,
+    active:() => view.cabLight, press:toggleCabLight},()=>j.lights.cab);
   bank.panelControl(-.31,.204,"PILOT",{station:"nav", label:() => "PILOT",
     disabled:() => !j.stepsUp || !onRoad(j,beatty) || !j.driveOnline,
     active:() => j.autopilot, press:() => { release(); keys.clear(); j.command("nav"); }});
@@ -595,7 +595,7 @@ export function cabControls(
   function updateDriver() {
     show("lookHelp", document.pointerLockElement === canvas ? "Esc for cursor" : "Drag to look");
     show("headlights", "Headlights · " + view.headlights);
-    show("cabLight", "Cab · " + (view.cabLight ? "On" : "Off"));
+    show("cabLight", "Cab · " + j.lights.cab);
     el("cabLight").setAttribute("aria-pressed", String(view.cabLight));
     show("conditions", el("clock").textContent + " · " + weather());
     show("rate", el("time").textContent!);
@@ -730,7 +730,7 @@ export function cabControls(
       showSound();
       seated = s.seated;
       view.headlights = s.headlights as typeof view.headlights;
-      view.cabLight = s.cabLight;
+
       view.yaw = s.yaw;
       view.pitch = s.pitch;
       facing.x = 0;

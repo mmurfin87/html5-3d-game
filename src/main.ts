@@ -1,3 +1,4 @@
+import { habitatLights } from "./lighting.ts";
 import { climatePlant } from "./thermostats.ts";
 import { companions } from "./companions.ts";
 import { advanceRooms, envelope, roomAt } from "./thermal.ts";
@@ -92,6 +93,9 @@ const canopy = roof(),
   details = fittings();
 const vehicle = new T.Group();
 const climate=climatePlant(journey);
+journey.lights.ceiling=true;
+const habitat=habitatLights(journey);
+vehicle.add(habitat.root);
 vehicle.add(climate.root);
 const rear = rearGangway();
 const cockpit = cab(beatty);
@@ -224,9 +228,9 @@ for (const s of [-1, 1]) {
   beam.rotation.x = 1.28;
   headlights.add(beam);
 }
-const warm = [-4, 0, 4].map((z) => {
-  const lamp = new T.PointLight(0xffad52, 14, 8, 1.45);
-  lamp.position.set(0, 5.3, z);
+const warm = [-4.6, 0, 4.6].map((z) => {
+  const lamp = new T.PointLight(0xffad52, 0, 5.4, 1.45);
+  lamp.position.set(0, elevation(1)+1.38, z);
   scene.add(lamp);
   return lamp;
 });
@@ -437,7 +441,13 @@ function thermostat() {
     return climate.target(camera,roomAt(walker.snowPosition));
 }
 const lever = document.querySelector<HTMLButtonElement>("#lever")!;
+function lightSwitch() {
+  if(walkingLook() && !walker.route && player.deck===1 && !cabUI.seated)
+    return habitat.target(camera);
+}
 function useLever() {
+  const rocker=lightSwitch();
+  if(rocker){rocker.toggle();return true;}
   const zone=thermostat();
   if(zone) {openCabinet(zone);return true;}
   const aim = walkingLook() && inEngineering() ? boards.target(camera) : undefined;
@@ -714,11 +724,16 @@ function render() {
   lampsGroup.visible = light < 0.72 && outside;
   const view=cabUI.view;
   headlights.visible=view.headlights==="Auto"?light<0.72:view.headlights==="On";
-  dome.visible=view.cabLight && !cutaway;
-  diffuser.visible=dome.visible && (outside || seatBlend>0.95);
+  const bus=journey.bus;
+  const red=journey.lights.cab==="Red";
+  dome.visible=bus.delivered.dome>0 && !cutaway;
+  dome.color.setHex(red?0xff1206:0xffd798);
+  dome.intensity=red?1.85:2.8;
+  diffuser.material.color.setHex(red?0xff3012:0xffedc8);
+  habitat.update(levels[1],eyes || outside || d>1,bus.delivered.lamps>0);
+  diffuser.visible=dome.visible && (eyes || outside || seatBlend>0.95);
   warm.forEach((l) => {
-    l.position.y = outside ? 5.26 : y + 1.39;
-    l.intensity = outside ? 30 - light * 24 : 8 - light * 5;
+    l.intensity = levels[1].visible && journey.lights.ceiling && bus.delivered.lamps>0 ? 6.4 : 0;
   });
   const blend = Math.abs(side),
     angle = side * 1.21;
@@ -826,7 +841,9 @@ function render() {
   const aim = boards.root.visible ? boards.update(camera, walkingLook() && inEngineering()) : undefined;
   climate.update(levels);
   const zone=thermostat();
-  lever.hidden = !aim && !zone;
+  const rocker=lightSwitch();
+  lever.hidden = !aim && !zone && !rocker;
+  if(rocker)setText(lever,"E · "+rocker.label+" · "+(rocker.selected()?"Off":"On"));
   if(zone)setText(lever,"E · "+zone+" thermostat");
   setText(breakers, aim || zone ? "Diagnostics" : "Electrical · E");
   if (aim) {
@@ -970,6 +987,7 @@ let last = performance.now(),
 function applyLayout(plan:Layout){
   setLayout(plan);
   hull = envelope(plan);
+  habitat.rebuild();
   dogs.pack.reset(dogs.pack.save());
   for (let i = -1; i < 3; i++) {
     const old = i === -1 ? truck.engineering : levels[i];
@@ -997,6 +1015,7 @@ const management=menu(new LocalStore(),walker,
     applyLayout(save.layout);
     clearRoute(journey);
     Object.assign(journey,save.journey);
+    habitat.rebuild();
     if(journey.destinationRoad>=0 && journey.destinationBeatty!==beatty) {
       clearRoute(journey);
       journey.command("stop");

@@ -348,9 +348,9 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   armed=aim=false;
   camera.position.set(-1.5,5.081,-6.3035);
   camera.lookAt(-1.5,.44,-8.42);
-  const light=ui.view.cabLight;
   click(-3.115,-9.017,.786,["pointerdown","pointerup","click"],"touch");
-  assert.equal(ui.view.cabLight,!light);
+  assert.equal(j.lights.cab,"Red");
+  assert.ok(ui.view.cabLight);
   click(-2.885,-9.017,.786,["pointermove"]);
   ui.update(false);
   assert.equal(ui.useFocusedControl(),false);

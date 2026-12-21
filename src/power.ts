@@ -11,6 +11,10 @@ export class Journey {
   rooms = temperatures();
   frost = zeros();
   controls = thermostats();
+  lights = {cab:"Off" as "Off"|"White"|"Red", ceiling:false, kitchen:false, bunks:[] as string[]};
+  cycleCab() {
+    this.lights.cab = this.lights.cab==="Off" ? "White" : this.lights.cab==="White" ? "Red" : "Off";
+  }
   #outside = 15;
   get climatePaused() { return this.#accelerationKW > 0 && this.driveKW > 35; }
   get air() {
@@ -66,7 +70,7 @@ export class Journey {
     if (!this.circuits[id]) return "Isolated";
     if (!this.mainOnline) return "Bus open";
     if (id.includes(".pv.") && !this.circuits.solar) return "Feed open";
-    if (id === "hvac" || id === "radar" || id === "weather" || id === "radio") {
+    if (id === "lamps" || id === "dome" || id === "hvac" || id === "radar" || id === "weather" || id === "radio") {
       if (!auxiliary || (this.shedding && this.firstShed === id)) return "Shed";
       if (devices.some(d => feed(d) === id && !this.healthy[d])) return "Device fault";
     }
@@ -184,7 +188,9 @@ export class Journey {
   get bus() {
     const air=this.air;
     const bus=balance(this.effective, this.healthy, this.storedKWh, this.generationKW,
-      this.driveKW, this.extension !== Number(this.requested) ? this.motorKW : 0, this.reserve, air.kw);
+      this.driveKW, this.extension !== Number(this.requested) ? this.motorKW : 0, this.reserve, air.kw,
+      this.lights.cab==="White" ? .024 : this.lights.cab==="Red" ? .006 : 0,
+      (this.lights.ceiling ? .12 : 0)+(this.lights.kitchen ? .04 : 0)+this.lights.bunks.length*.005);
     return {...bus,air};
   }
   get state() {

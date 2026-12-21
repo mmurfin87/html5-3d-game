@@ -95,3 +95,26 @@ test("reserve prevents repeated restarts and empty trucks can unfold manually", 
   j.command("solar");
   assert.equal(j.bus.delivered.actuator, 2);
 });
+
+test("cab selector and Habitat loads use independent breakers and respect a main trip",()=>{
+  const j=new Journey();
+  j.cycleCab();
+  assert.equal(j.bus.delivered.dome,.024);
+  j.cycleCab();
+  assert.equal(j.lights.cab,"Red");
+  assert.equal(j.bus.delivered.dome,.006);
+  Object.assign(j.lights,{ceiling:true,kitchen:true,bunks:["0,7","1,7"]});
+  assert.ok(Math.abs(j.bus.load-2.176)<1e-8);
+  j.toggleBreaker("lamps");
+  assert.equal(j.bus.delivered.lamps,0);
+  assert.equal(j.bus.delivered.dome,.006);
+  j.toggleBreaker("lamps");
+  j.trips.main="overload";
+  assert.equal(j.bus.load,0);
+  j.resetBreaker("main");
+  assert.equal(j.bus.delivered.lamps,.17);
+  j.cycleCab();
+  assert.equal(j.bus.delivered.dome,0);
+  j.charge=0;
+  assert.equal(j.bus.delivered.lamps,0);
+});

@@ -405,15 +405,17 @@ Aim at a wall thermostat and press E or tap the prompt. Look along the forward w
 
 The Cab starts at 18°C and Habitat at 21°C in Auto. Storage, Engineering and the glass-heavy Greenhouse start Off. In winter, compare the cost of keeping crops warm with the energy needed to reach the next stop. Future work includes motor or generator waste heat recovery and damage to the ductwork.
 
-## Planned life aboard · Stages 7F–7K
+## Life aboard · Stages 7F–7K
 
 Give the crew time to enjoy their home between storms. Keep routine needs manageable during a four-minute day. Build lighting first, then gardening to supply the kitchen, followed by cooking, sleep, furnishings and water.
 
 ### Stage 7F · Interior lighting and atmosphere
 
-Fit Habitat with warm ceiling lights, kitchen task lights and individual bunk lamps. Give the cab a dim red night setting. Let the player operate physical switches and see lit windows from outside. A small emergency supply keeps the stair edges visible after a main trip. Account for lighting on the electrical panel.
+The Habitat ceiling lights start on. Operate the entry or counter switch in first person with E or a tap. A second counter switch controls the work lights. Each bunk has a reading lamp. Lit Habitat windows show a warmer tint outside.
 
-Let rain sound different on greenhouse glass and insulated metal. Fade heater fans as thermostats settle, muffle thunder behind closed doors and let loose fittings rattle on the road. Test the walk from a dark greenhouse down to a softly lit kitchen during a storm.
+The factory CAB selector cycles Off, White (24 W) and Red (6 W). Red dims the instruments independently of the headlights. The survivor LAMPS breaker supplies the ceiling (120 W), kitchen (40 W) and reading lamps (5 W each). Trips and reserve cut power without changing switch positions. Independent emergency markers remain visible on stair treads.
+
+The heater fan fades with room output. Rain has a brighter sound on glass, closed doors muffle storms and loose fittings rattle in motion.
 
 ### Stage 7G · Cooking, food and hot drinks
 
