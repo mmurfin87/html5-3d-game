@@ -10,9 +10,11 @@ const labels = { main:"MAIN BUS", traction:"TRACTION", solar:"SOLAR", actuator:"
   radar:"RADAR", weather:"WEATHER", radio:"RADIO", hvac:"HVAC", lamps:"LAMPS", dome:"CAB" };
 function layout(factory: boolean) {
   const ids = factory ? ["main","traction","dome"] as const : ["solar","actuator","radar","weather","radio","hvac","lamps"] as const;
+  // Keep the factory switches left of the cabinet that obscures the right edge.
+  const pitch = factory ? 232 : 960 / ids.length;
   const cells = ids.map((id,i) => ({
-    id: String(id), label: labels[id] as string, x: 32 + (i+.5)*960/ids.length,
-    y: factory ? 324 : 291, w: 960/ids.length-14, h: factory ? 344 : 302,
+    id: String(id), label: labels[id] as string, x: 32 + (i+.5)*pitch,
+    y: factory ? 324 : 291, w: pitch-14, h: factory ? 344 : 302,
   }));
   if (!factory) wings.forEach((wing, side) => wing.sections.forEach((id,i) => {
     cells.push({id,label:(side ? "S" : "P") + (i+1),x:92+(side*4+i)*120,y:602,w:110,h:192});
