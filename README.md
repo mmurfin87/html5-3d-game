@@ -221,6 +221,8 @@ Look for a sofa and dog pillow at the rear of the Cockpit, the front of the Habi
 
 Press **J** anywhere aboard to call Willow, Biscuit and Scout, then **K** to pet the nearest dog on your deck. Start walking as they arrive and they’ll follow you between decks. Once you settle down, they resume their own activities.
 
+Tired dogs weigh the time and energy needed to reach a resting spot against its comfort, safety and familiarity. They still favor pillows but may settle nearby when the route is long. Below 25% energy, rest becomes more urgent. An undisturbed nap lasts at least three seconds and continues until the dog has at least 95% energy. Calls, alarms from nearby threats and startling sounds can interrupt sleep.
+
 Dogs can roam from Engineering to the roof, including the cab, patio and catwalks. They use automatic doors, take alternate paths around closed doors, and wait if a closed door blocks every route to you. The inspector shows each dog’s deck and flags blocked routes. Dogs stay aboard when you go down to the road.
 
 Tap **Pets** beside **Menu** on mobile to toggle the inspector. Use **Next** to cycle dogs, **Call all** to call the pack, **Pet nearest** to pet the closest dog and **×** to dismiss the inspector. On a keyboard, **F7** opens the live inspector. Press **]** or choose **Next** to cycle dogs. Expand Personality, Relationships, Recent learning or Decision scores for details. The scores show the best candidate for each behavior at the last decision. Learned changes show confidence and sociability since birth. Compare the dogs during a thunderstorm or after a burst of gunfire. Petting reinforces a social approach once per activity. Save slots retain learned preferences and recent experiences. Loading starts a fresh activity.

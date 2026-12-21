@@ -1,10 +1,12 @@
 import { fitsFloor, type Position } from "./ship.ts";
+import { keepSleeping, restScore } from "./rest.ts";
 import { CabDoors } from "./doors.ts";
 import { distance, flat, key, nearest, floor } from "./dogRoutes.ts";
 import type { horde } from "./horde.ts";
 export type Defense = Pick<ReturnType<typeof horde>, "voices" | "bite">;
 type Boarder = Defense["voices"][number];
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
+const walkingSpeed = (activity: number) => 1 + activity;
 const traits = [
   {
     name: "Willow",
@@ -371,7 +373,7 @@ export class Pack {
           ? 4.1
           : t.action === "Retreat"
             ? 2.7
-            : 1 + traits[i].activity;
+            : walkingSpeed(traits[i].activity);
       const step = Math.min(n, dt * speed);
       if (!n) {
         t.waypoint = null;
@@ -530,7 +532,8 @@ export class Pack {
     const here = this.map.cells.get(d.anchor)!,
       home = nearest(spots, d),
       loc = place(d, key(home));
-    const hops = this.map.routes(here);
+    const travel = {speed: walkingSpeed(p.activity), seconds: new Map<Position, number>()};
+    const hops = this.map.routes(here, false, travel);
     const tracking =
       t.target === "Call" ||
       (t.target === "Player" &&
@@ -559,9 +562,9 @@ export class Pack {
     countSample(stats.deckSeconds, String(d.deck));
     if (resting) countSample(stats.sleepSecondsByTile, d.anchor);
     for (const a of friends) countSample(stats.closeSeconds, a.name);
-    d.energy = clamp(
-      d.energy + (resting ? 0.016 : -0.004 * (1.3 - p.activity)),
-    );
+    const drainPerSecond = .016 * (1.3 - p.activity);
+    d.energy = clamp(d.energy + (resting ? .016 : -.25 * drainPerSecond));
+    const needs = {energy:d.energy, drainPerSecond};
     d.social = clamp(
       d.social + (friends.length ? -0.017 : 0.007 * p.sociability),
     );
@@ -622,11 +625,12 @@ export class Pack {
     const interrupted =
       !old || t.signal === "Call" || (!!t.signal && !tracking);
     if (tracking && t.signal !== "Call") t.signal = "";
-    if (
-      interrupted ||
-      (!tracking && t.age > 28) ||
-      t.arrived > (resting ? 8 : t.action === "Follow" ? 6 : 2.5)
-    ) {
+    // Time spent getting to bed does not count against sleep. Calls and
+    // sounds still trigger a decision, and defense takes priority above.
+    const finished = t.action === "Rest" && t.arrived > 0
+      ? !keepSleeping(needs, t.arrived - .25, 3, .95)
+      : (!tracking && t.age > 28) || t.arrived > (t.action === "Follow" ? 6 : 2.5);
+    if (interrupted || finished) {
       this.finish(i, interrupted);
       const choices: Choice[] = [];
       function offer(action: Action, target: string, score: number) {
@@ -644,8 +648,11 @@ export class Pack {
         if (!hops.has(n)) continue;
         const id = key(n),
           l = place(d, id),
-          cost = 0.018 * distance(d, n) + (busy(n) ? 1 : 0);
-        offer("Rest", id, 1.4 * (1 - d.energy) + 0.45 * l.comfort + (this.map.beds.has(n) ? .22 : 0) - cost);
+          occupied = busy(n) ? 1 : 0,
+          cost = 0.018 * distance(d, n) + occupied;
+        const suitability = .45 * l.comfort + .12 * (l.safety - .5) +
+          .06 * l.familiarity + (this.map.beds.has(n) ? .22 : 0) - occupied;
+        offer("Rest", id, restScore(needs, suitability, travel.seconds.get(n)!));
         offer(
           "Wander",
           id,

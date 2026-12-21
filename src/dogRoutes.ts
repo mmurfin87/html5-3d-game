@@ -67,7 +67,9 @@ export function floor(doors: CabDoors) {
     }
   }
   // Plan through automatic doors. Movement waits for the leaf to slide clear.
-  function routes(from: Position, ignoreLocks = false) {
+  function routes(from: Position, ignoreLocks = false,
+    travel?: { speed: number; seconds: Map<Position, number> }) {
+    travel?.seconds.set(from, 0);
     const hops = new Map([[from, from]]);
     for (const p of hops.keys())
       for (const { to, door } of edges.get(p)!) {
@@ -77,6 +79,12 @@ export function floor(doors: CabDoors) {
         )
           continue;
         hops.set(to, p === from ? to : hops.get(p)!);
+        if (travel) {
+          // Movement follows the same edges, including stair flights. The
+          // next waypoint can only be picked on a quarter-second update.
+          const duration = Math.ceil(flat(p, to) / travel.speed * 4) / 4;
+          travel.seconds.set(to, travel.seconds.get(p)! + duration);
+        }
       }
     return hops;
   }
