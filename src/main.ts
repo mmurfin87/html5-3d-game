@@ -1,5 +1,6 @@
 import {horizontalScale} from "./worldScale.ts";
-import {districtDrive,streaming,region,floridaStart,floridaStarts} from "./region.ts";
+import {driveUrl} from "./driveUrl.ts";
+import {region,atlas} from "./region.ts";
 import {roofCamera,tornadoTarget} from "./roofCamera.ts";
 import {security} from "./security.ts";
 import {loadLandscape} from "./relief.ts";
@@ -17,7 +18,7 @@ import { switchboard } from "./switchboard.ts";
 import {Obstacles} from "./obstacles.ts";
 import {highwayTileLength} from "./exterior.ts";
 import { modes } from "./doors.ts";
-import {requestDestination,downtownViaTurnpike,rampDrive,restoreDestination,selectDestination,laneCenter,floridaEntry,driveStep,routeSpeed,clearRoute,roadFrame,roadMotion} from "./route.ts";
+import {requestDestination,restoreDestination,laneCenter,driveStep,routeSpeed,clearRoute,roadFrame,roadMotion} from "./route.ts";
 import { Struggle } from "./struggle.ts";
 import { grabView } from "./grabView.ts";
 import { beattyDrive } from "./beattyDrive.ts";
@@ -91,18 +92,10 @@ const cars:CarSurface[]=[], footprints:CarFootprint[]=[];
 const beatty = region!=="highway";
 const travelScale=beatty ? horizontalScale : 1;
 const regionSelect=document.querySelector<HTMLSelectElement>("#region")!;
-regionSelect.value=floridaStart || region;
+regionSelect.value=region;
 document.getElementById("startRegion")!.onclick=()=>{
   if(!confirm("Start a new drive here? Unsaved changes will be lost.")) return;
-  const url=new URL(location.href);
-  url.searchParams.delete("start");
-  url.searchParams.delete("trip");
-  if(floridaStarts.includes(regionSelect.value)) {
-    url.searchParams.set("route","orlando");
-    url.searchParams.set("start",regionSelect.value);
-  } else if(regionSelect.value==="highway") url.searchParams.delete("route");
-  else url.searchParams.set("route",regionSelect.value);
-  location.assign(url.href);
+  location.assign(driveUrl(location.href,regionSelect.value).href);
 };
 const obstacles=new Obstacles(beatty ? 0 : highwayTileLength);
 const land=region!=="highway" ? await loadLandscape(region).catch(error=>{
@@ -119,9 +112,6 @@ const sky = atmosphere(scene,!!land),
 const tracks=new GroundTracks(footprints);
 const deposits=snowCover(scene,tracks,cars,land);
 const journey = new Journey();
-const demo=floridaStart==="offramp" || floridaStart==="onramp" ? rampDrive(floridaStart) : undefined;
-if(demo) Object.assign(journey,{street:demo.street,distance:demo.distance});
-else if(floridaStart) Object.assign(journey,floridaEntry(floridaStart));
 // Fresh journeys are already underway. Loading replaces all four drive settings.
 journey.stepsRequestedUp = true;
 journey.stairLift = 1;
@@ -342,7 +332,7 @@ let overview = true,
   fast = false;
 const el = (id: string) => document.getElementById(id)!;
 const bridgeView=el("bridgeView");
-let bridgeCamera=floridaStart==="interchange" ? 1 : 0;
+let bridgeCamera=0;
 bridgeView.onclick=()=>{
   introSeconds=null;
   bridgeCamera=(bridgeCamera+1)%3;
@@ -1098,7 +1088,6 @@ function render() {
     const range = overview && tractor ? Math.max(41,60/camera.aspect) : overview ? Math.max(12,14/camera.aspect) : Math.max(14.8,7.4/camera.aspect);
     camera.position.set(overview ? -.84 : 0,overview ? .46 : 1,overview ? -.74 : .25)
       .normalize().multiplyScalar(range).add(focus);
-    if(overview && tractor && demo) camera.position.set(-12,Math.max(50,58/camera.aspect),26).add(focus);
     camera.lookAt(focus);
     for (const w of van.wheels) w.rotation.x = wheels[0].rotation.x*tireRadius/.61;
   }
@@ -1119,7 +1108,7 @@ function render() {
     camera.position.lerp(new T.Vector3(cabUI.seat.x,1.24,cabUI.seat.z-0.17),blendSeat);
     camera.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(view.pitch,view.yaw,0,"YXZ")),blendSeat);
   }
-  bridgeView.hidden=(!demo && floridaStart!=="interchange") || !overview;
+  bridgeView.hidden=!atlas || !overview;
   if(!bridgeView.hidden){
     setText(bridgeView,["Aerial","Approach","Ship view"][bridgeCamera]);
     if(bridgeCamera){
@@ -1402,22 +1391,17 @@ function applyLayout(plan:Layout){
   }
 }
 if(mappedRoad?.preload) await mappedRoad.preload(journey);
-const crossRegion=districtDrive || streaming && !floridaStart && new URLSearchParams(location.search).get("trip")==="turnpike";
-const startVehicle=crossRegion ? "van" : demo ? "semi" : new URLSearchParams(location.search).get("vehicle");
+const startVehicle=atlas ? "van" : new URLSearchParams(location.search).get("vehicle");
 if(startVehicle==="van" || startVehicle==="semi"){
   applyLayout(startVehicle==="semi" ? semiLayout() : camperVan());
   Object.assign(player,{x:0,z:-7,deck:0});
   journey.lateral=laneCenter(journey.street,journey.distance);
 }
-if(crossRegion){
+if(atlas){
   introSeconds=null;
-  const trip=districtDrive ? requestDestination(journey,true,rampDrive("transfer").goal) : downtownViaTurnpike(journey);
-  const route=await trip.catch(error=>console.warn("Trip unavailable",error));
+  const route=await requestDestination(journey,true,atlas.starts.transfer.goal)
+    .catch(error=>console.warn("Trip unavailable",error));
   if(!route) journey.command("stop");
-}
-if(demo){
-  selectDestination(journey,true,demo.goal);
-  introSeconds=null;
 }
 const management=menu(new LocalStore(),walker,
   ()=>capture(journey,walker,weather,{overview,fast,run:runEnabled,ammo:arsenal.save(),...cabUI.settings()},dogs.pack.save(),chickens.save()),

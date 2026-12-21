@@ -13,7 +13,7 @@
 
 ## Streamed roads
 
-Run `npm run dev` with Node 24. The dev and build hooks generate static files from the checked-in Orlando export. No remote map service is required. Open `/?route=orlando&start=interchange&stream=1`. Try `start=offramp` and `start=onramp` for the semi. Remove `stream=1` for the resident comparison.
+Run `npm run dev` with Node 24. Select **Florida · OpenStreetMap** or open `/?route=i4west`. Development and production builds generate the [I-4 corridor](#i-4-corridor) only. The Orlando and Tampa examples below document offline regression fixtures. Run `node scripts/road-tiles.mjs` to generate those fixtures separately.
 
 - `manifest.json` under `maps/orlando/` lists the snapshot, tile keys, projection origin, starts, road names, lengths, save identifiers, coarse chart lines and waterways. The chart supports distant destination selection. It lacks the junction graph and exact road controls. X increases east and Z south. Keys are floor indices joined by an underscore.
 - Each `{version}/{x}_{z}.bin` carries roads and scenery. Road entries start with the exported road index, edge ordinal and two complete endpoints in [node ID, longitude, latitude] order. Extra controls, arc distances, road attributes and local bridge data reproduce the original curves, markings and deck heights even in isolation. The source is © OpenStreetMap contributors under ODbL. See [map provenance](maps.md).
@@ -36,7 +36,7 @@ For each region, compute directed shortest distances from each portal to the nex
 
 A local trip can use the loaded driving window. For longer trips the client fetches the directory and the regions containing the start, waypoints and goal. Dijkstra searches these detailed graphs together with the other regions’ shortcuts. Fetch the selected intermediate regions once and repeat the search using only their original edges and the endpoint regions. Publish a single itinerary after every leg connects. The temporary graph can then be released. Costs use distance and one-way rules. Turn restrictions and vehicle clearance are still outside the search.
 
-Open `/?route=orlando&stream=1&trip=turnpike` for the van from Kissimmee to downtown Orlando. A northbound Turnpike waypoint sends it through the ramp to I-4 east. A direct trip otherwise follows surface streets. This waypoint applies to the fresh demo, while saved journeys retain only their final destination.
+The Orlando regression test uses a northbound Turnpike waypoint to send the van through the ramp to I-4 east. A direct trip otherwise follows surface streets.
 
 Run `node --test test/roadTiles.mjs` to check coverage, stale loads, ownership during I-4 travel and byte-level triangle positions with material colors against the resident USGS-draped interchange.
 
@@ -69,7 +69,7 @@ The I-4 interchange window contains water polygons but no building or tree sampl
 
 ## Tampa district from the Florida archive
 
-Open `/?route=tampa` or select Tampa to drive west on I-4 and transfer onto southbound I-275 in the van. The game computes the itinerary at startup. The paper map, saves, terrain, road batches and routing requests use the Tampa district. This extract is separate from Orlando. Roads end at the outermost included original nodes. Use the I-4 corridor map below for through travel.
+The Tampa fixture exercises the westbound I-4 transfer onto southbound I-275. The player-facing Florida map includes this transfer along with the rest of the corridor.
 
 The input `scripts/tampa.blocks` contains selected zlib blocks from the Florida sizing archive, packaged using MessagePack. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), distributed under ODbL 1.0, from [Geofabrik Florida](https://download.geofabrik.de/north-america/us/florida.html) snapshot 2026-12-20. Terrain comes from USGS 3DEP 1 arc second samples resampled onto the archive’s 75 m grid. To reproduce the input with the same archive, run `node scripts/extract-florida.mjs /path/to/archive`. Only the selected blocks are required by the normal build.
 
@@ -77,11 +77,11 @@ The extractor takes a 17 by 11 window of 512 m road and scenery blocks with addi
 
 Bridge tags select raised road sections, with positive layers capped at two and a default of one. Lane counts use OSM tags or estimates. The builder propagates approach heights through connected nodes and generates deck collision spans and supports. These are gameplay estimates. The planner accounts for direction but does not resolve turn restrictions or guarantee vehicle clearance.
 
-After `npm run build`, run `node scripts/check-tampa.mjs` to replay the complete transfer against generated terrain, streamed building footprints and deck clearances. The test rejects requests outside Tampa and checks that navigation uses the routing directory, follows a motorway ramp, crosses multiple windows and arrives on I-275.
+After `node scripts/road-tiles.mjs`, run `node scripts/check-tampa.mjs` to replay the complete transfer against generated terrain, streamed building footprints and deck clearances. The test rejects requests outside Tampa and checks that navigation uses the routing directory, follows a motorway ramp, crosses multiple windows and arrives on I-275.
 
 ## I-4 corridor
 
-Open `/?route=i4west` to travel from Kissimmee to Tampa. The camper starts on westbound US 192 and plans to southbound I-275. The selected route goes through Celebration, SR 417 and I-4 north of central Lakeland. The corridor also includes the I-4 approach from downtown Orlando. The standalone city maps retain their own save slots and coverage. Use the corridor map for continuous driving between cities.
+Open `/?route=i4west` to travel from Kissimmee to Tampa. The camper starts on westbound US 192 and plans to southbound I-275. The selected route goes through Celebration, SR 417 and I-4 north of central Lakeland. The corridor also includes the I-4 approach from downtown Orlando. Older Orlando and Tampa links open the Florida drive. Retired map saves remain in local storage and are separate from the corridor slots.
 
 The source file `scripts/i4.blocks` uses the same Geofabrik Florida snapshot, ODbL attribution and USGS source as Tampa. Regenerate it with `node scripts/i4-source.mjs /path/to/archive`. Road coverage follows I-4 and US 192 with two neighboring tiles on each side and an extension to I-275. Scenery uses a one-tile margin. This is a strip map and local side streets can end at its edges.
 
