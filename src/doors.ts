@@ -27,7 +27,7 @@ export const cabWindows = [
 export class CabDoors {
   private readonly camper: () => boolean;
   constructor(camper = () => false) { this.camper = camper; }
-  private get physical() {
+  get physical() {
     return this.camper() ? this.cabLeaves : this.leaves;
   }
   windows = cabWindows.map(() => false);
@@ -45,16 +45,16 @@ export class CabDoors {
     },
     slide: door.name === "Port bow" ? 1 : -1 }));
 
-  private readonly cabLeaves = this.leaves.filter(d => d.name === "Port" || d.name === "Patio" || d.name === "Cockpit");
+  readonly cabLeaves = this.leaves.filter(d => d.name === "Port" || d.name === "Patio" || d.name === "Cockpit");
 
   setAll(mode: Mode) {
-    for (const door of this.leaves) door.setMode(mode);
+    for (const door of this.physical) door.setMode(mode);
   }
 
   lockdown() {
     this.setAll("Manual");
     // Reissuing lockdown must also close doors already in Manual.
-    for (const door of this.leaves) {
+    for (const door of this.physical) {
       door.manualOpen = false;
       door.hold = 0;
     }

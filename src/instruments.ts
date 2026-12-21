@@ -2,7 +2,7 @@ import { mapTable } from "./mapTable.ts";
 import * as T from "three";
 import type { Journey } from "./power.ts";
 
-export type SurvivorDisplay = {status?:()=>{total:number,manual:number,open:number}};
+export type SurvivorDisplay = {status?:()=>{camper:boolean,total:number,manual:number,open:number}};
 
 export function survivorPower(j: Journey) {
   const {load,solar,battery,runtime}=j.bus;
@@ -82,7 +82,7 @@ export function instruments(id: string, width: number, depth: number, beatty = f
       id === "dash"
         ? [j.speed, j.batteryLabel].join()
         : id === "solar"
-          ? [power?.load,power?.generation,power?.remaining,j.batteryLabel,Math.round(j.extension*100),door?.total,door?.manual,door?.open].join()
+          ? [power?.load,power?.generation,power?.remaining,j.batteryLabel,Math.round(j.extension*100),door?.camper,door?.total,door?.manual,door?.open].join()
           : id === "nav"
             ? [j.autopilot,j.cruise].join()
             : id;
@@ -106,6 +106,17 @@ export function instruments(id: string, width: number, depth: number, beatty = f
       line([185, 180, 214, 122, 239, 180, 214, 167, 185, 180], cream, 9);
       label("N ↑", 435, 56, 42);
       label((j.autopilot ? "AUTO " : "SET ") + (j.cruise*6.48).toFixed(1) + " KM/H", 256, 268, 41);
+    } else if (power && door?.camper) {
+      label("BATTERY",124,42,29);
+      label(j.batteryLabel+"%",124,115,68,cyan);
+      label(power.remaining,124,163,32);
+      label("SOLAR",380,42,29);
+      label(power.generation,380,82,35,"#afff79");
+      label("LOAD",380,125,29);
+      label(power.load,380,165,35,"#ffbf67");
+      line([20,191,492,191],"#40737c",3);
+      const closed = door.manual===door.total ? "LOCKDOWN" : "DOORS CLOSED";
+      label(door.open ? door.open+" / "+door.total+" OPEN" : closed,256,263,45,door.open ? "#ffbf67" : cyan);
     } else if (power) {
       line([256,10,256,290],"#40737c",3);
       line([10,144,502,144],"#40737c",3);

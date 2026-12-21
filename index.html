@@ -414,6 +414,31 @@
       dialog:has(#locks:not([hidden])) form {position:absolute;right:8px;top:4px}
       dialog:has(#locks:not([hidden])) h2 {padding-right:68px;font-size:17px}
       dialog:has(#locks:not([hidden])) p {display:inline-block;white-space:normal;font-size:12px;margin:8px 4px 4px 0}
+      dialog:has(#vanPanel:not([hidden])) {width:min(96vw,485px);max-height:95dvh;overflow:auto;padding:16px}
+      dialog:has(#vanPanel:not([hidden])) form {position:absolute;top:6px;right:10px}
+      dialog:has(#vanPanel:not([hidden])) h2 {font-size:17px;padding-right:64px;margin:4px 0 18px}
+      #vanPanel button {font-size:13px;padding:8px;margin:0;min-height:40px}
+      #vanPanel button[aria-pressed=true] {background:#87e6cb;color:#08252a;border-color:#87e6cb}
+      #vanPanel button:disabled {opacity:.4}
+      #vanPanel small {display:block;color:#b0cbd0;font:13px/1.4 system-ui}
+      #vanPanel small.ajar {color:#ffc76b}
+      #vanPanel h3 {font-size:15px;margin:14px 0 8px}
+      #vanPower {background:#081c26;border-radius:10px;display:grid;grid-template-columns:repeat(3,1fr);gap:9px;padding:12px;align-items:center;font:12px system-ui;color:#b3d1d6}
+      #vanPower strong {color:#f1faff;font:bold clamp(13px,4vw,19px) monospace;white-space:nowrap}
+      #vanPower meter {grid-column:1/-1;width:100%;height:12px;accent-color:#87e6cb}
+      #vanRuntime {color:#87e6cb}
+      #vanPanel .vanHeading,#vanModes,#vanWindows {display:flex;gap:6px;align-items:center}
+      #vanPanel .vanHeading {margin-top:12px;justify-content:space-between}
+      #vanModes button:last-child {border-color:#f3a470;color:#ffc699}
+      #vanPanel .entry {display:grid;grid-template-columns:1fr repeat(3,20%);gap:4px;align-items:center;padding:9px 0;border-bottom:1px solid #30515b;font-size:14px}
+      #vanPanel .entry button {padding:4px 1px}
+      #vanWindows button {flex:1}
+      #vanDoors {margin-bottom:8px}
+      @media(max-width:395px) {
+        #vanPanel button {font-size:12px}
+        #vanPower {padding:7px;gap:4px}
+        #vanPanel .entry {font-size:13px;grid-template-columns:1fr 18% 23% 18%}
+      }
       #locks {min-width:0;border:0;padding:0;margin:4px 0}
       #locks button {font-size:13px;padding:7px;margin:2px}
       #locks button[aria-pressed=true] {background:#ffca70;color:#172c32}
@@ -1012,6 +1037,20 @@
         <input id="throttle" type="range" min="-1" max="1" step=".05" value="0">
       </label><label>Left ← Steering → Right<input id="steer" type="range" min="-1" max="1" step=".05" value="0"></label></div>
       <button id="panelCommand"></button><button id="panelCabLight" hidden></button><button id="panelSteps"></button><button id="stop">Emergency stop</button>
+      <section id="vanPanel" hidden>
+        <div id="vanPower">
+          <div><small>Battery</small><strong id="vanCharge"></strong></div>
+          <div><small>Solar</small><strong id="vanGeneration"></strong></div>
+          <div><small>Load</small><strong id="vanLoad"></strong></div>
+          <meter min="0" max="100" aria-label="Battery percentage"></meter>
+          <span id="vanRuntime"></span><span id="vanDrive"></span>
+        </div>
+        <div class="vanHeading"><h3>Doors</h3><div id="vanModes"></div></div>
+        <div id="vanDoors"></div>
+        <small>Choose Manual to open or close a door. Lockdown closes all three when clear.</small>
+        <h3>Cab windows</h3>
+        <div id="vanWindows"></div>
+      </section>
       <fieldset id="locks" hidden>
         <div id="doorDecks" role="group" aria-label="Deck"></div>
         <div id="selectedDoor"><strong id="doorName"></strong></div>

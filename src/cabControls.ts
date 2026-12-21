@@ -1,3 +1,4 @@
+import { vanPanel } from "./vanPanel.ts";
 import { survivorPower } from "./instruments.ts";
 import { doorHardware } from "./doorHardware.ts";
 import { knobGesture } from "./knob.ts";
@@ -101,6 +102,10 @@ export function cabControls(
           "\nCruise speed applies while autopilot is on."
         );
       case "solar":
+        if (isVan()) {
+          camperPanel.update();
+          return "";
+        }
         plan.update();
         command.textContent = j.requested ? "Retract solar panels" : "Deploy solar panels";
         const power=survivorPower(j);
@@ -155,10 +160,13 @@ export function cabControls(
       radioChannel.value=String(channel);
     }
     active = id;
-    if (id === "solar") plan.open();
-    el("locks").hidden = id !== "solar";
-    title.textContent = id === "solar" ? "Survivor · Solar & security" : targets[id].prompt;
-    command.hidden = id !== "dash" && targets[id].action !== "configure";
+    const camper = id === "solar" && isVan();
+    if (id === "solar" && !camper) plan.open();
+    el("locks").hidden = id !== "solar" || camper;
+    el("vanPanel").hidden = !camper;
+    readout.hidden = camper;
+    title.textContent = camper ? "Survivor · Camper van" : id === "solar" ? "Survivor · Solar & security" : targets[id].prompt;
+    command.hidden = camper || (id !== "dash" && targets[id].action !== "configure");
     command.disabled = false;
     panelSteps.hidden = stop.hidden = id !== "nav";
     el("radar").hidden = id !== "weather";
@@ -271,6 +279,7 @@ export function cabControls(
     };
   }
   el("security").onclick = () => use("solar");
+  const camperPanel = vanPanel(el("vanPanel"),walker.doors,j,command);
   const plan = doorPlan(el("locks"), walker.doors);
   el("stand").onclick = () => {
     if (seated) use();
@@ -369,8 +378,8 @@ export function cabControls(
     return !seated && door.deck === p.deck && Math.hypot(door.x-p.x,door.z-p.z)<1.1;
   }
   cockpit.survivor.status=()=>{
-    const doors=walker.doors.leaves;
-    return {total:doors.length, manual:doors.filter(d=>d.mode==="Manual").length,
+    const doors=walker.doors.physical;
+    return {camper:isVan(),total:doors.length, manual:doors.filter(d=>d.mode==="Manual").length,
       open:doors.filter(d=>d.open>0).length};
   };
   bank.panelControl(-.34,.179,"SOLAR",{station:"solar", label:() => "Solar panels",
@@ -823,7 +832,7 @@ export function cabControls(
       button.hidden = !id;
       if (id) {
         const label =
-          (compact ? "" : "E · ") + (panelFocus?.label() ?? targets[id].prompt);
+          (compact ? "" : "E · ") + (panelFocus?.label() ?? (id==="solar" && isVan() ? "Survivor · Camper van" : targets[id].prompt));
         if (button.textContent !== label) button.textContent = label;
       }
       return panelFocus ? undefined : id;

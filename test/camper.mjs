@@ -106,3 +106,24 @@ test("walk across the cab past the seat, around the nose and back through the op
     assert.equal(w.p.deck,0);
   } finally {setLayout({});}
 });
+
+test("camper security commands only affect the doors on the van",()=>{
+  const {doors} = new Walker({deck:0,x:0,z:-8});
+  try {
+    const truckOnly = doors.leaves.find(d=>d.name==="Engineering");
+    truckOnly.setMode("Manual");
+    truckOnly.toggleManual();
+    setLayout(camperVan());
+    assert.deepEqual(doors.physical.map(d=>d.name),["Port","Patio","Cockpit"]);
+    doors.lockdown();
+    assert.ok(doors.physical.every(d=>d.mode==="Manual" && !d.manualOpen));
+    assert.ok(truckOnly.manualOpen);
+    doors.setAll("Auto");
+    assert.ok(doors.physical.every(d=>d.mode==="Auto"));
+    assert.equal(truckOnly.mode,"Manual");
+    setLayout({});
+    assert.equal(doors.physical.length,doors.leaves.length);
+    doors.lockdown();
+    assert.equal(truckOnly.manualOpen,false);
+  } finally {setLayout({});}
+});
