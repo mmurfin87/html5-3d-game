@@ -67,43 +67,28 @@ export function companions(vehicle: T.Group, player: Position) {
     models = fur.map((_, i) => model(i));
   vehicle.add(root);
   for (const m of models) root.add(m.body);
-  const panel = document.createElement("aside");
-  panel.hidden = true;
-  panel.style.cssText =
-    "position:fixed;right:12px;top:12%;z-index:10;max-height:76vh;overflow:auto;max-width:90vw;background:#0b2029f5;color:#f8ebcd;padding:14px;border:1px solid #578381;border-radius:10px;text-align:left;font:13px/1.5 monospace;white-space:pre-wrap";
-  const header = document.createElement("strong"),
-    readout = document.createElement("div");
-  header.textContent = "ENGINEERING   /   F7 close";
-  panel.append(header, document.createElement("br"));
-  function button(label: string, code: string) {
-    const el = document.createElement("button");
-    el.textContent = label;
-    el.onclick = () => {
-      key(code);
-      el.blur();
-    };
-    el.style.cssText =
-      "position:static;font:inherit;padding:4px 7px;margin:8px 3px 8px 0;background:#17414a;color:#adf2de;border:1px solid #528781;border-radius:5px";
-    panel.append(el);
-  }
-  button("Next ›", "BracketRight");
-  button("J Call", "KeyJ");
-  button("K Pet", "KeyK");
-  panel.append(readout);
-  const toast = document.createElement("div");
-  toast.style.cssText =
-    "position:fixed;top:18%;left:50%;transform:translateX(-50%);pointer-events:none;font:600 14px system-ui;color:#fff4cf;background:#10272dee;padding:8px 16px;border-radius:18px";
-  toast.hidden = true;
-  document.body.append(panel, toast);
+  const panel = document.getElementById("petInspector")!;
+  const toggle = document.getElementById("pets")!;
+  const toast = document.getElementById("petNotice")!;
+  const readout = document.getElementById("petReadout")!;
+  toggle.onclick = () => key("F7");
+  document.getElementById("closePets")!.onclick = () => key("F7");
+  document.getElementById("nextDog")!.onclick = () => key("BracketRight");
+  document.getElementById("callDogs")!.onclick = () => key("KeyJ");
+  document.getElementById("petDog")!.onclick = () => key("KeyK");
   let selected = 0,
     until = 0,
     refresh = 0,
     last: Strike | undefined;
   function key(code: string) {
-    if (code === "F7") panel.hidden = !panel.hidden;
-    else if (code === "BracketRight" && !panel.hidden)
-      selected = (selected + 1) % 3;
-    else if (code === "KeyJ" || code === "KeyK") {
+    if (code === "F7") {
+      panel.hidden = !panel.hidden;
+      toggle.setAttribute("aria-expanded", String(!panel.hidden));
+      if (!panel.hidden) readout.scrollTop = 0;
+    } else if (code === "BracketRight" && !panel.hidden) {
+      selected = (selected + 1) % models.length;
+      readout.scrollTop = 0;
+    } else if (code === "KeyJ" || code === "KeyK") {
       let message = "Visit the dogs on Engineering";
       if (player.deck === 0) {
         if (code === "KeyJ") {
@@ -120,6 +105,7 @@ export function companions(vehicle: T.Group, player: Position) {
       toast.hidden = false;
       until = pack.time + 2;
     } else return false;
+    if (!panel.hidden) inspect();
     refresh = 0;
     return true;
   }

@@ -645,8 +645,46 @@
         #editor #wallPanel label {font-size:10px}
         #editor #wallPanel select {font-size:11px;padding:2px}
       }
-      #menu {position:static;padding:5px 10px;margin-top:6px;font-size:12px}
+      #petInspector:not([hidden]) {
+        display:flex; flex-direction:column; position:fixed; z-index:10;
+        top:max(12%,env(safe-area-inset-top)); right:max(10px,env(safe-area-inset-right));
+        width:min(400px,100vw - 20px - env(safe-area-inset-right) - env(safe-area-inset-left));
+        max-height:76dvh; box-sizing:border-box; padding:12px;
+        background:#0b2029fa; color:#f8ebcd; border:1px solid #578381;
+        border-radius:10px; font:13px/1.5 monospace;
+      }
+      #petActions {display:flex;gap:5px;margin:8px 0}
+      #petActions button {
+        position:static;flex:1;padding:5px 2px;min-height:44px;
+        background:#17414a;color:#adf2de;border:1px solid #528781;border-radius:6px;
+      }
+      #petReadout {overflow:auto;touch-action:pan-y;white-space:pre-wrap;overflow-wrap:anywhere}
+      #petNotice {
+        position:fixed;z-index:11;bottom:18%;left:50%;transform:translateX(-50%);
+        pointer-events:none;font:600 14px system-ui;color:#fff4cf;background:#10272df5;
+        padding:8px 16px;border-radius:18px;text-align:center;
+      }
+      #pets {display:none}
+      #pets, #menu {position:static;padding:5px 10px;margin-top:6px;font-size:12px}
 
+      @media (pointer: coarse), (max-width:760px) {
+        #pets {display:inline-block}
+        #pets, #menu {min-height:40px;padding:5px 8px}
+        #pets[aria-expanded=true] {color:#ffcb68;border-color:#ffcb68}
+        #petInspector:not([hidden]) {
+          top:auto;bottom:max(8px,env(safe-area-inset-bottom));
+          max-height:calc(100dvh - 130px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+          font-size:12px;
+        }
+        #petActions button {font:600 13px system-ui}
+        #petActions kbd {display:none}
+      }
+      @media (max-width:760px) and (min-height:520px), (pointer:coarse) and (orientation:portrait) and (min-height:520px) {
+        #petInspector:not([hidden]) {
+          bottom:calc(146px + env(safe-area-inset-bottom));
+          max-height:calc(100dvh - 290px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+        }
+      }
       .mounted #controls > :not(#gunnery) {display:none}
       #mount {left:50%;top:28%;transform:translateX(-50%);white-space:nowrap;color:#ffd482}
       #gunnery {position:absolute;inset:0;text-align:center}
@@ -764,6 +802,7 @@
           <aside>
             <small id="clock"></small><span id="state"></span
             ><span id="hint"></span><span id="forecast"></span>
+            <button id="pets" aria-controls="petInspector" aria-expanded="false">Pets</button>
             <button id="menu">Menu</button>
           </aside>
           <section>
@@ -780,6 +819,17 @@
         </div>
       </div>
     </main>
+    <div id="petInspector" role="region" aria-label="Engineering dogs" hidden>
+      <strong>Engineering dogs</strong>
+      <div id="petActions">
+        <button id="nextDog">Next ›</button>
+        <button id="callDogs"><kbd>J </kbd>Call</button>
+        <button id="petDog"><kbd>K </kbd>Pet</button>
+        <button id="closePets"><kbd>F7 </kbd>Close</button>
+      </div>
+      <div id="petReadout"></div>
+    </div>
+    <div id="petNotice" role="status" hidden></div>
     <dialog aria-labelledby="panel-title">
       <h2 id="panel-title"></h2>
       <div id="radar" hidden>
