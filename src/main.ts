@@ -1,3 +1,4 @@
+import { formatSpeed, formatTemp, roadSpeed } from "./units.ts";
 import {pickedAnimal} from "./petting.ts";
 import {nearbySofa} from "./lounge.ts";
 import { habitatLights } from "./lighting.ts";
@@ -373,7 +374,7 @@ function weatherReport(detail = false) {
   if(!online.receiver) return "Weather receiver offline";
   if(detail && !online.display) return "Weather display offline";
   const air=weather.local, wind=history.at(-1);
-  const speed=wind?.speed===undefined?"Anemometer offline":Math.round(wind.speed)+" km/h";
+  const speed=wind?.speed===undefined?"Anemometer offline":formatSpeed(wind.speed);
   const conditions=(air.fog>.65 && !air.mm?"Fog":air.type)+(air.mm?" "+air.mm.toFixed(1)+" mm/h":"")
     +" · "+speed+" · Vis "+Math.round(air.sight.metres)+" m";
   if(!detail) return weatherAlert() || conditions;
@@ -1092,7 +1093,7 @@ function render() {
               : "0" + (d + 1) + " / " + (compact ? "Camper van" : walker.side ? "Catwalk" : decks[d]);
   setText(status, !pace ? "Blocked · "+Math.floor(depth*100)+" cm snow" :
     walker.snowBlocked ? "Snow blocks path" :
-    location + (overview ? "" : " · " + Math.round(degrees) + "°C") + (pace<1 ? " · "+Math.floor(depth*100)+" cm snow" : ""));
+    location + (overview ? "" : " · " + formatTemp(degrees, 0)) + (pace<1 ? " · "+Math.floor(depth*100)+" cm snow" : ""));
   const nearby = cabUI.focusedDoor ?? nearbyDoor();
   localLock.hidden = !nearby;
   if (nearby) {
@@ -1163,8 +1164,7 @@ function render() {
   );
   setText(
     speed,
-    (journey.speed * 6.48).toFixed(1) +
-      " km/h  ·  " +
+    roadSpeed(journey.speed) + "  ·  " +
       (journey.odometer * 0.0018).toFixed(2) +
       " km · "+journey.driveKW.toFixed(1)+" kW",
   );

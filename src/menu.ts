@@ -1,3 +1,4 @@
+import { bindUnitMenu } from "./units.ts";
 import { EditorHistory, sameLayout, type Edit } from "./editorHistory.ts";
 import { straight, directions, occupies, turn, turns, type Landing, type Heading } from "./staircase.ts";
 import { turretEntry, faces, fittings, slots as wallSlots, wallKey } from "./walls.ts";
@@ -38,6 +39,7 @@ export function menu(
   previewWorld: (plan?: Layout, d?: number) => void,
 ) {
   const el = (id: string) => document.getElementById(id)!;
+  bindUnitMenu();
   const modal = el("manage") as HTMLDialogElement;
   const message = el("notice");
   const deck = el("editDeck") as HTMLSelectElement;

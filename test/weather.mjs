@@ -130,7 +130,7 @@ test("developer rate changes only the climate clock", () => {
 import { vehicleWeather } from "../src/weatherLab.ts";
 
 test("console reports local precipitation and irradiance", () => {
-  assert.match(vehicleWeather(spring().local),/Hail · .* mm\/h · Gust .* km\/h · .* W\/m²/);
+  assert.match(vehicleWeather(spring().local),/Hail · .* mm\/h · Gust .* m\/s · .* W\/m²/);
 });
 
 import { visibility, fogBounds } from "../src/visibility.ts";

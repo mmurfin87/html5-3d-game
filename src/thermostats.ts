@@ -1,3 +1,4 @@
+import { formatTemp } from "./units.ts";
 import * as T from "three";
 import { Parts, rise } from "./model.ts";
 import type { Journey } from "./power.ts";
@@ -124,8 +125,8 @@ export function climatePlant(j:Journey) {
     function update({air,auxiliary}:Journey["bus"]) {
       for(const item of controls)item.sync();
       const c=j.controls[room], kw=air.output[room];
-      const lines=[room.toUpperCase()+" / "+c.mode.toUpperCase(),j.rooms[room].toFixed(1)+"°",
-        "SET "+c.target+"°C",!c.vent?"VENT CLOSED":!j.mainOnline||!j.circuits.hvac?"NO POWER":
+      const lines=[room.toUpperCase()+" / "+c.mode.toUpperCase(),formatTemp(j.rooms[room]),
+        "SET "+formatTemp(c.target),!c.vent?"VENT CLOSED":!j.mainOnline||!j.circuits.hvac?"NO POWER":
         !auxiliary?"RESERVE":j.climatePaused?"DRIVE PAUSE":(kw>0?"HEAT":kw<0?"COOL":"IDLE")+" "+Math.abs(kw).toFixed(1)+" kW",
         "DRAW "+air.draw[room].toFixed(1)+" kW"];
       const key=lines.join();
@@ -230,7 +231,7 @@ export function climatePlant(j:Journey) {
       if(!focus)return;
       focus.box.visible=true;
       const c=j.controls[focus.room];
-      const action=focus.name==="TEMP" ? "Set "+c.target+"°C" :
+      const action=focus.name==="TEMP" ? "Set "+formatTemp(c.target) :
         focus.name==="MODE" ? "Mode · "+c.mode :
         focus.name==="VENT" ? (c.vent?"Close vent":"Open vent") : "Thermostat";
       return focus.room+" · "+action;

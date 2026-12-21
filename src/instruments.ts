@@ -1,3 +1,4 @@
+import { formatTemp, roadSpeed, units } from "./units.ts";
 import { mapTable } from "./mapTable.ts";
 import * as T from "three";
 import type { Journey } from "./power.ts";
@@ -80,23 +81,23 @@ export function instruments(id: string, width: number, depth: number, beatty = f
     const power=id==="solar" ? survivorPower(j) : undefined;
     const key =
       id === "dash"
-        ? [j.speed, j.batteryLabel].join()
+        ? [units.speed, units.temperature, j.speed, j.batteryLabel].join()
         : id === "solar"
           ? [power?.load,power?.generation,power?.remaining,j.batteryLabel,Math.round(j.extension*100),door?.camper,door?.total,door?.manual,door?.open].join()
           : id === "nav"
-            ? [j.autopilot,j.cruise].join()
+            ? [units.speed,j.autopilot,j.cruise].join()
             : id;
     if (key === last) return;
     last = key;
     c.fillStyle = ink;
     c.fillRect(0, 0, 512, 300);
     if (id === "dash") {
-      dial(129, Math.abs(j.speed) / 5, "KM/H");
+      dial(129, Math.abs(j.speed) / 5, units.speed);
       dial(383, Math.abs(j.speed) / 5, "RPM");
       c.fillStyle = "#9ed54e";
       c.fillRect(18, 239, (244 * j.charge) / 100, 40);
       label("BAT " + j.batteryLabel + "%", 139, 271, 32, ink);
-      label("TEMP " + Math.round(28 + Math.abs(j.speed) * 9) + "°", 390, 270, 32);
+      label("TEMP " + formatTemp(28 + Math.abs(j.speed) * 9, 0), 390, 270, 32);
     } else if (id === "nav") {
       for (let i = 0; i < 520; i += 50) {
         line([i, 0, i, 300], "#215764", 2);
@@ -105,7 +106,7 @@ export function instruments(id: string, width: number, depth: number, beatty = f
       line([0, 196, 115, 136, 213, 167, 318, 65, 512, 87], cyan, 10);
       line([185, 180, 214, 122, 239, 180, 214, 167, 185, 180], cream, 9);
       label("N ↑", 435, 56, 42);
-      label((j.autopilot ? "AUTO " : "SET ") + (j.cruise*6.48).toFixed(1) + " KM/H", 256, 268, 41);
+      label((j.autopilot ? "AUTO " : "SET ") + roadSpeed(j.cruise), 256, 268, 41);
     } else if (power && door?.camper) {
       label("BATTERY",124,42,29);
       label(j.batteryLabel+"%",124,115,68,cyan);

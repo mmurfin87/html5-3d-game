@@ -1,3 +1,4 @@
+import { formatTemp, roadSpeed } from "./units.ts";
 import { vanPanel } from "./vanPanel.ts";
 import { survivorPower } from "./instruments.ts";
 import { doorHardware } from "./doorHardware.ts";
@@ -77,14 +78,12 @@ export function cabControls(
         el("panelCabLight").setAttribute("aria-pressed",String(view.cabLight));
         command.textContent = "Headlights · " + view.headlights;
         return (
-          (j.speed * 6.48).toFixed(1) +
-          " km/h   ·   Battery " +
+          roadSpeed(j.speed) + "   ·   Battery " +
           j.batteryLabel +
           "%\nMotor (estimated)   " +
           Math.round(Math.abs(j.speed) * 600) +
           " RPM   ·   " +
-          Math.round(28 + Math.abs(j.speed) * 9) +
-          " °C\nDrive draw " +
+          formatTemp(28 + Math.abs(j.speed) * 9, 0) + "\nDrive draw " +
           j.driveKW.toFixed(1) +
           " kW\n" +
           j.state
@@ -97,7 +96,7 @@ export function cabControls(
           ? "Disengage autopilot"
           : "Engage autopilot";
         return (
-          (j.speed*6.48).toFixed(1)+" km/h   ·   "+roadLabel(j,beatty)+"   ·   " +
+          roadSpeed(j.speed) + "   ·   "+roadLabel(j,beatty)+"   ·   " +
           j.state +
           "\nCruise speed applies while autopilot is on."
         );
@@ -288,7 +287,7 @@ export function cabControls(
   function syncCruise() {
     for (const input of ranges) {
       input.value = String(j.cruise);
-      const value = (j.cruise * 6.48).toFixed(1) + " km/h";
+      const value = roadSpeed(j.cruise);
       input.setAttribute("aria-valuetext", value);
       input.previousElementSibling!.textContent = "Cruise " + value;
     }
@@ -404,15 +403,15 @@ export function cabControls(
     j.cruise=T.MathUtils.clamp(Math.round(value*10)/10,.5,5);
     syncCruise();
   }
-  const dial=bank.panelControl(-.345,-.22,"KM/H",{
-    station:"nav", label:()=>"Cruise · "+(j.cruise*6.48).toFixed(1)+" km/h",
+  const dial=bank.panelControl(-.345,-.22,"SET",{
+    station:"nav", label:()=>"Cruise · "+roadSpeed(j.cruise),
     press(){
       if (j.cruise>=5) direction=-1;
       if (j.cruise<=.5) direction=1;
       setSpeed(j.cruise+direction*.1);
     },
     rotary:{min:speedAngle(.5),max:speedAngle(5),angle:()=>speedAngle(j.cruise),
-      turn:angle=>setSpeed(2.75+angle*3/Math.PI),readout:()=>(j.cruise*6.48).toFixed(1)},
+      turn:angle=>setSpeed(2.75+angle*3/Math.PI),readout:()=>roadSpeed(j.cruise)},
   });
   const span=Math.PI*.75;
   const tuning=bank.radioDial(cockpit.radioDials.tuning,{
@@ -643,7 +642,7 @@ export function cabControls(
     el("cabLight").setAttribute("aria-pressed", String(view.cabLight));
     show("conditions", el("clock").textContent + " · " + weather());
     show("rate", el("time").textContent!);
-    show("driveSpeed", (j.speed * 6.48).toFixed(1) + " km/h");
+    show("driveSpeed", roadSpeed(j.speed));
     show("draw", "Draw " + j.driveKW.toFixed(1) + " kW");
     show("economy", j.speed ? j.efficiency.toFixed(1) + " m / 1%" : "— m / 1%");
     (el("load") as HTMLMeterElement).value = j.draw;
@@ -654,12 +653,11 @@ export function cabControls(
         "%\n" +
         Math.round(Math.abs(j.speed) * 600) +
         " RPM\nMotor " +
-        Math.round(28 + Math.abs(j.speed) * 9) +
-        " °C",
+        formatTemp(28 + Math.abs(j.speed) * 9, 0),
     );
     show(
       "heading",
-      roadLabel(j,beatty)+" · " + (j.odometer * 0.0018).toFixed(2) + " km\n" + (j.faultAlert || j.state) + " · Cab " + Math.round(j.rooms.Cab) + "°C",
+      roadLabel(j,beatty)+" · " + (j.odometer * 0.0018).toFixed(2) + " km\n" + (j.faultAlert || j.state) + " · Cab " + formatTemp(j.rooms.Cab, 0),
     );
     updateSteps(driverSteps);
     (el("auto") as HTMLButtonElement).disabled = !j.stepsUp || !onRoad(j,beatty);

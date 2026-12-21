@@ -1,3 +1,4 @@
+import { formatSpeed, formatTemp } from "./units.ts";
 import {Anemometer} from "./anemometer.ts";
 import {powerBoard} from "./model.ts";
 import * as T from "three";
@@ -168,7 +169,7 @@ export function weatherStation(roof:T.Group, barometer:T.Group, texture:T.Canvas
     const warning=rx.warning(road);
     rotation.hidden=!warning;
     if(rx.rotation){
-      const text=warning+" · Radar rotation · "+Math.round(rx.rotation.difference)+" km/h difference";
+      const text=warning+" · Radar rotation · "+formatSpeed(rx.rotation.difference) + " difference";
       if(rotation.textContent!==text) rotation.textContent=text;
     }
     draw(screen,rx,road,t,mode.value==="wind",Number(distance.value));
@@ -184,7 +185,7 @@ export function weatherStation(roof:T.Group, barometer:T.Group, texture:T.Canvas
       trend.fillStyle=trend.strokeStyle=[ "#ffcb76", "#91d5ff", mint ][i];
       const value=current[key];
       const age=valid.length ? Math.round(t-rx.history[values.lastIndexOf(valid[valid.length-1])].time) : 0;
-      const label=value!==undefined ? value.toFixed(1)+[" °C"," %"," hPa"][i]
+      const label=value!==undefined ? (i===0 ? formatTemp(value) : value.toFixed(1)+(i===1 ? " %" : " hPa"))
         : valid.length ? "stale "+age+" s" : "offline";
       trend.fillText(["Air","RH","Bar"][i]+"  "+label,4,i*48+32);
       trend.beginPath();

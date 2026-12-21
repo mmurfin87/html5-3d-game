@@ -1,3 +1,4 @@
+import { formatSpeed, formatTemp } from "./units.ts";
 // World coordinates in metres, positive y along the outbound road.
 export const seasons = ["Spring", "Summer", "Autumn", "Winter"];
 export const year = 4800;
@@ -67,7 +68,7 @@ export function atmosphere(seed: number, seconds: number, hour: number, x: numbe
 
 export function reading(l: Layer) {
   const bearing = (Math.atan2(l.east, l.forward) * 180 / Math.PI + 360) % 360;
-  return `${l.temperature.toFixed(1)}°C · ${Math.round(l.humidity)}% RH · ${l.pressure.toFixed(1)} hPa · ${Math.round(Math.hypot(l.east,l.forward))} km/h ↦ ${Math.round(bearing)%360}°`;
+  return `${formatTemp(l.temperature)} · ${Math.round(l.humidity)}% RH · ${l.pressure.toFixed(1)} hPa · ${formatSpeed(Math.hypot(l.east,l.forward))} ↦ ${Math.round(bearing)%360}°`;
 }
 
 // Keep night below the horizon even on the shortest winter days.

@@ -1,3 +1,4 @@
+import { formatSpeed, formatTemp } from "./units.ts";
 import {stormDefaults, stormKeys, minScale, maxScale} from "./stormSettings.ts";
 import {devices,labels,type Device} from "./devices.ts";
 import { panelCover, snowReport, surfaces, snowPace } from "./snow.ts";
@@ -9,13 +10,13 @@ import type { Journey } from "./power.ts";
 
 export function vehicleWeather(a: Conditions) {
   const wind = Math.hypot(a.surface.forward,a.surface.east)*a.gust;
-  return (a.nearest<1500 ? a.stage+" "+Math.round(a.nearest)+" m · " : "")+`${a.fog>.65 && !a.mm ? "Fog" : a.type} · ${a.mm.toFixed(1)} mm/h · Gust ${Math.round(wind)} km/h · ${Math.round(a.irradiance)} W/m² · Vis ${Math.round(a.sight.metres)} m`;
+  return (a.nearest<1500 ? a.stage+" "+Math.round(a.nearest)+" m · " : "")+`${a.fog>.65 && !a.mm ? "Fog" : a.type} · ${a.mm.toFixed(1)} mm/h · Gust ${formatSpeed(wind)} · ${Math.round(a.irradiance)} W/m² · Vis ${Math.round(a.sight.metres)} m`;
 }
 
 function layers(air: Conditions) {
   return `Surface  ${reading(air.surface)}\nUpper    ${reading(air.upper)}\n`+
     `${air.front} · Cloud ${Math.round(air.cloud*100)}% · Fog ${Math.round(air.fog*100)}%\n`+
-    `Dew ${air.dew.toFixed(1)}°C · Ground ${air.ground.toFixed(1)}°C · Δ ${air.tendency.toFixed(1)} hPa/15s\nCharge ${Math.round(air.charge*100)}% · Shear ${Math.round(air.shear)} km/h`;
+    `Dew ${formatTemp(air.dew)} · Ground ${formatTemp(air.ground)} · Δ ${air.tendency.toFixed(1)} hPa/15s\nCharge ${Math.round(air.charge*100)}% · Shear ${formatSpeed(air.shear)}`;
 }
 
 export function weatherLab(w: Weather, j: Journey, spawnGroup: (single?: boolean) => number, online:Record<Device,boolean>) {
@@ -218,7 +219,7 @@ export function weatherLab(w: Weather, j: Journey, spawnGroup: (single?: boolean
     const map=deposit.grid?.depth;
     const walkable=["ground","deck"].includes(surfaces[index].kind);
     panel.querySelector(".loads div")!.textContent =
-      (map ? "Mean " : "") + `${(deposit.depth*100).toFixed(1)} cm · ${deposit.mass.toFixed(2)} kg/m² · ${deposit.temperature.toFixed(1)}°C` +
+      (map ? "Mean " : "") + `${(deposit.depth*100).toFixed(1)} cm · ${deposit.mass.toFixed(2)} kg/m² · ${formatTemp(deposit.temperature)}` +
       (surfaces[index].kind==="panel" ? " · "+Math.round(panelCover(deposit)*100)+"% covered" : "") +
       (map ? " · Peak "+(Math.max(...map)*100).toFixed(1)+" cm" : walkable ? (pace ? " · Pace "+Math.round(pace*100)+"%" : " · Impassable") : "");
     panel.querySelector(".vehicle .layers")!.textContent += "\n"+loads;

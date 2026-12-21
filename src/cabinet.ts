@@ -1,3 +1,4 @@
+import { formatTemp } from "./units.ts";
 import { modes, reading } from "./hvac.ts";
 import { rooms, type Room } from "./thermal.ts";
 import { capacityKWh, systems, wings } from "./electrical.ts";
@@ -36,14 +37,14 @@ export function cabinet(journey: Journey) {
       card.append(b);
       return b;
     }
-    const down=button("−1°",()=>journey.controls[room].target--);
-    const up=button("+1°",()=>journey.controls[room].target++);
+    const down=button("−",()=>journey.controls[room].target--);
+    const up=button("+",()=>journey.controls[room].target++);
     const vent=button("Vent",()=>journey.controls[room].vent=!journey.controls[room].vent);
     climate.append(card);
     rows.push(({air})=>{
       if(card.hidden)return;
       const c=journey.controls[room];
-      const line=room+"   "+journey.rooms[room].toFixed(1)+"°C   →   "+c.target+"°C\n"+reading(room,air);
+      const line=room+"   "+formatTemp(journey.rooms[room]) + "   →   "+formatTemp(c.target)+"\n"+reading(room,air);
       if(info.textContent!==line)info.textContent=line;
       mode.value=c.mode;
       down.disabled=c.target<=5;
@@ -81,7 +82,7 @@ export function cabinet(journey: Journey) {
       + "\nSolar " + bus.solar.toFixed(2) + " kW · Load " + bus.load.toFixed(2) + " kW"
       + "\n" + status + (journey.mainOnline && !bus.auxiliary ? "\nReserve · Auxiliary restart at 2 kWh" : "")
       + (journey.shedding ? "\nFirst shed returns at 7 kWh" : "");
-    const readings = rooms.map(room => room + " " + journey.rooms[room].toFixed(1) + "°").join(" · ");
+    const readings = rooms.map(room => room + " " + formatTemp(journey.rooms[room])).join(" · ");
     const report = text + "\n" + readings;
     if (meter.textContent !== report) meter.textContent = report;
     for (const refresh of rows) refresh(bus);
