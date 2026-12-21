@@ -1023,10 +1023,10 @@ function furnishCab(root: T.Group, beatty: boolean) {
     const display = instruments(
       id,
       table ? 0.81 : nav ? 0.76 : 0.85,
-      table ? 0.47 : nav ? 0.36 : solar ? 0.19 : 0.37,
+      table ? 0.47 : nav ? 0.28 : solar ? 0.19 : 0.37,
       beatty,
     );
-    display.face.position.set(0, 0.75, nav ? -0.09 : solar ? -0.165 : table ? 0 : -0.05);
+    display.face.position.set(0, 0.75, nav ? -0.01 : solar ? -0.165 : table ? 0 : -0.05);
     updates.push(display.update);
     if (table) {
       for (let i = -4; i <= 4; i++)

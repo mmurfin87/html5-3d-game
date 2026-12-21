@@ -54,9 +54,17 @@ export function keyBank(root: T.Group) {
     mount(root, base.x+x, .779, base.z+z, width, depth, key);
   }
   let focus: T.Object3D | undefined;
-  function dashSwitch(x:number, title:string, key:Key, beam?:()=>string) {
+  function panelControl(x:number, z:number, title:string, action:Key, kind:"rocker"|"minus"|"plus"|"stop"|(()=>string)="rocker") {
+    const base=cabItems[action.station];
+    const beam=typeof kind==="function" ? kind : undefined;
+    let until=0;
+    const key={...action, press(){
+      if (action.disabled?.()) return;
+      until=performance.now()+160;
+      action.press();
+    }};
     const group = new T.Group();
-    group.position.set(cabItems.dash.x+x,.746,cabItems.dash.z+.208);
+    group.position.set(base.x+x,.746,base.z+z);
     root.add(group);
     function part(w:number,h:number,d:number,color:number,y:number,z=0,parent:T.Object3D=group) {
       const mesh = new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color}));
@@ -101,6 +109,23 @@ export function keyBank(root: T.Group) {
       const grip=part(.051,.034,.048,0xbb8644,.04);
       part(.007,.002,.043,0xffedab,.018,0,grip);
       sync=()=>{ grip.position.x=beam()==="Auto" ? 0 : beam()==="On" ? .066 : -.066; };
+    } else if (kind==="stop" || kind==="minus" || kind==="plus") {
+      const stop=kind==="stop";
+      function disc(radius:number,height:number,y:number,color:number) {
+        const mesh=new T.Mesh(new T.CylinderGeometry(radius,radius,height,32),
+          new T.MeshStandardMaterial({color}));
+        mesh.position.set(0,y,.017);
+        group.add(mesh);
+        keys.set(mesh,key);
+        return mesh;
+      }
+      disc(.045,.015,.025,stop ? 0xffc129 : 0x8899a3);
+      const cap=disc(stop ? .039 : .033,.029,.045,stop ? 0xe32618 : 0x26566a);
+      if (!stop) {
+        part(.04,.002,.008,0xfff3d8,.015,0,cap);
+        if (kind==="plus") part(.008,.002,.04,0xfff3d8,.015,0,cap);
+      }
+      sync=()=>{cap.position.y=performance.now()<until ? .033 : .045;};
     } else {
       part(.121,.012,.086,0x090f14,.022,.017);
       const rocker=part(.105,.026,.074,0x50626a,.04,.017);
@@ -109,7 +134,7 @@ export function keyBank(root: T.Group) {
       sync=()=>{
         const on=key.active?.();
         rocker.rotation.x=on ? -.31 : .31;
-        lamp.material.emissive.setHex(on ? 0x51ebac : 0);
+        lamp.material.emissive.setHex(on ? 0x51ebac : key.disabled?.() ? 0xff8c19 : 0);
       };
     }
     draws.push(()=>{
@@ -169,7 +194,7 @@ export function keyBank(root: T.Group) {
       map.needsUpdate = true;
     });
   }
-  return {add, dashSwitch, keys, update(target?:T.Object3D) {
+  return {add, panelControl, keys, update(target?:T.Object3D) {
     focus = target;
     for (const draw of draws) draw();
   }};

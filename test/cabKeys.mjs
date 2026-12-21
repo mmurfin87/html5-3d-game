@@ -357,7 +357,11 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   walker.p.x=-1.45;
   click(-2.31,-8.971);
   assert.equal(j.autopilot,false);
-  click(-2,-9.395);
+  armed=true;
+  click(-2,-9.395,.79,["pointermove"]);
+  ui.update(false);
+  assert.ok(ui.useFocusedControl());
+  armed=false;
   assert.ok(j.stepsRequestedUp);
   j.stairLift=1;
   click(-2.31,-8.971);
@@ -366,6 +370,15 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   assert.equal(j.autopilot,false);
   click(-2.288,-9.395);
   assert.equal(j.cruise,4.9);
+  aim=armed=true;
+  camera.position.set(-1.55,1.55,-8.2);
+  click(-1.712,-9.395,.79,["pointermove"]);
+  ui.update(false);
+  assert.ok(ui.useFocusedControl());
+  assert.equal(j.cruise,5);
+  aim=armed=false;
+  camera.position.set(-1.5,5.081,-6.3035);
+  camera.lookAt(-1.5,.44,-8.42);
   walker.p.x=-1;
   click(-1.115);
   assert.equal(door.mode,"Locked");

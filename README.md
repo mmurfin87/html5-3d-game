@@ -87,7 +87,7 @@ Each sliding door has a rotating brass thumbturn on the frame. A small window in
 Click or tap the raised cockpit keys from close by in top-down or first-person view. With mouse look active, aim the white dot and click. Press Esc for a free cursor. Click an instrument screen for the full popup. Green keys indicate active settings and gray keys are unavailable.
 
 - On the right console, use ◀ and ▶ to select a door. **LOCK** secures it. **AUTO** unlocks it and restores proximity operation. **OPEN** switches an unlocked door to manual operation, then **CLOSE** shuts it. The display shows the actual door position. **ARRAY** controls solar deployment.
-- On the center console, raise **STEPS** before engaging **PILOT** on a road. Use **SPD −/+** to adjust cruise speed and **STOP** for an emergency stop. Drag the joystick with a free cursor.
+- On the center console, raise **STEPS** before engaging **PILOT** on a road. Green rocker lights indicate an active request and amber indicates an unavailable control. Use the round **SPD −/+** buttons to adjust cruise speed and **STOP** for an emergency stop. Drag the joystick with a free cursor.
 - On the left console, **LIGHTS** cycles the headlights and **CAB** toggles interior lighting.
 - On the overhead radio, press the large dial to advance channels or the six lower presets for channels 1–6. The red key mutes sound. The left dials raise and lower volume. The smaller right dials adjust squelch and the key between them toggles adaptive squelch.
 

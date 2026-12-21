@@ -379,24 +379,24 @@ export function cabControls(
   bank.add(-.115, .179, .21, .155, door.lock);
   bank.add(.115, .179, .21, .155, door.auto);
   bank.add(.34, .179, .21, .155, door.manual);
-  let dashFocus: ReturnType<typeof reachableKey>;
-  bank.dashSwitch(-.34,"LIGHTS",{station:"dash", label:() => "Headlights · "+view.headlights,
+  let panelFocus: ReturnType<typeof reachableKey>;
+  bank.panelControl(-.34,.208,"LIGHTS",{station:"dash", label:() => "Headlights · "+view.headlights,
     press:cycleHeadlights},()=>view.headlights);
-  bank.dashSwitch(-.115,"CAB",{station:"dash", label:() => "Cab light",
+  bank.panelControl(-.115,.208,"CAB",{station:"dash", label:() => "Cab light",
     active:() => view.cabLight, press:toggleCabLight});
-  bank.add(-.31,.204,.27,.185,{station:"nav", label:() => "PILOT",
+  bank.panelControl(-.31,.204,"PILOT",{station:"nav", label:() => "PILOT",
     disabled:() => !j.stepsUp || !onRoad(j,beatty) || !j.driveOnline,
     active:() => j.autopilot, press:() => { release(); keys.clear(); j.command("nav"); }});
-  bank.add(.31,.204,.27,.185,{station:"nav", label:() => "STOP", danger:true,
-    press:() => { release(); keys.clear(); j.command("stop"); }});
-  bank.add(0,-.22,.29,.107,{station:"nav", label:() => "STEPS",
+  bank.panelControl(.31,.204,"STOP",{station:"nav", label:() => "STOP", danger:true,
+    press:() => { release(); keys.clear(); j.command("stop"); }},"stop");
+  bank.panelControl(0,-.22,"STEPS",{station:"nav", label:() => "STEPS",
     disabled:() => !j.canToggleSteps, active:() => j.stepsRequestedUp, press:() => j.toggleSteps()});
   for (const delta of [-1,1]) {
-    bank.add(.288*delta,-.22,.25,.107,{station:"nav", label:() => delta<0 ? "SPD −" : "SPD +",
+    bank.panelControl(.288*delta,-.22,"SPD",{station:"nav", label:() => delta<0 ? "SPD −" : "SPD +",
       press:() => {
         j.cruise = T.MathUtils.clamp(Math.round(j.cruise*10+delta)/10,.5,5);
         syncCruise();
-      }});
+      }},delta<0 ? "minus" : "plus");
   }
   window.addEventListener("blur", endPan);
   // Project the physical handle so the hit area follows the camera and viewport.
@@ -604,7 +604,7 @@ export function cabControls(
     );
     show("arrays", j.requested ? "Retract arrays" : "Deploy arrays");
   }
-  button.onclick = () => dashFocus ? dashFocus.press() : use();
+  button.onclick = () => panelFocus ? panelFocus.press() : use();
   const sight = document.createElement("div");
   sight.style.cssText = "position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:5px;height:5px;border:1px solid black;border-radius:50%;background:white;pointer-events:none";
   sight.hidden = true;
@@ -714,9 +714,9 @@ export function cabControls(
     get onDeadbolt(){return doorFocus?.bolt;},
     get focusedDoor(){return doorFocus?.item.door;},
     useFocusedControl() {
-      if (dashFocus && (seated || current("dash")) && canInteract() && !overview() &&
+      if (panelFocus && (seated || current(panelFocus.station)) && canInteract() && !overview() &&
           !walker.route && !document.querySelector("dialog[open]")) {
-        dashFocus.press();
+        panelFocus.press();
         return true;
       }
       if (boltDrag) return true;
@@ -745,8 +745,8 @@ export function cabControls(
       doorFocus = boltDrag?.target ?? hardware.target(hit,inReach);
       hardware.focus(doorFocus);
       const key = hit && reachableKey(hit.object);
-      dashFocus = key?.station === "dash" ? key : undefined;
-      bank.update(key && (!weapon || dashFocus) ? hit?.object : undefined);
+      panelFocus = key?.station === "dash" || key?.station === "nav" ? key : undefined;
+      bank.update(key && (!weapon || panelFocus) ? hit?.object : undefined);
       const receiver = !weapon && hit && receiverButton(hit);
       glow.visible = !!receiver;
       if (receiver) {
@@ -768,10 +768,10 @@ export function cabControls(
       button.hidden = !id;
       if (id) {
         const label =
-          (compact ? "" : "E · ") + (dashFocus?.label() ?? targets[id].prompt);
+          (compact ? "" : "E · ") + (panelFocus?.label() ?? targets[id].prompt);
         if (button.textContent !== label) button.textContent = label;
       }
-      return dashFocus ? undefined : id;
+      return panelFocus ? undefined : id;
     },
   };
 }
