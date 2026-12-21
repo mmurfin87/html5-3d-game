@@ -219,5 +219,6 @@ export function highway(scene: T.Scene,cars:CarSurface[],footprints:CarFootprint
       item.z=j.reversed ? -z : z;
     }
     tiles.forEach((g,i)=>g.position.set(0,-4.47,(i-1)*length+tileOffset(distance)));
+    return roadway.quaternion;
   };
 }

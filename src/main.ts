@@ -849,7 +849,7 @@ function render() {
   dogs.visibility(levels);
   rear.top.visible = rear.base.visible &&
     (eyes || outside || rearFlight || (d === 2 && Math.abs(x) > 1.25));
-  road(journey.distance,journey);
+  const roadRotation = road(journey.distance,journey);
   const snowStart=performance.now();
   deposits(weather.snow,journey.extension,(journey.reversed ? -1 : 1)*journey.distance,canopy.visible,levels[0].visible,rear.base.visible,rear.top.visible,stairs.scale.y,frameSeconds);
   stats.snowPrepMs=performance.now()-snowStart;
@@ -998,7 +998,7 @@ function render() {
   // Leave enough room for the treads and both landings in overhead view.
   const focusDistance = overview ? camera.position.length() : guns.active || eyes ? 0 :
     camera.position.distanceTo(actor.position) + (walker.route ? 2 : 0);
-  sky(journey.hour, camera, weather, T.MathUtils.lerp(focusDistance, 1.25, blendSeat));
+  sky(journey.hour, camera, weather, T.MathUtils.lerp(focusDistance, 1.25, blendSeat), roadRotation);
   setText(el("forecast"),weatherAlert() || (weather.strength || weather.local.sight.metres<100 ? weatherReport() : ""));
   cockpit.walls.update(walker.doors,details.visible);
   van.roof.visible = details.visible;

@@ -51,6 +51,7 @@ export function atmosphere(scene: T.Scene) {
     uniforms: {
       lattice: { value: cloudLattice() },
       storm: { value: 0 },
+      clarity: { value: 0 },
       veil: { value: 0 },
       drift: { value: 0 },
       flash: { value: 0 },
@@ -59,7 +60,7 @@ export function atmosphere(scene: T.Scene) {
       orange: { value: 0 },
     },
     vertexShader: `varying vec3 ray;void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying vec3 ray;uniform float light,orange,storm,drift,flash,veil;uniform vec3 horizon;
+    fragmentShader: `varying vec3 ray;uniform float clarity,light,orange,storm,drift,flash,veil;uniform vec3 horizon;
    float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
    uniform sampler2D lattice;
    float cloudNoise(vec2 p){
@@ -84,6 +85,21 @@ export function atmosphere(scene: T.Scene) {
     sky+=vec3(.76,.88,1.)*(1.-light)*(1.-smoothstep(.026,.028,moon)+.15*exp(-moon*17.));
     sky+=orange*vec3(.56,.12,.025)*exp(-h*9.);
     sky=mix(sky, mix(horizon,vec3(.13,.19,.26)*(.25+light)*(.25+.6*n),smoothstep(.0,.22,h)),storm);
+    // Sample a circle so the skyline wraps seamlessly at every heading.
+    // The two ranges share the cloud noise texture but stay fixed to the road.
+    vec2 bearing=d.xz/max(.001,length(d.xz));
+    vec2 q=bearing*4.;
+    float crest=.04+.115*cloudNoise(q)+.034*cloudNoise(q*4.)+.014*cloudNoise(q*17.)+.007*cloudNoise(q*41.);
+    float foothill=.008+.084*cloudNoise(q+31.)+.022*cloudNoise(q*6.+12.);
+    vec2 face=q*(19.+d.y*26.)+vec2(d.y*44.,-d.y*32.);
+    float rock=.52*cloudNoise(face)+.32*cloudNoise(face*2.7)+.16*cloudNoise(face*6.);
+    float edge=max(.0006,fwidth(d.y));
+    vec3 granite=mix(vec3(.09,.12,.19),vec3(.39,.36,.36),rock);
+    vec3 shale=mix(vec3(.15,.105,.11),vec3(.49,.32,.21),rock);
+    vec3 range=mix(horizon,granite*(.08+light),.76);
+    range=mix(range,mix(horizon,shale*(.08+light),.79),1.-smoothstep(foothill-edge,foothill+edge,d.y));
+    float top=max(crest,foothill);
+    sky=mix(sky,range,clarity*smoothstep(-.068,.006,d.y)*(1.-smoothstep(top-edge,top+edge,d.y)));
     sky=mix(sky,horizon,veil);
     sky+=vec3(.29,.37,.52)*flash;
     gl_FragColor=vec4(sky,1.);
@@ -97,7 +113,7 @@ export function atmosphere(scene: T.Scene) {
     day = new T.Color(0xfbe2bb),
     dusk = new T.Color(0xf18d55);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  return (hour: number, camera: T.Camera, w: Weather, focusDistance: number) => {
+  return (hour: number, camera: T.Camera, w: Weather, focusDistance: number, roadRotation: T.Quaternion) => {
     const flash = reduced.matches ? 0 : w.flash ** 3;
     const shade = Math.max(w.strength,w.local.cloud*.82);
     material.uniforms.storm.value = shade;
@@ -116,6 +132,8 @@ export function atmosphere(scene: T.Scene) {
     const tint = type === "Snow" ? 0xe2f1ff : w.local.fog > w.strength ? 0xbbc7cc : 0x394957;
     fog.color.lerp(new T.Color(tint).multiplyScalar(.18+.82*light),
       Math.max(sight.veil, .65*w.strength, w.local.fog));
+    material.uniforms.clarity.value = T.MathUtils.smoothstep(sight.metres,180,950);
+    sky.quaternion.copy(roadRotation);
     sky.position.copy(camera.position);
     material.uniforms.light.value = light;
     material.uniforms.orange.value = orange;

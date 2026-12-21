@@ -79,6 +79,7 @@ export function beattyDrive(scene: T.Scene, obstacles:Obstacles) {
   townStreets(tile);
   const parts = new Parts();
   tile.add(townBuildings(obstacles));
+  const scrub = sceneryRandom();
   const rock = new T.IcosahedronGeometry(1);
   const junction = branch.getPointAt(0);
   for (const side of [-1,1]) {
@@ -87,6 +88,18 @@ export function beattyDrive(scene: T.Scene, obstacles:Obstacles) {
     const count=Math.ceil(mainRoad.getLength()/17);
     for (let i=0; i<count; i++) {
       const pose = frame(mainRoad,i/count);
+      // Leave open sand between groups of sage and dry grass.
+      if (scrub()<.65) {
+        const patch = new T.Vector3(side*(17+scrub()*16),0,0).applyMatrix4(pose);
+        if (clearOfRoads(patch,5)) {
+          for (let k=0;k<7;k++) {
+            const x=patch.x+scrub()*5-2.5, z=patch.z+scrub()*6-3;
+            const r=.19+scrub()**2*.6;
+            parts.box(x,.3*r,z,r,.61*r,.84*r,k%3 ? 0x797849 : 0xab925c,0,rock);
+            parts.box(x+.45*r,.49*r,z,.62*r,.48*r,.57*r,k%3 ? 0x999864 : 0xc2a674,0,rock);
+          }
+        }
+      }
       const post = new T.Vector3(side*14,0,0).applyMatrix4(pose);
       if (i%8<3 || !clearOfRoads(post,.2) || (side<0 && Math.abs(post.z-junction.z)<27)) continue;
       obstacles.add(post.x,post.z,.13);
@@ -118,5 +131,6 @@ export function beattyDrive(scene: T.Scene, obstacles:Obstacles) {
   return (distance: number, j: import("./power.ts").Journey) => {
     viewAt(distance,j.airportRoad,j).decompose(world.position,world.quaternion,world.scale);
     world.position.y = -4.47;
+    return world.quaternion;
   };
 }
