@@ -2,7 +2,7 @@ import { formatSpeed, formatTemp } from "./units.ts";
 import {Anemometer} from "./anemometer.ts";
 import {powerBoard} from "./model.ts";
 import * as T from "three";
-import {Receiver, arc, gates, closeGates, closeRange, edge, range, sweepSeconds} from "./radar.ts";
+import {Receiver, arc, gates, closeGates, closeRange, edge, range, strikeLifetime, sweepSeconds} from "./radar.ts";
 import type {Weather} from "./weather.ts";
 
 const palette=["#0b2530","#136b61","#21b883","#a4cb42","#36588b","#549de4","#7ab9ee","#804185","#eb7aa4","#ff583a"];
@@ -76,6 +76,27 @@ function draw(screen:HTMLCanvasElement, rx:Receiver, road:number, time:number,ve
     c.fillStyle="#fff3bb";
     c.fillText(label,r*36.5-width+2,-7);
   }
+  c.save();
+  c.lineJoin="round";
+  c.lineWidth=4;
+  c.strokeStyle="#100e20";
+  c.fillStyle="#ffdf44";
+  for(const strike of rx.strikes){
+    const x=strike.x*scale,y=(road-strike.y)*scale;
+    if(Math.hypot(x,y)>219) continue;
+    c.globalAlpha=1-.75*(time-strike.time)/strikeLifetime;
+    c.beginPath();
+    c.moveTo(x+2,y-15); c.lineTo(x-10,y+2); c.lineTo(x-2,y+2);
+    c.lineTo(x-6,y+15); c.lineTo(x+10,y-4); c.lineTo(x+2,y-4);
+    c.lineTo(x+9,y-15); c.closePath();
+    c.stroke(); c.fill();
+  }
+  c.restore();
+  c.save();
+  c.textAlign="right";
+  c.fillStyle=rx.online.radio?"#ffdf44":"#ff9776";
+  c.fillText(rx.online.radio?"⚡ "+strikeLifetime+"s":"⚡ OFF",232,-202);
+  c.restore();
   if(rx.rotation){
     const x=rx.rotation.x*scale,y=(road-rx.rotation.y)*scale;
     if(Math.hypot(x,y)<220){

@@ -332,6 +332,8 @@ A scanner outage drops tracks and leaves local sensing intact. Recovery requires
 
 ### Doppler radar
 
+A passive lightning pickup on the radio mast feeds both radar modes independently of the sweep. Yellow bolts mark ground and vehicle contacts for 15 simulation seconds. The game uses simulated contact positions as an idealized location estimate. Cloud flashes stay off the map. A radio outage stops new detections and receiver loss erases the history.
+
 Both radar modes use the same five-second sweep. Sample 50 m gates inside 1.5 km and 250 m gates beyond, preserving the 250 m forecast grid. Wrap a curved band of precipitation around rotating updrafts in the weather field. Measure the ground-relative radial component of wind only where precipitation returns exist. Green is inbound, red outbound. Range selection affects the view only.
 
 Local conditions can trigger a watch. A tornado warning requires opposing radial velocities on consecutive wet bearings at the same range, at most 300 m apart. The gold ring follows the last measured location as the vehicle moves. Lose the warning after six simulation seconds without another qualifying scan or immediately on scanner or receiver failure. Detection indicates rotation, with no direct knowledge of the funnel stage or touchdown.

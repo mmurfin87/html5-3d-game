@@ -38,7 +38,10 @@ function couplet(rays:Spoke[],i:number,previous?:Rotation){
 
 // The antenna only measures the sector currently passing through its beam.
 // Keep each spoke's original position so old echoes follow the road as we move.
+export const strikeLifetime=15;
 export class Receiver {
+  strikes:{x:number;y:number;time:number}[]=[];
+  private seen=new WeakSet<Weather["strike"]>();
   readonly online=instruments();
   private previous=instruments();
   offlineSince?:number;
@@ -65,9 +68,20 @@ export class Receiver {
     const reset=this.population!==weather.cells || d.receiver!==prev.receiver;
     const restart=reset || d.scanner!==prev.scanner;
     if(reset){
+      this.strikes=[];
       this.population=weather.cells;
       this.history=[];
       this.second=-1;
+    }
+    // Passive pickup on the radio mast runs independently of the sweep.
+    // Consume events even during outages so recovery cannot replay them.
+    while(this.strikes.length && time-this.strikes[0].time>=strikeLifetime) this.strikes.shift();
+    for(const bolt of [weather.strike,weather.visibleStrike]){
+      if(this.seen.has(bolt)) continue;
+      this.seen.add(bolt);
+      if(reset || !d.receiver || !d.radio || bolt.time<0 || bolt.target==="Cloud") continue;
+      const {x,y}=bolt;
+      if(Math.hypot(x,y-road)<=range) this.strikes.push({x,y,time});
     }
     if(restart){
       this.forecast=new Outlook();

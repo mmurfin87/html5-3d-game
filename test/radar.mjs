@@ -157,3 +157,28 @@ test("seeded tornado warns from live returns, loses detection on outage and requ
   rx.observe(w,0);
   assert.equal(rx.warning(0),"");
 });
+
+test("mast pickup records contacts once, misses outages and expires old positions",()=>{
+  const w=new Weather(), rx=new Receiver();
+  const observe=()=>rx.observe(w,1800);
+  observe();
+  w.strikeAt(100,-100,1000);
+  observe();
+  observe();
+  assert.deepEqual(rx.strikes,[{x:180,y:1980,time:0}]);
+  w.visibleStrike={...w.strike,target:"Cloud"};
+  observe();
+  rx.online.radio=false;
+  w.strikeAt(10,0,1000);
+  observe();
+  rx.online.radio=true;
+  observe();
+  assert.equal(rx.strikes.length,1);
+  rx.online.scanner=false;
+  w.visibleStrike={...w.strike,x:12};
+  observe();
+  assert.equal(rx.strikes.length,2);
+  w.elapsed=15;
+  observe();
+  assert.equal(rx.strikes.length,0);
+});
