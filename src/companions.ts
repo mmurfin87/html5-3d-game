@@ -1,4 +1,4 @@
-import {pillowAt} from "./lounge.ts";
+import { pillowAt } from "./lounge.ts";
 import * as T from "three";
 import { elevation } from "./model.ts";
 import { mixer } from "./audio.ts";
@@ -64,7 +64,11 @@ function model(i: number) {
   return { body, legs, tail };
 }
 const pct = (x: number) => Math.round(x * 100) + "%";
-export function companions(vehicle: T.Group, walker: Walker, flock:()=>import("./chickens.ts").Flock) {
+export function companions(
+  vehicle: T.Group,
+  walker: Walker,
+  flock: () => import("./chickens.ts").Flock,
+) {
   const player = walker.p,
     pack = new Pack(walker.doors),
     root = new T.Group(),
@@ -75,7 +79,8 @@ export function companions(vehicle: T.Group, walker: Walker, flock:()=>import(".
   const toggle = document.getElementById("pets")!;
   const toast = document.getElementById("petNotice")!;
   const readout = document.getElementById("petReadout")!;
-  const exportButton = document.querySelector<HTMLButtonElement>("#exportBehavior")!;
+  const exportButton =
+    document.querySelector<HTMLButtonElement>("#exportBehavior")!;
   const status = document.getElementById("exportStatus")!;
   const report = document.querySelector<HTMLTextAreaElement>("#behaviorText")!;
   report.onkeydown = (event) => event.stopPropagation();
@@ -88,7 +93,8 @@ export function companions(vehicle: T.Group, walker: Walker, flock:()=>import(".
       await navigator.clipboard.writeText(text);
       status.textContent = "Dog and chicken behavior copied.";
     } catch {
-      status.textContent = "Clipboard unavailable. Copy the selected report below.";
+      status.textContent =
+        "Clipboard unavailable. Copy the selected report below.";
       report.hidden = false;
       report.value = text;
       report.focus();
@@ -107,6 +113,15 @@ export function companions(vehicle: T.Group, walker: Walker, flock:()=>import(".
     until = 0,
     refresh = 0,
     last: Strike | undefined;
+  pack.dispute = (i, j, kind) => {
+    mixer?.bark(i);
+    toast.textContent =
+      pack.dogs[i].name +
+      (kind === "Scuffle" ? " scuffles with " : " warns off ") +
+      pack.dogs[j].name;
+    toast.hidden = false;
+    until = pack.time + 3;
+  };
   pack.alert = (i, deck) => {
     mixer?.bark(i);
     toast.textContent =
@@ -217,7 +232,11 @@ export function companions(vehicle: T.Group, walker: Walker, flock:()=>import(".
       d.deck === -1 ? "Engineering" : (decks[d.deck] ?? "Stairs");
     const target = t.target === "Player" ? "you" : t.target;
     const activity = {
-      Rest: t.arrived ? (pillowAt(d)?"Napping on a pillow":"Resting") : "Looking for a resting spot",
+      Rest: t.arrived
+        ? pillowAt(d)
+          ? "Napping on a pillow"
+          : "Resting"
+        : "Looking for a resting spot",
       Wander: "Exploring the ship",
       Approach: "Walking over to " + target,
       Follow: "Following " + target,
@@ -230,9 +249,12 @@ export function companions(vehicle: T.Group, walker: Walker, flock:()=>import(".
       Retreat: t.defending ? "Backing away from a zombie" : "Moving to safety",
       Attack: "Defending against a zombie",
     }[t.action];
-    field("Activity").textContent = t.waiting
-      ? "Waiting for a clear route"
-      : activity;
+    field("Activity").textContent =
+      pack.time < t.displayUntil
+        ? t.display
+        : t.waiting
+          ? "Waiting for a clear route"
+          : activity;
     field("Activity").classList.toggle("alert", t.defending || t.waiting);
     field("Nearby").textContent = t.noticed.length
       ? "Nearby · " + t.noticed.map(who).join(", ")
@@ -270,7 +292,9 @@ export function companions(vehicle: T.Group, walker: Walker, flock:()=>import(".
               : h.action + " · " + who(h.target),
         pct(h.before) + " → " + pct(h.after),
       ]);
+    const territory = pack.territory(i);
     rows("Learning", [
+      ["Home turf", territory ? spot(territory.tile) : "Still settling in"],
       ...(history.length ? history : [["No experiences recorded yet"]]),
       [
         "Favorite spot",
@@ -317,8 +341,13 @@ export function companions(vehicle: T.Group, walker: Walker, flock:()=>import(".
       body.visible = !!d;
       if (!d) return;
       const scale = [1, 0.78, 0.92][i],
-        rest = t.action === "Rest" && t.arrived > 0;
-      body.position.set(d.x, elevation(pack.height(i)) + (pillowAt(d) ? .165 : .025), d.z);
+        dispute = pack.time < t.displayUntil,
+        rest = !dispute && t.action === "Rest" && t.arrived > 0;
+      body.position.set(
+        d.x,
+        elevation(pack.height(i)) + (pillowAt(d) ? 0.165 : 0.025),
+        d.z,
+      );
       if (t.moving && t.waypoint)
         body.rotation.y = Math.atan2(t.waypoint.x - d.x, t.waypoint.z - d.z);
       const bite = Math.sin(
@@ -332,6 +361,15 @@ export function companions(vehicle: T.Group, walker: Walker, flock:()=>import(".
         body.translateZ(0.19 * bite);
       }
       body.rotation.x = 0.16 * bite - 0.13 * bark;
+      if (dispute) {
+        const hop = Math.abs(Math.sin((t.displayUntil - pack.time) * 8));
+        body.rotation.y = t.facing;
+        body.rotation.x = -0.14 * hop;
+        if (t.display === "Scuffle") {
+          body.translateZ(0.14 * hop);
+          body.position.y += 0.1 * hop;
+        }
+      }
       body.scale.y =
         scale * ((rest ? 0.55 : 1) + 0.018 * Math.sin(3 * pack.time + i));
       legs.forEach(

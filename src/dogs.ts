@@ -1,3 +1,5 @@
+import { names as birdNames } from "./chickens.ts";
+import { adjust, journal, record, validJournal } from "./experiences.ts";
 import { fitsFloor, type Position } from "./ship.ts";
 import { keepSleeping, restScore } from "./rest.ts";
 import { CabDoors } from "./doors.ts";
@@ -48,8 +50,15 @@ type Place = {
   safety: number;
   comfort: number;
   lastVisited: number;
+  naps?: number;
+  lastNap?: number;
 };
-type Bond = { familiarity: number; trust: number; affection: number };
+type Bond = {
+  nextVisit?: number;
+  familiarity: number;
+  trust: number;
+  affection: number;
+};
 type Value = { reward: number; count: number };
 type Entry = { action: string; target: string; before: number; after: number };
 function create(i: number, p: Position) {
@@ -72,6 +81,7 @@ function create(i: number, p: Position) {
       Gunfire: { danger: 0.95, count: 0 },
       Call: { danger: 0, count: 0 },
     },
+    journal: journal(),
     evidence: { brave: 0, company: 0 },
     history: [] as Entry[],
   };
@@ -83,10 +93,17 @@ function observations() {
     deckSeconds: {} as Record<string, number>,
     sleepSecondsByTile: {} as Record<string, number>,
     closeSeconds: {} as Record<string, number>,
-    barks: 0, bites: 0, pets: 0,
+    barks: 0,
+    bites: 0,
+    pets: 0,
     recentDecisions: [] as {
-      time: number; tile: string; action: Action; target: string;
-      energy: number; fear: number; topScores: Choice[];
+      time: number;
+      tile: string;
+      action: Action;
+      target: string;
+      energy: number;
+      fear: number;
+      topScores: Choice[];
     }[],
   };
 }
@@ -113,6 +130,13 @@ function task() {
     shot: null as Position | null,
     signal: "" as Sound | "",
     quiet: { Thunder: 0, Gunfire: 0, Call: 0 },
+    contact: {} as Record<string, number>,
+    truce: 0,
+    display: "",
+    displayUntil: 0,
+    avoid: "",
+    avoidUntil: 0,
+    scares: { Thunder: 0, Gunfire: 0, Call: 0 },
     noticed: [] as string[],
   };
 }
@@ -158,6 +182,7 @@ export class Pack {
   doors: CabDoors;
   boarders: Boarder[] = [];
   lastAlert = -Infinity;
+  dispute?: (i: number, j: number, kind: string) => void;
   alert?: (i: number, deck: number) => void;
   constructor(doors = new CabDoors()) {
     this.doors = doors;
@@ -181,6 +206,7 @@ export class Pack {
           if (!d || d.name !== t.name)
             return create(i, spots[i % spots.length]);
           const copy = structuredClone(d);
+          copy.journal ??= journal();
           copy.deck ??= 0;
           const from = this.map.cells.get(copy.anchor);
           const to = this.map.cells.get(copy.transit);
@@ -202,18 +228,216 @@ export class Pack {
         })
       : [];
   }
+  territory(i: number) {
+    const d = this.dogs[i];
+    let best = "",
+      strength = 0;
+    for (const [id, l] of Object.entries(d.places)) {
+      if (!l.naps || l.naps < 2 || !this.map.cells.has(id)) continue;
+      const score =
+        l.comfort *
+        Math.min(1, l.naps / 4) *
+        Math.exp(-(this.time - (l.lastNap ?? 0)) / 480);
+      if (score > strength) {
+        best = id;
+        strength = score;
+      }
+    }
+    return strength >= 0.25 ? { tile: best, strength } : undefined;
+  }
+  experience(
+    i: number,
+    other: string,
+    kind: string,
+    quality: number,
+    courage: number,
+    reason = "",
+  ) {
+    const d = this.dogs[i],
+      b = bond(d, other);
+    const affection = b.affection,
+      trust = b.trust;
+    b.affection = adjust(affection, quality);
+    b.trust = adjust(trust, quality * 0.75);
+    d.evidence.company += quality * 16;
+    d.evidence.brave += courage;
+    remember(d, kind, other, affection, b.affection);
+    record(d.journal, {
+      time: this.time,
+      actor: d.name,
+      kind,
+      other,
+      reason,
+      at: d.anchor,
+      changes: { affection: [affection, b.affection], trust: [trust, b.trust] },
+    });
+  }
+  // Evaluate both perspectives before the dogs move. A dispute locks both participants.
+  interactions(player: Position) {
+    const companions = [...this.dogs, { ...player, name: "Player" }];
+    this.dogs.forEach((d, i) => {
+      const t = this.tasks[i];
+      const nap = t.action === "Rest" && t.arrived > 0;
+      for (const [j, a] of companions.entries()) {
+        if (i === j) continue;
+        const u = this.tasks[j];
+        const close =
+          d.deck === a.deck &&
+          distance(d, a) < 1.35 &&
+          !this.doors.blocksSkitter(d, a, 0.15, d.deck);
+        if (!close) {
+          t.contact[a.name] = 0;
+          continue;
+        }
+        t.contact[a.name] = (t.contact[a.name] ?? 0) + 0.25;
+        if (
+          t.defending ||
+          u?.defending ||
+          this.boarders.length ||
+          d.transit ||
+          !Number.isInteger(d.deck)
+        )
+          continue;
+        const b = bond(d, a.name);
+        const duration = t.contact[a.name];
+        const together = u?.action === "Rest" && u.arrived > 0;
+        const visiting =
+          u?.target === d.name ||
+          (u?.action === "Rest" && u.goal === this.map.cells.get(d.anchor));
+        if (
+          u &&
+          nap &&
+          !together &&
+          duration >= 0.75 &&
+          this.time >= t.truce &&
+          this.time >= u.truce &&
+          (visiting || distance(d, a) < 0.7) &&
+          u.target !== "Call" &&
+          u.target !== "Player" &&
+          !u.waypoint
+        ) {
+          const home = this.territory(i);
+          const guarding = home?.tile === d.anchor;
+          const trusted = b.trust > 0.72;
+          if (
+            !trusted &&
+            (guarding || d.social < 0.22) &&
+            !t.signal &&
+            !u.signal
+          ) {
+            const clash =
+              (guarding || b.affection < 0.455) &&
+              this.personality(i).confidence > 0.45 &&
+              (b.affection < 0.49 || (home?.strength ?? 0) > 0.57);
+            const kind = clash ? "Scuffle" : "Warning";
+            const reason = guarding ? "Guarding home turf" : "Interrupted rest";
+            this.experience(
+              i,
+              a.name,
+              clash ? "Scuffle" : "Disturbed nap",
+              clash ? -0.18 : -0.06,
+              -0.2,
+              reason,
+            );
+            this.experience(
+              j,
+              d.name,
+              clash ? "Yielded" : "Warned away",
+              clash ? -0.21 : -0.045,
+              clash ? -2 : -0.4,
+              reason,
+            );
+            t.truce = u.truce = this.time + (clash ? 65 : 28);
+            t.display = u.display = kind;
+            t.displayUntil = u.displayUntil = this.time + (clash ? 1.35 : 0.8);
+            t.facing = Math.atan2(a.x - d.x, a.z - d.z);
+            u.facing = t.facing + Math.PI;
+            u.avoid = d.name;
+            u.avoidUntil = this.time + 9;
+            this.dogs[j].fear = Math.max(
+              this.dogs[j].fear,
+              clash ? 0.48 : 0.24,
+            );
+            t.peak = Math.max(t.peak, 0.24);
+            this.dispute?.(i, j, kind);
+            continue;
+          }
+        }
+        if (
+          duration < 1.5 ||
+          this.time < (b.nextVisit ?? 0) ||
+          d.fear > 0.22 ||
+          this.time < t.truce
+        )
+          continue;
+        const outing = t.action === "Wander" && u?.action === "Wander";
+        const welcome =
+          (t.target === a.name || u?.target === d.name) && !nap && !together;
+        if ((nap && together) || outing || welcome) {
+          const crowding =
+            welcome &&
+            duration >= 10 &&
+            d.social < 0.1 &&
+            this.personality(i).sociability < 0.55;
+          const kind = crowding
+            ? "Crowded"
+            : b.affection < 0.45
+              ? "Made peace"
+              : nap
+                ? "Shared nap"
+                : outing
+                  ? "Explored together"
+                  : "Good company";
+          this.experience(
+            i,
+            a.name,
+            kind,
+            crowding
+              ? -0.055
+              : b.affection < 0.45
+                ? 0.09
+                : nap
+                  ? 0.085
+                  : outing
+                    ? 0.06
+                    : 0.035,
+            outing ? 0.35 : 0,
+          );
+          b.nextVisit = this.time + 22;
+        }
+      }
+    });
+  }
   behaviorReport(flock?: import("./chickens.ts").Flock) {
-    return JSON.stringify({
-      format: "homeship-dogs-v1", flock, day: this.day, timeSeconds: this.time,
-      recordingStartSeconds: this.recordingStart,
-      tileKey: "[deck:]x,z (omitted deck is 0)",
-      pillows: [...this.map.beds].map(key),
-      boarders: this.boarders.length,
-      dogs: this.dogs.map((d, i) => ({
-        innate: traits[i], personality: this.personality(i),
-        state: d, task: this.tasks[i], session: this.stats[i],
-      })),
-    }, (_, v) => typeof v === "number" ? Math.round(v * 10000) / 10000 : v);
+    return JSON.stringify(
+      {
+        format: "homeship-animals-v2",
+        birdNames,
+        limits: {
+          dogExperiences: 24,
+          flockExperiences: 48,
+          decisionsPerDog: 12,
+        },
+        journalTime:
+          "seconds on pack or flock clock, oldest first; changes are [before, after]",
+        flock,
+        day: this.day,
+        timeSeconds: this.time,
+        recordingStartSeconds: this.recordingStart,
+        tileKey: "[deck:]x,z (omitted deck is 0)",
+        pillows: [...this.map.beds].map(key),
+        boarders: this.boarders.length,
+        dogs: this.dogs.map((d, i) => ({
+          innate: traits[i],
+          personality: this.personality(i),
+          territory: this.territory(i),
+          state: d,
+          task: this.tasks[i],
+          session: this.stats[i],
+        })),
+      },
+      (_, v) => (typeof v === "number" ? Math.round(v * 10000) / 10000 : v),
+    );
   }
   save() {
     return structuredClone({ dogs: this.dogs, time: this.time, day: this.day });
@@ -244,6 +468,7 @@ export class Pack {
                 (1.2 - p.confidence * 0.5) *
                 d.sounds[s].danger,
           );
+        t.scares[s] = d.fear;
         if (s === "Gunfire")
           t.shot = source
             ? nearest(this.map.spots, { ...source, deck: source.deck ?? 0 })
@@ -267,13 +492,17 @@ export class Pack {
     )
       return;
     t.pet = true;
-    const b = bond(d, "Player"),
-      before = b.affection;
-    b.affection += 0.2 * (1 - b.affection);
-    b.trust += 0.15 * (1 - b.trust);
+    const scared = d.fear > 0.25;
+    this.experience(
+      i,
+      "Player",
+      scared ? "Comforted" : "Pet",
+      scared ? 0.26 : 0.2,
+      scared ? 2 : 0.15,
+    );
     d.social *= 0.5;
     d.fear *= 0.6;
-    remember(d, "Pet", "Player", before, b.affection);
+
     if (t.target === "Player" || t.target === "Call")
       reinforce(d, t.action, t.target, 1);
     this.stats[i].pets++;
@@ -290,12 +519,23 @@ export class Pack {
       loc.comfort +=
         0.2 *
         (clamp(
-          0.65 + (this.map.beds.has(spot) ? 0.2 : 0) +
+          0.65 +
+            (this.map.beds.has(spot) ? 0.2 : 0) +
             0.25 * Number(t.pet) +
-            0.1 * Number(t.noticed.length > 0) -
+            0.1 *
+              Number(
+                t.noticed.some(
+                  (n) =>
+                    (d.bonds[n]?.trust ?? 0) > 0.65 && (t.contact[n] ?? 0) > 1,
+                ),
+              ) -
             t.peak,
         ) -
           before);
+      if (t.arrived >= 3 && t.peak < 0.35) {
+        loc.naps = (loc.naps ?? 0) + 1;
+        loc.lastNap = this.time;
+      }
       remember(d, "Rest", t.target, before, loc.comfort);
     } else if (!interrupted) {
       if (t.action === "Wander" || t.action === "Investigate") {
@@ -336,18 +576,37 @@ export class Pack {
       }
       this.boarders = aboard;
     }
+    if (sample) this.interactions(player);
     const actors = [{ ...player, name: "Player" }, ...this.dogs];
     this.dogs.forEach((d, i) => {
       if (day !== this.day) {
         const e = d.evidence;
-        d.confidence = Math.min(
-          0.3,
-          d.confidence + 0.005 * Math.tanh(e.brave / 4),
+        const before = this.personality(i);
+        d.confidence = Math.max(
+          -0.3,
+          Math.min(0.3, d.confidence * 0.97 + 0.012 * Math.tanh(e.brave / 4)),
         );
-        d.sociability = Math.min(
-          0.3,
-          d.sociability + 0.005 * Math.tanh(e.company / 10),
+        d.sociability = Math.max(
+          -0.3,
+          Math.min(
+            0.3,
+            d.sociability * 0.97 + 0.012 * Math.tanh(e.company / 4),
+          ),
         );
+        const after = this.personality(i);
+        record(d.journal, {
+          time: this.time,
+          actor: d.name,
+          kind: "Daily learning",
+          other: "",
+          at: d.anchor,
+          changes: {
+            confidence: [before.confidence, after.confidence],
+            sociability: [before.sociability, after.sociability],
+            courageEvidence: [e.brave, 0],
+            socialEvidence: [e.company, 0],
+          },
+        });
         e.brave = e.company = 0;
       }
       const t = this.tasks[i];
@@ -358,8 +617,13 @@ export class Pack {
         if (t.target && (t.age === 0 || previous !== t.action)) {
           const log = this.stats[i].recentDecisions;
           log.push({
-            time: this.time, tile: d.anchor, action: t.action, target: t.target,
-            energy: d.energy, fear: d.fear, topScores: t.choices.slice(0, 3),
+            time: this.time,
+            tile: d.anchor,
+            action: t.action,
+            target: t.target,
+            energy: d.energy,
+            fear: d.fear,
+            topScores: t.choices.slice(0, 3),
           });
           if (log.length > 12) log.shift();
         }
@@ -444,7 +708,13 @@ export class Pack {
       }
     }
     // A single intruder draws out Scout. A crowd or a recent scare can change that choice.
-    const attack = p.confidence + 0.12 * p.activity;
+    const territory = this.territory(i);
+    const center = territory && this.map.cells.get(territory.tile);
+    const homeBonus =
+      territory && center && enemy && distance(center, enemy) < 2.5
+        ? 0.14 * territory.strength
+        : 0;
+    const attack = p.confidence + 0.12 * p.activity + homeBonus;
     const retreat =
       0.33 +
       0.42 * p.sensitivity +
@@ -509,7 +779,20 @@ export class Pack {
         t.lastBite = this.time;
         this.stats[i].bites++;
         defense.bite(enemy);
-        if (enemy.delay) d.evidence.brave++;
+        if (enemy.delay) {
+          d.evidence.brave++;
+          this.dogs.forEach((ally, j) => {
+            if (
+              j !== i &&
+              ally.deck === d.deck &&
+              distance(d, ally) < 4 &&
+              ally.fear > 0.15
+            ) {
+              this.experience(j, d.name, "Protected", 0.16, 1);
+              ally.fear *= 0.55;
+            }
+          });
+        }
       }
       return true;
     }
@@ -532,7 +815,10 @@ export class Pack {
     const here = this.map.cells.get(d.anchor)!,
       home = nearest(spots, d),
       loc = place(d, key(home));
-    const travel = {speed: walkingSpeed(p.activity), seconds: new Map<Position, number>()};
+    const travel = {
+      speed: walkingSpeed(p.activity),
+      seconds: new Map<Position, number>(),
+    };
     const hops = this.map.routes(here, false, travel);
     const tracking =
       t.target === "Call" ||
@@ -555,16 +841,27 @@ export class Pack {
     );
     t.noticed = near.map((a) => a.name);
     const friends = near.filter((a) => distance(a, d) < 1.5);
-    const resting = t.action === "Rest" && t.arrived > 0;
+    const resting =
+      t.action === "Rest" && t.arrived > 0 && t.displayUntil <= this.time;
     const stats = this.stats[i];
-    countSample(stats.activitySeconds, !t.target ? "Idle" : t.waiting ? "Blocked" :
-      t.action === "Rest" && !resting ? "Going to rest" : t.action);
+    countSample(
+      stats.activitySeconds,
+      t.displayUntil > this.time
+        ? t.display
+        : !t.target
+          ? "Idle"
+          : t.waiting
+            ? "Blocked"
+            : t.action === "Rest" && !resting
+              ? "Going to rest"
+              : t.action,
+    );
     countSample(stats.deckSeconds, String(d.deck));
     if (resting) countSample(stats.sleepSecondsByTile, d.anchor);
     for (const a of friends) countSample(stats.closeSeconds, a.name);
-    const drainPerSecond = .016 * (1.3 - p.activity);
-    d.energy = clamp(d.energy + (resting ? .016 : -.25 * drainPerSecond));
-    const needs = {energy:d.energy, drainPerSecond};
+    const drainPerSecond = 0.016 * (1.3 - p.activity);
+    d.energy = clamp(d.energy + (resting ? 0.016 : -0.25 * drainPerSecond));
+    const needs = { energy: d.energy, drainPerSecond };
     d.social = clamp(
       d.social + (friends.length ? -0.017 : 0.007 * p.sociability),
     );
@@ -576,26 +873,40 @@ export class Pack {
     for (const a of friends) {
       const b = bond(d, a.name);
       b.familiarity += 0.006 * (1 - b.familiarity);
-      if (d.fear < 0.2) {
-        b.trust += 0.002 * (1 - b.trust);
-        b.affection += 0.002 * (1 - b.affection);
-        d.evidence.company += 0.025 * (1 - b.familiarity);
-      }
     }
     for (const s of Object.keys(t.quiet) as Sound[]) {
       if (t.quiet[s] > 0 && (t.quiet[s] -= 0.25) <= 0) {
         const sound = d.sounds[s],
           before = sound.danger;
         sound.count++;
-        sound.danger *= 0.88;
-        if (s !== "Call") remember(d, "Habituate", s, before, sound.danger);
+        if (s !== "Call") {
+          const scare = t.scares[s];
+          sound.danger *= 0.84 + 0.15 * scare;
+          d.evidence.brave += 0.4 - 3 * scare;
+          remember(d, "Habituate", s, before, sound.danger);
+          record(d.journal, {
+            time: this.time,
+            actor: d.name,
+            kind: "Habituate",
+            other: s,
+            at: d.anchor,
+            changes: { danger: [before, sound.danger], fear: [scare, d.fear] },
+          });
+        }
       }
     }
-    if (defense && this.defend(i, hops, defense)) return;
+    if (defense && this.defend(i, hops, defense)) {
+      t.displayUntil = t.avoidUntil = 0;
+      return;
+    }
     if (t.defending) {
       t.defending = false;
       t.target = "";
     }
+    if (t.signal) t.displayUntil = t.avoidUntil = 0;
+    if (t.displayUntil > this.time) return;
+    const yielding =
+      t.avoidUntil > this.time && t.signal !== "Call" && t.target !== "Call";
     const targets = new Map<string, Position>(spots.map((n) => [key(n), n]));
     for (const a of near) targets.set(a.name, a);
     if (onDeck) {
@@ -623,13 +934,18 @@ export class Pack {
     )
       t.arrived += 0.25;
     const interrupted =
-      !old || t.signal === "Call" || (!!t.signal && !tracking);
+      !old ||
+      (yielding && t.action !== "Retreat") ||
+      t.signal === "Call" ||
+      (!!t.signal && !tracking);
     if (tracking && t.signal !== "Call") t.signal = "";
     // Time spent getting to bed does not count against sleep. Calls and
     // sounds still trigger a decision, and defense takes priority above.
-    const finished = t.action === "Rest" && t.arrived > 0
-      ? !keepSleeping(needs, t.arrived - .25, 3, .95)
-      : (!tracking && t.age > 28) || t.arrived > (t.action === "Follow" ? 6 : 2.5);
+    const finished =
+      t.action === "Rest" && t.arrived > 0
+        ? !keepSleeping(needs, t.arrived - 0.25, 3, 0.95)
+        : (!tracking && t.age > 28) ||
+          t.arrived > (t.action === "Follow" ? 6 : 2.5);
     if (interrupted || finished) {
       this.finish(i, interrupted);
       const choices: Choice[] = [];
@@ -644,15 +960,42 @@ export class Pack {
             (action === t.action && target === t.target ? 0.18 : 0),
         });
       }
+      const owner = yielding
+        ? this.dogs.find((a) => a.name === t.avoid)
+        : undefined;
+      const homeTerritory = this.territory(i);
+      const rivals = this.dogs.map((_, j) =>
+        j === i ? undefined : this.territory(j),
+      );
       for (const n of spots) {
         if (!hops.has(n)) continue;
         const id = key(n),
           l = place(d, id),
           occupied = busy(n) ? 1 : 0,
           cost = 0.018 * distance(d, n) + occupied;
-        const suitability = .45 * l.comfort + .12 * (l.safety - .5) +
-          .06 * l.familiarity + (this.map.beds.has(n) ? .22 : 0) - occupied;
-        offer("Rest", id, restScore(needs, suitability, travel.seconds.get(n)!));
+        const suitability =
+          0.45 * l.comfort +
+          0.12 * (l.safety - 0.5) +
+          0.06 * l.familiarity +
+          (this.map.beds.has(n) ? 0.22 : 0) -
+          occupied;
+        const claim =
+          homeTerritory?.tile === id ? 0.12 * homeTerritory.strength : 0;
+        const guarded = rivals.some(
+          (r, j) =>
+            r?.tile === id &&
+            distance(this.dogs[j], n) < 1.35 &&
+            bond(d, this.dogs[j].name).trust < 0.7,
+        );
+        offer(
+          "Rest",
+          id,
+          restScore(
+            needs,
+            suitability + claim - (guarded ? 0.22 : 0),
+            travel.seconds.get(n)!,
+          ),
+        );
         offer(
           "Wander",
           id,
@@ -670,12 +1013,22 @@ export class Pack {
         offer(
           "Retreat",
           id,
-          2 * d.fear + 0.4 * l.safety - cost - 0.3 + separation,
+          (owner && distance(d, owner) < 1.6
+            ? 2.5 +
+              0.22 * Math.min(3, distance(n, owner)) -
+              0.06 * travel.seconds.get(n)!
+            : 0) +
+            2 * d.fear +
+            0.4 * l.safety -
+            cost -
+            0.3 +
+            separation,
         );
       }
       for (const a of near) {
         const b = bond(d, a.name),
           prev = this.previous[actors.indexOf(a)];
+        if (yielding && a.name === t.avoid) continue;
         const appeal =
           d.social * 0.65 +
           0.38 * p.sociability +
@@ -777,16 +1130,12 @@ export function validPack(save: ReturnType<Pack["save"]>) {
             d.deck <= 3 &&
             typeof d.anchor === "string" &&
             typeof d.transit === "string")) &&
-        [
-          d.confidence,
-          d.sociability,
-          d.fear,
-          d.energy,
-          d.social,
-          d.explore,
-        ].every(unit) &&
-        count(d.evidence?.brave) &&
-        count(d.evidence?.company) &&
+        [d.fear, d.energy, d.social, d.explore].every(unit) &&
+        [d.confidence, d.sociability].every(
+          (x) => Number.isFinite(x) && Math.abs(x) <= 0.3,
+        ) &&
+        [d.evidence?.brave, d.evidence?.company].every(Number.isFinite) &&
+        (d.journal === undefined || validJournal(d.journal)) &&
         (["Call", "Thunder", "Gunfire"] as Sound[]).every(
           (s) => unit(d.sounds?.[s]?.danger) && count(d.sounds[s].count),
         ) &&
@@ -796,11 +1145,17 @@ export function validPack(save: ReturnType<Pack["save"]>) {
             unit(l?.safety) &&
             unit(l.comfort) &&
             unit(l.familiarity) &&
-            Number.isFinite(l.lastVisited),
+            Number.isFinite(l.lastVisited) &&
+            (l.naps === undefined || count(l.naps)) &&
+            (l.lastNap === undefined || count(l.lastNap)),
         ) &&
         d.bonds &&
         Object.values(d.bonds).every(
-          (b) => unit(b?.affection) && unit(b.trust) && unit(b.familiarity),
+          (b) =>
+            unit(b?.affection) &&
+            unit(b.trust) &&
+            unit(b.familiarity) &&
+            (b.nextVisit === undefined || count(b.nextVisit)),
         ) &&
         d.values &&
         Object.values(d.values).every(

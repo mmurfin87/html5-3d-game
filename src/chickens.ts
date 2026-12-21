@@ -1,3 +1,4 @@
+import { adjust, journal, record, validJournal } from "./experiences.ts";
 import { keepSleeping, restScore } from "./rest.ts";
 import { pens, type Run } from "./pen.ts";
 
@@ -44,6 +45,12 @@ function bird(id: number, social: number, bold: number, mother = -1) {
     timer: 0,
     affinity: names.map(() => 0),
     encounters: 0,
+    innate: { social, bold },
+    nextBond: names.map(() => 0),
+    truce: 0,
+    fightUntil: 0,
+    opponent: -1,
+    activities: {} as Record<string, number>,
   };
 }
 type Bird = ReturnType<typeof bird>;
@@ -65,6 +72,15 @@ export function settle(f: Flock, run: Run) {
 export function newFlock() {
   return {
     birds: [bird(0, 0.95, 0.25), bird(1, 0.55, 0.95), bird(2, 0.08, 0.3)],
+    journal: journal(),
+    sounds: {} as Record<string, number>,
+    recentSounds: [] as {
+      time: number;
+      kind: FlockSound;
+      deck: number;
+      x: number;
+      z: number;
+    }[],
     seed: 2751,
     untilLay: 24,
     hen: -1,
@@ -73,6 +89,68 @@ export function newFlock() {
   };
 }
 export type Flock = ReturnType<typeof newFlock>;
+// Older saves have only the two innate traits and directional affinities.
+export function upgradeFlock(f: Flock) {
+  f.journal ??= journal();
+  f.sounds ??= {};
+  f.recentSounds ??= [];
+  for (const b of f.birds) {
+    b.innate ??= { social: b.social, bold: b.bold };
+    b.nextBond ??= names.map(() => 0);
+    b.truce ??= 0;
+    b.fightUntil ??= 0;
+    b.opponent ??= -1;
+    b.activities ??= {};
+  }
+}
+function experience(
+  f: Flock,
+  b: Bird,
+  other: Bird | undefined,
+  kind: string,
+  quality: number,
+  courage: number,
+) {
+  const social = b.social,
+    bold = b.bold;
+  const changes: Record<string, [number, number]> = {};
+  if (other) {
+    const before = b.affinity[other.id];
+    b.affinity[other.id] = adjust(before, quality, -1, 1);
+    changes.affinity = [before, b.affinity[other.id]];
+    b.nextBond[other.id] = f.elapsed + 15;
+  }
+  b.social = clamp(
+    adjust(
+      social,
+      quality * 0.4,
+      clamp(b.innate.social - 0.24),
+      clamp(b.innate.social + 0.24),
+    ),
+  );
+  b.bold = clamp(
+    adjust(
+      bold,
+      courage,
+      clamp(b.innate.bold - 0.24),
+      clamp(b.innate.bold + 0.24),
+    ),
+  );
+  changes.social = [social, b.social];
+  changes.bold = [bold, b.bold];
+  record(
+    f.journal,
+    {
+      actor: names[b.id],
+      kind,
+      other: other ? names[other.id] : "",
+      time: f.elapsed,
+      at: Math.round(b.x) + "," + Math.round(b.z),
+      changes,
+    },
+    48,
+  );
+}
 function random(f: Flock) {
   f.seed = (Math.imul(1664525, f.seed) + 1013904223) >>> 0;
   return f.seed / 4294967296;
@@ -90,6 +168,8 @@ export function startle(f: Flock, run: Run, source: Point, sound: Sound) {
   const refuge = run.cells.reduce((a, b) =>
     distance(a, source) > distance(b, source) ? a : b,
   );
+  if (nearest.fightUntil > f.elapsed) return;
+  experience(f, nearest, undefined, "Startled", 0, -0.04);
   start(nearest, "Fleeing", refuge, 1.5);
   sound("squawk", nearest);
 }
@@ -121,7 +201,8 @@ function choose(f: Flock, b: Bird, night: boolean, run: Run, sound?: Sound) {
     (a) => a !== b && a.id !== f.hen && a.action !== "Sleeping",
   );
   const appeal = (a: Bird) =>
-    b.affinity[a.id] +
+    0.55 * b.affinity[a.id] -
+    (b.nextBond[a.id] > f.elapsed ? 0.28 : 0) +
     (chick && b.mother === a.id ? 2 : 0) -
     distance(b, a) * 0.25;
   const friend = others.sort((a, c) => appeal(c) - appeal(a))[0];
@@ -131,10 +212,18 @@ function choose(f: Flock, b: Bird, night: boolean, run: Run, sound?: Sound) {
       close &&
       !chick &&
       friend.age >= 120 &&
-      b.bold > 0.7 &&
-      random(f) < 0.22 &&
+      f.elapsed >= b.truce &&
+      f.elapsed >= friend.truce &&
+      b.bold > 0.65 &&
+      random(f) < 0.36 - 0.22 * b.affinity[friend.id] &&
       friend.action !== "Fleeing"
     ) {
+      b.truce = friend.truce = f.elapsed + 22;
+      b.opponent = friend.id;
+      friend.opponent = b.id;
+      b.fightUntil = friend.fightUntil = f.elapsed + 1.25;
+      experience(f, b, friend, "Scuffle", -0.075, 0.045);
+      experience(f, friend, b, "Driven away", -0.22, -0.12);
       start(b, "Chasing", friend, 1);
       start(
         friend,
@@ -146,12 +235,37 @@ function choose(f: Flock, b: Bird, night: boolean, run: Run, sound?: Sound) {
         2,
       );
       sound?.("squawk", friend);
-      friend.affinity[b.id] = Math.max(-1, friend.affinity[b.id] - 0.35);
+
       return;
     }
-    if (close) {
-      b.affinity[friend.id] += 0.12 * (1 - b.affinity[friend.id]);
+    if (
+      close &&
+      f.elapsed >= b.nextBond[friend.id] &&
+      friend.action !== "Fleeing" &&
+      friend.action !== "Chasing"
+    ) {
+      const family = chick && b.mother === friend.id;
+      const welcome =
+        friend.social > 0.3 || friend.affinity[b.id] > 0.1 || family;
+      experience(
+        f,
+        b,
+        friend,
+        family ? "Mother nearby" : welcome ? "Shared forage" : "Rebuffed",
+        welcome ? 0.075 : -0.045,
+        welcome ? 0.006 : -0.02,
+      );
       b.encounters++;
+      if (f.elapsed >= friend.nextBond[b.id]) {
+        experience(
+          f,
+          friend,
+          b,
+          family ? "Tended chick" : welcome ? "Shared forage" : "Crowded",
+          welcome ? 0.05 : -0.045,
+          welcome ? 0.004 : 0,
+        );
+      }
     }
     // Choose a free side so multiple followers can gather around one hen.
     const beside = [
@@ -181,11 +295,16 @@ export function stepFlock(
   run = defaultRun,
   sound?: Sound,
 ) {
+  if (!f.journal) upgradeFlock(f);
   const nest = run.nest;
   f.elapsed += dt;
   if (f.hen < 0 && f.birds.length < names.length) {
     f.untilLay = Math.max(0, f.untilLay - dt);
-    if (!night && !f.untilLay) {
+    if (
+      !night &&
+      !f.untilLay &&
+      !f.birds.some((b) => b.fightUntil > f.elapsed)
+    ) {
       const hens = f.birds.filter((b) => b.age >= 120);
       const hen = hens[(f.birds.length - 3) % hens.length];
       f.hen = hen.id;
@@ -194,6 +313,9 @@ export function stepFlock(
   }
   for (const b of f.birds) {
     b.age += dt;
+    const activity = b.fightUntil > f.elapsed ? "Scuffle" : b.action;
+    b.activities[activity] = (b.activities[activity] ?? 0) + dt;
+    if (b.fightUntil > f.elapsed) continue;
     const waypoint = run.waypoint(b, b.goal);
     const d = distance(b, waypoint);
     if (d > 0.001) {
@@ -209,6 +331,7 @@ export function stepFlock(
       continue;
     }
     if (b.id === f.hen) {
+      if (!f.brood) experience(f, b, undefined, "Laid egg", 0, 0);
       b.action = "Brooding";
       b.energy = clamp(b.energy + dt * 0.04);
       f.brood += dt;
@@ -216,12 +339,14 @@ export function stepFlock(
         const inherit = (n: number) => clamp(n + 0.4 * (random(f) - 0.5));
         const chick = bird(
           f.birds.length,
-          inherit(b.social),
-          inherit(b.bold),
+          inherit(b.innate.social),
+          inherit(b.innate.bold),
           b.id,
         );
         Object.assign(chick, nest, { goal: { ...nest } });
         f.birds.push(chick);
+        experience(f, b, chick, "Hatched chick", 0.09, 0.055);
+        experience(f, chick, b, "Hatched", 0.12, 0.02);
         sound?.("crack", nest);
         f.hen = -1;
         f.brood = 0;
@@ -257,10 +382,28 @@ export function stepFlock(
 export function validFlock(f: Flock) {
   const between = (v: number, a = 0, b = Number.MAX_SAFE_INTEGER) =>
     Number.isFinite(v) && v >= a && v <= b;
+  const validTotals = (v: Record<string, number>) =>
+    v !== null &&
+    typeof v === "object" &&
+    !Array.isArray(v) &&
+    Object.values(v).every((n) => between(n));
   const point = (p: Point) =>
     between(p?.x, -4.5, 4.5) && between(p?.z, -7.5, 7.5);
   return (
     Array.isArray(f?.birds) &&
+    (f.journal === undefined || validJournal(f.journal, 48)) &&
+    (f.sounds === undefined || validTotals(f.sounds)) &&
+    (f.recentSounds === undefined ||
+      (Array.isArray(f.recentSounds) &&
+        f.recentSounds.length <= 20 &&
+        f.recentSounds.every(
+          (s) =>
+            between(s?.time) &&
+            between(s.deck, 0, 2) &&
+            Number.isFinite(s.x) &&
+            Number.isFinite(s.z) &&
+            ["crow", "tweet", "crack", "squawk"].includes(s.kind),
+        ))) &&
     between(f.birds.length, 3, names.length) &&
     Number.isInteger(f.seed) &&
     between(f.seed, 0, 4294967295) &&
@@ -281,6 +424,23 @@ export function validFlock(f: Flock) {
         between(b.bold, 0, 1) &&
         between(b.timer, -Number.MAX_SAFE_INTEGER, 4) &&
         between(b.encounters) &&
+        (b.innate === undefined ||
+          (between(b.innate?.social, 0, 1) && between(b.innate?.bold, 0, 1))) &&
+        (b.activities === undefined || validTotals(b.activities)) &&
+        (b.nextBond === undefined ||
+          (Array.isArray(b.nextBond) &&
+            b.nextBond.length === names.length &&
+            b.nextBond.every((n) => between(n)))) &&
+        (b.fightUntil === undefined || between(b.fightUntil)) &&
+        (b.truce === undefined || between(b.truce)) &&
+        (b.opponent === undefined ||
+          (Number.isInteger(b.opponent) &&
+            between(b.opponent, -1, f.birds.length - 1))) &&
+        (!(b.fightUntil > f.elapsed) ||
+          (b.opponent >= 0 &&
+            b.opponent !== i &&
+            f.birds[b.opponent]?.opponent === i &&
+            f.birds[b.opponent].fightUntil === b.fightUntil)) &&
         Number.isInteger(b.mother) &&
         (i < 3 ? b.mother === -1 : between(b.mother, 0, i - 1)) &&
         actions.includes(b.action) &&

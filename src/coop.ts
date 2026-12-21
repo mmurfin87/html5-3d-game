@@ -3,6 +3,7 @@ import { Parts, elevation } from "./model.ts";
 import {
   names,
   newFlock,
+  upgradeFlock,
   settle,
   startle,
   stepFlock,
@@ -102,6 +103,17 @@ export function coop(vehicle: T.Group) {
     if (kind === "squawk" && flock.elapsed - lastSquawk < 0.65) return;
     if (kind === "tweet") lastTweet = flock.elapsed;
     if (kind === "squawk") lastSquawk = flock.elapsed;
+    flock.sounds[kind] = (flock.sounds[kind] ?? 0) + 1;
+    if (active) {
+      flock.recentSounds.push({
+        time: flock.elapsed,
+        kind,
+        deck: active.deck,
+        x: p.x,
+        z: p.z,
+      });
+      if (flock.recentSounds.length > 20) flock.recentSounds.shift();
+    }
     pending.set(kind, { x: p.x, y: root.position.y + 0.48, z: p.z });
   }
   function position() {
@@ -128,7 +140,20 @@ export function coop(vehicle: T.Group) {
     const best = Math.max(...b.affinity);
     const bond =
       best >= 0.35 ? " · Likes " + names[b.affinity.indexOf(best)] : "";
-    return names[b.id] + " · " + trait + " · " + b.action + bond;
+    const action =
+      b.fightUntil > flock.elapsed
+        ? "Scuffling with " + names[b.opponent]
+        : b.action;
+    const worst = Math.min(...b.affinity);
+    return (
+      names[b.id] +
+      " · " +
+      trait +
+      " · " +
+      action +
+      bond +
+      (worst < -0.15 ? " · Avoids " + names[b.affinity.indexOf(worst)] : "")
+    );
   }
   function describe() {
     list.textContent = active
@@ -148,6 +173,10 @@ export function coop(vehicle: T.Group) {
                 ? "Crowing"
                 : "On watch"),
           ...flock.birds.map(label),
+          ...flock.journal.recent
+            .slice(-3)
+            .reverse()
+            .map((e) => e.actor + " · " + e.kind + " " + e.other),
         ].join("\n")
       : "Place a Chicken pen in Edit layout to resume the flock.";
   }
@@ -155,6 +184,7 @@ export function coop(vehicle: T.Group) {
     save: () => structuredClone(flock),
     restore(save?: Flock) {
       flock = save ? structuredClone(save) : newFlock();
+      upgradeFlock(flock);
       wasNight = undefined;
       crowUntil = 0;
       lastTweet = lastSquawk = -10;
@@ -235,6 +265,14 @@ export function coop(vehicle: T.Group) {
         );
         body.rotation.x = walking ? 0.12 * Math.sin(t) : 0;
         body.rotation.z = sleep ? 0 : -0.25 * peck;
+        if (b.fightUntil > flock.elapsed) {
+          const rival = flock.birds[b.opponent];
+          const hop = Math.abs(Math.sin((b.fightUntil - flock.elapsed) * 9));
+          body.rotation.y = Math.atan2(b.z - rival.z, rival.x - b.x);
+          body.position.y += 0.21 * hop;
+          body.rotation.z = 0.4 * hop - 0.2;
+          body.rotation.x = 0.27 * Math.sin(t);
+        }
         head.rotation.z = -peck * 0.8;
         head.position.set(
           sleep ? 0.07 : 0.13 + 0.09 * peck,

@@ -58,7 +58,15 @@ export class Run {
   waypoint(p: Point, goal: Point) {
     const start = home(p),
       end = home(goal);
-    if (start === end) return goal;
+    if (start === end) {
+      // Even within one tile, a diagonal can clip the fence at a concave turn.
+      if (
+        !this.inside({ x: p.x, z: goal.z }) ||
+        !this.inside({ x: goal.x, z: p.z })
+      )
+        return this.map.get(start)!;
+      return goal;
+    }
     let route = this.routes.get(end);
     if (!route) {
       route = new Map();

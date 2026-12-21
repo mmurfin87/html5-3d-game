@@ -222,6 +222,14 @@ Poppy, Pepper and Juniper roam, peck and roost at night. Calm encounters build p
 
 In **Edit layout**, paint **Chicken pen** tiles (CP) on any interior deck. Tiles sharing an edge form one enclosure. The flock occupies the largest enclosure. Clearing the last tile pauses the flock until you place another. Rusty the rooster crows at dawn. Listen for squawks during scuffles or nearby gunfire, chirping chicks and a crack when an egg hatches.
 
+### Animal relationships and territory
+
+Proximity builds familiarity. Dogs learn trust and affection from company, shared naps, exploring together, protection and comfort after a scare. Repeated peaceful naps establish a favorite patch of home turf. A dog may guard it from a less trusted visitor or defend it against boarders. The claim fades with disuse. Warnings and brief scuffles can lead to retreat, a cooling-off period and later reconciliation. Confidence and sociability adjust at the change of day.
+
+Chickens learn individual preferences from companionship, tending chicks, crowding and scuffles. Sociability and boldness can rise or fall within a limited range around inherited traits. Chicks and brooding hens are excluded from fights. Neither species suffers injuries from these disputes.
+
+**Pets → Export Behavior** includes event counts and recent experiences with before/after values. Each dog retains 24 events and the flock retains 48, plus 20 recent sound cues. Each journal uses seconds on its own simulation clock. A scuffle has two perspectives. Count the “Scuffle” entries to count incidents. New telemetry begins when a save first runs this version.
+
 ### Homeship dogs
 
 Open **Pets** or press **F7** and select **Export Behavior** to copy a JSON report for every dog. It includes saved learning, current decision scores and the last 12 decisions per dog since loading. Activity, proximity and sleep totals sample every quarter second and restart when the pack reloads.
