@@ -23,8 +23,8 @@ export function tornadoDust() {
         float id = float(gl_InstanceID);
         float seed = fract(id*.75487766);
         float age = fract(id*.618034 + clock*(.21+.15*seed));
-        float angle = id*2.4 + age*5. + clock*.47;
-        float radius = 3. + age*(6.+9.*seed);
+        float angle = id*2.4 + age*1.2 + clock*.28;
+        float radius = 7. + age*(3.+5.*seed);
         // Interleave small eddies with broad, low billows.
         float fine = mod(id,2.);
         float size = (2. + age*5. + seed*2.)*(1.-.58*fine);
@@ -84,7 +84,7 @@ export function rainCurtain() {
         float id = float(gl_InstanceID);
         seed = fract(id*.75487766);
         float angle = id*2.4 + clock*.18;
-        float radius = 9.+seed*23.;
+        float radius = 29.+seed*18.;
         vec3 center = vec3(cos(angle)*radius,0.,sin(angle)*radius);
         vec4 mvPosition = modelViewMatrix*vec4(center,1.);
         float scale = length(modelViewMatrix[0].xyz);

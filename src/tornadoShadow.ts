@@ -1,3 +1,4 @@
+import { funnelRadius } from "./weatherProjection.ts";
 import * as T from "three";
 
 // Ground-level occlusion beneath the rotating column. Fade with the plume,
@@ -22,7 +23,7 @@ export function tornadoShadow(group: T.Group) {
         #endif
       `);
   };
-  const footprint = new T.Mesh(new T.PlaneGeometry(48, 48), material);
+  const footprint = new T.Mesh(new T.PlaneGeometry(funnelRadius*4, funnelRadius*4), material);
   footprint.rotation.x = -Math.PI / 2;
   // Clear the road markings and the maximum rendered ground snow.
   footprint.position.y = .11;

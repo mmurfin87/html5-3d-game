@@ -8,13 +8,13 @@ import * as T from "three";
 import type { Strike } from "./severe.ts";
 import { boltLimit, type Weather } from "./weather.ts";
 
-import {project,horizonScale,funnelHeight} from "./weatherProjection.ts";
+import {project,horizonScale,funnelRadius,funnelHeight} from "./weatherProjection.ts";
 
 export function funnel(scene:T.Scene) {
   const group=new T.Group();
   scene.add(group);
   const material=new T.MeshLambertMaterial({
-    transparent:true, depthWrite:false, vertexColors:true,
+    transparent:true, depthWrite:false, vertexColors:true, side:T.DoubleSide,
   });
   // Apply the road's fog curve at ground level. Reduce extinction aloft
   // so ground haze cannot erase the upper funnel as it approaches.
@@ -24,7 +24,7 @@ export function funnel(scene:T.Scene) {
     shader.vertexShader="varying float heightAboveRoad; uniform float funnelDepth;\n"+
       shader.vertexShader.replace("#include <fog_vertex>",`
         #include <fog_vertex>
-        heightAboveRoad=77.*(1.-funnelDepth)+position.y*funnelDepth;
+        heightAboveRoad=${funnelHeight}*(1.-funnelDepth)+position.y*funnelDepth;
       `);
     shader.fragmentShader="varying float heightAboveRoad;\n"+
       shader.fragmentShader.replace("#include <fog_fragment>",`
@@ -35,17 +35,17 @@ export function funnel(scene:T.Scene) {
         #endif
       `);
   };
-  const geometry=new T.CylinderGeometry(1,1,1,32,28,true);
+  const geometry=new T.CylinderGeometry(1,1,1,96,48,true);
   const pos=geometry.attributes.position;
   const colors=[];
   for(let i=0;i<pos.count;i++){
     const h=pos.getY(i)+.5, angle=Math.atan2(pos.getZ(i),pos.getX(i));
-    const band=Math.sin(5*angle+31*h);
-    const radius=(4+7*h+21*h**5)*(1+.08*band);
-    pos.setXYZ(i,radius*Math.cos(angle)+5*Math.sin(h*5),h*funnelHeight,radius*Math.sin(angle));
-    const shade=.22+.04*band+.08*h;
+    const band=Math.sin(7*angle+21*h+Math.sin(13*angle+33*h));
+    const radius=funnelRadius*(1+.36*h+.74*h**5+.045*band*Math.min(1,h*10));
+    pos.setXYZ(i,radius*Math.cos(angle)+16*Math.sin(h*5),h*funnelHeight,radius*Math.sin(angle));
+    const shade=.14+.045*band+.035*Math.sin(19*angle+44*h)+.1*h;
     // Feather the wide end into the cloud base.
-    colors.push(shade,shade*1.05,shade*1.12,T.MathUtils.smoothstep(h,0,.055)*(1-T.MathUtils.smoothstep(h,.72,1)));
+    colors.push(shade,shade*1.05,shade*1.12,T.MathUtils.smoothstep(h,-.02,.025)*(1-T.MathUtils.smoothstep(h,.72,1)));
   }
   geometry.setAttribute("color",new T.Float32BufferAttribute(colors,4));
   geometry.computeVertexNormals();
@@ -68,6 +68,8 @@ export function funnel(scene:T.Scene) {
   debris.frustumCulled=false;
   const matrix=new T.Matrix4(), scale=new T.Vector3();
   const dust=tornadoDust(), curtain=rainCurtain();
+  dust.mesh.scale.setScalar(funnelRadius/8);
+  curtain.mesh.scale.setScalar(funnelHeight/70);
   group.add(debris,dust.mesh,curtain.mesh);
   const shadow=tornadoShadow(group);
   return (w:Weather,road:number,reduced:boolean)=>{
@@ -82,8 +84,8 @@ export function funnel(scene:T.Scene) {
     depth.value=v.depth;
     cone.position.y=funnelHeight*(1-v.depth);
     cone.scale.y=v.depth;
-    cone.rotation.y=reduced?0:-w.climateTime*1.7;
-    const range=80+2.5*sight.metres;
+    cone.rotation.y=reduced?0:-w.climateTime*.28;
+    const range=1500+2.5*sight.metres;
     material.opacity=.94*v.depth*(1-T.MathUtils.smoothstep(distance,2400,3000)) /
       (1+(distance/range)**2);
     // Sample the storm's core even when the observer is in clear air.
@@ -92,8 +94,8 @@ export function funnel(scene:T.Scene) {
     const snow=T.MathUtils.smoothstep(w.snow.at(-1)!.depth,0,.04);
     const strength=v.power*(.45+.55*T.MathUtils.smoothstep(core.shear,40,110));
     const clock=reduced ? 0 : w.climateTime;
-    const plume=v.dust*(1-T.MathUtils.smoothstep(distance,240,600)) /
-      (1+(distance/(120+2*sight.metres))**2);
+    const plume=v.dust*(1-T.MathUtils.smoothstep(distance,950,1800)) /
+      (1+(distance/(900+2*sight.metres))**2);
     shadow(plume);
     dust.mesh.visible=plume>0;
     dust.uniforms.density.value=plume*(.88-.56*wet)*(1+.25*snow);
@@ -113,11 +115,11 @@ export function funnel(scene:T.Scene) {
     for(let i=0;i<debris.count;i++){
       const seed=(i*.75487766)%1;
       const age=(i*.618034+clock*.28)%1;
-      const angle=clock*3.2+(i%2)*Math.PI-age*6+seed*1.35;
-      const height=age*(6+strength*24)*(1-.38*seed);
-      const radius=5+seed*5+height*.19;
+      const angle=clock*.36+(i%2)*Math.PI-age*1.3+seed*1.35;
+      const height=age*(25+strength*80)*(1-.38*seed);
+      const radius=funnelRadius*(1+seed*.25)+height*.19;
       const size=(.36+seed)*Math.min(1,age*12,(1-age)*5);
-      matrix.makeRotationX(i+age*21).scale(scale.setScalar(size));
+      matrix.makeRotationX(i+age*21).scale(scale.setScalar(size*3));
       debris.setMatrixAt(i,matrix.setPosition(Math.cos(angle)*radius,height,Math.sin(angle)*radius));
     }
     debris.instanceMatrix.needsUpdate=true;

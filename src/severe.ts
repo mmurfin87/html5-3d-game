@@ -1,3 +1,4 @@
+export const tornadoRadiusMetres = 1609.344 / 4; // Half-mile diameter
 import { solarRail, solarPose, sectionPosition, sectionCount } from "./solarGeometry.ts";
 import {stormBase, stormDefaults, type StormSettings} from "./stormSettings.ts";
 import type { Cell } from "./fronts.ts";
@@ -13,7 +14,7 @@ export function disturbance(kind: Scenario, x: number, y: number, settings:Storm
   const base = snow ? stormBase.blizzard : stormBase.seeded;
   const electric = rotating || kind === "Thunderstorm" || kind === "Hail";
   return {
-    x:x+(rotating ? 28 : 0), y:y+210, vx:0, vy:-5, radius:fog || rotating ? 700 : base.radius*settings.size,
+    x:x+(rotating ? 28 : 0), y:y+(rotating ? 650 : 210), vx:0, vy:-5, radius:rotating ? 1600 : fog ? 700 : base.radius*settings.size,
     age:0, life:fog || rotating ? 120 : Math.round(base.life*settings.duration),
     moisture:1, charge:electric ? .98 : 0,
     peak:fog ? 0 : rotating ? 7 : kind==="Thunderstorm" ? 18 : snow ? 44 : 105,
@@ -31,7 +32,7 @@ export function vortex(c: Cell, fraction: number) {
   // Ground contact starts at age 15. Let suspended dust settle after lift-off.
   const dust = Math.max(0,Math.min(1,(age-15)/3,(remaining-10)/6));
   return { dust, x:c.x+c.vx*fraction, y:c.y+c.vy*fraction, depth, stage,
-    power:depth*Math.min(1, Math.max(0,age/17)) };
+    power:depth };
 }
 
 export const strikeModel = {

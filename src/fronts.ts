@@ -1,4 +1,4 @@
-import { vortex } from "./severe.ts";
+import { vortex, tornadoRadiusMetres } from "./severe.ts";
 import { visibility } from "./visibility.ts";
 import { atmosphere, elevation } from "./atmosphere.ts";
 
@@ -97,10 +97,10 @@ export function conditions(seed: number, time: number, hour: number, x: number, 
         const band=Math.max(0,Math.cos(angle-7*d))**4;
         wrap+=v.power*unit(d*6)*(1.9*band-.55);
       }
-      const force = v.power/(1+(distance/85)**2);
+      const force = v.power/(1+(distance/tornadoRadiusMetres)**2);
       rotation = Math.max(rotation,force);
       s.pressure -= 46*force;
-      const angular = 142*force/Math.max(18,distance);
+      const angular = 480*force/Math.max(60,distance);
       east -= dy*angular;
       forward += dx*angular;
     }

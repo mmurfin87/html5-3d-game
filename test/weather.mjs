@@ -352,3 +352,27 @@ test("storm controls scale new cells and live precipitation independently",()=>{
     assert.equal(w.sample(12,0,210).mm,before.mm/2);
   }
 });
+
+test("every grounded wedge spans half a mile and reaches F5 wind speeds at touchdown",()=>{
+  const scene=new Scene(), render=funnel(scene);
+  const w=new Weather();
+  w.seed=w.stormSeed=123;
+  w.trigger("Tornado",0,0);
+  w.step(27,1,1,12);
+  render(w,0,false);
+  const {x,y,depth,power}=w.local.funnel;
+  assert.equal(depth,1);
+  assert.equal(power,1);
+  assert.ok(Math.hypot(x,y)>402.336);
+  const positions=scene.children[0].children[0].geometry.attributes.position;
+  let base=0;
+  for(let i=0;i<positions.count;i++){
+    if(positions.getY(i)!==0) continue;
+    base++;
+    const diameter=2*1.8*Math.hypot(positions.getX(i),positions.getZ(i));
+    assert.ok(Math.abs(diameter-804.672)<.01);
+  }
+  assert.ok(base>0);
+  const left=w.sample(12,x-60,y),right=w.sample(12,x+60,y);
+  assert.ok((right.surface.forward-left.surface.forward)/2>420);
+});

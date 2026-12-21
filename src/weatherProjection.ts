@@ -1,3 +1,4 @@
+import { tornadoRadiusMetres } from "./severe.ts";
 import * as T from "three";
 
 // Distances beyond the terrain draw radius are projected onto the horizon.
@@ -10,4 +11,5 @@ export function horizonScale(x:number,y:number,road:number){
   return Math.min(1,240/Math.max(1,Math.hypot(x,y-road)));
 }
 
-export const funnelHeight=77;
+export const funnelRadius=tornadoRadiusMetres/1.8;
+export const funnelHeight=850/1.8;
