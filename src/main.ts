@@ -1,4 +1,6 @@
 import { companions } from "./companions.ts";
+import { advanceRooms, envelope, roomAt } from "./thermal.ts";
+import { breath, windowIce } from "./cold.ts";
 import { switchboard } from "./switchboard.ts";
 import {Obstacles} from "./obstacles.ts";
 import {highwayTileLength} from "./exterior.ts";
@@ -111,7 +113,10 @@ vehicle.traverse((obj) => {
     obj.receiveShadow = true;
   }
 });
-const shelter = shelterFog();
+const ice = windowIce();
+const exhale = breath(scene);
+const shelter = shelterFog(ice);
+let hull = envelope();
 shelter.install(vehicle);
 scene.add(vehicle);
 const lamps = new Parts();
@@ -544,6 +549,8 @@ function step(dt: number) {
     const extension=journey.extension;
     const beforeStep = journey.distance;
     journey.step(dt,routeSpeed(journey,beatty));
+    advanceRooms(journey.rooms, journey.frost, hull, walker.doors, dt, surface.temperature,
+      weather.local.irradiance, Math.hypot(surface.east,surface.forward)*gust, journey.driveKW);
     cabTravel+=driveStep(journey,beforeStep,beatty,obstacles);
     if(journey.extension<extension){
       const start=performance.now();
@@ -795,6 +802,10 @@ function render() {
     rightX: camera.matrixWorld.elements[0], rightZ: camera.matrixWorld.elements[2],
   };
   precipitation(weather,frameSeconds,journey.distance,shelter.indoors.value && !eyes && !cabUI.seated, listener, camera);
+  const room = cabUI.seated ? "Cab" : roomAt(walker.snowPosition);
+  const degrees = room ? journey.rooms[room] : weather.local.surface.temperature;
+  ice.update(journey.frost);
+  exhale(frameSeconds,degrees,camera,actor,eyes || cabUI.seated,overview || !!guns.active || reducedMotion.matches);
   frameSeconds=0;
   // Leave enough room for the treads and both landings in overhead view.
   const focusDistance = overview ? camera.position.length() : guns.active || eyes ? 0 :
@@ -867,7 +878,7 @@ function render() {
               : "0" + (d + 1) + " / " + (walker.side ? "Catwalk" : decks[d]);
   setText(status, !pace ? "Blocked · "+Math.floor(depth*100)+" cm snow" :
     walker.snowBlocked ? "Snow blocks path" :
-    location + (pace<1 ? " · "+Math.floor(depth*100)+" cm snow" : ""));
+    location + (overview ? "" : " · " + Math.round(degrees) + "°C") + (pace<1 ? " · "+Math.floor(depth*100)+" cm snow" : ""));
   const nearby = cabUI.focusedDoor ?? nearbyDoor();
   localLock.hidden = !nearby;
   if (nearby) {
@@ -947,6 +958,7 @@ let last = performance.now(),
   carry = 0;
 function applyLayout(plan:Layout){
   setLayout(plan);
+  hull = envelope(plan);
   dogs.pack.reset(dogs.pack.save());
   for (let i = -1; i < 3; i++) {
     const old = i === -1 ? truck.engineering : levels[i];

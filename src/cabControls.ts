@@ -592,7 +592,7 @@ export function cabControls(
     );
     show(
       "heading",
-      roadLabel(j,beatty)+" · " + (j.odometer * 0.0018).toFixed(2) + " km\n" + (j.faultAlert || j.state),
+      roadLabel(j,beatty)+" · " + (j.odometer * 0.0018).toFixed(2) + " km\n" + (j.faultAlert || j.state) + " · Cab " + Math.round(j.rooms.Cab) + "°C",
     );
     updateSteps(driverSteps);
     (el("auto") as HTMLButtonElement).disabled = !j.stepsUp || !onRoad(j,beatty);

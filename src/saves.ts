@@ -63,7 +63,7 @@ export function capture(
     version: 1,
     savedAt: Date.now(),
     layout: getLayout(),
-    journey: { ...j, trips: {...j.trips}, circuits: {...j.circuits}, throttle: 0, steering: 0 },
+    journey: { ...j, rooms: {...j.rooms}, frost: {...j.frost}, trips: {...j.trips}, circuits: {...j.circuits}, throttle: 0, steering: 0 },
     weather: { ...weather, snow: weather.snapshotSnow(), strike: {...weather.strike}, cells: structuredClone(weather.cells) },
     settings,
     ...(dogs ? { dogs } : {}),
@@ -164,7 +164,15 @@ export function decode(raw: string): Save {
   if (j && typeof j === "object" && !Object.hasOwn(j,"street")) j.street=0;
   if(j && typeof j==="object" && !Object.hasOwn(j,"destinationRoad"))
     Object.assign(j,{destinationRoad:-1,destinationAt:0,destinationBeatty:false,arrived:false});
+  if (j && typeof j === "object" && !Object.hasOwn(j,"rooms") && !Object.hasOwn(j,"frost")) {
+    j.rooms = defaults.rooms;
+    j.frost = defaults.frost;
+  }
   fields(j, defaults);
+  fields(j.rooms, defaults.rooms);
+  fields(j.frost, defaults.frost);
+  check(Object.values(j.rooms).every(t => within(t,-150,200)));
+  check(Object.values(j.frost).every(f => within(f,0,1)));
   check(Number.isInteger(j.destinationRoad) && j.destinationRoad>=-1 && j.destinationRoad<roads.length &&
     (j.destinationRoad<0 || (j.destinationBeatty
       ? within(j.destinationAt,0,roads[j.destinationRoad].curve.getLength()+1e-6)

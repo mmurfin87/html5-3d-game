@@ -426,3 +426,17 @@ test("Save slots retain dog learning and reject corrupted dog state", () => {
   save.dogs.dogs[0].energy = 5;
   assert.throws(() => decode(JSON.stringify(save)));
 });
+
+test("temperature and frost are saved independently and older trucks start warm",()=>{
+  const save=snapshot(), j=save.journey;
+  j.rooms.Greenhouse=-7.5;
+  j.frost.Habitat=.3;
+  const loaded=decode(JSON.stringify(save)).journey;
+  assert.deepEqual(loaded.rooms,j.rooms);
+  assert.deepEqual(loaded.frost,j.frost);
+  j.frost.Cab=2;
+  assert.throws(()=>decode(JSON.stringify(save)));
+  delete j.rooms;
+  delete j.frost;
+  assert.deepEqual(decode(JSON.stringify(save)).journey.rooms,new Journey().rooms);
+});

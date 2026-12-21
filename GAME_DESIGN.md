@@ -395,11 +395,45 @@ Exchange heat through walls and windows, between rooms and through open doors, s
 | Greenhouse | Strong daytime solar gain and rapid heat loss through glass at night |
 | Storage | Minimal conditioning and exchange with adjacent rooms |
 
+**First playable version.** The forward cab and the main Cockpit deck behind it (Storage) have separate air temperatures. Engineering, Habitat and Greenhouse each have their own zone. Edited windows and stair connections change heat flow. Track passive heating and cooling before adding powered equipment. Cold seals gather frost around the edges of the glass, leaving the middle clear. Sunlight and warmer air gradually clear it. Below 7°C the player exhales small clouds of condensation. Show the local temperature while walking and all five readings in Engineering.
+
 ### Stage 7E · Heating, ventilation and air conditioning
 
 Place a central heat pump and backup resistance heaters in Engineering. Connect exterior heat exchangers, ducts and room vents to the equipment that serves them. A thermostat requests heat or cooling. Available electrical power, equipment capacity and working air paths determine how much reaches the room. Later, recover motor or generator waste heat for winter use.
 
 Each wall thermostat shows current and target temperatures, operating mode, output and electrical draw. Offer target adjustments and Auto, Heat, Cool and Off modes. Give Engineering the same controls for all zones together so players can spot an unusually costly room.
+
+## Planned life aboard · Stages 7F–7K
+
+Give the crew time to enjoy their home between storms. Keep routine needs manageable during a four-minute day. Build lighting first, then gardening to supply the kitchen, followed by cooking, sleep, furnishings and water.
+
+### Stage 7F · Interior lighting and atmosphere
+
+Fit Habitat with warm ceiling lights, kitchen task lights and individual bunk lamps. Give the cab a dim red night setting. Let the player operate physical switches and see lit windows from outside. A small emergency supply keeps the stair edges visible after a main trip. Account for lighting on the electrical panel.
+
+Let rain sound different on greenhouse glass and insulated metal. Fade heater fans as thermostats settle, muffle thunder behind closed doors and let loose fittings rattle on the road. Test the walk from a dark greenhouse down to a softly lit kitchen during a storm.
+
+### Stage 7G · Cooking, food and hot drinks
+
+Use the existing pantry and automatic crew meals. At the galley, brew coffee, heat soup, bake bread or cook a harvest. Show steam, play the kettle whistle and let the player carry a mug to a window seat. A hot meal grants a temporary comfort benefit. Basic meals continue while the player drives or repairs equipment. Display ingredients, water and appliance power before starting a recipe.
+
+### Stage 7H · Sleeping and daily routines
+
+Let the player claim a bunk, set a wake time and sleep while parked or on autopilot. Preview expected charge at wake-up using current draw. Advance the same weather, travel, energy and growing systems during sleep. Interrupt time acceleration for serious weather, a stopped truck or an intruder. Wake to daylight, rain or the radio and summarize what changed overnight.
+
+### Stage 7I · Greenhouse gardening
+
+Plant vegetables, herbs, berries and flowers in individual beds. Show seedlings, mature plants and harvests over multiple days. Give sunlight, temperature and water visible effects. Cold slows growth before it damages a crop, giving the player time to intervene. Add timers for grow lights, optional irrigation and the ability to move potted flowers into Habitat. Start with a hand-watered bed and a harvest that reaches the pantry.
+
+### Stage 7J · Furniture and personal belongings
+
+Extend the layout editor with reading chairs, rugs, curtains, shelves, framed photos and small keepsakes. Let the player sit beside a window and watch the road pass. Retain placed objects across saves and protect doors, stair landings and service access. Make a bunk or reading corner recognizable as someone's own through the objects they choose.
+
+### Stage 7K · Water collection and plumbing
+
+Collect rain and snowmelt from the roof. Route runoff through a filter to a tank with a visible level gauge. Supply the galley, washbasin and greenhouse from a powered pump. Let the crew reserve drinking water before automatic irrigation runs. Provide a manual draw point during outages. Show estimated days remaining and make cleaning the filter an occasional task.
+
+## Vehicle damage and repair · Stage 8
 
 ### Stage 8A · Component damage
 

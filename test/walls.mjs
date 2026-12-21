@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { editable, validateLayout, validPosition } from "../src/layout.ts";
 import { move, setLayout } from "../src/ship.ts";
-import { deck } from "../src/model.ts";
+import { Matrix4 } from "three";
+import { deck, rise } from "../src/model.ts";
 
 test("both Habitat aisles accept floor furniture and remain inside the hull", () => {
   for (const side of [-1, 1]) {
@@ -23,7 +24,13 @@ test("corner faces are independent and overhead storage clears the player", () =
     move(p, 0, 0.25);
     assert.equal(p.z, 7.25);
     const panes = deck(1).children.find(g => g.children[0]?.material.transparent);
-    assert.equal(panes.children[0].count, 9);
+    // Nine glazed thirds form six openings. No frost seam between joined thirds.
+    const glass = panes.children[0], matrix = new Matrix4();
+    const heights = Array.from({length: glass.count}, (_,i) => {
+      glass.getMatrixAt(i,matrix);
+      return Math.round(matrix.elements[5] * 3 / (rise-.22));
+    });
+    assert.deepEqual(heights.sort(), [1,1,1,2,2,2]);
   } finally {
     setLayout({});
   }

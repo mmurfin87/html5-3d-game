@@ -1,3 +1,4 @@
+import { rooms } from "./thermal.ts";
 import { capacityKWh, systems, wings } from "./electrical.ts";
 import { mainRating, priorities, type Priority } from "./protection.ts";
 import type { Journey } from "./power.ts";
@@ -26,7 +27,9 @@ export function cabinet(journey: Journey) {
       + "\nSolar " + bus.solar.toFixed(2) + " kW · Load " + bus.load.toFixed(2) + " kW"
       + "\n" + status + (journey.mainOnline && !bus.auxiliary ? "\nReserve · Auxiliary restart at 2 kWh" : "")
       + (journey.shedding ? "\nFirst shed returns at 7 kWh" : "");
-    if (meter.textContent !== text) meter.textContent = text;
+    const readings = rooms.map(room => room + " " + journey.rooms[room].toFixed(1) + "°").join(" · ");
+    const report = text + "\n" + readings;
+    if (meter.textContent !== report) meter.textContent = report;
     for (const refresh of rows) refresh(bus);
   }
 

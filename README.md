@@ -64,6 +64,12 @@ At the middle landing, walk **Down** through the automatic grille door into the 
 
 Engineering shows stored energy, solar generation, live demand and estimated game hours at current net draw. When a load is blocked, its two readings show delivered and requested kW. Choose radar, weather or radio to shed first below 5 kWh. It reconnects at 7 kWh. The 500 kWh bank reserves its last 0.5 kWh for propulsion and solar movement. Other auxiliary feeds reconnect at 2 kWh. A tripped or manually isolated circuit stays open. At zero charge, deploying the wings takes 15 seconds at normal speed using the manual backup.
 
+**Room temperatures**
+
+Read the temperature beside your location or check all five rooms in Engineering. Storage is the main Cockpit deck behind the cab. Sun warms the glass, driving warms Engineering and open windows and doors let heat escape. The insulated Habitat cools slowly. The greenhouse can get hot in sunlight and cool rapidly after sunset. These are passive temperatures until heating and cooling equipment arrives in Stage 7E.
+
+Watch the window edges frost over in freezing weather and thaw in sunlight. Below 7°C you can see your breath unless reduced motion is enabled. Temperatures and frost persist across saves.
+
 **Troubleshooting in Engineering**
 
 - **F01** records the peak load that opened the 55 kW main breaker. **F02** on traction indicates loss of upstream power. Reset the main and restart driving after the wings finish moving. Normal acceleration alone stays below the limit.

@@ -1,3 +1,4 @@
+import { deckRoom } from "./thermal.ts";
 import { cabWindows } from "./doors.ts";
 import { axles, axleHeight, tireOffset } from "./tires.ts";
 import { connections, shaftGuards, guards, type Landing, type Staircase, type StairFlight } from "./staircase.ts";
@@ -82,7 +83,11 @@ function perimeterWalls(d: number, parts: Parts, glass: Parts) {
     bands.forEach((item, i) => {
       const base = i * third;
       if (item === "window") {
-        box(center, base + third / 2, -0.03, 0.91, third, 0.013, 0x73cce1, glass);
+        if (bands[i-1] !== "window") {
+          let count = 1;
+          while (bands[i+count] === "window") count++;
+          box(center, base + third * count / 2, -0.03, 0.91, third * count, 0.013, 0x73cce1, glass);
+        }
         for (const e of [-1, 1])
           box(center + e * 0.475, base + third / 2, -0.04, 0.05, third, 0.1, steel);
         if (bands[i - 1] !== "window") box(center, base + 0.026, -0.04, 1, 0.052, 0.1, steel);
@@ -413,7 +418,11 @@ export function finishDeck(d: number, parts = new Parts()) {
   const panes = new Parts();
   if (d <= 2) perimeterWalls(d, parts, panes);
   const g = parts.finish();
-  if (panes.groups.size) g.add(panes.finish(new T.MeshBasicMaterial({ transparent: true, opacity: 0.25, depthWrite: false })));
+  if (panes.groups.size) {
+    const material = new T.MeshBasicMaterial({ transparent:true, opacity:.25, depthWrite:false });
+    material.userData.zone = deckRoom(d);
+    g.add(panes.finish(material));
+  }
   g.position.y = d === roofDeck ? 2 * rise + ridgeRise : d * rise;
   return g;
 }
@@ -730,6 +739,7 @@ export function roof() {
     depthWrite: false,
     roughness: 0.23,
   });
+  pane.userData.zone = "Greenhouse";
   windows.children.forEach((m) => ((m as T.Mesh).material = pane));
   g.add(windows);
   g.position.y = rise * 2;
@@ -823,6 +833,7 @@ function cabWalls() {
     color: 0x64cadd,
     depthWrite: false,
   });
+  pane.userData.zone = "Cab";
   function windowPane(parent: T.Group, width: number) {
     const glass = new T.Mesh(new T.BoxGeometry(width, 0.68, 0.018), pane);
     glass.position.y = 1.08;
@@ -878,6 +889,7 @@ function cabWalls() {
     }
     const glass = windowPane(panel, 0.78);
     glass.material = pane.clone();
+    glass.material.userData.zone = name === "Port" || name === "Patio" || name === "Cockpit" ? "Cab" : deckRoom(deck);
     // The exposed edge travels with the door and stays visible at the
     // pocket mouth. The leaf still travels a full cell for collision checks.
     const finish = new T.MeshLambertMaterial();
@@ -942,6 +954,7 @@ export function cab(beatty = false) {
       opacity: 0.28,
     }),
   );
+  glass.material.userData.zone = "Cab";
   glass.position.set(-1.5, 0.76, -9.54);
   labels.push(glass);
   b(-1.5, 1.54, -9.54, 4, 0.14, 0.12, steel);

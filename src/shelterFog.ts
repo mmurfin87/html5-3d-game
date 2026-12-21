@@ -1,3 +1,4 @@
+import type { windowIce } from "./cold.ts";
 import * as T from "three";
 import { shelter } from "./exposure.ts";
 
@@ -7,7 +8,7 @@ const volumes = shelter.map(b => `
   (all(greaterThanEqual(vHullPoint, vec3(${b.left},${b.bottom},${b.front}) - margin)) &&
    all(lessThanEqual(vHullPoint, vec3(${b.right},${b.top},${b.rear}) + margin)))`).join(" || ");
 
-export function shelterFog() {
+export function shelterFog(ice?:ReturnType<typeof windowIce>) {
   const indoors = { value:false };
   const patched = new WeakSet<T.Material>();
   function install(root:T.Object3D) {
@@ -28,6 +29,7 @@ export function shelterFog() {
               #include <fog_fragment>
             }`);
       };
+      if (material.userData.zone) ice?.install(material,material.userData.zone);
     });
   }
   return { indoors, install };

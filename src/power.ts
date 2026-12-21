@@ -1,3 +1,4 @@
+import { temperatures, zeros } from "./thermal.ts";
 import { mainRating, motorDemand, motorRating, newTrips, strikeCircuit, type Priority } from "./protection.ts";
 import { devices, instruments } from "./devices.ts";
 import { sectionCount } from "./solarGeometry.ts";
@@ -6,6 +7,8 @@ import { select, type Target } from "./furniture.ts";
 import type { Walker } from "./ship.ts";
 // A game hour lasts ten seconds at normal simulation speed.
 export class Journey {
+  rooms = temperatures();
+  frost = zeros();
   #sun?: {hours:number; irradiance:number};
   #healthy = instruments();
   get healthy() { return this.#healthy; }
