@@ -379,12 +379,14 @@ export function cabControls(
   bank.add(-.115, .179, .21, .155, door.lock);
   bank.add(.115, .179, .21, .155, door.auto);
   bank.add(.34, .179, .21, .155, door.manual);
-  bank.add(-.34,.208,.21,.125,{station:"dash", label:() => "BEAM\n"+view.headlights,
-    active:() => view.headlights === "On", press:cycleHeadlights});
-  bank.add(-.115,.208,.21,.125,{station:"dash", label:() => "CAB",
+  let dashFocus: ReturnType<typeof reachableKey>;
+  bank.dashSwitch(-.34,"LIGHTS",{station:"dash", label:() => "Headlights · "+view.headlights,
+    press:cycleHeadlights},()=>view.headlights);
+  bank.dashSwitch(-.115,"CAB",{station:"dash", label:() => "Cab light",
     active:() => view.cabLight, press:toggleCabLight});
   for (const i of [0,1]) {
-    bank.add(.115+i*.225,.208,.21,.125,{station:"dash", label:() => i ? "STBD" : "PORT",
+    bank.dashSwitch(.115+i*.225,i ? "STBD" : "PORT",{station:"dash",
+      label:() => i ? "Starboard window" : "Port window",
       active:() => walker.doors.windows[i],
       press:() => { walker.doors.windows[i] = !walker.doors.windows[i]; }});
   }
@@ -608,7 +610,7 @@ export function cabControls(
     );
     show("arrays", j.requested ? "Retract arrays" : "Deploy arrays");
   }
-  button.onclick = () => use();
+  button.onclick = () => dashFocus ? dashFocus.press() : use();
   const sight = document.createElement("div");
   sight.style.cssText = "position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:5px;height:5px;border:1px solid black;border-radius:50%;background:white;pointer-events:none";
   sight.hidden = true;
@@ -717,7 +719,12 @@ export function cabControls(
     get twisting(){return !!boltDrag;},
     get onDeadbolt(){return doorFocus?.bolt;},
     get focusedDoor(){return doorFocus?.item.door;},
-    useDoor() {
+    useFocusedControl() {
+      if (dashFocus && (seated || current("dash")) && canInteract() && !overview() &&
+          !walker.route && !document.querySelector("dialog[open]")) {
+        dashFocus.press();
+        return true;
+      }
       if (boltDrag) return true;
       if (!doorFocus || !inReach(doorFocus.item.door) || !canInteract() || overview() ||
           walker.route || document.querySelector("dialog[open]")) return false;
@@ -743,7 +750,9 @@ export function cabControls(
         ? pick(aiming ? undefined : cursor) : undefined;
       doorFocus = boltDrag?.target ?? hardware.target(hit,inReach);
       hardware.focus(doorFocus);
-      bank.update(!weapon && hit && reachableKey(hit.object) ? hit.object : undefined);
+      const key = hit && reachableKey(hit.object);
+      dashFocus = key?.station === "dash" ? key : undefined;
+      bank.update(key && (!weapon || dashFocus) ? hit?.object : undefined);
       const receiver = !weapon && hit && receiverButton(hit);
       glow.visible = !!receiver;
       if (receiver) {
@@ -765,10 +774,10 @@ export function cabControls(
       button.hidden = !id;
       if (id) {
         const label =
-          (compact ? "" : "E · ") + (seated ? "Stand" : targets[id].prompt);
+          (compact ? "" : "E · ") + (dashFocus?.label() ?? targets[id].prompt);
         if (button.textContent !== label) button.textContent = label;
       }
-      return id;
+      return dashFocus ? undefined : id;
     },
   };
 }

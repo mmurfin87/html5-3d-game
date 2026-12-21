@@ -54,6 +54,69 @@ export function keyBank(root: T.Group) {
     mount(root, base.x+x, .779, base.z+z, width, depth, key);
   }
   let focus: T.Object3D | undefined;
+  function dashSwitch(x:number, title:string, key:Key, beam?:()=>string) {
+    const group = new T.Group();
+    group.position.set(cabItems.dash.x+x,.746,cabItems.dash.z+.208);
+    root.add(group);
+    function part(w:number,h:number,d:number,color:number,y:number,z=0,parent:T.Object3D=group) {
+      const mesh = new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color}));
+      mesh.position.set(0,y,z);
+      parent.add(mesh);
+      keys.set(mesh,key);
+      return mesh;
+    }
+    part(.211,.016,.126,0x23323a,.008);
+    const canvas = document.createElement("canvas");
+    canvas.width=420;
+    canvas.height=252;
+    const ctx=canvas.getContext("2d")!;
+    ctx.fillStyle="#192930";
+    ctx.fillRect(0,0,420,252);
+    ctx.fillStyle="#ffe9ba";
+    ctx.font="bold 60px sans-serif";
+    ctx.textAlign="center";
+    ctx.fillText(title,210,61,390);
+    if (beam) {
+      ctx.font="bold 42px sans-serif";
+      ["OFF","AUTO","ON"].forEach((label,i)=>ctx.fillText(label,76+i*134,241,122));
+    }
+    const map=new T.CanvasTexture(canvas);
+    map.colorSpace=T.SRGBColorSpace;
+    const face=new T.Mesh(new T.PlaneGeometry(.207,.122),new T.MeshBasicMaterial({map}));
+    face.rotation.x=-Math.PI/2;
+    face.position.y=.0165;
+    group.add(face);
+    keys.set(face,key);
+    const outline=new T.Box3Helper(new T.Box3(
+      new T.Vector3(-.106,0,-.064),new T.Vector3(.106,.064,.064)),0xfff191);
+    const line=outline.material as T.LineBasicMaterial;
+    line.depthTest=false;
+    line.depthWrite=false;
+    outline.renderOrder=100;
+    outline.visible=false;
+    group.add(outline);
+    let sync:()=>void;
+    if (beam) {
+      part(.182,.008,.029,0x080f12,.021);
+      const grip=part(.051,.034,.048,0xbb8644,.04);
+      part(.007,.002,.043,0xffedab,.018,0,grip);
+      sync=()=>{ grip.position.x=beam()==="Auto" ? 0 : beam()==="On" ? .066 : -.066; };
+    } else {
+      part(.121,.012,.086,0x090f14,.022,.017);
+      const rocker=part(.105,.026,.074,0x50626a,.04,.017);
+      const lamp=part(.074,.003,.012,0x17282a,.014,-.019,rocker);
+      part(.068,.004,.005,0x9caeb0,.014,.022,rocker);
+      sync=()=>{
+        const on=key.active?.();
+        rocker.rotation.x=on ? -.31 : .31;
+        lamp.material.emissive.setHex(on ? 0x51ebac : 0);
+      };
+    }
+    draws.push(()=>{
+      outline.visible=!!focus && keys.get(focus)===key;
+      sync();
+    });
+  }
   function mount(parent:T.Object3D, x:number, y:number, z:number, width:number, depth:number, key:Key) {
     const canvas = document.createElement("canvas");
     canvas.width = 256;
@@ -106,7 +169,7 @@ export function keyBank(root: T.Group) {
       map.needsUpdate = true;
     });
   }
-  return {add, keys, update(target?:T.Object3D) {
+  return {add, dashSwitch, keys, update(target?:T.Object3D) {
     focus = target;
     for (const draw of draws) draw();
   }};

@@ -485,7 +485,7 @@ addEventListener("keydown", (e) => {
     if (e.code === "KeyO") nearbyDoor()?.toggleManual();
     if (e.code === "KeyL") cycleDoor();
     if (e.code === "KeyE") {
-      if (cabUI.useDoor() || useLever()) return;
+      if (cabUI.useFocusedControl() || useLever()) return;
       if (inEngineering()) return openCabinet();
       const handled = !overview && guns.use();
       if (!handled) cabUI.use();
