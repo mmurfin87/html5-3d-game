@@ -69,7 +69,7 @@ function chicken(color: number, rooster = false) {
   body.add(head);
   return { body, head };
 }
-export function coop(vehicle: T.Group) {
+export function coop(vehicle: T.Group, activity?:(title:string)=>void) {
   const root = new T.Group(),
     egg = new T.Mesh(
       new T.SphereGeometry(0.075, 12, 8),
@@ -108,6 +108,8 @@ export function coop(vehicle: T.Group) {
     { x: number; y: number; z: number; strength: number }
   >();
   function sound(kind: FlockSound, p: { x: number; z: number }, strength = 1) {
+    if (kind === "crow") activity?.("Rooster crowing");
+    if (kind === "crack") activity?.("A chick hatched");
     if (kind === "tweet" && flock.elapsed - lastTweet < 2.5) return;
     if (kind === "squawk" && flock.elapsed - lastSquawk < 0.65) return;
     if (kind === "tweet") lastTweet = flock.elapsed;

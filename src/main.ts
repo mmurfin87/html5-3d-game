@@ -324,8 +324,8 @@ el("time").onclick = () => (fast = !fast);
 const player = { x: -5, z: -8, deck: 0 };
 const walker = new Walker(player);
 const keys = new Set<string>();
-const chickens=coop(vehicle);
-const dogs = companions(vehicle, walker, chickens.save);
+const chickens=coop(vehicle,title=>cctv.activity(title));
+const dogs = companions(vehicle, walker, chickens.save, (title,i,j)=>cctv.activity(title,i,j));
 const skyBirds = birds(scene);
 const talons = document.getElementById("talons")!;
 let scratched = 0;
@@ -395,8 +395,9 @@ function weatherReport(detail = false) {
 }
 const radio=radioReceiver(weather);
 let broadcastTime=0;
-const cctv=security(cockpit.overhead,()=>chickens.pen);
-cctv.lens.far=camera.far;
+const cctv=security(cockpit.overhead,()=>chickens.pen,dogs.pack,dogs.position);
+for(const receiver of cctv.receivers)receiver.lens.far=camera.far;
+let penFights:string[]=[];
 el("cameras").onclick=()=>{
   if(isVan() || overview || document.querySelector("dialog[open]"))return;
   keys.clear();
@@ -863,7 +864,10 @@ function render() {
   cockpit.walls.greenhouseDoor.visible = factoryBody() && levels[2].visible;
   rear.base.visible = cockpit.walls.greenhouseDoor.visible;
   const fightNotice=el("animalFight");
-  const fights=[...dogs.fights(),...chickens.fights()];
+  const currentFights=chickens.fights();
+  for(const fight of currentFights)if(!penFights.includes(fight))cctv.activity(fight);
+  penFights=currentFights;
+  const fights=[...dogs.fights(),...currentFights];
   fightNotice.hidden=!fights.length;
   if(fights.length)setText(fightNotice,fights.join("\n"));
   chickens.render(levels);
@@ -1050,15 +1054,19 @@ function render() {
   if (compact) {
     for (const obj of [vehicle,camera,dome,diffuser]) obj.position.add(vanOffset);
   }
-  cctv.monitor.visible=!compact;
+  for(const r of cctv.receivers)r.monitor.visible=!compact;
+  cctv.update();
   el("cameras").hidden=compact;
   const nearMonitor=!compact && !overview && (cabUI.seated || (d===0 && z<-7.5 && x<.5 && x>=-3.5));
-  const refresh=cctv.due(camera,nearMonitor);
-  if(refresh && cctv.panel.open){
-    // The expanded feed already uses the complete exterior, without a cutaway.
-    sky(journey.hour,cctv.lens,weather,0,roadRotation);
-    cctv.capture(renderer,scene);
-  } else if(refresh){
+  const feeds=cctv.receivers.filter(r=>cctv.due(r,camera,nearMonitor));
+  function captureFeeds(){
+    for(const r of feeds){
+      sky(journey.hour,r.lens,weather,0,roadRotation);
+      cctv.capture(r,renderer,scene);
+    }
+  }
+  if(cctv.panel.open)captureFeeds();
+  else if(feeds.length){
     // Reveal the upper decks only for the monitor pass, then restore the cab view.
     const visible=levels.map(level=>level.visible);
     const upper=[canopy,arrays.root,cockpit.walls.greenhouseDoor,rear.base,rear.top];
@@ -1068,8 +1076,7 @@ function render() {
     chickens.render(levels);
     dogs.visibility(levels);
     cockpit.walls.update(walker.doors,true);
-    sky(journey.hour,cctv.lens,weather,0,roadRotation);
-    cctv.capture(renderer,scene);
+    captureFeeds();
     levels.forEach((level,i)=>level.visible=visible[i]);
     upper.forEach((obj,i)=>obj.visible=state[i]);
     chickens.render(levels);
@@ -1229,6 +1236,8 @@ function applyLayout(plan:Layout){
   hull = envelope(plan);
   habitat.rebuild();
   chickens.rebuild();
+  penFights=[];
+  cctv.reset();
   dogs.pack.reset(dogs.pack.save());
   for (let i = -1; i < 3; i++) {
     const old = i === -1 ? truck.engineering : levels[i];

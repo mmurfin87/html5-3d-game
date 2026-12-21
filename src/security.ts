@@ -2,18 +2,19 @@ import * as T from "three";
 import { elevation } from "./model.ts";
 import type { Run } from "./pen.ts";
 import { levelCount } from "./ship.ts";
+import type { Pack } from "./dogs.ts";
 
-export function security(overhead:T.Group, pen:()=>Run|undefined) {
+const modes=["Stay","Tour","Motion"] as const;
+type Mode=typeof modes[number];
+const tourMs=8000;
+
+function receiver(overhead:T.Group,side:number) {
   const lens=new T.PerspectiveCamera(74,16/9,.04,260);
   const target=new T.WebGLRenderTarget(960,540);
-  const panel=document.querySelector<HTMLDialogElement>("#cctv")!;
-  const mode=document.querySelector<HTMLSelectElement>("#feedRate")!;
-  const knob=document.getElementById("selector")!;
-  const label=document.getElementById("feedName")!;
-  const source=document.getElementById("feedSource")!;
   const monitor=new T.Group();
   overhead.add(monitor);
-  monitor.position.set(-1.38,1.435,-9.29);
+  monitor.position.set(-1.435+.4*side,1.435,-9.29);
+  monitor.scale.setScalar(.83);
   const metal=new T.MeshStandardMaterial({color:0x35434a});
   function box(w:number,h:number,d:number,x:number,y:number,z:number){
     const part=new T.Mesh(new T.BoxGeometry(w,h,d),metal);
@@ -41,23 +42,38 @@ export function security(overhead:T.Group, pen:()=>Run|undefined) {
   display.position.set(-.04,-.106,.003);
   monitor.add(display);
 
+  return {monitor,screen,dial,ink,texture,video,target,lens,
+    side,index:side===0?0:3,mode:(side===0?"Tour":"Motion") as Mode,
+    next:0,advance:performance.now()+tourMs,online:true};
+}
+type Receiver=ReturnType<typeof receiver>;
+
+export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, position?:(i:number)=>T.Vector3) {
+  const panel=document.querySelector<HTMLDialogElement>("#cctv")!;
+  const mode=document.querySelector<HTMLSelectElement>("#feedRate")!;
+  const knob=document.getElementById("selector")!;
+  const label=document.getElementById("feedName")!;
+  const source=document.getElementById("feedSource")!;
+  const receivers=[receiver(overhead,0),receiver(overhead,1)];
+  let active=receivers[0];
+  let latest:{index:number,partner?:number,title:string,until:number}|undefined;
   const channels=[
-    {name:"Front grille",source:"Factory",aim(){
+    {name:"Front grille",source:"Factory",aim(lens:T.PerspectiveCamera){
       lens.position.set(1.35,1.7,-10.07);
       lens.lookAt(1.45,-2.6,-12.4);
       return true;
     }},
-    {name:"Rear",source:"Factory",aim(){
+    {name:"Rear",source:"Factory",aim(lens:T.PerspectiveCamera){
       lens.position.set(0,3.5,9.92);
       lens.lookAt(0,-1,18);
       return true;
     }},
-    {name:"Greenhouse",source:"Retrofit",aim(){
+    {name:"Greenhouse",source:"Retrofit",aim(lens:T.PerspectiveCamera){
       lens.position.set(-.7,elevation(2)+1.68,6.56);
       lens.lookAt(.1,elevation(2)+.48,.3);
       return levelCount()>2;
     }},
-    {name:"Chicken pen",source:"Retrofit",aim(){
+    {name:"Chicken pen",source:"Retrofit",aim(lens:T.PerspectiveCamera){
       const run=pen();
       if(!run)return false;
       const xs=run.cells.map(p=>p.x), zs=run.cells.map(p=>p.z);
@@ -68,31 +84,108 @@ export function security(overhead:T.Group, pen:()=>Run|undefined) {
       lens.lookAt(x,y+.16,z);
       lens.rotateZ(Math.PI/2);
       return true;
-    }}
+    }},
+    ...(pack?.dogs ?? []).map(({name},i)=>({
+      name,source:"Pet cam",
+      aim(lens:T.PerspectiveCamera,partner?:number){
+        const pet=pack?.dogs[i];
+        if(!pack || !pet)return false;
+        const other=partner===undefined?undefined:pack.dogs[partner];
+        let {x,z}=position?.(i)??pet;
+        const y=elevation(pack.height(i));
+        let halfHeight=1.24;
+        if(other && other.deck===pet.deck && partner!==undefined){
+          const rival=position?.(partner)??other;
+          const dx=rival.x-x,dz=rival.z-z;
+          const distance=Math.hypot(dx,dz);
+          const shift=Math.min(.5,1.35/Math.max(.01,distance));
+          x+=dx*shift;
+          z+=dz*shift;
+          halfHeight+=Math.min(1.7,Math.max(Math.abs(dx)*.56,Math.abs(dz))*.65);
+        }
+        // Clip the deck above and use a longer lens so jumping and climbing
+        // animals stay in frame even when they reach the ceiling.
+        lens.near=3.24;
+        lens.fov=T.MathUtils.radToDeg(2*Math.atan(halfHeight/4.2));
+        lens.position.set(x,y+5,z+(panel.open ? .24*halfHeight:0));
+        lens.rotation.x=-Math.PI/2;
+        return true;
+      }
+    }))
   ];
-  let index=0,next=0;
+  const buttons=modes.map(name=>document.getElementById("feed"+name)!);
+  const sides=["Left","Right"].map(name=>document.getElementById("feed"+name)!);
+  const eventLabel=document.getElementById("feedEvent")!;
+  function sync(){
+    const channel=channels[active.index];
+    knob.style.transform="rotate("+(-active.dial.rotation.z)+"rad)";
+    label.textContent=channel.name;
+    source.textContent=channel.source+" · Live";
+    document.getElementById("noSignal")!.hidden=active.online;
+    buttons.forEach((b,i)=>b.setAttribute("aria-pressed",String(active.mode===modes[i])));
+    sides.forEach((b,i)=>b.setAttribute("aria-pressed",String(active.side===i)));
+    eventLabel.textContent=active.mode==="Motion" && latest && latest.until>performance.now()
+      ?latest.title:"";
+  }
+  function tune(r:Receiver,index:number){
+    r.index=index;
+    r.next=0;
+    r.advance=performance.now()+tourMs;
+    r.dial.rotation.z=Math.PI*.75-1.5*Math.PI*index/(channels.length-1);
+    const ink=r.ink;
+    ink.fillStyle="#081211"; ink.fillRect(0,0,512,56);
+    ink.fillStyle="#ffcf77"; ink.font="bold 43px monospace";
+    ink.fillText(channels[index].name.toUpperCase(),9,43,310);
+    ink.fillStyle=r.mode==="Motion"?"#88efcd":"#bdd7dc";
+    ink.font="bold 38px monospace";
+    ink.fillText(r.mode.toUpperCase(),345,42);
+    r.texture.needsUpdate=true;
+    if(r===active)sync();
+  }
+  function configure(r:Receiver,setting:Mode,index=r.index){
+    r.mode=setting;
+    tune(r,setting==="Motion" && latest?latest.index:index);
+    try {localStorage.setItem("homeship-monitor-"+r.side,JSON.stringify([setting,r.index]));}
+    catch { /* Session only */ }
+  }
+  function select(step:number,r=active){
+    if(!step){tune(r,r.index);return;}
+    configure(r,"Stay",(r.index+step+channels.length)%channels.length);
+  }
+  function focus(side:number){
+    active=receivers[side];
+    sync();
+  }
+  function activity(title:string,pet?:number,partner?:number){
+    const index=pet===undefined?3:4+pet;
+    if(!channels[index])return;
+    latest={index,title,partner,until:performance.now()+10000};
+    for(const r of receivers)if(r.mode==="Motion")tune(r,index);
+    // A driver can jump directly to an alert without interrupting an open feed.
+    if(!panel.open && active.mode!=="Motion"){
+      const motion=receivers.find(r=>r.mode==="Motion");
+      if(motion)focus(motion.side);
+    }
+  }
+  receivers.forEach(r=>{
+    try {
+      const [setting,index]=JSON.parse(localStorage.getItem("homeship-monitor-"+r.side)??"[]");
+      if(modes.includes(setting) && Number.isInteger(index) && channels[index]){
+        r.mode=setting;
+        r.index=index;
+      }
+    } catch { /* Use factory settings */ }
+    tune(r,r.index);
+  });
+  buttons.forEach((button,i)=>button.onclick=()=>configure(active,modes[i]));
+  sides.forEach((button,i)=>button.onclick=()=>focus(i));
   try {
     const saved=localStorage.getItem("homeship-feed-rate");
     if([...mode.options].some(o=>o.value===saved))mode.value=saved!;
   } catch { /* Session only */ }
-  function select(step:number){
-    index=(index+step+channels.length)%channels.length;
-    const channel=channels[index];
-    const angle=270*index/(channels.length-1)-135;
-    knob.style.transform="rotate("+angle+"deg)";
-    dial.rotation.z=-angle*Math.PI/180;
-    label.textContent=channel.name;
-    source.textContent=channel.source+" · "+(Number(mode.value)?mode.value+" s":"Live");
-    ink.fillStyle="#081211"; ink.fillRect(0,0,512,56);
-    ink.fillStyle="#ffcf77"; ink.font="bold 46px monospace";
-    ink.fillText(channel.name.toUpperCase(),12,44);
-    texture.needsUpdate=true;
-    next=0;
-  }
-  select(0);
   mode.onchange=()=>{
     try {localStorage.setItem("homeship-feed-rate",mode.value);} catch { /* Session only */ }
-    select(0);
+    for(const r of receivers)r.next=0;
   };
   let dragged=false;
   knob.onclick=e=>{if(!dragged || !e.detail)select(1);};
@@ -116,47 +209,77 @@ export function security(overhead:T.Group, pen:()=>Run|undefined) {
   };
   const flat=new T.Scene();
   flat.background=new T.Color(0x060909);
-  const quad=new T.Mesh(new T.PlaneGeometry(2,2),video);
+  const quad=new T.Mesh(new T.PlaneGeometry(2,2),active.video);
   flat.add(quad);
   const ortho=new T.OrthographicCamera(-1,1,1,-1,0,2);
   ortho.position.z=1;
   const point=new T.Vector3();
-  return {monitor,screen,dial,panel,select,lens,
-    rotary:{
-      min:-.75*Math.PI,max:.75*Math.PI,angle:()=>-dial.rotation.z,
-      turn(angle:number){
-        const slot=Math.round((angle/(.75*Math.PI)+1)*(channels.length-1)/2);
-        if(slot!==index)select(slot-index);
-      }
+  function available(index:number){
+    if(index===2)return levelCount()>2;
+    if(index===3)return !!pen();
+    return index<4 || !!pack?.dogs[index-4];
+  }
+  function update(now=performance.now()){
+    if(latest && now>=latest.until && latest.title){
+      latest.title="";
+      latest.partner=undefined;
+      sync();
+    }
+    for(const r of receivers){
+      if(r.mode!=="Tour" || now<r.advance)continue;
+      let index=r.index;
+      do index=(index+1)%channels.length; while(!available(index));
+      tune(r,index);
+    }
+  }
+  function due(r:Receiver,camera:T.PerspectiveCamera,near:boolean){
+    const now=performance.now();
+    if(panel.open){
+      if(r!==active)return false;
+    }else{
+      if(!near || now<r.next)return false;
+      r.screen.getWorldPosition(point).project(camera);
+      if(Math.abs(point.x)>1.25 || Math.abs(point.y)>1.25 || Math.abs(point.z)>1)return false;
+      r.next=now+1000*Number(mode.value);
+    }
+    const lens=r.lens;
+    lens.rotation.set(0,0,0);
+    lens.near=.04;
+    lens.fov=74;
+    const online=channels[r.index].aim(lens,r.mode==="Motion"?latest?.partner:undefined);
+    lens.updateProjectionMatrix();
+    if(online!==r.online){
+      r.online=online;
+      r.video.color.setHex(online?0xffffff:0);
+      if(r===active)sync();
+    }
+    return online;
+  }
+  return {receivers,panel,select,activity,update,due,
+    reset(){
+      latest=undefined;
+      for(const r of receivers)tune(r,r.mode==="Motion"?3:r.index);
     },
-    open(){next=0;panel.showModal();},
-    due(camera:T.PerspectiveCamera,near:boolean){
-      if(!panel.open){
-        if(!near)return false;
-        screen.getWorldPosition(point).project(camera);
-        if(Math.abs(point.x)>1.25 || Math.abs(point.y)>1.25 || Math.abs(point.z)>1)return false;
-      }
-      const now=performance.now();
-      if(now<next)return false;
-      next=now+1000*Number(mode.value);
-      lens.rotation.set(0,0,0);
-      lens.fov=74;
-      const online=channels[index].aim();
-      lens.updateProjectionMatrix();
-      video.color.setHex(online?0xffffff:0x000000);
-      quad.visible=online;
-      document.getElementById("noSignal")!.hidden=online;
-      return online;
+    rotary(r:Receiver){
+      return {min:-.75*Math.PI,max:.75*Math.PI,angle:()=>-r.dial.rotation.z,
+        turn(angle:number){
+          const slot=Math.round((angle/(.75*Math.PI)+1)*(channels.length-1)/2);
+          if(slot!==r.index)select(slot-r.index,r);
+        }};
     },
-    capture(renderer:T.WebGLRenderer,scene:T.Scene){
-      monitor.visible=false;
-      renderer.setRenderTarget(target);
-      renderer.render(scene,lens);
+    focus,
+    open(){sync();panel.showModal();},
+    capture(r:Receiver,renderer:T.WebGLRenderer,scene:T.Scene){
+      for(const unit of receivers)unit.monitor.visible=false;
+      renderer.setRenderTarget(r.target);
+      renderer.render(scene,r.lens);
       renderer.setRenderTarget(null);
-      monitor.visible=true;
+      for(const unit of receivers)unit.monitor.visible=true;
     },
     present(renderer:T.WebGLRenderer,aspect:number){
-      const ratio=aspect/lens.aspect;
+      quad.material=active.video;
+      quad.visible=active.online;
+      const ratio=aspect/active.lens.aspect;
       quad.scale.set(Math.min(1,1/ratio),Math.min(1,ratio),1);
       renderer.render(flat,ortho);
     }

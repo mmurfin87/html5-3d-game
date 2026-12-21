@@ -537,13 +537,13 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   ui.use("seat");
   assert.ok(ui.seated);
   camera.position.set(-2,1.24,-8.02);
-  for(const node of [monitor.screen,monitor.dial]) {
+  for(const node of [monitor.receivers[0].screen,monitor.receivers[0].dial]) {
     const point=node.getWorldPosition(new T.Vector3());
     camera.lookAt(point);
     click(point.x,point.z,point.y);
   }
   assert.equal(opened,1);
-  assert.equal(monitor.dial.rotation.z,Math.PI/4);
+  assert.equal(monitor.receivers[0].dial.rotation.z,Math.PI/4);
   camera.lookAt(-1,.8,-9.1);
   click(-.76,-9.029,.805,["pointerdown","pointerup","click"],"touch");
   assert.ok(allManualClosed());

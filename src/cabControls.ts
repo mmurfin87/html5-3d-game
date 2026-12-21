@@ -447,10 +447,16 @@ export function cabControls(
     ()=>"Weather report",()=>use("weather"));
   bank.receiverControl(cockpit.overhead.getObjectByName("radio.display")!,"radio",
     ()=>"Open radio",()=>use("radio"));
-  bank.receiverControl(cctv.screen,"radio",()=>"Security cameras",()=>el("cameras").click());
-  const selector=bank.receiverControl(cctv.dial,"radio",()=>"Next camera",()=>cctv.select(1));
-  selector.rotary=cctv.rotary;
-  const dials=[dial,tuning,gain,{group:cctv.dial,key:selector}];
+  const selectors=cctv.receivers.map(r=>{
+    bank.receiverControl(r.screen,"radio",()=>"Security · "+r.mode,()=>{
+      cctv.focus(r.side);
+      el("cameras").click();
+    });
+    const key=bank.receiverControl(r.dial,"radio",()=>"Next camera",()=>cctv.select(1,r));
+    key.rotary=cctv.rotary(r);
+    return {group:r.dial,key};
+  });
+  const dials=[dial,tuning,gain,...selectors];
   window.addEventListener("blur", endPan);
   // Project the physical handle so the hit area follows the camera and viewport.
   let stickClick = false;

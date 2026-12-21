@@ -884,6 +884,11 @@
       #cctv::backdrop {background:repeating-linear-gradient(transparent 0 3px,#0001 3px 4px);box-shadow:inset 0 0 9vw #0009}
       #cctv form {display:flex;align-items:center;gap:6px}
       #cctv button {margin:0;min-width:36px;background:#293133;border:2px outset #778185;border-radius:5px}
+      #cctv nav {display:flex;align-items:center;gap:4px;margin-bottom:8px}
+      #cctv nav button {font:600 12px system-ui;padding:7px 4px;flex:1;margin:0}
+      #cctv nav button[aria-pressed=true] {background:#182a27;color:#9cf3d7;border-style:inset;box-shadow:inset 0 -3px #69d6b4}
+      #cctv #feedRight {margin-right:8px}
+      #feedEvent:not(:empty) {display:block;color:#ffce71;text-align:center;padding-bottom:6px}
       #cctv button:active {border-style:inset}
       #cctv #selector {width:54px;height:54px;border-radius:50%;touch-action:none;background:radial-gradient(circle at 38% 33%,#697273,#212729 60%,transparent 62%),repeating-conic-gradient(#71787a 0 4deg,#191d1e 4deg 10deg);box-shadow:0 0 0 3px #111,0 4px 7px #000;position:relative}
       #selector:before {content:"";position:absolute;top:4px;left:46%;width:8%;height:35%;background:#ffce71}
@@ -1101,7 +1106,7 @@
             <option>mi/hr</option>
           </select></label>
         </div>
-        <div><label>Security video <select id="feedRate">
+        <div><label>Overhead previews <select id="feedRate">
           <option value="0">Live</option><option value="1">Snapshot every second</option>
           <option value="2" selected>Snapshot every 2 seconds</option>
           <option value="5">Snapshot every 5 seconds</option><option value="10">Snapshot every 10 seconds</option>
@@ -1137,6 +1142,13 @@
     </dialog>
     <script type="module" src="/src/main.ts"></script>
     <dialog id="cctv" aria-label="Security monitor">
+      <strong id="feedEvent" aria-live="polite"></strong>
+      <nav aria-label="Monitor and mode">
+        <button id="feedLeft">Left</button><button id="feedRight">Right</button>
+        <button id="feedStay" title="Hold this channel">Stay</button>
+        <button id="feedTour" title="Cycle channels every 8 seconds">Tour</button>
+        <button id="feedMotion" title="Follow the latest animal activity">Motion</button>
+      </nav>
       <span id="noSignal" hidden>NO SIGNAL</span>
       <form method="dialog">
         <output aria-live="polite"><span id="feedName"></span><span id="feedSource"></span></output>

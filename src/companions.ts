@@ -126,6 +126,7 @@ export function companions(
   vehicle: T.Group,
   walker: Walker,
   flock: () => import("./chickens.ts").Flock,
+  activity:(title:string,pet:number,partner?:number)=>void=()=>{},
 ) {
   const player = walker.p,
     pack = new Pack(walker.doors),
@@ -173,13 +174,16 @@ export function companions(
     last: Strike | undefined;
   pack.meow = (i) => mixer?.meow(i);
   pack.chaseNotice = (dog, cat, site) => {
-    mixer?.bark(pack.dogs.findIndex((d) => d.name === dog));
+    const hunter=pack.dogs.findIndex(d=>d.name===dog);
+    activity(dog+" chases "+cat,pack.dogs.findIndex(d=>d.name===cat),hunter);
+    mixer?.bark(hunter);
     toast.textContent =
       dog + " chased " + cat + "! · " + decks[site.entry.deck];
     toast.hidden = false;
     until = pack.time + 6;
   };
   pack.dispute = (i, j, kind) => {
+    activity(pack.dogs[i].name+(kind==="Scuffle"?" vs ":" warns off ")+pack.dogs[j].name,i,j);
     if (isCat(i)) mixer?.meow(i);
     else mixer?.bark(i);
     if (kind === "Scuffle") return;
@@ -188,6 +192,7 @@ export function companions(
     until = pack.time + 6;
   };
   pack.alert = (i, deck) => {
+    activity(pack.dogs[i].name+" spots a zombie",i);
     mixer?.bark(i);
     toast.textContent =
       pack.dogs[i].name +
@@ -557,6 +562,7 @@ export function companions(
     }
   }
   return {
+    position:(i:number)=>models[i].body.position,
     fights() {
       return pack.tasks.flatMap((t, i) =>
         t.challenger && t.display === "Scuffle" && t.displayUntil > pack.time
