@@ -1,3 +1,4 @@
+import {dryCoat,soak,shakeOff,shakeSeconds,stride,pawStep} from "./petCoat.ts";
 import {conditionsAt,encounter,weatherState,type Sky,type Reaction} from "./animalWeather.ts";
 import { fightSeconds, warningSeconds, rubSeconds } from "./animalDisplay.ts";
 import { response } from "./affection.ts";
@@ -13,7 +14,7 @@ import { pens } from "./pen.ts";
 import { names as birdNames } from "./chickens.ts";
 import { adjust, journal, record, validJournal } from "./experiences.ts";
 import { footing, snowPace, leaveTracks, type Deposit } from "./snow.ts";
-import { fitsFloor, type Position } from "./ship.ts";
+import { tile, fitsFloor, type Position } from "./ship.ts";
 import { keepSleeping, restScore } from "./rest.ts";
 import { CabDoors } from "./doors.ts";
 import { distance, flat, key, nearest, floor } from "./dogRoutes.ts";
@@ -126,6 +127,7 @@ function create(i: number, p: Position) {
       Gunfire: { danger: 0.95, count: 0 },
       Call: { danger: 0, count: 0 },
     },
+    coat: dryCoat(),
     journal: journal(),
     evidence: { brave: 0, company: 0 },
     history: [] as Entry[],
@@ -162,6 +164,7 @@ function countSample(times: Record<string, number>, id: string) {
 }
 function task() {
   return {
+    shakeStart:-Infinity, shakeSnow:0, shakeWater:0, stride:stride(),
     action: "Rest" as Action,
     target: "",
     age: 0,
@@ -247,6 +250,8 @@ export class Pack {
   doors: CabDoors;
   boarders: Boarder[] = [];
   lastAlert = -Infinity;
+  onPrint?:(p:Position,yaw:number,wet:number,cat:boolean)=>void;
+  onShake?:(i:number,flakes:boolean)=>void;
   weatherNotice?:(i:number,r:Reaction)=>void;
   dispute?: (i: number, j: number, kind: string) => void;
   meow?: (i: number) => void;
@@ -306,6 +311,7 @@ export class Pack {
                 : spots[i % spots.length],
             );
           const copy = structuredClone(d);
+          copy.coat ??= dryCoat();
           copy.journal ??= journal();
           copy.deck ??= 0;
           const from = this.map.cells.get(copy.anchor);
@@ -699,6 +705,7 @@ export class Pack {
         bonds: d.bonds,
         sounds: d.sounds,
         evidence: d.evidence,
+        coat: d.coat,
         journal: d.journal,
         values: d.values,
         history: d.history.slice(0, 5),
@@ -990,7 +997,20 @@ export class Pack {
       t.age += dt;
       if (sample) {
         const previous = t.action;
+        const entering = soak(d.coat,d,t.moving,.25,snow,sky);
         this.observe(i, actors, player.deck >= -1, defense,snow,sky);
+        if (entering && Number.isInteger(d.deck) && (!t.waypoint || t.waypoint.deck===d.deck)
+            && !t.defending && !t.shelter && this.time>=t.displayUntil
+            && !["Chase","Escape","Retreat"].includes(t.action)
+            && ["floor","room","cab"].includes(tile(d.deck,Math.round(d.x),Math.round(d.z)))) {
+          t.shakeStart=this.time;
+          t.shakeSnow=d.coat.snow;
+          t.shakeWater=d.coat.water;
+          const flakes=shakeOff(d.coat);
+          this.onShake?.(i,flakes);
+          record(d.journal,{actor:d.name,kind:flakes?"Shook off snow":"Shook off water",other:"",at:d.anchor,time:this.time,
+            changes:{snow:[t.shakeSnow,0],water:[t.shakeWater,d.coat.water]}});
+        }
         if (
           t.target &&
           (t.age === 0 ||
@@ -1065,6 +1085,10 @@ export class Pack {
           });
           if (log.length > 12) log.shift();
         }
+      }
+      if (this.time-t.shakeStart<shakeSeconds && t.action==="Wander" && !t.defending) {
+        t.moving=false;
+        return;
       }
       if (!t.waypoint) return;
       // A short nuzzle can pause a walk, but never a flight or urgent response.
@@ -1148,6 +1172,14 @@ export class Pack {
       t.moving = true;
       d.x += dx;
       d.z += dz;
+      if (d.coat.paws>.05 && from.deck===to.deck && Number.isInteger(d.deck)) {
+        const mark=pawStep(t.stride,dx,dz,isCat(i)?.76:1);
+        if (mark && footing(snow,d)<.01 &&
+            ["floor","room","cab","walk","patio","door","platform"].includes(tile(d.deck,Math.round(d.x),Math.round(d.z)))) {
+          this.onPrint?.({deck:d.deck,x:d.x+mark.x,z:d.z+mark.z},mark.yaw,d.coat.paws,isCat(i));
+          d.coat.paws*=.965;
+        }
+      }
       if (snow && step > 0) {
         // As for the player, use the destination deck past mid-flight.
         const p = from.deck !== to.deck && flat(d, to) < flat(d, from)
@@ -1794,6 +1826,7 @@ export function validPack(save: ReturnType<Pack["save"]>) {
           (x) => Number.isFinite(x) && Math.abs(x) <= 0.3,
         ) &&
         [d.evidence?.brave, d.evidence?.company].every(Number.isFinite) &&
+        (d.coat === undefined || (d.coat && [d.coat.water,d.coat.snow,d.coat.paws].every(unit) && typeof d.coat.returning==="boolean")) &&
         (d.journal === undefined || validJournal(d.journal)) &&
         (["Call", "Thunder", "Gunfire"] as Sound[]).every(
           (s) => unit(d.sounds?.[s]?.danger) && count(d.sounds[s].count),

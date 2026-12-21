@@ -261,6 +261,8 @@ Chickens learn individual preferences from companionship, tending chicks, crowdi
 
 ### Animals in weather
 
+Rain darkens dogs’ and cats’ fur, and snow collects on their heads and backs. When they get inside they shake it off, leaving damp paw prints that fade over 18 seconds. Wet fur and paws dry naturally and need no care.
+
 A shower on the patio, snowflakes on the roof and snow underfoot are separate experiences. Dogs and cats can bound through snow, sniff a drift, look up into the rain or shake and seek cover. Personality, intensity and previous experiences influence their reaction. The inspector and behavior export show these reactions. Dogs and cats remember each preference across saves and use it when choosing where to roam and rest.
 
 Sheltered pens stay dry. Hens and chicks that walk through a doorway drift can hop, investigate or shake and move to a clear patch of the pen. Reactions last six seconds and each animal gets at most one new experience per condition per minute of uninterrupted play.

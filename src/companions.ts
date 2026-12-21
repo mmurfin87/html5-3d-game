@@ -1,3 +1,5 @@
+import {coatView,pawTrail} from "./coatView.ts";
+import {shakeSeconds} from "./petCoat.ts";
 import {reactionSeconds,type Sky} from "./animalWeather.ts";
 import { spar, exchange, rubSeconds } from "./animalDisplay.ts";
 import { fade } from "./affection.ts";
@@ -16,7 +18,7 @@ const fur = [0x596377, 0xe9ac58, 0xb45132, 0xf2a149, 0x424759],
   collars = [0x54debe, 0xff7180, 0x69bdff, 0x68e8c4, 0xda94fc];
 const sizes = [1, 0.78, 0.92, 0.75, 0.71];
 const cube = new T.BoxGeometry();
-const coatMaterial = new T.MeshStandardMaterial();
+
 function model(i: number) {
   // Batch rigid markings with the torso. Legs and tails keep their own pivots.
   const rigid = new Parts();
@@ -24,7 +26,7 @@ function model(i: number) {
     rigid.box(x,y,z,w,h,l,color,roll);
   }
   function finish() {
-    const coat = rigid.finish(coatMaterial);
+    const coat = rigid.finish(new T.MeshStandardMaterial());
     for (const mesh of coat.children) mesh.castShadow = true;
     body.add(coat);
     body.scale.setScalar(sizes[i]);
@@ -146,6 +148,14 @@ export function companions(
     pack = new Pack(walker.doors),
     root = new T.Group(),
     models = fur.map((_, i) => model(i));
+  const coats=models.map(({body},i)=>coatView(body,isCat(i)));
+  const trail=pawTrail(root);
+  let generation=pack.tasks;
+  pack.onPrint=(p,yaw,wet,cat)=>trail.add(p,yaw,wet,cat,pack.time);
+  pack.onShake=(i,flakes)=>{
+    activity(pack.dogs[i].name+(flakes?" shakes off snow":" shakes off water"),i);
+    for(let j=0;j<9;j++)mixer?.hit(1100+700*(j%2),.13*(1-j/12),.17,true,j*.21);
+  };
   vehicle.add(root);
   for (const m of models) root.add(m.body);
   const panel = document.getElementById("petInspector")!;
@@ -363,6 +373,7 @@ export function companions(
     field("Activity").textContent =
       pack.time < t.displayUntil
         ? t.display
+        : pack.time-t.shakeStart<shakeSeconds ? "Shaking off "+(t.shakeSnow>t.shakeWater?"snow":"water")
         : t.weather.reaction&&pack.time-t.weather.reaction.start<reactionSeconds&&!t.defending&&!t.shelter&&!(t.action==="Rest"&&t.arrived) ? t.weather.reaction.label+" · "+activity : t.waiting
           ? "Waiting for a clear route"
           : activity;
@@ -447,6 +458,7 @@ export function companions(
       pack.sound("Thunder", strike.intensity / (1 + m / 800));
     }
     last = strike;
+    if(generation!==pack.tasks){trail.clear();generation=pack.tasks;}
     pack.step(dt, walker.snowPosition, day, defense, snow,sky);
     models.forEach(({ body, legs, tail }, i) => {
       const d = pack.dogs[i],
@@ -582,7 +594,14 @@ export function companions(
         }
       }
       const reaction=t.weather.reaction;
-      if(reaction && pack.time-reaction.start<reactionSeconds && !rest && !joy&&!t.defending&&!dispute&&!t.shelter&&!["Escape","Chase"].includes(t.action)){
+      const shakeAge=pack.time-t.shakeStart;
+      coats[i](d.coat,shakeAge,t.shakeSnow,t.shakeWater);
+      if(shakeAge<shakeSeconds&&!dispute&&!t.defending&&!t.shelter&&!["Escape","Chase"].includes(t.action)){
+        const f=fade(shakeAge,shakeSeconds);
+        body.rotation.z+=.34*f*Math.sin(shakeAge*25);
+        body.rotation.y+=.48*f*Math.cos(shakeAge*25);
+        tail.rotation.z+=.85*f*Math.sin(shakeAge*25-1);
+      }else if(reaction && pack.time-reaction.start<reactionSeconds && !rest && !joy&&!t.defending&&!dispute&&!t.shelter&&!["Escape","Chase"].includes(t.action)){
         const elapsed=pack.time-reaction.start;
         const f=fade(elapsed,reactionSeconds);
         const bounce=Math.max(0,Math.sin(elapsed*6));
@@ -644,6 +663,7 @@ export function companions(
       until = pack.time + 4;
     },
     visibility(levels: T.Group[]) {
+      trail.show(pack.time,levels);
       models.forEach(({ body }, i) => {
         const dog = pack.dogs[i];
         if (dog) {
