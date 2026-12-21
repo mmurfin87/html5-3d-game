@@ -16,7 +16,7 @@ function path(points: Point[]) {
 }
 export const mainRoad = path(us95.points);
 export const branch = path(airportRoad.points);
-export const blocks=buildings.map(ring=>ring.map(([x,y])=>project(["",x,y])));
+export const blocks=buildings.map(b=>b.ring.map(([x,y])=>project(["",x,y])));
 export const length = mainRoad.getLength();
 
 // Local -Z points along the highway. Use the same frame for pavement and driving.

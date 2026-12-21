@@ -1,3 +1,4 @@
+import {buildings} from "./beatty.ts";
 import * as T from "three";
 import { activeRoute,clearRoute,selectDestination,onRoad,blocks, roads, closestRoad, viewAt, length, type Alignment } from "./route.ts";
 import type { Journey } from "./power.ts";
@@ -209,17 +210,6 @@ function chart(beatty: boolean,sheet=region) {
     // The overview also uses the margins north and south of the street grid.
     if(!detail) c.rect(115,14,270,273);
     c.clip();
-    if(detail) {
-      c.fillStyle="#b09063";
-      for(const ring of blocks) {
-        c.beginPath();
-        for(const point of ring) {
-          const p=paper(point,sheet);
-          c.lineTo(p.x,p.y);
-        }
-        c.fill();
-      }
-    }
     c.lineCap="round";
     c.lineJoin="round";
     for(const r of [...roads].reverse()) {
@@ -227,6 +217,40 @@ function chart(beatty: boolean,sheet=region) {
       const color=r.index===0 ? "#a43721" : major ? ink : r.kind==="track" ? "#98754b" : "#486566";
       const width=detail ? (major ? 4 : 1.7) : (major ? 2.6 : .85);
       road(r.samples.map(p=>paper(p,sheet)),color,width);
+    }
+    if(detail) {
+      const landmarks:Record<string,[number,number]>={
+        "Hilltop Baptist Church":[203,54],
+        "The Atomic Inn":[256,244],
+        "Stagecoach Hotel and Casino":[367,211],
+      };
+      c.lineWidth=.55;
+      for(const [i,ring] of blocks.entries()) {
+        const {tags}=buildings[i];
+        c.beginPath();
+        for(const point of ring) {
+          const p=paper(point,sheet);
+          c.lineTo(p.x,p.y);
+        }
+        c.fillStyle=tags.building==="roof" ? "#f3dba6" : tags.tourism ? "#b55329" :
+          tags.amenity ? "#236762" : "#ad7951";
+        c.strokeStyle="#573b2d";
+        c.fill();
+        c.stroke();
+      }
+      for(const [i,{tags}] of buildings.entries()) {
+        const anchor=landmarks[tags.name];
+        if(!anchor) continue;
+        const p=paper(new T.Box3().setFromPoints(blocks[i]).getCenter(new T.Vector3()),sheet);
+        const [x,y]=anchor;
+        c.beginPath();
+        c.moveTo(p.x,p.y);
+        c.lineTo(x,y-3);
+        c.strokeStyle=ink;
+        c.lineWidth=.9;
+        c.stroke();
+        label(tags.name.replace(" Hotel and Casino",""),x,y,10);
+      }
     }
     c.restore();
     if(detail) {

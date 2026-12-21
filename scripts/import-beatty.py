@@ -52,7 +52,8 @@ for key,(refs,tags) in ways.items():
     if key in main+airport+state:
         continue
     if "building" in tags and all(map(inside,refs)):
-        buildings.append([nodes[i] for i in refs])
+        features = {k:v for k,v in tags.items() if k in {"building","amenity","tourism","aeroway","name","height"} or k.startswith(("building:", "roof:"))}
+        buildings.append(dict(id=key, tags=features, ring=[nodes[i] for i in refs]))
     if tags.get("highway") not in {"residential","unclassified","secondary","track","service"}:
         continue
     # Keep runs inside the area, without bridging gaps outside the extract.
@@ -69,4 +70,4 @@ print("export const streets: Way[] = [")
 for street in streets:
     print(json.dumps(street,ensure_ascii=False)+",")
 print("];")
-emit("buildings",buildings,"[number,number][][]")
+emit("buildings",buildings,"{id:string; tags:Record<string,string>; ring:[number,number][] }[]")

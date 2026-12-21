@@ -1,8 +1,9 @@
+import {townBuildings} from "./architecture.ts";
 import {mergeGeometries} from "three/addons/utils/BufferGeometryUtils.js";
 import {Obstacles,sceneryRandom} from "./obstacles.ts";
 import * as T from "three";
 import { Parts } from "./model.ts";
-import { roads, blocks, closestRoad, clearOfRoads, branch, frame, mainRoad, repeat, viewAt } from "./route.ts";
+import { roads, clearOfRoads, branch, frame, mainRoad, repeat, viewAt } from "./route.ts";
 
 function strip(curve: T.Curve<T.Vector3>, offset: number, width: number, y: number, color: number) {
   const count = Math.ceil(curve.getLength()/4);
@@ -39,38 +40,6 @@ function townStreets(tile:T.Group) {
   }
 }
 
-// Fit low-rise models inside the mapped blocks. Leave room for the widened
-// game roads and register the same obstacles used for manual driving.
-function buildings(parts:Parts,obstacles:Obstacles) {
-  const colors=[0xb47859,0xdcb078,0x98a39b,0xd1c0a1,0xbba690];
-  for(const [i,ring] of blocks.entries()) {
-    const box=new T.Box3().setFromPoints(ring);
-    const p=box.getCenter(new T.Vector3());
-    // Move tight lots back a few metres when widened pavement reaches them.
-    const near=closestRoad(p);
-    const away=p.clone().sub(roads[near.index].curve.getPointAt(near.t)).normalize();
-    p.addScaledVector(away,T.MathUtils.clamp(17-near.gap,0,8));
-    const size=box.getSize(new T.Vector3());
-    let w=Math.min(size.x,24), d=Math.min(size.z,24);
-    while(Math.min(w,d)>2 && !clearOfRoads(p,Math.hypot(w,d)/2)) {
-      w*=.85;
-      d*=.85;
-    }
-    if(Math.min(w,d)<=2) continue;
-    const {x,z}=p, h=w*d>110 ? 4.6 : 2.8;
-    obstacles.add(x,z,Math.hypot(w,d)/2);
-    parts.box(x,h/2,z,w,h,d,colors[i%colors.length]);
-    parts.box(x,h,z,w+.4,.32,d+.4,i%2?0x754941:0x666367);
-    parts.box(x+w*.2,h+.35,z,.9,.5,.9,0x9e9787);
-    for(const side of [-1,1]) {
-      for(let dx=1;dx<w-.6;dx+=2.3)
-        parts.box(x-w/2+dx,1.5,z+side*d/2,1.1,1,.08,0x304750);
-      for(let dz=1;dz<d-.6;dz+=2.3)
-        parts.box(x+side*w/2,1.5,z-d/2+dz,.08,1,1.1,0x304750);
-    }
-  }
-}
-
 export function beattyDrive(scene: T.Scene, obstacles:Obstacles) {
   const random=sceneryRandom();
   const credit = document.createElement("a");
@@ -86,7 +55,7 @@ export function beattyDrive(scene: T.Scene, obstacles:Obstacles) {
     strip(branch,0,15,.029,0x716b65));
   townStreets(tile);
   const parts = new Parts();
-  buildings(parts,obstacles);
+  tile.add(townBuildings(obstacles));
   const rock = new T.IcosahedronGeometry(1);
   const junction = branch.getPointAt(0);
   for (const side of [-1,1]) {
