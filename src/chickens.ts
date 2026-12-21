@@ -143,13 +143,19 @@ function experience(
     {
       actor: names[b.id],
       kind,
-      other: other ? names[other.id] : "",
+      other: other ? names[other.id] : kind === "Pet" ? "Player" : "",
       time: f.elapsed,
       at: Math.round(b.x) + "," + Math.round(b.z),
       changes,
     },
     48,
   );
+}
+export function petBird(f: Flock, id: number) {
+  const bird = f.birds[id];
+  if (!bird || bird.fightUntil > f.elapsed) return;
+  experience(f, bird, undefined, "Pet", 0.05, 0.012);
+  return names[id];
 }
 function random(f: Flock) {
   f.seed = (Math.imul(1664525, f.seed) + 1013904223) >>> 0;

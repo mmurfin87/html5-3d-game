@@ -1,3 +1,4 @@
+import {pickedAnimal} from "./petting.ts";
 import {nearbySofa} from "./lounge.ts";
 import { habitatLights } from "./lighting.ts";
 import { birds } from "./birds.ts";
@@ -500,6 +501,38 @@ function loungeSeat(){
   if(!overview&&!walker.route&&!cabUI.seated&&!guns.active&&!struggle.active)
     return nearbySofa(player);
 }
+function animalTargets(){
+  if (overview || walker.route || cabUI.seated || reclining || guns.active ||
+      struggle.active || !lab.stopStrike.hidden || document.querySelector("dialog[open]")) return [];
+  return [...dogs.targets(), ...chickens.targets(walker,dogs.heart)]
+    .sort((a,b)=>a.distance-b.distance);
+}
+
+// Resolve a tap against the animal meshes, independently of the nearest E target.
+let tapStart: PointerEvent | undefined;
+canvas.addEventListener("pointerdown", e=>{
+  tapStart=e.isPrimary && e.button===0 ? e : undefined;
+},true);
+canvas.addEventListener("pointermove", e=>{
+  if(tapStart && Math.hypot(e.clientX-tapStart.clientX,e.clientY-tapStart.clientY)>9)tapStart=undefined;
+},true);
+canvas.addEventListener("pointercancel",()=>{tapStart=undefined;},true);
+canvas.addEventListener("click", e=>{
+  const start=tapStart;
+  tapStart=undefined;
+  if(!start || e.button!==0 || arsenal.armed || mouseLocked() || e.defaultPrevented) return;
+  const targets=animalTargets();
+  if(!targets.length)return;
+  const rect=canvas.getBoundingClientRect(), ray=new T.Raycaster();
+  ray.setFromCamera(new T.Vector2(
+    2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height
+  ),camera);
+  const animal=pickedAnimal(targets,ray);
+  if(!animal)return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  animal.pet();
+},true);
 function useLever() {
   if(reclining){standUp();return true;}
   const rocker=lightSwitch();
@@ -507,6 +540,8 @@ function useLever() {
   if(thermostat.use())return true;
   const aim = walkingLook() && inEngineering() ? boards.target(camera) : undefined;
   if (!aim) {
+    const animal=animalTargets()[0];
+    if(animal){animal.pet();return true;}
     const seat=loungeSeat();
     if(!seat)return false;
     reclining={seat,previous:firstPerson,...cabUI.walk};
@@ -972,9 +1007,11 @@ function render() {
   const zone=thermostat.refresh();
   const rocker=lightSwitch();
   const sofa=loungeSeat();
-  lever.hidden = !aim && !zone && !rocker && !sofa && !reclining;
-  lever.classList.toggle("sofa",!!reclining || (!!sofa&&!rocker&&!zone&&!aim));
+  const animal=(!aim&&!zone&&!rocker) ? animalTargets()[0] : undefined;
+  lever.hidden = !aim && !zone && !rocker && !sofa && !animal && !reclining;
+  lever.classList.toggle("sofa",!!animal || !!reclining || (!!sofa&&!rocker&&!zone&&!aim));
   if(sofa)setText(lever,sofa.deck===2?"E · Recline under the stars":"E · Recline on sofa");
+  if(animal)setText(lever,"E · Pet "+animal.name);
   if(rocker)setText(lever,"E · "+rocker.label+" · "+(rocker.selected()?"Off":"On"));
   if(zone)setText(lever,"E · "+zone);
   setText(breakers, aim || zone ? "Diagnostics" : "Electrical · E");

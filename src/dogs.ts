@@ -1,3 +1,4 @@
+import { inReach } from "./petting.ts";
 import {
   refugeSeconds,
   refuges,
@@ -801,24 +802,22 @@ export class Pack {
       t.quiet[s] = s === "Call" ? 1 : 4;
     });
   }
-  pet(player: Position) {
-    if (!this.dogs.length || player.deck < -1) return;
-    const i = this.dogs.indexOf(
-        nearest(
-          this.dogs.filter((_, j) => !this.tasks[j].shelter),
-          player,
-        ) as Dog,
-      ),
-      d = this.dogs[i],
+  canPet(player: Position, i: number) {
+    const t = this.tasks[i];
+    return (
+      !!this.dogs[i] &&
+      !t.shelter &&
+      !t.pet &&
+      inReach(player, this.dogs[i], this.doors)
+    );
+  }
+  pet(player: Position, index?: number) {
+    const candidates = this.dogs.filter((_, j) => !this.tasks[j].shelter);
+    if (!candidates.length) return;
+    const i = index ?? this.dogs.indexOf(nearest(candidates, player) as Dog);
+    if (!this.canPet(player, i)) return;
+    const d = this.dogs[i],
       t = this.tasks[i];
-    if (
-      t.shelter ||
-      d.deck !== player.deck ||
-      distance(d, player) > 1.25 ||
-      t.pet ||
-      this.doors.blocksSkitter(d, player, 0.15, d.deck)
-    )
-      return;
     t.pet = true;
     const scared = d.fear > 0.25;
     this.experience(

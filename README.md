@@ -242,6 +242,8 @@ Miso, a friendly ginger tabby, starts in the Habitat. Soot, an independent charc
 
 Energetic, curious dogs sometimes chase a nearby cat with a clear escape route. Cats leap onto cat trees or duck under tables, then emerge after six seconds. A call or boarding alert interrupts the chase. Each interior deck has a cat tree in the default layout. In the editor, place **Cat tree** or **Table** next to an open floor tile to create another escape spot.
 
+While walking, press **E** or tap **Pet [name]** for the closest available animal. Tap a specific animal directly with your weapon holstered to choose it in a group. You can reach over the pen fence to pet hens, chicks and the rooster. Focused switches and controls take priority over the pet prompt.
+
 **Pets → Next** cycles through all five companions. **Call all** (J) calls both species and **Pet nearest** (K) pets the closest companion. Older saves gain both cats automatically. **Export Behavior** lists them under `cats`.
 
 ### Homeship dogs

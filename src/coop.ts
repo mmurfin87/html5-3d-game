@@ -1,7 +1,10 @@
+import { inReach, type AnimalTarget } from "./petting.ts";
+import type { Walker } from "./ship.ts";
 import * as T from "three";
 import { Parts, elevation } from "./model.ts";
 import {
   names,
+  petBird,
   newFlock,
   upgradeFlock,
   settle,
@@ -116,7 +119,9 @@ export function coop(vehicle: T.Group) {
     }
     pending.set(kind, { x: p.x, y: root.position.y + 0.48, z: p.z });
   }
+  const pets = new Map<number, number>();
   function position() {
+    pets.clear();
     pending.clear();
     if (!active) return;
     settle(flock, active);
@@ -181,6 +186,45 @@ export function coop(vehicle: T.Group) {
       : "Place a Chicken pen in Edit layout to resume the flock.";
   }
   return {
+    targets(walker: Walker, heart: (name: string) => void) {
+      const targets: AnimalTarget[] = [];
+      if (!active || active.deck !== walker.p.deck) return targets;
+      const deck = active.deck;
+      function add(
+        id: number,
+        name: string,
+        body: T.Group,
+        x: number,
+        z: number,
+      ) {
+        if (
+          (pets.get(id) ?? 0) > flock.elapsed ||
+          !inReach(walker.p, { deck, x, z }, walker.doors, true)
+        )
+          return;
+        targets.push({
+          name,
+          body,
+          distance: Math.hypot(walker.p.x - x, walker.p.z - z),
+          pet: () => {
+            if (id >= 0 && !petBird(flock, id)) return;
+            pets.set(id, flock.elapsed + 4);
+            heart(name);
+          },
+        });
+      }
+      for (const b of flock.birds)
+        if (b.fightUntil <= flock.elapsed)
+          add(b.id, names[b.id], models[b.id].body, b.x, b.z);
+      add(
+        -1,
+        "Rooster",
+        rooster.body,
+        rooster.body.position.x,
+        rooster.body.position.z,
+      );
+      return targets;
+    },
     save: () => structuredClone(flock),
     restore(save?: Flock) {
       flock = save ? structuredClone(save) : newFlock();

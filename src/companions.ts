@@ -194,7 +194,7 @@ export function companions(
     toast.hidden = false;
     until = pack.time + 4;
   };
-  function key(code: string) {
+  function key(code: string, index?: number) {
     if (code === "F7") {
       panel.hidden = !panel.hidden;
       toggle.setAttribute("aria-expanded", String(!panel.hidden));
@@ -209,7 +209,7 @@ export function companions(
           pack.sound("Call");
           message = "Called the dogs and cats";
         } else {
-          const name = pack.pet(player);
+          const name = pack.pet(player, index);
           const pet = pack.dogs.findIndex((d) => d.name === name);
           if (isCat(pet)) mixer?.purr();
           message = name
@@ -513,6 +513,27 @@ export function companions(
     }
   }
   return {
+    targets() {
+      return pack.dogs.flatMap((d, i) =>
+        pack.canPet(player, i)
+          ? [
+              {
+                name: d.name,
+                body: models[i].body,
+                distance: Math.hypot(player.x - d.x, player.z - d.z),
+                pet: () => {
+                  key("KeyK", i);
+                },
+              },
+            ]
+          : [],
+      );
+    },
+    heart(name: string) {
+      toast.textContent = "♥  " + name;
+      toast.hidden = false;
+      until = pack.time + 2;
+    },
     visibility(levels: T.Group[]) {
       models.forEach(({ body }, i) => {
         const dog = pack.dogs[i];
