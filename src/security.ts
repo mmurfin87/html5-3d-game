@@ -2,6 +2,7 @@ import * as T from "three";
 import { elevation } from "./model.ts";
 import type { Run } from "./pen.ts";
 import { levelCount } from "./ship.ts";
+import type {roofCamera,WeatherTarget} from "./roofCamera.ts";
 import type { Pack } from "./dogs.ts";
 
 const modes=["Stay","Tour","Motion"] as const;
@@ -48,7 +49,7 @@ function receiver(overhead:T.Group,side:number) {
 }
 type Receiver=ReturnType<typeof receiver>;
 
-export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, position?:(i:number)=>T.Vector3) {
+export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, position?:(i:number)=>T.Vector3,ptz?:ReturnType<typeof roofCamera>) {
   const panel=document.querySelector<HTMLDialogElement>("#cctv")!;
   const mode=document.querySelector<HTMLSelectElement>("#feedRate")!;
   const knob=document.getElementById("selector")!;
@@ -113,6 +114,22 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
       }
     }))
   ];
+  let warning:WeatherTarget|undefined;
+  const roofIndex=channels.length;
+  if(ptz)channels.push({name:"Roof PTZ",source:"Gangway",aim(lens){
+    if(!ptz.available())return false;
+    ptz.aim(lens,warning);
+    return true;
+  }});
+  const pad=document.getElementById("ptzPad")!;
+  const moves=[[-1,0,0],[1,0,0],[0,1,0],[0,-1,0],[0,0,-1],[0,0,1]];
+  moves.forEach(([pan,tilt,zoom],i)=>{
+    document.getElementById("ptz"+i)!.onclick=()=>{
+      if(warning || !ptz || active.index!==roofIndex)return;
+      ptz.adjust(pan,tilt,zoom);
+      if(active.mode!=="Stay")configure(active,"Stay");
+    };
+  });
   const buttons=modes.map(name=>document.getElementById("feed"+name)!);
   const sides=["Left","Right"].map(name=>document.getElementById("feed"+name)!);
   const eventLabel=document.getElementById("feedEvent")!;
@@ -124,7 +141,9 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
     document.getElementById("noSignal")!.hidden=active.online;
     buttons.forEach((b,i)=>b.setAttribute("aria-pressed",String(active.mode===modes[i])));
     sides.forEach((b,i)=>b.setAttribute("aria-pressed",String(active.side===i)));
-    eventLabel.textContent=active.mode==="Motion" && latest && latest.until>performance.now()
+    pad.hidden=active.index!==roofIndex || !!warning || !ptz?.available();
+    eventLabel.textContent=active.index===roofIndex && warning ? warning.title+" · Tracking" :
+      active.mode==="Motion" && latest && latest.until>performance.now()
       ?latest.title:"";
   }
   function tune(r:Receiver,index:number){
@@ -144,7 +163,7 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
   }
   function configure(r:Receiver,setting:Mode,index=r.index){
     r.mode=setting;
-    tune(r,setting==="Motion" && latest?latest.index:index);
+    tune(r,setting==="Motion" ? (warning?roofIndex:latest?.index??index) : index);
     try {localStorage.setItem("homeship-monitor-"+r.side,JSON.stringify([setting,r.index]));}
     catch { /* Session only */ }
   }
@@ -160,6 +179,9 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
     const index=pet===undefined?3:4+pet;
     if(!channels[index])return;
     latest={index,title,partner,until:performance.now()+10000};
+    if(!warning)notifyMotion(index);
+  }
+  function notifyMotion(index:number){
     for(const r of receivers)if(r.mode==="Motion")tune(r,index);
     // A driver can jump directly to an alert without interrupting an open feed.
     if(!panel.open && active.mode!=="Motion"){
@@ -167,12 +189,25 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
       if(motion)focus(motion.side);
     }
   }
+  function weatherAlert(target?:WeatherTarget){
+    if(!ptz)return;
+    if(!ptz.available())target=undefined;
+    const changed=warning?.title!==target?.title;
+    warning=target;
+    if(target || changed)ptz.point(target);
+    // New radar fixes move the head without restarting the preview timer.
+    if(!changed)return;
+    if(target)notifyMotion(roofIndex);
+    else for(const r of receivers)if(r.mode==="Motion")tune(r,latest?.index??3);
+    for(const r of receivers)if(r.index===roofIndex)r.next=0;
+    sync();
+  }
   receivers.forEach(r=>{
     try {
       const [setting,index]=JSON.parse(localStorage.getItem("homeship-monitor-"+r.side)??"[]");
       if(modes.includes(setting) && Number.isInteger(index) && channels[index]){
         r.mode=setting;
-        r.index=index;
+        r.index=setting==="Motion" && index===roofIndex?3:index;
       }
     } catch { /* Use factory settings */ }
     tune(r,r.index);
@@ -215,6 +250,7 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
   ortho.position.z=1;
   const point=new T.Vector3();
   function available(index:number){
+    if(index===roofIndex)return !!ptz?.available();
     if(index===2)return levelCount()>2;
     if(index===3)return !!pen();
     return index<4 || !!pack?.dogs[index-4];
@@ -255,9 +291,10 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
     }
     return online;
   }
-  return {receivers,panel,select,activity,update,due,
+  return {receivers,panel,select,activity,weatherAlert,update,due,
     reset(){
       latest=undefined;
+      weatherAlert();
       for(const r of receivers)tune(r,r.mode==="Motion"?3:r.index);
     },
     rotary(r:Receiver){
@@ -271,9 +308,11 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
     open(){sync();panel.showModal();},
     capture(r:Receiver,renderer:T.WebGLRenderer,scene:T.Scene){
       for(const unit of receivers)unit.monitor.visible=false;
+      if(ptz && r.index===roofIndex)ptz.mast.visible=false;
       renderer.setRenderTarget(r.target);
       renderer.render(scene,r.lens);
       renderer.setRenderTarget(null);
+      if(ptz && r.index===roofIndex)ptz.mast.visible=true;
       for(const unit of receivers)unit.monitor.visible=true;
     },
     present(renderer:T.WebGLRenderer,aspect:number){

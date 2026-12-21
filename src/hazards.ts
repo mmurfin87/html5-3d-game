@@ -8,11 +8,7 @@ import * as T from "three";
 import type { Strike } from "./severe.ts";
 import { boltLimit, type Weather } from "./weather.ts";
 
-// Distances beyond the terrain draw radius are projected onto the horizon.
-function project(x:number,y:number,height:number,road:number) {
-  const scale = Math.min(1,240/Math.max(1,Math.hypot(x,y-road)));
-  return new T.Vector3(x*scale/1.8,height*scale/1.8-4.4,(road-y)*scale/1.8);
-}
+import {project,horizonScale,funnelHeight} from "./weatherProjection.ts";
 
 export function funnel(scene:T.Scene) {
   const group=new T.Group();
@@ -46,7 +42,7 @@ export function funnel(scene:T.Scene) {
     const h=pos.getY(i)+.5, angle=Math.atan2(pos.getZ(i),pos.getX(i));
     const band=Math.sin(5*angle+31*h);
     const radius=(4+7*h+21*h**5)*(1+.08*band);
-    pos.setXYZ(i,radius*Math.cos(angle)+5*Math.sin(h*5),h*77,radius*Math.sin(angle));
+    pos.setXYZ(i,radius*Math.cos(angle)+5*Math.sin(h*5),h*funnelHeight,radius*Math.sin(angle));
     const shade=.22+.04*band+.08*h;
     // Feather the wide end into the cloud base.
     colors.push(shade,shade*1.05,shade*1.12,T.MathUtils.smoothstep(h,0,.055)*(1-T.MathUtils.smoothstep(h,.72,1)));
@@ -82,9 +78,9 @@ export function funnel(scene:T.Scene) {
     if(distance>3000) return;
     group.visible=true;
     group.position.copy(project(v.x,v.y,0,road));
-    group.scale.setScalar(Math.min(1,240/Math.max(1,distance)));
+    group.scale.setScalar(horizonScale(v.x,v.y,road));
     depth.value=v.depth;
-    cone.position.y=77*(1-v.depth);
+    cone.position.y=funnelHeight*(1-v.depth);
     cone.scale.y=v.depth;
     cone.rotation.y=reduced?0:-w.climateTime*1.7;
     const range=80+2.5*sight.metres;

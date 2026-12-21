@@ -1,3 +1,4 @@
+import { roofCamera, tornadoTarget } from "../src/roofCamera.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as T from "three";
@@ -5,7 +6,7 @@ import { security } from "../src/security.ts";
 import { pens } from "../src/pen.ts";
 import { elevation } from "../src/model.ts";
 
-function setup(t,pack) {
+function setup(t,pack,ptz) {
   const nodes = new Map();
   function element(id) {
     if (!nodes.has(id)) nodes.set(id, {style:{},setAttribute(){}, value:"2", options:[], showModal(){this.open=true;}});
@@ -17,7 +18,7 @@ function setup(t,pack) {
   };
   t.after(() => {delete globalThis.document;});
   let pen = pens()[0];
-  const monitor = security(new T.Group(), () => pen,pack);
+  const monitor = security(new T.Group(), () => pen,pack,undefined,ptz);
   const camera = new T.PerspectiveCamera();
   camera.position.set(-2,1.24,-8.02);
   camera.lookAt(-1.4,1.4,-9.29);
@@ -97,4 +98,51 @@ test("tour, motion and manual selection operate independently",t=>{
   assert.equal(element("feedName").textContent,"Miso");
   assert.ok(!refresh(left));
   assert.ok(refresh(right));
+});
+
+test("weather takes priority on Motion and follows a moving center until the warning clears",t=>{
+  const roof=new T.Group();
+  roof.position.y=elevation(3);
+  const ptz=roofCamera(roof);
+  const pack={dogs:[{name:"Scout",x:0,z:1,deck:1}],height:()=>1};
+  const {monitor,element,left,right,refresh}=setup(t,pack,ptz);
+  assert.ok(refresh(right));
+  const alert=tornadoTarget({x:42,y:1060},1000,{x:40,y:1050,depth:1});
+  monitor.weatherAlert(alert);
+  assert.equal(element("feedName").textContent,"Roof PTZ");
+  assert.equal(left.index,0);
+  assert.ok(refresh(right));
+  monitor.weatherAlert(alert);
+  assert.ok(!refresh(right));
+  monitor.open();
+  const centered=target=>{
+    assert.ok(refresh(right));
+    right.lens.updateMatrixWorld();
+    const projected=target.center.clone().project(right.lens);
+    assert.ok(Math.hypot(projected.x,projected.y)<1e-6);
+    assert.ok(Math.abs(projected.z)<1);
+  };
+  centered(alert);
+  const wide=right.lens.fov;
+  monitor.activity("Scout spots a zombie",0);
+  const distant=tornadoTarget({x:-900,y:1300},1600);
+  monitor.weatherAlert(distant);
+  centered(distant);
+  assert.ok(right.lens.fov<wide);
+  const storm={title:"Incoming storm",center:new T.Vector3(10,12,-80),radius:30};
+  monitor.weatherAlert(storm);
+  centered(storm);
+  assert.match(element("feedEvent").textContent,/Incoming storm/);
+  assert.equal(element("ptzPad").hidden,true);
+  monitor.weatherAlert();
+  assert.equal(element("feedName").textContent,"Scout");
+  monitor.select(1);
+  assert.equal(element("ptzPad").hidden,false);
+  element("ptz1").onclick();
+  element("ptz2").onclick();
+  element("ptz5").onclick();
+  assert.ok(refresh(right));
+  assert.equal(right.lens.fov,32);
+  const direction=right.lens.getWorldDirection(new T.Vector3());
+  assert.ok(direction.x>0 && direction.y>0 && direction.z<0);
 });

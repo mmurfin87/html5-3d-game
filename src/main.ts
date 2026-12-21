@@ -1,3 +1,4 @@
+import {roofCamera,tornadoTarget} from "./roofCamera.ts";
 import {security} from "./security.ts";
 import {loadLandscape} from "./relief.ts";
 import { formatSpeed, formatTemp, roadSpeed } from "./units.ts";
@@ -395,7 +396,7 @@ function weatherReport(detail = false) {
 }
 const radio=radioReceiver(weather);
 let broadcastTime=0;
-const cctv=security(cockpit.overhead,()=>chickens.pen,dogs.pack,dogs.position);
+const cctv=security(cockpit.overhead,()=>chickens.pen,dogs.pack,dogs.position,roofCamera(levels[roofDeck]));
 for(const receiver of cctv.receivers)receiver.lens.far=camera.far;
 let penFights:string[]=[];
 el("cameras").onclick=()=>{
@@ -1341,7 +1342,9 @@ renderer.setAnimationLoop((now) => {
   supply(journey.effective, healthy, station.rx.online, journey.bus.auxiliary);
   station.update(journey.distance*1.8);
   if(radio.update(cabUI.channel,journey.distance*1.8,station.rx.online.radio,journey.hour,broadcastTime)) cockpit.radioMap.needsUpdate=true;
-  const tornado=!!station.rx.rotation;
+  const rotation=station.rx.rotation;
+  cctv.weatherAlert(rotation?tornadoTarget(rotation,journey.distance*1.8,weather.local.funnel):undefined);
+  const tornado=!!rotation;
   const intensity=lamp.update(tornado,now/1000,reducedMotion.matches);
   mixer?.tornadoAlarm(intensity>0);
   radarClear.disabled=!intensity;

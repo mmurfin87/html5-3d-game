@@ -884,6 +884,7 @@
       #cctv::backdrop {background:repeating-linear-gradient(transparent 0 3px,#0001 3px 4px);box-shadow:inset 0 0 9vw #0009}
       #cctv form {display:flex;align-items:center;gap:6px}
       #cctv button {margin:0;min-width:36px;background:#293133;border:2px outset #778185;border-radius:5px}
+      #cctv #ptzPad[hidden] {display:none}
       #cctv nav {display:flex;align-items:center;gap:4px;margin-bottom:8px}
       #cctv nav button {font:600 12px system-ui;padding:7px 4px;flex:1;margin:0}
       #cctv nav button[aria-pressed=true] {background:#182a27;color:#9cf3d7;border-style:inset;box-shadow:inset 0 -3px #69d6b4}
@@ -1148,6 +1149,11 @@
         <button id="feedStay" title="Hold this channel">Stay</button>
         <button id="feedTour" title="Cycle channels every 8 seconds">Tour</button>
         <button id="feedMotion" title="Follow the latest animal activity">Motion</button>
+      </nav>
+      <nav id="ptzPad" aria-label="Roof camera controls" hidden>
+        <button id="ptz0" aria-label="Pan left">◀</button><button id="ptz1" aria-label="Pan right">▶</button>
+        <button id="ptz2" aria-label="Tilt up">▲</button><button id="ptz3" aria-label="Tilt down">▼</button>
+        <button id="ptz4" aria-label="Zoom out">−</button><button id="ptz5" aria-label="Zoom in">+</button>
       </nav>
       <span id="noSignal" hidden>NO SIGNAL</span>
       <form method="dialog">
