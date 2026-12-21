@@ -16,8 +16,14 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
       setPointerCapture(){}, hasPointerCapture:()=>false,
     });
   }
-  globalThis.document = {...element(),body:element(),createElement:element,getElementById:element,
-    querySelector:s=>s==="dialog[open]" ? null : element()};
+  const mode=Object.assign(element(),{value:"rain",selectedOptions:[{text:"Precipitation"}]});
+  const range=Object.assign(element(),{value:"6000",selectedOptions:[{text:"6 km"}]});
+  let changes=0,clears=0;
+  for(const input of [mode,range])input.addEventListener("change",()=>changes++);
+  const controls={radarMode:mode,radarRange:range,radarClear:{click:()=>clears++}};
+  const dialog=Object.assign(element(),{showModal(){this.open=true;},close(){this.open=false;}});
+  globalThis.document = {...element(),body:element(),createElement:element,getElementById:id=>controls[id]??element(),
+    querySelector:s=>s==="dialog[open]" ? null : s.startsWith("dialog") ? dialog : element()};
   globalThis.window = element();
   globalThis.Option = class {};
   t.after(()=>{ delete globalThis.document; delete globalThis.window; delete globalThis.Option; });
@@ -47,6 +53,45 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   camera.lookAt(-1.5,.44,-8.42);
   for (const unit of cockpit.overhead.children) unit.rotation.x=-1.05;
   ui.update(false);
+  const radar=cockpit.barometer;
+  function pointRadar(name,events,type="mouse") {
+    const node=radar.getObjectByName(name);
+    const local=name.startsWith("radar.") ? new T.Vector3(0,-.031,.031) : new T.Vector3();
+    const p=node.localToWorld(local);
+    click(p.x,p.z,p.y,events,type);
+    return node;
+  }
+  walker.p.x=-2.23;
+  const rocker=pointRadar("radar.MODE",["pointermove"]);
+  ui.update(false);
+  assert.ok(rocker.children.some(child=>child instanceof T.Box3Helper && child.visible));
+  pointRadar("radar.MODE");
+  assert.equal(mode.value,"wind");
+  pointRadar("radar.RANGE",["pointerdown","pointerup","click"],"touch");
+  assert.equal(range.value,"1500");
+  assert.equal(changes,2);
+  ui.update(false);
+  const paddle=rocker.children.find(child=>child.geometry?.type==="BoxGeometry");
+  assert.ok(paddle.rotation.y>0);
+  mode.value="rain";
+  ui.update(false);
+  assert.ok(paddle.rotation.y<0);
+  aim=armed=true;
+  camera.position.set(-2.23,1.35,-8.2);
+  for(const unit of cockpit.overhead.children)unit.rotation.x=.15;
+  for(const name of ["radar.MODE","radar.RANGE","cab.warningLamp"]) {
+    pointRadar(name,["pointermove"]);
+    ui.update(false);
+    assert.ok(ui.useFocusedControl(),name);
+  }
+  assert.equal(mode.value,"wind");
+  assert.equal(range.value,"6000");
+  assert.equal(clears,1);
+  assert.equal(changes,4);
+  aim=armed=false;
+  camera.position.set(-1.5,5.081,-6.3035);
+  camera.lookAt(-1.5,.44,-8.42);
+  for(const unit of cockpit.overhead.children)unit.rotation.x=-1.05;
   const {volume,tuning}=cockpit.radioDials;
   function knobPoint(dial) {
     return dial.mount.localToWorld(new T.Vector3(0,0,.042));
@@ -491,4 +536,9 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   ui.update(false);
   assert.equal(ui.channel,6);
   assert.notEqual(tuning.grip.rotation.z,rotation);
+  camera.lookAt(radar.getWorldPosition(new T.Vector3()));
+  pointRadar("radar.MODE");
+  assert.equal(mode.value,"rain");
+  pointRadar("weather.display");
+  assert.ok(ui.radarOpen);
 });

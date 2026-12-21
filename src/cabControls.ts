@@ -431,6 +431,14 @@ export function cabControls(
     rotary:{min:-span,max:span,angle:()=>span*(radio.sound.volume/50-1),
       turn:a=>setVolume(50*(1+a/span))},
   });
+  bank.radarRocker(cockpit.barometer,.067,"MODE",el("radarMode") as HTMLSelectElement,
+    ["rain","wind"],["PREC","VEL"]);
+  bank.radarRocker(cockpit.barometer,-.067,"RANGE",el("radarRange") as HTMLSelectElement,
+    ["6000","1500"],["6 km","1.5 km"]);
+  bank.radarControl(cockpit.beacon,()=>el("radarClear").textContent||"Clear siren & light",
+    ()=>el("radarClear").click());
+  bank.radarControl(cockpit.barometer.getObjectByName("weather.display")!,
+    ()=>"Weather report",()=>use("weather"));
   const dials=[dial,tuning,gain];
   window.addEventListener("blur", endPan);
   // Project the physical handle so the hit area follows the camera and viewport.
@@ -673,9 +681,6 @@ export function cabControls(
   function receiverButton(hit:T.Intersection) {
     if (!hit.object.parent) return;
     const node = hit.object.parent;
-    if (hit.object.userData.clearLamp && current("weather")) {
-      return {node,x:0,y:-.163,z:.009,w:.23,h:.035,press:hit.object.userData.clearLamp};
-    }
     if (node.name !== "radio.receiver" || !current("radio")) return;
     const {x,y} = node.worldToLocal(hit.point.clone());
     const sound = radio.sound;

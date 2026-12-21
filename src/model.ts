@@ -1110,6 +1110,7 @@ function furnishCab(root: T.Group, beatty: boolean) {
     housing.box(0,0,-.049,width,height,.09,radio?0x22272a:dark);
     housing.box(0,radio ? .125:.15,-.06,.12,radio ? .08:.055,.05,steel);
     housing.box(0,-height/2,-.046,width-.01,.009,.075,radio?black:gold);
+    if(!radio) housing.box(-.232,0,-.049,.184,height,.09,steel);
     if(radio){
       const box=housing.box.bind(housing);
       const knob=new T.CylinderGeometry(.5,.5,1,32).rotateX(Math.PI/2);
@@ -1154,6 +1155,11 @@ function furnishCab(root: T.Group, beatty: boolean) {
     return texture;
   }
   const radarMap=monitor("weather",document.querySelector<HTMLCanvasElement>("#scope")!);
+  const barometer=groups.get("weather")!;
+  const beacon=new T.Mesh(new T.BoxGeometry(.23,.035,.05),new T.MeshBasicMaterial({color:0x500b0b}));
+  beacon.name="cab.warningLamp";
+  beacon.position.set(0,-.163,-.018);
+  barometer.add(beacon);
   const radioMap=monitor("radio",document.querySelector<HTMLCanvasElement>("#spectrum")!);
   function radioDial(name:string,x:number,y:number,r:number) {
     const mount=new T.Group();
@@ -1204,5 +1210,5 @@ function furnishCab(root: T.Group, beatty: boolean) {
       if (id === selected) outline.box.setFromObject(g).expandByScalar(0.012);
     }
   }
-  return { root, survivor, radioDials, update, stick, overhead, speaker, radarMap, radioMap, barometer:groups.get("weather")! };
+  return { root, survivor, radioDials, update, stick, overhead, speaker, radarMap, radioMap, barometer, beacon };
 }

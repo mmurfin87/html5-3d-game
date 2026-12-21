@@ -2,7 +2,7 @@ import * as T from "three";
 import { cabItems } from "./furniture.ts";
 type Console = "dash" | "nav" | "solar";
 export type Key = {
-  station: Console | "radio";
+  station: Console | "radio" | "weather";
   label: () => string;
   press: () => void;
   active?: () => boolean;
@@ -153,7 +153,76 @@ export function keyBank(root: T.Group) {
     });
     return {key,group:mount};
   }
-  return {panelControl, radioDial, keys, update(target?:T.Object3D) {
+  function radarControl(node:T.Object3D,label:()=>string,press:()=>void) {
+    const key:Key={station:"weather",label,press};
+    // Keep the outline on the entire switch as the paddle tilts.
+    node.updateWorldMatrix(true,true);
+    const local=node.matrixWorld.clone().invert();
+    const bounds=new T.Box3();
+    node.traverse(child=>{
+      if(!(child instanceof T.Mesh))return;
+      keys.set(child,key);
+      child.geometry.computeBoundingBox();
+      const transform=new T.Matrix4().multiplyMatrices(local,child.matrixWorld);
+      bounds.union(child.geometry.boundingBox!.clone().applyMatrix4(transform));
+    });
+    const outline=new T.Box3Helper(bounds.expandByScalar(.003),0xfff191);
+    const line=outline.material as T.LineBasicMaterial;
+    line.depthTest=line.depthWrite=false;
+    outline.renderOrder=100;
+    outline.visible=false;
+    node.add(outline);
+    draws.push(()=>{outline.visible=!!focus && keys.get(focus)===key;});
+  }
+  function radarRocker(parent:T.Group,y:number,title:string,selector:HTMLSelectElement,
+    choices:[string,string],labels:[string,string]) {
+    const group=new T.Group();
+    group.name="radar."+title;
+    group.position.set(-.232,y,0);
+    parent.add(group);
+    const canvas=document.createElement("canvas");
+    canvas.width=384; canvas.height=288;
+    const ctx=canvas.getContext("2d")!;
+    const map=new T.CanvasTexture(canvas);
+    map.colorSpace=T.SRGBColorSpace;
+    const face=new T.Mesh(new T.PlaneGeometry(.166,.124),new T.MeshBasicMaterial({map}));
+    group.add(face);
+    const paddle=new T.Mesh(new T.BoxGeometry(.136,.047,.025),new T.MeshStandardMaterial({color:0x435764}));
+    paddle.position.set(0,-.031,.018);
+    group.add(paddle);
+    const lights=[-1,1].map(side=>{
+      const lamp=new T.Mesh(new T.BoxGeometry(.04,.009,.003),new T.MeshBasicMaterial());
+      lamp.position.set(.045*side,0,.014);
+      paddle.add(lamp);
+      return lamp;
+    });
+    const index=()=>selector.value===choices[1]?1:0;
+    radarControl(group,()=>title+" · "+selector.selectedOptions[0].text,()=>{
+      selector.value=choices[1-index()];
+      selector.dispatchEvent(new Event("change",{bubbles:true}));
+    });
+    let last=-1;
+    draws.push(()=>{
+      const selected=index();
+      if(last===selected)return;
+      last=selected;
+      paddle.rotation.y=selected ? .14 : -.14;
+      ctx.fillStyle="#0c1b21";
+      ctx.fillRect(0,0,384,288);
+      ctx.textAlign="center";
+      ctx.fillStyle="#ffe7b6";
+      ctx.font="bold 65px monospace";
+      ctx.fillText(title,192,62);
+      ctx.font="bold 54px monospace";
+      labels.forEach((text,i)=>{
+        ctx.fillStyle=i===selected?"#78ffbe":"#9db3bc";
+        ctx.fillText(text,96+i*192,130,176);
+        lights[i].material.color.setHex(i===selected?0x78ffbe:0x11252c);
+      });
+      map.needsUpdate=true;
+    });
+  }
+  return {panelControl, radioDial, radarControl, radarRocker, keys, update(target?:T.Object3D) {
     focus = target;
     for (const draw of draws) draw();
   }};

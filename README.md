@@ -121,6 +121,8 @@ Moving storm cells bring drizzle, rain, sleet, snow, lightning and hail. Cloud c
 
 From the driver’s seat or standing beside navigation, tap the overhead radar (**P**) or radio (**R**) to open it. In first person, look up at the console and press **E**. The entire map table opens the chart.
 
+The two rockers beside the radar scope light up on the selected side. **MODE** switches between precipitation (PREC) and velocity (VEL). **RANGE** switches between 6 km and 1.5 km. Click, tap or aim and press **E** to flip a rocker. Select the red warning strip to acknowledge the siren or the scope to open the full report.
+
 The radio monitors ten channels. The green trace shows voices as peaks above a fluctuating noise floor. The gold line marks the tuned channel. Tap the spectrum in the expanded view or press **1–9** or **0** (channel 10) while driving. Conversations last 30 seconds to five minutes on a random channel. Expect a new call about once a minute when the band is clear. Longer calls finish before another begins. Stay tuned through the pauses for the reply and sign-off. You may hear only one side. Listen in the cab. Distance and ionization along the route affect reception. The recordings use Piper Lessac and Ryan medium voices. The game filters the speech and mixes in static as reception changes.
 
 The overhead speaker pans as you turn and fades as you walk away. Cab walls muffle the sound, and opening a nearby door lets more through. **Volume** and **Mute** affect only the radio. **Auto** squelch follows the noise floor by default. Uncheck it to set a minimum received signal percentage. Set it to zero to hear static between calls. Journey saves remember these controls.
