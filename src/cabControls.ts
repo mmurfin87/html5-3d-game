@@ -1,3 +1,4 @@
+import { survivorPower } from "./instruments.ts";
 import { doorHardware } from "./doorHardware.ts";
 import { knobGesture } from "./knob.ts";
 import { speedAngle, keyBank, type Rotary } from "./cabKeys.ts";
@@ -101,16 +102,12 @@ export function cabControls(
       case "solar":
         plan.update();
         command.textContent = j.requested ? "Retract solar panels" : "Deploy solar panels";
-        return (
-          (j.motorOnline ? "" : "Wing drive offline · Check Engineering\n") +
-          "Generation   +" +
-          j.generationKW.toFixed(1) +
-          " kW\nExtension   " +
-          Math.round(j.extension * 100) +
-          "%   ·   Battery " +
-          j.batteryLabel +
-          "%"
-        );
+        const power=survivorPower(j);
+        return (j.motorOnline ? "" : "Wing drive offline · Check Engineering\n") +
+          "Generation "+power.generation+" · Total load "+power.load+"\n"+
+          "Battery "+j.batteryLabel+"% · "+power.remaining+
+          (j.bus.battery<0 ? " left (game time)" : "")+"\n"+
+          "Extension "+Math.round(j.extension*100)+"%";
       case "radio":
         command.textContent = "Next channel";
         return radio.status;

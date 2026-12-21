@@ -4,6 +4,16 @@ import type { Journey } from "./power.ts";
 
 export type SurvivorDisplay = {status?:()=>{total:number,manual:number,open:number}};
 
+export function survivorPower(j: Journey) {
+  const {load,solar,battery,runtime}=j.bus;
+  const power=(kw:number)=>kw>0 && kw<1 ? Math.round(kw*1000)+" W" : kw.toFixed(2)+" kW";
+  const remaining=!j.mainOnline ? "BUS OFF" : battery>0 ? "CHARGING"
+    : !j.storedKWh ? "EMPTY" : battery===0 ? "STEADY"
+    : runtime<1/60 ? "<1 min" : runtime<1 ? Math.floor(runtime*60)+" min"
+    : runtime>=10000 ? "9999+ h" : runtime.toFixed(1)+" h";
+  return {load:power(load),generation:power(solar),remaining};
+}
+
 export function instruments(id: string, width: number, depth: number, beatty = false, survivor?:SurvivorDisplay) {
   if (id === "map") return mapTable(width,depth,beatty);
   const canvas = document.createElement("canvas");
@@ -67,11 +77,12 @@ export function instruments(id: string, width: number, depth: number, beatty = f
   let last = "";
   function update(j: Journey) {
     const door=survivor?.status?.();
+    const power=id==="solar" ? survivorPower(j) : undefined;
     const key =
       id === "dash"
         ? [j.speed, j.batteryLabel].join()
         : id === "solar"
-          ? [j.generationKW.toFixed(1),Math.round(j.extension*100),door?.total,door?.manual,door?.open].join()
+          ? [power?.load,power?.generation,power?.remaining,j.batteryLabel,Math.round(j.extension*100),door?.total,door?.manual,door?.open].join()
           : id === "nav"
             ? [j.autopilot,j.cruise].join()
             : id;
@@ -95,17 +106,20 @@ export function instruments(id: string, width: number, depth: number, beatty = f
       line([185, 180, 214, 122, 239, 180, 214, 167, 185, 180], cream, 9);
       label("N ↑", 435, 56, 42);
       label((j.autopilot ? "AUTO " : "SET ") + (j.cruise*6.48).toFixed(1) + " KM/H", 256, 268, 41);
-    } else if (id === "solar") {
-      line([162,18,162,282],"#40737c",3);
-      label("SOLAR",81,66,34);
-      label(j.generationKW.toFixed(1),81,162,51,"#afff79");
-      label("kW",81,207,30,"#afff79");
-      label(Math.round(j.extension*100)+"%",81,268,34);
+    } else if (power) {
+      line([256,10,256,290],"#40737c",3);
+      line([10,144,502,144],"#40737c",3);
+      label("SOLAR "+Math.round(j.extension*100)+"%",128,45,31);
+      label(power.generation,128,111,41,"#afff79");
+      label("TOTAL LOAD",384,45,31);
+      label(power.load,384,111,41,"#ffbf67");
+      label("BAT "+j.batteryLabel+"%",128,194,32);
+      label(power.remaining,128,262,43,cyan);
       if (door) {
         const lockdown=door.manual===door.total && !door.open;
-        label(lockdown ? "LOCKDOWN" : "DOORS",337,86,47,lockdown ? "#ff8566" : cream);
-        label(door.manual+"/"+door.total+" MANUAL",337,181,39,cyan);
-        label(door.open ? door.open+" OPEN" : "ALL CLOSED",337,262,40,door.open ? cream : "#afff79");
+        label(lockdown ? "LOCKDOWN" : "DOORS",384,185,32,lockdown ? "#ff8566" : cream);
+        label(door.manual+"/"+door.total+" MANUAL",384,232,27,cyan);
+        label(door.open ? door.open+" OPEN" : "ALL CLOSED",384,278,32,door.open ? cream : "#afff79");
       }
     }
     texture.needsUpdate = true;
