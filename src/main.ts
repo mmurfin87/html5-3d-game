@@ -476,7 +476,7 @@ addEventListener("keydown", (e) => {
     if (e.code === "KeyO") nearbyDoor()?.toggleManual();
     if (e.code === "KeyL") cycleDoor();
     if (e.code === "KeyE") {
-      if (cabUI.useDeadbolt() || useLever()) return;
+      if (cabUI.useDoor() || useLever()) return;
       if (inEngineering()) return openCabinet();
       const handled = !overview && guns.use();
       if (!handled) cabUI.use();
@@ -865,8 +865,10 @@ function render() {
   const nearby = cabUI.focusedDoor ?? nearbyDoor();
   localLock.hidden = !nearby;
   if (nearby) {
-    const action = nearby.mode === "Manual" ? (nearby.manualOpen ? " · O Close" : " · O Open") : "";
-    const hint = cabUI.focusedDoor ? " · E Turn or drag" : " · L Mode"+action;
+    const action = nearby.manualOpen ? "Close" : "Open";
+    const hint = cabUI.onDeadbolt ? " · E Turn or drag"
+      : cabUI.focusedDoor ? (nearby.mode === "Manual" ? " · E "+action : " · Turn knob to MAN")
+      : " · L Mode"+(nearby.mode === "Manual" ? " · O "+action : "");
     setText(localLock,nearby.name+" · "+nearby.mode+hint);
   }
   const help = overview || cabUI.seated

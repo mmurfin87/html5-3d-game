@@ -1,5 +1,6 @@
 import * as T from "three";
 import { knobGesture } from "./knob.ts";
+import type { cab } from "./model.ts";
 import type { CabDoors } from "./doors.ts";
 
 type Door = CabDoors["leaves"][number];
@@ -38,21 +39,16 @@ function escutcheon() {
   return new T.MeshBasicMaterial({map});
 }
 
-export function doorHardware(doors:CabDoors, panels:T.Group[]) {
+export function doorHardware(doors:CabDoors, leaves:ReturnType<typeof cab>["walls"]["leaves"]) {
   const plate = escutcheon();
   const steel = new T.MeshLambertMaterial({color:0x53636a});
   const index = new T.MeshBasicMaterial({color:0xfff1b0});
   const hardware = doors.leaves.map((door,i)=>{
-    const panel = panels[i], jamb = panel.parent!;
-    const lock = new T.Group(), pull = new T.Group();
+    const {panel,finish,glass,edge} = leaves[i];
+    const lock = new T.Group();
     lock.name=door.name+" deadbolt";
-    pull.name=door.name+" pull";
-    jamb.add(lock,pull);
+    panel.parent!.add(lock);
     const brass = new T.MeshLambertMaterial({color:0xe4ac51});
-    const grip = new T.MeshLambertMaterial({color:0xe5b865});
-    const mount = new T.Mesh(new T.BoxGeometry(.29,.034,.30),steel);
-    mount.position.set(0,-.018,-.103);
-    pull.add(mount);
     const thumbturn = new T.Group();
     thumbturn.name="thumbturn";
     lock.add(thumbturn);
@@ -64,59 +60,48 @@ export function doorHardware(doors:CabDoors, panels:T.Group[]) {
     part(lock,new T.CylinderGeometry(.196,.204,.034,48),brass,0,-.012,0);
     part(lock,new T.CircleGeometry(.186,48).rotateX(-Math.PI/2),plate,0,.006,0);
     part(lock,new T.CylinderGeometry(.099,.107,.023,40),steel,0,.018,0);
-    for (const side of [-1,1]) {
-      part(pull,new T.CylinderGeometry(.03,.03,.09,12),steel,side*.108,.045,0);
-    }
     part(thumbturn,new T.CylinderGeometry(.086,.094,.025,40),brass,0,.043,0);
     // Rounded thumb grip with a single enamel stripe pointing at the detent.
     part(thumbturn,new T.BoxGeometry(.046,.066,.134),brass,0,.084,0);
     for (const end of [-1,1])
       part(thumbturn,new T.CylinderGeometry(.023,.023,.066,16),brass,0,.084,end*.067);
     part(thumbturn,new T.BoxGeometry(.014,.003,.057),index,0,.118,-.052);
-    part(pull,new T.CylinderGeometry(.028,.028,.26,16).rotateZ(Math.PI/2),grip,0,.09,0);
-    pull.children.at(-1)!.name="grip";
-    // Give the space inside the handle the same hit area as the metal.
-    part(pull,new T.BoxGeometry(.29,.115,.13),new T.MeshBasicMaterial({visible:false}),0,.054,0);
-    return {door,lock,pull,panel,thumbturn,brass,grip,mount};
+    return {door,lock,panel,thumbturn,brass,finish,glass,edge};
   });
   type Hardware = typeof hardware[number];
   type Target = {item:Hardware; bolt:boolean};
   function place(p:{x:number;z:number;deck:number},eyes:boolean,overview:boolean,drag?:Target) {
-    for (const {door,lock,pull,thumbturn,panel,mount} of hardware) {
-      lock.visible=pull.visible=!overview && p.deck===door.deck && Math.hypot(door.x-p.x,door.z-p.z)<3;
+    for (const {door,lock,thumbturn,panel} of hardware) {
+      lock.visible=!overview && p.deck===door.deck && Math.hypot(door.x-p.x,door.z-p.z)<3;
       if (!lock.visible) continue;
       panel.updateWorldMatrix(true,true);
-      mount.visible=!eyes;
       const scale=lock.parent!.parent!.scale.y;
       const face=(door.axis==="x" ? door.x-p.x : p.z-door.z)<0 ? -1 : 1;
-      // The fixed selector remains available when the leaf is pocketed.
-      lock.position.set(0,eyes ? 1.38 : 1.62+.02/scale,eyes ? face*.083 : 0);
-      // Stop the pull at the jamb so a fully open leaf can be retrieved.
-      const x=door.slide*Math.min(.4,door.open-.32);
-      pull.position.set(x,eyes ? .64 : 1.62+.02/scale,eyes ? face*.06 : .27);
+      // Offset the overhead dial to leave the sliding surface exposed.
+      lock.position.set(0,eyes ? 1.38 : 1.73+.04/scale,eyes ? face*.083 : -.20);
       if (drag?.item.thumbturn!==thumbturn) thumbturn.rotation.y=-angle(door);
-      for (const group of [lock,pull]) {
-        group.scale.y=1/scale;
-        group.rotation.set(eyes ? Math.PI/2 : 0,eyes && face<0 ? Math.PI : 0,0,"YXZ");
-        group.updateWorldMatrix(true,true);
-      }
+      lock.scale.y=1/scale;
+      lock.rotation.set(eyes ? Math.PI/2 : 0,eyes && face<0 ? Math.PI : 0,0,"YXZ");
+      lock.updateWorldMatrix(true,true);
     }
   }
   function target(hit:T.Intersection|undefined, reachable:(door:Door)=>boolean): Target|undefined {
     if (!hit) return;
     for (let node:T.Object3D|null=hit.object;node;node=node.parent) {
-      const item=hardware.find(h=>node===h.lock || node===h.pull || node===h.panel);
+      const item=hardware.find(h=>node===h.lock || node===h.panel);
       if (!item) continue;
       if (!reachable(item.door)) return;
       const bolt=node===item.lock;
-      if (!bolt && item.door.mode!=="Manual") return;
       return {item,bolt};
     }
   }
   function focus(t?:Target) {
     for (const item of hardware) {
       item.brass.emissive.setHex(t?.item===item && t.bolt ? 0x73552b : 0);
-      item.grip.emissive.setHex(t?.item===item && !t.bolt ? 0x806335 : 0);
+      const tint = t?.item===item && !t.bolt ? 0x685632 : 0;
+      item.glass.material.opacity = tint ? .44 : .23;
+      item.finish.emissive.setHex(tint);
+      item.edge.material.emissive.setHex(tint);
     }
   }
   function press(t:Target) {

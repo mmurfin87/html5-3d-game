@@ -357,8 +357,8 @@ export function cabControls(
     if (e.code === "KeyB") el("cabLight").click();
   });
   const bank = keyBank(root);
-  const hardware = doorHardware(walker.doors,walls.panels);
-  let focusedBolt: ReturnType<typeof hardware.target>;
+  const hardware = doorHardware(walker.doors,walls.leaves);
+  let doorFocus: ReturnType<typeof hardware.target>;
   let boltDrag: {
     id:number;
     target:NonNullable<ReturnType<typeof hardware.target>>;
@@ -713,12 +713,13 @@ export function cabControls(
       syncCruise();
     },
     get twisting(){return !!boltDrag;},
-    get focusedDoor(){return focusedBolt?.item.door;},
-    useDeadbolt() {
+    get onDeadbolt(){return doorFocus?.bolt;},
+    get focusedDoor(){return doorFocus?.item.door;},
+    useDoor() {
       if (boltDrag) return true;
-      if (!focusedBolt || !inReach(focusedBolt.item.door) || !handsFree() || overview() ||
+      if (!doorFocus || !inReach(doorFocus.item.door) || !handsFree() || overview() ||
           walker.route || document.querySelector("dialog[open]")) return false;
-      hardware.press(focusedBolt);
+      hardware.press(doorFocus);
       return true;
     },
     get channel(){return channel;},
@@ -735,7 +736,7 @@ export function cabControls(
       sight.hidden = !(ready && aiming);
       const hit = ready && !pan && drag === undefined && (aiming || cursor) ? pick(cursor) : undefined;
       const target=boltDrag?.target ?? hardware.target(hit,inReach);
-      focusedBolt=target?.bolt ? target : undefined;
+      doorFocus=target;
       hardware.focus(target);
       bank.update(hit && reachableKey(hit.object) ? hit.object : undefined);
       const receiver = hit && receiverButton(hit);

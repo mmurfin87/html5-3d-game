@@ -850,8 +850,7 @@ function cabWalls() {
   serviceDoor.position.y = -rise;
   const greenhouseDoor = new T.Group();
   greenhouseDoor.position.y = elevation(2);
-  const indicators: T.MeshBasicMaterial[] = [];
-  const panels = entrances.map(({ x, z, axis, name, deck }) => {
+  const leaves = entrances.map(({ x, z, axis, name, deck }) => {
     const jamb = new T.Group();
     jamb.position.set(x, 0, z);
     if (axis === "x") jamb.rotation.y = -Math.PI / 2;
@@ -877,26 +876,46 @@ function cabWalls() {
       label.rotation.y = face === 1 ? 0 : Math.PI;
       panel.add(label);
     }
-    windowPane(panel, 0.78);
-    panel.add(leaf.finish());
+    const glass = windowPane(panel, 0.78);
+    glass.material = pane.clone();
+    // The exposed edge travels with the door and stays visible at the
+    // pocket mouth. The leaf still travels a full cell for collision checks.
+    const finish = new T.MeshLambertMaterial();
+    panel.name = name+" door";
+    panel.add(leaf.finish(finish));
+    const edge = new T.Mesh(new T.BoxGeometry(.20,1.44,.22),new T.MeshLambertMaterial({color:paint}));
+    edge.position.y = .74;
+    const top = new T.Mesh(new T.BoxGeometry(1,.1,.29),edge.material);
+    top.position.y = 1.68;
+    panel.add(edge,top);
     const lamp = new T.MeshBasicMaterial();
-    indicators.push(lamp);
     const strip = new T.Mesh(new T.BoxGeometry(.72, .07, .14), lamp);
     strip.position.y = 1.58;
     jamb.add(panel, strip);
     (deck === -1 ? serviceDoor : deck === 2 ? greenhouseDoor : group).add(jamb);
-    return panel;
+    return {panel,finish,glass,edge,top,strip};
   });
   return {
-    group, serviceDoor, greenhouseDoor, panels,
+    group, serviceDoor, greenhouseDoor, leaves,
     update(doors: CabDoors, full: boolean) {
       panes.forEach((pane, i) => { pane.visible = !doors.windows[i]; });
       // Lower the walls in the overhead cutaway so the seat and aisle stay visible.
       greenhouseDoor.scale.y = group.scale.y = serviceDoor.scale.y = full ? 1 : 0.26;
-      panels.forEach((panel, i) => {
+      leaves.forEach(({panel,edge,top,strip}, i) => {
         const door = doors.leaves[i];
         panel.position.x = door.slide * door.open;
-        indicators[i].color.setHex(door.mode === "Locked" ? (door.open ? 0xffb135 : 0xff3939)
+        edge.position.x = -.48*door.slide;
+        // In cutaway, expose the door's upper surface above the fixed frame.
+        // Only the part outside the pocket is visible from above.
+        top.visible = !full && door.open<1;
+        top.scale.x = 1-door.open;
+        top.position.x = -panel.position.x/2;
+        edge.scale.y = full ? 1 : 1.21;
+        edge.position.y = full ? .74 : .88;
+        // Keep the mode indicator visible beside the cutaway surface.
+        strip.position.z = full ? 0 : .17;
+        strip.scale.z = full ? 1 : .32;
+        strip.material.color.setHex(door.mode === "Locked" ? (door.open ? 0xffb135 : 0xff3939)
           : door.mode === "Manual" ? 0x509aff : 0x52fabc);
       });
     },
