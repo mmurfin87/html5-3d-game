@@ -2,6 +2,10 @@ import { locate, type Listener } from "./acoustics.ts";
 import type { Strike } from "./severe.ts";
 
 // Weather uses metres along the road. Forward is negative Z in truck space.
+export function strikeDistance(ear: Listener, strike: Pick<Strike, "x" | "y" | "altitude">, road: number) {
+  return Math.hypot(strike.x-ear.x*1.8, strike.y-road+ear.z*1.8, strike.altitude-(ear.y+4.4)*1.8);
+}
+
 export function strikePan(ear: Listener, strike: Pick<Strike, "x" | "y" | "altitude">, road: number) {
   return locate(ear, { x: strike.x / 1.8, y: strike.altitude / 1.8 - 4.4, z: (road - strike.y) / 1.8 }).pan;
 }

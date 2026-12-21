@@ -28,3 +28,41 @@ test("impact follows road travel and reduced motion suppresses both bolt and lig
     assert.equal(light.intensity,0);
   }
 });
+
+import {boltField} from "../src/hazards.ts";
+import {Weather,boltLimit} from "../src/weather.ts";
+import {strikeDistance,strikePan} from "../src/thunder.ts";
+
+test("overlapping lab strikes have independent lights, arrival distances and stereo positions",()=>{
+  const scene=new Scene(), render=boltField(scene), w=new Weather();
+  const lights=()=>scene.children.filter(o=>o.isPointLight && o.intensity>0);
+  const left=w.strikeAt(-10,0,100);
+  w.step(.25,1,0,12,180);
+  const right=w.strikeAt(10,0,100);
+  assert.deepEqual(render(w.bolts,180,false),[left,right]);
+  assert.deepEqual(render(w.bolts,180,false),[]);
+  assert.deepEqual(lights().map(l=>l.position.x),[-10,10]);
+  assert.ok(lights()[0].intensity<lights()[1].intensity);
+  const ear={x:-5,y:-4.4,z:0,rightX:1,rightZ:0};
+  assert.equal(strikeDistance(ear,left,180),9);
+  assert.equal(strikeDistance(ear,right,180),27);
+  assert.equal(strikePan(ear,left,180),-1);
+  assert.equal(strikePan(ear,right,180),1);
+  w.step(.4,1,0,12,180);
+  assert.deepEqual(render(w.bolts,180,false),[]);
+  assert.deepEqual(lights().map(l=>l.position.x),[10]);
+  render(w.bolts,180,true);
+  assert.equal(lights().length,0);
+});
+
+test("rapid bursts recycle the oldest channel without replaying the others",()=>{
+  const scene=new Scene(), render=boltField(scene), w=new Weather();
+  for(let i=0;i<boltLimit+5;i++) {
+    const e=w.strikeAt(i,0,0);
+    assert.deepEqual(render(w.bolts,0,false),[e]);
+  }
+  assert.equal(w.bolts.length,boltLimit);
+  assert.equal(scene.children.filter(o=>o.isPointLight).length,boltLimit);
+  w.step(.7,1,0,12);
+  assert.deepEqual(w.bolts,[]);
+});

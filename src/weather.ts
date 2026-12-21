@@ -6,6 +6,8 @@ import { conditions, evolve, type Cell } from "./fronts.ts";
 
 type SnowStats={snowPhysicsMs:number; snowTicks:number};
 
+export const boltLimit = 4;
+
 export class Weather {
   #pending:SnowSample[]=[];
   retract(before:number,after:number){
@@ -49,6 +51,22 @@ export class Weather {
   // Background discharges never hit equipment or consume the storm simulation RNG.
   visibleStrike = this.strike;
   boltPower = 0;
+  // Only the latest contact belongs in the weather readout and save file.
+  #tails: {strike: typeof strikeModel, power:number}[] = [];
+  #show(strike:typeof strikeModel) {
+    if (this.boltPower>0) {
+      this.#tails.push({strike:this.visibleStrike,power:this.boltPower});
+      if (this.#tails.length>=boltLimit) this.#tails.shift();
+    }
+    this.visibleStrike = strike;
+    this.boltPower = 1;
+  }
+  clearBoltTails() { this.#tails.length = 0; }
+  get bolts() {
+    return this.boltPower>0
+      ? [...this.#tails,{strike:this.visibleStrike,power:this.boltPower}]
+      : [];
+  }
   arcDelay = 0;
   trigger(kind: Scenario, x: number, y: number) {
     if (this.cells.length>=96) return false;
@@ -64,11 +82,11 @@ export class Weather {
 
   strikeAt(x:number,z:number,distance:number) {
     const y = (distance-z)*1.8;
-    this.visibleStrike = this.strike = {
+    this.strike = {
       time:this.climateTime, originX:x*1.8, originY:y, x:x*1.8, y,
       altitude:0, intensity:1, target:"Ground",
     };
-    this.boltPower = 1;
+    this.#show(this.strike);
     this.arcDelay = 1.65;
     // Repeated clicks can launch bolts without strobing the whole screen.
     if (this.nextStrike<=0) {
@@ -116,6 +134,7 @@ export class Weather {
     for (let t=Math.floor(time)-179;t<=time;t++)
       evolve(this.cells,this.seed,t,(hour+24+(t-time)/10)%24,road,this.#random);
     this.flash = this.nextStrike = this.arcDelay = this.boltPower = 0;
+    this.clearBoltTails();
     this.visibleStrike = this.strike;
     this.refresh(hour,road);
   }
@@ -143,6 +162,8 @@ export class Weather {
     if(climateRate && Math.abs(nearest-this.climateTime)<1e-9) this.climateTime=nearest;
     this.flash = Math.max(0,this.flash-dt*1.6);
     this.boltPower = Math.max(0,this.boltPower-dt*1.6);
+    for (const bolt of this.#tails) bolt.power -= dt*1.6;
+    while (this.#tails.length && this.#tails[0].power<=0) this.#tails.shift();
     this.arcDelay -= dt;
     this.nextStrike -= dt;
     for (let t=start+1;t<=this.climateTime;t++) {
@@ -159,9 +180,9 @@ export class Weather {
         this.strike=discharge(source,t,road,extension,this.#random);
         source.charge *= .91;
         if (this.nextStrike<=0 || this.arcDelay<=0) {
-          this.visibleStrike=this.strike;
-          this.arcDelay=1.65;
-          this.boltPower=1;
+          this.#show(this.strike);
+          // Allow a nearby cell to answer while the first channel still glows.
+          this.arcDelay=.28;
         }
         if(this.nextStrike<=0){
           this.flash=1;
@@ -179,9 +200,8 @@ export class Weather {
         const angle=phase*.217;
         const x=cell.x+165*Math.cos(angle), y=cell.y+165*Math.sin(angle);
         const cloud=Math.hypot(x,y-road)<100 || Math.sin(phase)>.55;
-        this.visibleStrike={time:this.climateTime,originX:cell.x,originY:cell.y,
-          x,y,altitude:cloud?75:0,intensity:cell.charge*.8,target:cloud?"Cloud":"Ground"};
-        this.boltPower=1;
+        this.#show({time:this.climateTime,originX:cell.x,originY:cell.y,
+          x,y,altitude:cloud?75:0,intensity:cell.charge*.8,target:cloud?"Cloud":"Ground"});
         this.arcDelay=2.1+.45*Math.cos(phase);
       } else this.arcDelay=.25;
     }

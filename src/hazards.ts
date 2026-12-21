@@ -1,12 +1,12 @@
 import { lightning } from "./lightning.ts";
 import type { Listener } from "./acoustics.ts";
-import { thunderBus, propagation, strikePan, type ThunderVoice } from "./thunder.ts";
+import { thunderBus, propagation, strikeDistance, strikePan, type ThunderVoice } from "./thunder.ts";
 import { mixer } from "./audio.ts";
 import { tornadoShadow } from "./tornadoShadow.ts";
 import { tornadoDust, rainCurtain } from "./tornadoDust.ts";
 import * as T from "three";
 import type { Strike } from "./severe.ts";
-import type { Weather } from "./weather.ts";
+import { boltLimit, type Weather } from "./weather.ts";
 
 // Distances beyond the terrain draw radius are projected onto the horizon.
 function project(x:number,y:number,height:number,road:number) {
@@ -129,11 +129,10 @@ export function funnel(scene:T.Scene) {
 }
 
 function stormAudio() {
-  let nextThunder=0;
   let thunder: ReturnType<typeof thunderBus> | undefined;
   let roar: GainNode | undefined;
   const active = new Map<Strike, ThunderVoice>();
-  return (distance:number,ear:Listener,road:number,strike?:Strike)=>{
+  return (distance:number,ear:Listener,road:number,strikes:Strike[])=>{
     if (!mixer) return;
     const {ctx, storm: output, noise} = mixer;
     if (!roar) {
@@ -151,37 +150,64 @@ function stormAudio() {
       if (ctx.currentTime >= voice.end) active.delete(source);
       else voice.turn(strikePan(ear, source, road));
     }
-    if(!strike || ctx.currentTime<nextThunder) return;
-    nextThunder=ctx.currentTime+1.5;
-    const d=Math.hypot(strike.x,strike.y-road,strike.altitude);
-    thunder ??= thunderBus(ctx, output, noise);
-    active.set(strike, thunder(d, strike.intensity, strikePan(ear, strike, road)));
+    // Bound long, delayed rolls without muting successive impacts in a burst.
+    for (const strike of strikes) {
+      if (active.size>=16) break;
+      thunder ??= thunderBus(ctx, output, noise);
+      active.set(strike, thunder(strikeDistance(ear,strike,road), strike.intensity, strikePan(ear,strike,road)));
+    }
+  };
+}
+
+export function boltField(scene:T.Scene) {
+  // Fixed light count avoids shader recompilation when a second bolt appears.
+  const slots = Array.from({length:boltLimit},()=>({
+    effect:lightning(scene), source:undefined as Strike|undefined,
+  }));
+  return (bolts:Weather["bolts"],road:number,reduced:boolean)=>{
+    const fresh:Strike[] = [];
+    for (const slot of slots) {
+      if (slot.source && !bolts.some(b=>b.strike===slot.source)) slot.source=undefined;
+    }
+    for (const {strike:e,power} of bolts) {
+      let slot = slots.find(s=>s.source===e);
+      if (!slot) {
+        slot = slots.find(s=>!s.source)!;
+        slot.source=e;
+        fresh.push(e);
+        slot.effect.strike(project(e.originX,e.originY,175,road),project(e.x,e.y,e.altitude,road),e.time,e.intensity,road);
+      }
+      slot.effect.update(power,road,reduced);
+    }
+    for (const slot of slots) if (!slot.source) slot.effect.update(0,road,reduced);
+    return fresh;
   };
 }
 
 export function hazards(scene:T.Scene) {
-  const wind=funnel(scene), sound=stormAudio();
-  const bolt=lightning(scene);
-  let age = Infinity, impulse = 0;
-  let last:Strike|undefined;
+  const wind=funnel(scene), sound=stormAudio(), renderBolts=boltField(scene);
+  const shocks:{age:number, impulse:number}[]=[];
   return (w:Weather,road:number,reduced:boolean,ear:Listener,dt:number,camera:T.Camera)=>{
     wind(w,road,reduced);
-    const e=w.visibleStrike;
-    const fresh=e!==last && w.boltPower>0;
-    sound(w.local.nearest,ear,road,fresh?e:undefined);
-    age += dt;
-    if (fresh) {
-      const metres = Math.hypot(e.x, e.y - road, e.altitude);
-      age = -metres / 343;
-      impulse = propagation(metres).shake * e.intensity;
+    const fresh=renderBolts(w.bolts,road,reduced);
+    sound(w.local.nearest,ear,road,fresh);
+    for (const shock of shocks) shock.age+=dt;
+    for (const e of fresh) {
+      const metres=strikeDistance(ear,e,road);
+      const impulse=propagation(metres).shake*e.intensity;
+      if (impulse) shocks.push({age:-metres/343,impulse});
     }
-    if (!reduced && age >= 0 && age < 0.55 && impulse) {
-      const kick = impulse * Math.exp(-age * 8);
-      camera.translateY(0.045 * kick * Math.sin(age * 89));
-      camera.translateX(0.023 * kick * Math.sin(age * 67));
+    let x=0,y=0;
+    for (let i=shocks.length-1;i>=0;i--) {
+      const {age,impulse}=shocks[i];
+      if (age>=.55) shocks.splice(i,1);
+      else if (!reduced && age>=0) {
+        const kick=impulse*Math.exp(-age*8);
+        y+=kick*Math.sin(age*89);
+        x+=kick*Math.sin(age*67);
+      }
     }
-    last=e;
-    if(fresh) bolt.strike(project(e.originX,e.originY,175,road),project(e.x,e.y,e.altitude,road),e.time,e.intensity,road);
-    bolt.update(w.boltPower,road,reduced);
+    if (y) camera.translateY(.045*T.MathUtils.clamp(y,-1,1));
+    if (x) camera.translateX(.023*T.MathUtils.clamp(x,-1,1));
   };
 }

@@ -302,11 +302,12 @@ test("the touchdown blends dust, rain and rising debris with core conditions",()
 
 test("charged cells fill the gaps with bolts without extra full flashes or physical hits",()=>{
   const w=spring();
-  let bolts=0,hits=0,flashes=0;
+  let bolts=0,hits=0,flashes=0,overlap=false;
   for(let i=0;i<9*60;i++){
     const old=w.strike, visible=w.visibleStrike;
     w.step(1/60,1,1,12);
     if(w.strike!==old) hits++;
+    if(w.bolts.length>1) overlap=true;
     if(w.flash===1) flashes++;
     if(w.visibleStrike!==visible){
       bolts++;
@@ -320,6 +321,7 @@ test("charged cells fill the gaps with bolts without extra full flashes or physi
   assert.equal(hits,1);
   assert.equal(flashes,1);
   assert.ok(bolts>=3);
+  assert.ok(overlap);
 });
 
 test("inactive cells and frozen weather do not generate background bolts",()=>{

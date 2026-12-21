@@ -971,6 +971,7 @@ const management=menu(new LocalStore(),walker,
     }
     if (!beatty) Object.assign(journey,{airportRoad:false,street:0,turnStart:0,spurOrigin:0,longitudinal:0});
     weather.flushSnow();
+    weather.clearBoltTails();
     Object.assign(weather,save.weather);
     weather.refresh(journey.hour,journey.distance*1.8);
     journey.setSun(weather.local,sectionCover(weather.snow, panelSnow));
