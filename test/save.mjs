@@ -1,3 +1,4 @@
+import {roads} from "../src/route.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LocalStore, capture, decode } from "../src/saves.ts";
@@ -408,6 +409,7 @@ test("breaker latches and priorities persist, migrate and reject impossible faul
 
 test("map destination is validated and survives a journey save",()=>{
   const save=snapshot();
+  save.map.destination=roads[10].key;
   Object.assign(save.journey,{destinationRoad:10,destinationBeatty:true,destinationAt:51});
   assert.equal(decode(JSON.stringify(save)).journey.destinationAt,51);
   save.journey.destinationRoad=5000;
@@ -453,4 +455,23 @@ test("thermostat settings persist, migrate and reject invalid targets",()=>{
   delete s.journey.trips.hvac;
   assert.deepEqual(read().controls,new Journey().controls);
   assert.equal(read().circuits.hvac,true);
+});
+
+test("legacy street indices and reordered destination keys resolve to the original street",()=>{
+  const save=snapshot();
+  const center=roads.find(r=>r.name==="Center Street");
+  const old={...save};
+  delete old.map;
+  Object.assign(old.journey,{street:10,distance:30,destinationRoad:10,destinationAt:40,destinationBeatty:true});
+  const restored=decode(JSON.stringify(old)).journey;
+  assert.equal(restored.street,center.index);
+  assert.equal(restored.destinationRoad,center.index);
+  save.map.street=center.key;
+  save.map.destination=center.key;
+  assert.equal(decode(JSON.stringify(save)).journey.destinationRoad,center.index);
+  save.map.street="removed@123";
+  const stopped=decode(JSON.stringify(save)).journey;
+  assert.equal(stopped.street,0);
+  assert.equal(stopped.destinationRoad,-1);
+  assert.equal(stopped.autopilot,false);
 });

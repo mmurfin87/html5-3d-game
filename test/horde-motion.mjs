@@ -30,7 +30,7 @@ test("a roadside walker stays fixed through the entire Airport Road turn",()=>{
   const post=worldPoint();
   for(let i=0;i<220;i++) {
     move(.25);
-    if(i===83) j.steering=0;
+    if(i===103) j.steering=0; // Align with the new airport approach before the parallel tracks.
     assert.ok(worldPoint().distanceTo(post)<1e-7);
   }
   assert.ok(j.airportRoad);

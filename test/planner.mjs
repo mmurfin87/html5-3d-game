@@ -1,3 +1,4 @@
+import {streets} from "../src/beatty.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {Journey} from "../src/power.ts";
@@ -21,10 +22,13 @@ test("plans between interior positions, respects one-way roads and rejects disco
   const direct=planRoute({road:0,at:400},{road:0,at:200});
   assert.equal(direct.legs.length,1);
   assert.ok(Math.abs(direct.total-200)<.05);
-  const oneWay=planRoute({road:94,at:20},{road:94,at:4});
+  const aisle=streets.findIndex(w=>w.id==="264407421")+2;
+  const isolated=streets.findIndex(w=>w.id==="609424484")+2;
+  assert.ok(aisle>=2 && isolated>=2);
+  const oneWay=planRoute({road:aisle,at:20},{road:aisle,at:4});
   assert.ok(oneWay.legs.length>1);
-  assert.ok(oneWay.legs.filter(l=>l.road===94).every(l=>l.end>l.from));
-  assert.equal(planRoute({road:0,at:10},{road:114,at:10}),undefined);
+  assert.ok(oneWay.legs.filter(l=>l.road===aisle).every(l=>l.end>l.from));
+  assert.equal(planRoute({road:0,at:10},{road:isolated,at:10}),undefined);
 });
 
 test("autopilot turns onto Airport Road, slows and parks at the selected point",()=>{
@@ -51,7 +55,7 @@ test("autopilot turns onto Airport Road, slows and parks at the selected point",
 test("multiple street changes including route recovery from saved position",()=>{
   let j=ready(2950);
   j.charge=100;
-  const goal={road:10,at:100};
+  const goal={road:roads.find(r=>r.name==="Center Street").index,at:100};
   const state=selectDestination(j,true,goal);
   assert.ok(state.plan.turns.length>=3);
   j.command("nav");

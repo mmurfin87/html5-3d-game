@@ -1,0 +1,72 @@
+# Maintaining Beatty
+
+## Source and baseline
+
+[Geofabrik Nevada](https://download.geofabrik.de/north-america/us/nevada.html) supplies one OpenStreetMap extract for every geographic layer. No Google or Esri imagery is bundled or required. The generated database in [src/beatty.ts](../src/beatty.ts) and the historical street lookup in [src/legacyRoads.ts](../src/legacyRoads.ts) contain data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), licensed under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Keep attribution on the road view and map table, preserve those headers and make the corresponding database available when distributing the game.
+
+The initial migration used [nevada-261220.osm.pbf](https://download.geofabrik.de/north-america/us/nevada/nevada-261220.osm.pbf), replication timestamp 2026-12-20T21:21:20Z. The generated header records the actual timestamp and SHA-256 after each refresh. The old source was a [GraphHopper sample](https://github.com/graphhopper/graphhopper/blob/7d5d6c3d073fa69d764dcb4390b41d6a72bec8b9/reader-gtfs/files/beatty.osm) whose newest edit was in August 2017.
+
+| Generated objects | 2017 import | Initial Geofabrik import |
+| --- | ---: | ---: |
+| Navigable road runs, including disconnected components | 123 | 493 |
+| Building footprints | 94 | 887 |
+| Waterway runs | 0 | 45 |
+| Land-use polygons | 0 | 95 |
+| Parking polygons | 0 | 22 |
+| Natural polygons | 0 | 161 |
+
+These count game objects. One way can yield several runs. Both coverage and selection rules changed. A zero means the old importer skipped that layer. The figures do not measure real construction or completeness. Only Beatty is supported. The statewide input does not imply a statewide playable map.
+
+## Install and refresh
+
+Use the repository root, Node 24, npm, Python 3.11+ and curl. Python and pyosmium are only needed to refresh data. The package script uses the active python3. Keep the environment and large PBF outside the checkout.
+
+```sh
+npm ci
+python3 -m venv ../beatty-venv
+. ../beatty-venv/bin/activate
+python3 -m pip install -r scripts/requirements.txt
+npm run import-map -- --region beatty
+```
+
+This downloads the latest Nevada file into temporary storage, scans nodes then ways, prints counts and atomically replaces the generated file after selection checks. Allow several minutes and several hundred MB of temporary space. Run on demand before releases. No scheduled job, browser download or live map server is involved in gameplay. Do not hand-edit generated records.
+
+For a reproducible refresh, archive the dated PBF separately. Geofabrik rotates daily files. Verify the SHA-256 against the header for the revision being reproduced. This example checks the initial migration.
+
+```sh
+curl -fSL https://download.geofabrik.de/north-america/us/nevada/nevada-261220.osm.pbf -o ../nevada.osm.pbf
+echo 'a6fec368afc531356e00f3b2dd2b7a7323e3d384dc129ae9f0e28cc5d9022b20  ../nevada.osm.pbf' | sha256sum -c -
+npm run import-map -- --region beatty --input ../nevada.osm.pbf --check
+```
+
+With a local input, regeneration works offline. Omit `--check` to write. Check mode compares every byte including provenance and exits nonzero for any difference. Latest may legitimately advance during a review. A checksum identifies the exact file and alone cannot authenticate a new download.
+
+## How the data flows
+
+1. [The importer](../scripts/import-beatty.py) retains a temporary node buffer within longitude −116.83 to −116.69 and latitude 36.84 to 36.96. Town bounds are −116.815 to −116.705 and 36.8559 to 36.945 inclusive. Coordinates are WGS84 in longitude, latitude order.
+2. US 95 and Beatty Airport Road are special continuous driving corridors. The importer selects by ref or name, snaps geographic anchors to nodes within 100 m and traverses shared-node edges by breadth-first search. It handles split and reversed two-way sections. It rejects one-way corridor changes, disconnected anchors and missing Airport Road or SR 374 connections. A new bypass or competing branch merits a manual path review. Corridor tags describe the first contributing way. Detailed per-section restrictions are not modeled.
+3. Remaining primary, secondary, tertiary, residential, unclassified, track and service ways are sorted by numeric OSM ID. Runs break whenever a node leaves town bounds. Consecutive duplicate positions are collapsed. Area highways, footpaths, cycleways and paths are excluded. Access tags are descriptive. Private roads can appear. Shared node IDs define junctions. Crossing lines alone do not connect.
+4. The generated exports are `us95`, `airportRoad`, `streets`, `buildings` and `layers`. Roads carry string way IDs (joined with + for corridors), tags and [node ID, longitude, latitude] triples. Kept road tags include highway, ref, name, lanes, maxspeed, oneway, surface, bridge and access. Buildings carry a closed ring of coordinate pairs. Layers carry a kind and an array of coordinate pairs. Linear waterways are split at gaps like roads. Areas must be closed ways entirely inside the bounds. A building takes precedence over parking, land use and natural classifications. Relations, multipolygon holes, standalone point features, edit history and elevation are excluded.
+5. [route.ts](../src/route.ts) projects everything to local east and south axes at 1.8 m per game unit from the first US 95 point. [planner.ts](../src/planner.ts) uses road lengths, shared nodes and one-way tags. [beattyDrive.ts](../src/beattyDrive.ts) draws widened road strips, flat ground polygons and stylized channels. Waterways are visual and do not block travel. [mapTable.ts](../src/mapTable.ts) draws those same projected features with chart-specific colors and widths. The regional view omits small polygons. Chart framing, landmark labels and the repeated highway seam are game choices.
+6. [architecture.ts](../src/architecture.ts) uses mapped outlines, use tags, numeric heights and levels, colors and roof shape where supported. The importer retains building and roof namespaces plus the explicit FEATURE allowlist. Most features lack architectural measurements. Fallback heights, gables, trim, doors and windows are inferred. Open roof structures use posts. Obstacles sample walls outside the enlarged driving clearance. Some facades overlap the road visually. Terrain relief, vegetation models and realistic pavement widths remain separate work.
+
+## Save compatibility
+
+Runtime road slots 0 and 1 are US 95 and Airport Road. Other indices can change on each import. [saves.ts](../src/saves.ts) records road count, highway loop length and selected street and destination keys. A street key combines way ID, first node and last node to distinguish clipped runs. The frozen legacy lookup translates pre-migration indices. Never regenerate it during a refresh.
+
+If a surviving way was extended or reversed, both old endpoints must still occur on one segment. The loader offsets the saved distance from the old start and reverses heading and offsets as needed. This is approximate when geometry changed. Missing street matches stop the vehicle on US 95 and cancel navigation. Missing or out-of-range Beatty goals cancel navigation and stop the vehicle. An old merged SR 374 street can trigger this fallback. Highway distance is preserved, so small shifts in location are possible. Back up important saves before refreshing.
+
+## Release checklist and recovery
+
+```sh
+python3 scripts/test_import.py
+npm test
+npm run build
+git diff --stat
+npm run dev
+```
+
+- Review the timestamp, checksum, printed counts and unexpected losses. The importer rejects duplicate street keys, fewer than 800 buildings or fewer than 400 local roads. Inspect the source before changing these Beatty-specific guards.
+- Tests exercise split and reversed ways, clipping gaps, shared junctions, layer closure, roof coverage, street snapping, saved journeys, one-way routing, disconnected tracks and vehicle motion. When a named fixture or OSM way changes, inspect its replacement before updating the test.
+- Open the local game with `?route=beatty`. Check Region and Town streets, the truck marker, the US 95 bend, the channel east of town, Center Street, Airport Road and SR 374. Test manual steering, dev dragging, multi-turn navigation, save and reload. Check the default straight highway too.
+- If the import fails, the previous generated file remains intact. For a bad completed refresh, recover the previous generated file from version control, rerun checks and retain the failed input for diagnosis. For changes spanning the schema or save loader, revert the whole migration together. Commit the generated database alongside importer and test changes. Record new baseline counts here when selection rules change.

@@ -1,7 +1,8 @@
 import { modes as climateModes } from "./hvac.ts";
 import {validPack} from "./dogs.ts";
 import { priorities, validTrip } from "./protection.ts";
-import {roads} from "./route.ts";
+import {legacyLength,legacyStreets} from "./legacyRoads.ts";
+import {length,roads} from "./route.ts";
 import { entrances } from "./doors.ts";
 import { initialAmmo, type Ammo } from "./weapons.ts";
 import {defaultRadioSound,type RadioSound} from "./radio.ts";
@@ -63,6 +64,12 @@ export function capture(
   return {
     version: 1,
     savedAt: Date.now(),
+    map: {
+      length,
+      count: roads.length,
+      street: roads[j.street]?.key,
+      destination: roads[j.destinationRoad]?.key ?? "",
+    },
     layout: getLayout(),
     journey: { ...j, controls: structuredClone(j.controls), rooms: {...j.rooms}, frost: {...j.frost}, trips: {...j.trips}, circuits: {...j.circuits}, throttle: 0, steering: 0 },
     weather: { ...weather, snow: weather.snapshotSnow(), strike: {...weather.strike}, cells: structuredClone(weather.cells) },
@@ -129,6 +136,60 @@ function fields(value: object, model: object) {
     );
   }
 }
+// Indices are only meaningful within one generated map. Never silently
+// reinterpret a removed street as whichever road occupies its former slot.
+function restoreMap(s:Save) {
+  const j=s.journey;
+  const oldLength=s.map?.length ?? legacyLength;
+  check(Number.isFinite(oldLength) && oldLength>0);
+  function resolve(index:number, key:string|undefined, at:number) {
+    check(Number.isInteger(index) && index>=0 && index<(s.map?.count ?? legacyStreets.length));
+    if(!s.map) key=legacyStreets[index];
+    check(typeof key==="string" && key.length>0);
+    const exact=roads.find(r=>r.key===key);
+    if(exact) return {road:exact,at,flip:false};
+    // A way may have been extended or reversed. Locate both old anchors
+    // on a single surviving segment before carrying over the old distance.
+    const [id,start,end]=key.split("@");
+    for(const road of roads) {
+      if(road.way.id!==id) continue;
+      const points=road.way.points;
+      const a=points.findIndex(p=>p[0]===start), b=points.findIndex(p=>p[0]===end);
+      if(a<0 || b<0 || a===b) continue;
+      const lengths=road.curve.getLengths();
+      const from=lengths[Math.round(a*(lengths.length-1)/(points.length-1))];
+      return {road,at:from+(a>b ? -at : at),flip:a>b};
+    }
+  }
+  let lost=false;
+  if(j.street || j.airportRoad) {
+    const lap=Math.floor(j.distance/oldLength);
+    const at=j.distance-lap*oldLength-j.spurOrigin;
+    check(!j.street || (!j.airportRoad && j.street>=2));
+    const hit=j.airportRoad ? {road:roads[1],at,flip:false} : resolve(j.street,s.map?.street,at);
+    if(!hit) {
+      lost=true;
+      Object.assign(j,{street:0,spurOrigin:0,lateral:0,longitudinal:0,yaw:0,turnStart:0});
+      j.distance=lap*length+Math.max(0,Math.min(length-.001,at));
+    } else {
+      if(j.street) j.street=hit.road.index;
+      if(hit.flip) {
+        j.reversed=!j.reversed;
+        j.lateral*=-1;
+        j.longitudinal*=-1;
+      }
+      j.distance=lap*length+j.spurOrigin+Math.min(hit.road.curve.getLength(),Math.max(0,hit.at));
+    }
+  }
+  if(j.destinationBeatty && j.destinationRoad>=0) {
+    const hit=resolve(j.destinationRoad,s.map?.destination,j.destinationAt);
+    if(!hit || hit.at<0 || hit.at>hit.road.curve.getLength()+1e-6) lost=true;
+    else Object.assign(j,{destinationRoad:hit.road.index,destinationAt:hit.at});
+  }
+  if(lost) Object.assign(j,{destinationRoad:-1,destinationAt:0,destinationBeatty:false,
+    arrived:false,autopilot:false,speed:0,throttle:0});
+}
+
 export function decode(raw: string): Save {
   const s: Save = JSON.parse(raw);
   check(s?.version === 1 && within(s.savedAt, 0, 8.64e15));
@@ -180,6 +241,7 @@ export function decode(raw: string): Save {
     j.frost = defaults.frost;
   }
   fields(j, defaults);
+  restoreMap(s);
   fields(j.rooms, defaults.rooms);
   fields(j.frost, defaults.frost);
   check(Object.values(j.rooms).every(t => within(t,-150,200)));

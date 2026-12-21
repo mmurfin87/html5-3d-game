@@ -1,6 +1,6 @@
 import {network,straightPlan,type Itinerary,type Stop} from "./planner.ts";
 import * as T from "three";
-import { us95, airportRoad, streets, buildings } from "./beatty.ts";
+import { us95, airportRoad, streets, buildings, layers } from "./beatty.ts";
 
 // Local east / south coordinates in the game's 1.8 metre units.
 type Point = [string, number, number];
@@ -16,6 +16,9 @@ function path(points: Point[]) {
 }
 export const mainRoad = path(us95.points);
 export const branch = path(airportRoad.points);
+export const terrain=layers.map(({points,kind,tags})=>({
+  kind,tags,points:points.map(([x,y])=>project(["",x,y]))
+}));
 export const blocks=buildings.map(b=>b.ring.map(([x,y])=>project(["",x,y])));
 export const length = mainRoad.getLength();
 
@@ -99,10 +102,11 @@ export function viewAt(distance:number, airportRoad=false, alignment:Alignment={
 export const roads=[us95,airportRoad,...streets].map((way,index)=>{
   const curve=index===0 ? mainRoad : index===1 ? branch : path(way.points);
   const kind=way.tags.highway;
-  const width=index===0 ? 21 : kind==="track" ? 10 : kind==="service" ? 11 : kind==="secondary" ? 17 : 15;
+  const width=index===0 ? 21 : kind==="track" ? 10 : kind==="service" ? 11 : ["primary","secondary"].includes(kind) ? 17 : 15;
   const name=index===0 ? "US 95" : way.tags.name || (kind==="track" ? "Dirt track" : "Service road");
   const samples=curve.getSpacedPoints(Math.max(2,Math.ceil(curve.getLength()/3)));
-  return {curve,index,kind,width,name,samples,bounds:new T.Box3().setFromPoints(samples)};
+  const key=index===0 ? "us95" : index===1 ? "airport" : way.id+"@"+way.points[0][0]+"@"+way.points[way.points.length-1][0];
+  return {curve,index,key,way,kind,width,name,samples,bounds:new T.Box3().setFromPoints(samples)};
 });
 export function closestRoad(p:T.Vector3, current=-1) {
   let best=Infinity, index=0, t=0;

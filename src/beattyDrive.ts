@@ -3,7 +3,7 @@ import {mergeGeometries} from "three/addons/utils/BufferGeometryUtils.js";
 import {Obstacles,sceneryRandom} from "./obstacles.ts";
 import * as T from "three";
 import { Parts } from "./model.ts";
-import { roads, clearOfRoads, branch, frame, mainRoad, repeat, viewAt } from "./route.ts";
+import { terrain, roads, clearOfRoads, branch, frame, mainRoad, repeat, viewAt } from "./route.ts";
 
 function strip(curve: T.Curve<T.Vector3>, offset: number, width: number, y: number, color: number) {
   const count = Math.ceil(curve.getLength()/4);
@@ -28,7 +28,30 @@ function strip(curve: T.Curve<T.Vector3>, offset: number, width: number, y: numb
 
 // Reuse one mesh per surface type for the street grid.
 function townStreets(tile:T.Group) {
-  for(const kind of ["secondary","residential","service","track"]) {
+  // Ground lies at -.03 in tile coordinates. Keep water and lots below pavement.
+  const surfaces=new Map<number,T.BufferGeometry[]>();
+  for(const {points,kind,tags} of terrain) {
+    let geometry:T.BufferGeometry, color:number;
+    if(kind==="waterway") {
+      const river=tags.waterway==="river";
+      color=river ? 0x748c79 : 0xaa8b62;
+      geometry=strip(new T.CatmullRomCurve3(points),0,river?4:1,-.004,color).geometry;
+    } else {
+      const parking=kind==="parking", natural=kind==="natural";
+      color=parking ? 0x968b7e : tags.natural==="water" ? 0x628d91 :
+        ["scrub","wood","grass"].includes(tags.natural || tags.landuse) ? 0x959361 :
+        natural ? 0xb79570 : tags.landuse==="residential" ? 0xd1b388 : 0xc5a57d;
+      const shape=new T.Shape(points.map(p=>new T.Vector2(p.x,-p.z)));
+      geometry=new T.ShapeGeometry(shape).rotateX(-Math.PI/2).translate(0,parking?-.009:natural?-.015:-.022,0);
+    }
+    const batch=surfaces.get(color) ?? [];
+    batch.push(geometry);
+    surfaces.set(color,batch);
+  }
+  for(const [color,batch] of surfaces) {
+    tile.add(new T.Mesh(mergeGeometries(batch),new T.MeshLambertMaterial({color})));
+  }
+  for(const kind of ["primary","secondary","tertiary","residential","service","track"]) {
     const surfaces=roads.slice(2).filter(r=>(r.kind==="unclassified"?"residential":r.kind)===kind);
     if(!surfaces.length) continue;
     const color=kind==="track"?0xa68359:kind==="service"?0x91857c:kind==="secondary"?0x655f60:0x807878;

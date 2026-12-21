@@ -6,8 +6,9 @@ import {mainRoad,branch,frame,length,repeat,viewAt} from "../src/route.ts";
 test("US 95 passes Airport Road and follows the mapped bends",()=>{
   assert.ok(length*1.8>12200 && length*1.8<12400);
   assert.equal(us95.tags.lanes,"2");
-  assert.equal(us95.points[15][0],airportRoad.points[0][0]);
-  assert.ok(mainRoad.points[15].equals(branch.points[0]));
+  const junction=us95.points.findIndex(p=>p[0]===airportRoad.points[0][0]);
+  assert.ok(junction>0);
+  assert.ok(mainRoad.points[junction].equals(branch.points[0]));
   assert.ok(mainRoad.getTangentAt(0).angleTo(mainRoad.getTangentAt(.2))>.25);
   for(const t of [.02,.3,.85]) {
     const view=viewAt(length*t);
@@ -37,8 +38,8 @@ test("Beatty road network covers the town and every road can be snapped to",()=>
   }
 });
 
-test("town map and driving agree on West Center Street",()=>{
-  const street=roads.find(r=>r.name==="West Center Street");
+test("town map and driving agree on Center Street",()=>{
+  const street=roads.find(r=>r.name==="Center Street");
   const j=new Journey();
   j.street=street.index;
   j.distance=street.curve.getLength()/2;

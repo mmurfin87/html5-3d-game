@@ -5,7 +5,7 @@ import {buildings} from "../src/beatty.ts";
 import {blocks} from "../src/route.ts";
 
 test("each roof covers its original OSM polygon, including concave outlines",()=>{
-  assert.equal(blocks.length,94);
+  assert.ok(blocks.length>=800);
   for(const [i,ring] of blocks.entries()) {
     assert.ok(ring[0].equals(ring.at(-1)));
     const {position,normal}=model(i).geometry.attributes;

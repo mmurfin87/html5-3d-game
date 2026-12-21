@@ -1,6 +1,6 @@
 import {buildings} from "./beatty.ts";
 import * as T from "three";
-import { activeRoute,clearRoute,selectDestination,onRoad,blocks, roads, closestRoad, viewAt, length, type Alignment } from "./route.ts";
+import { activeRoute,clearRoute,selectDestination,onRoad,terrain,blocks, roads, closestRoad, viewAt, length, type Alignment } from "./route.ts";
 import type { Journey } from "./power.ts";
 
 // North points right on the landscape paper. East points down.
@@ -212,8 +212,25 @@ function chart(beatty: boolean,sheet=region) {
     c.clip();
     c.lineCap="round";
     c.lineJoin="round";
+    for(const {kind,points,tags} of terrain) {
+      if(!detail && kind!=="waterway") continue;
+      c.beginPath();
+      for(const point of points) {
+        const p=paper(point,sheet);
+        c.lineTo(p.x,p.y);
+      }
+      if(kind==="waterway") {
+        c.strokeStyle="#5e9496";
+        c.lineWidth=tags.waterway==="river" ? 1.3 : .55;
+        c.stroke();
+      } else {
+        c.fillStyle=kind==="parking" ? "#998d79" : kind==="landuse" ? "#b685572e" :
+          tags.natural==="water" ? "#79a7a2" : "#8e8a5933";
+        c.fill();
+      }
+    }
     for(const r of [...roads].reverse()) {
-      const major=r.index<3 || r.kind==="secondary";
+      const major=r.index<2 || ["primary","secondary","tertiary"].includes(r.kind);
       const color=r.index===0 ? "#a43721" : major ? ink : r.kind==="track" ? "#98754b" : "#486566";
       const width=detail ? (major ? 4 : 1.7) : (major ? 2.6 : .85);
       road(r.samples.map(p=>paper(p,sheet)),color,width);

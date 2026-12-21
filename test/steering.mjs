@@ -56,7 +56,7 @@ test("manual driving can turn freely onto and beyond Airport Road",()=>{
   j.distance=junction-15;
   assert.match(roadLabel(j,true),/now/);
   j.manual(1,-1);
-  for(let i=0;i<84;i++) advance(j,.25);
+  for(let i=0;i<104;i++) advance(j,.25);
   j.manual(1);
   advance(j,10);
   assert.ok(j.airportRoad && onRoad(j,true));
