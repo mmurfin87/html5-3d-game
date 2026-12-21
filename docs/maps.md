@@ -117,7 +117,16 @@ Remove `--check` to update the street data. The importer joins directed OSM edge
 
 | Map | Streets including main and branch | Buildings | USGS 1 arc-second tiles | Grid and origin column, row |
 | --- | ---: | ---: | --- | --- |
-| Florida | 3,036 | 4,426 | n29w082 | 705 × 865, 320, 608 |
+| Florida | 3,047 | 4,426 | n29w082 | 705 × 865, 320, 608 |
 | Colorado | 214 | 1,473 | n40w107 and n40w106 | 385 × 465, 160, 304 |
 
 The elevation script samples every 75 m and prints source hashes. The grid origin must match the first point of the main drive. The Florida grid covers US 192 through St. Cloud, I-4 and Florida’s Turnpike. The importer joins each direction separately and follows connecting link ways by shared OSM nodes. The game fetches the selected region's street and terrain assets on startup. Each new region has a separate save prefix. All Florida entry points use the same region. Check the main route, branch and chart with `node --test test/cities.mjs` after a refresh.
+
+
+### I-4 and Florida’s Turnpike
+
+The Orlando importer keeps the first and last point indices, lane count and bridge layer of individual ways in the interchange. The JSON array in the sections tag preserves these details even when many ways share one continuous driving curve. The interchange also includes nearby I-4 Express ways. Short ramp segments can inherit elevation across a shared node.
+
+Each positive OSM level adds 6.5 m above local ground, with 1.5 m of structure, leaving 5 m between consecutive levels. These are estimates for testing, with no surveyed clearance data. All dimensions use the existing 1.8 m per game unit. Approaches use a cubic easing curve with up to 6% additional grade. Lanes use 3.65 m plus 1.2 m shoulders on each side. Missing lane counts default to three for the main carriageways, two for express and one for ramps.
+
+Driving uses the same lift profile as the mesh. Deck slices and piers block the vehicle's chassis capsule when there is insufficient vertical space. The roof height estimate uses the current deck count and omits rooftop equipment. Barrier faces, signs and lane paint are visual. The vehicle remains level on a slope. The navigation graph follows shared nodes and does not filter paths by vehicle size.

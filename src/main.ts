@@ -333,6 +333,12 @@ let introSeconds: number | null = reducedMotion.matches ? null : 0;
 let overview = true,
   fast = false;
 const el = (id: string) => document.getElementById(id)!;
+const bridgeView=el("bridgeView");
+let bridgeCamera=floridaStart==="interchange" ? 1 : 0;
+bridgeView.onclick=()=>{
+  introSeconds=null;
+  bridgeCamera=(bridgeCamera+1)%3;
+};
 function toggleOverview(mouse: boolean) {
   standUp();
   introSeconds = null;
@@ -711,6 +717,9 @@ function step(dt: number) {
     const conditioning=journey.step(dt,routeSpeed(journey,beatty),surface.temperature);
     advanceRooms(journey.rooms, journey.frost, hull, walker.doors, dt, surface.temperature,
       weather.local.irradiance, Math.hypot(surface.east,surface.forward)*gust, journey.driveKW, conditioning);
+    obstacles.vehicleHeight=isVan() ? .89+2.08 : 4.47+elevation(levelCount());
+    obstacles.vehicleRadius=isVan() ? 2.12 : 5;
+    obstacles.vehicleReach=isVan() ? 3 : 6;
     cabTravel+=driveStep(journey,beforeStep,beatty,obstacles);
     if(journey.extension<extension){
       const start=performance.now();
@@ -1022,6 +1031,16 @@ function render() {
     camera.position.lerp(new T.Vector3(cabUI.seat.x,1.24,cabUI.seat.z-0.17),blendSeat);
     camera.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(view.pitch,view.yaw,0,"YXZ")),blendSeat);
   }
+  bridgeView.hidden=floridaStart!=="interchange" || !overview;
+  if(!bridgeView.hidden){
+    setText(bridgeView,["Aerial","Approach","Ship view"][bridgeCamera]);
+    if(bridgeCamera){
+      const aerial=bridgeCamera===1;
+      const wide=Math.max(1,1.5/camera.aspect);
+      camera.position.set(aerial?-105:-21,aerial?98:9,aerial?60:33).multiplyScalar(wide);
+      camera.lookAt(0,aerial?0:1,aerial?-85:-54);
+    }
+  }
   guns.render(camera, overview);
   arsenal.render();
   // Leave room for both screens on tall portrait viewports.
@@ -1175,7 +1194,7 @@ function render() {
             : d === -1
               ? "Wheel gangway"
               : "0" + (d + 1) + " / " + (compact ? "Camper van" : walker.side ? "Catwalk" : decks[d]);
-  setText(status, !pace ? "Blocked · "+Math.floor(depth*100)+" cm snow" :
+  setText(status, journey.blocked && journey.clearance ? "Low bridge · "+journey.clearance.toFixed(1)+" m" : !pace ? "Blocked · "+Math.floor(depth*100)+" cm snow" :
     walker.snowBlocked ? "Snow blocks path" :
     location + (overview ? "" : " · " + formatTemp(degrees, 0)) + (pace<1 ? " · "+Math.floor(depth*100)+" cm snow" : ""));
   const nearby = cabUI.focusedDoor ?? nearbyDoor();

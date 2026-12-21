@@ -1,3 +1,5 @@
+import {grades,pavementLift} from "./route.ts";
+import {interchange} from "./interchange.ts";
 import {region,city,place} from "./region.ts";
 import {drape,type Land} from "./relief.ts";
 import {townBuildings} from "./architecture.ts";
@@ -7,11 +9,11 @@ import * as T from "three";
 import { Parts } from "./model.ts";
 import { terrain, roads, clearOfRoads, branch, frame, mainRoad, repeat, viewAt } from "./route.ts";
 
-function strip(curve: T.Curve<T.Vector3>, offset: number, width: number, y: number, color: number) {
-  const count = Math.ceil(curve.getLength()/4);
+function strip(curve: T.Curve<T.Vector3>, offset: number, width: number, y: number, color: number, start=0,end=curve.getLength()) {
+  const count = Math.ceil((end-start)/4);
   const vertices: number[] = [], indices: number[] = [];
   for (let i=0; i<=count; i++) {
-    const pose = frame(curve,i/count);
+    const pose = frame(curve,T.MathUtils.lerp(start,end,i/count)/curve.getLength());
     for (const side of [-1,1]) {
       const p = new T.Vector3(offset+side*width/2,y,0).applyMatrix4(pose);
       vertices.push(p.x,p.y,p.z);
@@ -59,7 +61,17 @@ function townStreets(tile:T.Group) {
     const freeway=kind==="motorway";
     const color=freeway?0x57565a:kind==="track"?0xa68359:kind==="service"?0x91857c:kind==="secondary"?0x655f60:0x807878;
     const y=freeway?.024:kind==="track"?.006:kind==="service"?.01:kind==="secondary"?.018:.014;
-    const strips=surfaces.map(r=>strip(r.curve,0,r.width,y,color));
+    function outside(r:typeof roads[number],offset:number,width:number,level:number,tint:number) {
+      const sections=grades.get(r.index)?.sections;
+      if(!sections) return [strip(r.curve,offset,width,level,tint)];
+      const first=sections[0].a,last=sections.at(-1)!.b, length=r.curve.getLength();
+      const meshes=[];
+      if(first>0) meshes.push(strip(r.curve,offset,width,level,tint,0,first));
+      if(last<length) meshes.push(strip(r.curve,offset,width,level,tint,last,length));
+      return meshes;
+    }
+    const strips=surfaces.flatMap(r=>outside(r,0,r.width,y,color));
+    if(!strips.length) continue;
     const merged=new T.Mesh(mergeGeometries(strips.map(s=>s.geometry)),strips[0].material);
     merged.receiveShadow=true;
     tile.add(merged);
@@ -67,8 +79,8 @@ function townStreets(tile:T.Group) {
       if(!freeway && !r.name.startsWith("US 192 ")) continue;
       if(r.kind.endsWith("_link")) continue;
       const edge=r.width/2-.45;
-      tile.add(strip(r.curve,-edge,.14,y+.012,0xe7b644),
-        strip(r.curve,edge,.14,y+.012,0xeee5cf));
+      for(const stripe of [...outside(r,-edge,.14,y+.012,0xe7b644),
+        ...outside(r,edge,.14,y+.012,0xeee5cf)]) tile.add(stripe);
     }
   }
 }
@@ -222,12 +234,13 @@ export function beattyDrive(scene: T.Scene, obstacles:Obstacles, land?:Land) {
     ground.position.y=-4.5;
     scene.add(ground);
   }
+  if(grades.size) interchange(world,roads,grades,height,obstacles);
   scene.add(world);
   return (distance:number,j:import("./power.ts").Journey)=>{
     const view=viewAt(distance,j.airportRoad,j);
     view.decompose(world.position,world.quaternion,world.scale);
     point.setFromMatrixPosition(matrix.copy(view).invert());
-    world.position.y=-4.47-height(point.x,point.z);
+    world.position.y=-4.47-height(point.x,point.z)-pavementLift(j.street,distance);
     if(land) land.toMap.copy(matrix);
     return world.quaternion;
   };

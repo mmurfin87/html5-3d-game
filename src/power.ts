@@ -128,6 +128,7 @@ export class Journey {
   lateral = 0;
   longitudinal = 0;
   blocked = false;
+  clearance = 0;
   yaw = 0;
   turnStart = 0;
   spurOrigin = 0;

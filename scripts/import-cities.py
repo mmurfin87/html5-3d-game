@@ -7,6 +7,7 @@ import hashlib
 import heapq
 import importlib
 import math
+import json
 import subprocess
 import tempfile
 
@@ -100,6 +101,14 @@ def read(filename):
     return nodes, ways
 
 
+def interchange(refs, nodes):
+    return any(
+        -81.457 < nodes[k][0] < -81.442 and 28.471 < nodes[k][1] < 28.485
+        for k in refs
+        if k in nodes
+    )
+
+
 def florida_highways(nodes, ways):
     """Join each one-way carriageway without losing junction node identities."""
     groups = defaultdict(dict)
@@ -153,6 +162,27 @@ def florida_highways(nodes, ways):
                 "highway": "trunk" if name == "US 192" else "motorway",
                 "ref": name if not axis else "SR 91",
             }
+            # Preserve the source segments across the joined carriageways.
+            if name != "US 192":
+                sections = []
+                pos = {k: i for i, k in enumerate(refs)}
+                for wid in ids:
+                    part, tags = ways[wid]
+                    if interchange(part, nodes):
+                        indices = [pos[k] for k in part if k in pos]
+                        sections.append(
+                            [
+                                min(indices),
+                                max(indices),
+                                int(tags.get("lanes", 3)),
+                                (
+                                    int(tags.get("layer", 1))
+                                    if tags.get("bridge") == "yes"
+                                    else 0
+                                ),
+                            ]
+                        )
+                way["tags"]["sections"] = json.dumps(sections)
             roads.append(way)
         if edges:
             raise ValueError(f"Disconnected pieces of {name}")
@@ -235,6 +265,10 @@ def build(city, nodes, ways):
         # Feed the interchanges from arterial streets as well as US 192.
         through = florida and (
             wid in ramps
+            or (
+                tags.get("highway") in ("motorway", "motorway_link")
+                and interchange(refs, nodes)
+            )
             or tags.get("name")
             in {
                 "West Osceola Parkway",
@@ -275,7 +309,43 @@ def build(city, nodes, ways):
                 )
                 if run and (not valid or frozenset((run[-1], key)) in used):
                     if len(run) > 1:
-                        roads.append(osm.road([wid], run, nodes, ways))
+                        road = osm.road([wid], run, nodes, ways)
+                        if (
+                            florida
+                            and kind in ("motorway", "motorway_link")
+                            and interchange(run, nodes)
+                        ):
+                            road["tags"].update(
+                                osm.select(
+                                    tags,
+                                    {
+                                        "layer",
+                                        "destination",
+                                        "destination:ref",
+                                        "lanes",
+                                        "ref",
+                                    },
+                                )
+                            )
+                            road["tags"]["sections"] = json.dumps(
+                                [
+                                    [
+                                        0,
+                                        len(run) - 1,
+                                        int(
+                                            tags.get(
+                                                "lanes", 2 if kind == "motorway" else 1
+                                            )
+                                        ),
+                                        (
+                                            int(tags.get("layer", 1))
+                                            if tags.get("bridge") == "yes"
+                                            else 0
+                                        ),
+                                    ]
+                                ]
+                            )
+                        roads.append(road)
                     run = []
                 if valid and (not run or nodes[key] != nodes[run[-1]]):
                     run.append(key)

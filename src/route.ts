@@ -1,3 +1,4 @@
+import {profiles,halfWidth} from "./interchange.ts";
 import {network,straightPlan,type Itinerary,type Stop} from "./planner.ts";
 import * as T from "three";
 import {mainWay,spurWay,streets,buildings,layers,mainName,spurName,city} from "./region.ts";
@@ -47,7 +48,7 @@ export const junction=junctionDistance();
 export const turnLead=26;
 export const turnCutoff=2;
 export function roadLabel(j:Journey,beatty:boolean) {
-  if(j.blocked) return "Obstacle";
+  if(j.blocked) return j.clearance ? "Low bridge · "+j.clearance.toFixed(1)+" m" : "Obstacle";
   if(j.arrived) return "Arrived";
   const state=guidance.get(j);
   if(j.autopilot && j.destinationRoad>=0 && state) {
@@ -108,6 +109,10 @@ export const roads=[mainWay,spurWay,...streets].map((way,index)=>{
   const key=!city && index===0 ? "us95" : !city && index===1 ? "airport" : way.id+"@"+way.points[0][0]+"@"+way.points[way.points.length-1][0];
   return {curve,index,key,way,kind,width,name,samples,bounds:new T.Box3().setFromPoints(samples)};
 });
+export const grades=profiles(roads);
+export function pavementLift(index:number,distance:number){
+  return grades.get(index)?.lift(distance) ?? 0;
+}
 // Dense towns query the pavement tens of thousands of times while placing
 // buildings. Include every sampled segment within 24 units of a grid cell.
 type Segment={road:typeof roads[number]; i:number};
@@ -123,13 +128,14 @@ if(city) for(const road of roads) for(let i=1;i<road.samples.length;i++){
       nearby.get(key)!.push(segment);
     }
 }
-function localRoad(p:T.Vector3,current:number) {
+function localRoad(p:T.Vector3,current:number,lift?:number) {
   let best=Infinity,index=0,t=0;
   for(const {road,i} of nearby.get(cell(p.x)+","+cell(p.z))??[]) {
     const {samples}=road;
     const a=samples[i-1],b=samples[i],x=b.x-a.x,z=b.z-a.z;
     const f=T.MathUtils.clamp(((p.x-a.x)*x+(p.z-a.z)*z)/(x*x+z*z||1),0,1);
     const gap=Math.sqrt((p.x-a.x-f*x)**2+(p.z-a.z-f*z)**2)-(road.index===current?.3:0);
+    if(lift!==undefined && Math.abs(pavementLift(road.index,(i-1+f)/(samples.length-1)*road.curve.getLength())-lift)>.7) continue;
     if(gap<best-1e-8) {best=gap;index=road.index;t=(i-1+f)/(samples.length-1);}
   }
   return {index,t,gap:best+(index===current?.3:0)};
@@ -189,7 +195,8 @@ function locate(j:Journey, previous:number, p:T.Vector3, heading:number) {
     lap+=seam;
   }
   const current=j.street || (j.airportRoad ? 1 : 0);
-  const hit=closestRoad(p,current);
+  const sameLevel=grades.size ? localRoad(p,current,pavementLift(current,previous)) : undefined;
+  const hit=sameLevel && sameLevel.gap<23 ? sameLevel : closestRoad(p,current);
   const curve=roads[hit.index].curve;
   const t=hit.index ? hit.t : Math.min(hit.t,1-1e-10);
   const base=frame(curve,t);
@@ -210,7 +217,9 @@ function center(j:Journey,beatty:boolean) {
   return !beatty && j.lateral < -14 ? -28 : 0;
 }
 export function onRoad(j:Journey,beatty:boolean) {
-  return Math.hypot(j.longitudinal,j.lateral-center(j,beatty))<=roads[j.street || (j.airportRoad ? 1 : 0)].width/2;
+  const index=j.street || (j.airportRoad ? 1 : 0);
+  const section=grades.get(index)?.sections.find(s=>s.a<=j.distance && j.distance<=s.b);
+  return Math.hypot(j.longitudinal,j.lateral-center(j,beatty))<=(section ? halfWidth(section.lanes) : roads[index].width/2);
 }
 
 function poseAt(j:Journey,distance:number,beatty:boolean) {
@@ -339,7 +348,11 @@ export function driveStep(j:Journey,previous:number,beatty:boolean,obstacles?:im
     return 0;
   }
   const blocked=(p:T.Vector3,heading:number)=>{
-    if(!obstacles?.blocked(p.x,p.z,heading)) return false;
+    if(!obstacles) return false;
+    const floor=pavementLift(j.street,j.distance);
+    const free=obstacles.clearance(p.x,p.z,heading,floor);
+    if(free>=obstacles.vehicleHeight && !obstacles.blocked(p.x,p.z,heading)) return false;
+    j.clearance=free<obstacles.vehicleHeight ? free*1.8 : 0;
     j.odometer=Math.max(0,j.odometer-Math.abs(travel));
     j.command("stop");
     j.blocked=true;
@@ -424,6 +437,14 @@ export function roadMotion(previous:ReturnType<typeof roadFrame>, j:Journey, bea
 
 export function floridaEntry(start:string) {
   if(start==="downtown") return {street:0,distance:length-975};
+  if(start==="interchange"){
+    const road=roads.find(r=>r.name==="I-4 E")!;
+    const target=new T.Vector3();
+    const turnpike=roads.find(r=>r.name==="Florida's Turnpike N")!;
+    const span=grades.get(turnpike.index)!.sections.find(s=>s.layer)!;
+    turnpike.curve.getPointAt((span.a+span.b)/2/turnpike.curve.getLength(),target);
+    return {street:road.index,distance:nearest(target,road).t*road.curve.getLength()-110};
+  }
   const name=start==="stcloud" ? "US 192 E" : start==="i4" ? "I-4 E" : "Florida's Turnpike N";
   const road=roads.find(r=>r.name===name)!;
   let distance=road.curve.getLength()/2;

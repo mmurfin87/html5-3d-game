@@ -5,6 +5,28 @@ import { Matrix4, Vector3 } from "three";
 export class Obstacles {
   private items: {x:number;z:number;radius:number}[]=[];
   private period:number;
+  vehicleHeight=11.6;
+  vehicleRadius=5;
+  vehicleReach=6;
+  private spans:{x:number;z:number;cos:number;sin:number;half:number;base:number;top:number}[]=[];
+  span(x:number,z:number,angle:number,half:number,base:number,top:number){
+    this.spans.push({x,z,cos:Math.cos(angle),sin:Math.sin(angle),half,base,top});
+  }
+  // Project the chassis capsule onto narrow transverse slices of each deck.
+  clearance(x:number,z:number,heading:number,floor:number){
+    let free=Infinity;
+    const dx=Math.sin(heading),dz=-Math.cos(heading);
+    for(const s of this.spans){
+      if(s.top-floor<1.2 || Math.abs(x-s.x)>24 || Math.abs(z-s.z)>24) continue;
+      for(let i=-this.vehicleReach;i<=this.vehicleReach;i+=1){
+        const a=x+i*dx-s.x,b=z+i*dz-s.z;
+        const u=Math.max(0,Math.abs(a*s.cos-b*s.sin)-s.half);
+        const v=Math.max(0,Math.abs(a*s.sin+b*s.cos)-.8);
+        if(u*u+v*v<this.vehicleRadius**2) free=Math.min(free,Math.max(0,s.base-floor));
+      }
+    }
+    return free;
+  }
   constructor(period=0) {this.period=period;}
   add(x:number,z:number,radius:number) {
     this.items.push({x,z,radius});
