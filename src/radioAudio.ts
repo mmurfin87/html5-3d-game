@@ -16,6 +16,13 @@ export function squelchGate(){
   };
 }
 
+// A discharge can break through squelch without opening the voice channel.
+export function radioHiss(band:Band|undefined,open:boolean,quality:number){
+  if(!band) return 0;
+  const normal=open ? (.025+band.noise*.43)*(1-.85*quality) : 0;
+  return Math.max(normal,band.interference*.48);
+}
+
 export function radioAudio(ctx:AudioContext, output:GainNode, noise:AudioBuffer){
   const speech=ctx.createGain(), hiss=ctx.createGain();
   speech.gain.value=hiss.gain.value=0;
@@ -54,8 +61,8 @@ export function radioAudio(ctx:AudioContext, output:GainNode, noise:AudioBuffer)
   return (band:Band|undefined,sound:RadioSound,...position:Parameters<typeof cabSpeaker>)=>{
     const now=ctx.currentTime;
     const spatial=cabSpeaker(...position);
-    const open=gate(band,sound,now) && !sound.muted;
-    volume.gain.setTargetAtTime(open ? spatial.gain*sound.volume/100 : 0,now,.015);
+    const open=gate(band,sound,now);
+    volume.gain.setTargetAtTime(!sound.muted && (open || band?.interference) ? spatial.gain*sound.volume/100 : 0,now,.015);
     pan.pan.setTargetAtTime(spatial.pan,now,.04);
     // Keep a small rolling cache while scanning.
     if(band) for(const {clip} of band.upcoming){
@@ -64,8 +71,8 @@ export function radioAudio(ctx:AudioContext, output:GainNode, noise:AudioBuffer)
     const id=band?.clip ?? 0;
     const clip=clips.get(id);
     const quality=band?.received ? Math.min(1,(band.level-band.noise)*1.55) : 0;
-    hiss.gain.setTargetAtTime(band ? (.025+band.noise*.43)*(1-.85*quality) : 0,now,.04);
-    speech.gain.setTargetAtTime(.95*quality,now,.025);
+    hiss.gain.setTargetAtTime(radioHiss(band,open,quality),now,.04);
+    speech.gain.setTargetAtTime(open ? .95*quality : 0,now,.025);
     low.frequency.setTargetAtTime(Math.min(spatial.cutoff,1450+quality*1550),now,.04);
     // Join broadcasts in progress. Re-sync after a pause, load or time jump.
     if(source && (!band?.received || playing!==id || Math.abs(now-start-band.phase)>.25)){

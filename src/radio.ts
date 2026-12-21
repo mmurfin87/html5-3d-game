@@ -145,8 +145,33 @@ export function broadcastReport(time:number,event:Broadcast){
   return heading+"\n"+pair+"\n"+line;
 }
 
+// Use the broadcast clock so time acceleration does not shorten the static.
+export function lightningNoise(){
+  let cells:Weather["cells"]|undefined;
+  const seen=new WeakSet<Weather["strike"]>();
+  const bursts:{start:number;peak:number}[]=[];
+  return (weather:Weather,road:number,time:number,online:boolean)=>{
+    const reset=cells!==weather.cells;
+    if(!online || reset) bursts.length=0;
+    cells=weather.cells;
+    for(const bolt of [weather.strike,weather.visibleStrike]){
+      if(seen.has(bolt)) continue;
+      seen.add(bolt);
+      if(reset || !online || bolt.time<0) continue;
+      const distance=Math.hypot(bolt.x,bolt.y-road,bolt.altitude);
+      bursts.push({start:time,peak:.9/(1+distance/650)});
+    }
+    while(bursts.length && time-bursts[0].start>=2.5) bursts.shift();
+    let noise=0;
+    for(const {start,peak} of bursts){
+      noise=Math.max(noise,peak*(1-(time-start)/2.5)**2);
+    }
+    return noise;
+  };
+}
+
 export function spectrum(time:number,seed:number,road:number,charge:Charge,event:Broadcast,
-                         overrides?:ReadonlyMap<string,number>){
+                         overrides?:ReadonlyMap<string,number>,interference=0){
   const {turn,index,phase}=currentTurn(time,event);
   // Only preload the current and following turn, even for multi-minute calls.
   const upcoming=event.turns.slice(index,index+2);
@@ -156,11 +181,12 @@ export function spectrum(time:number,seed:number,road:number,charge:Charge,event
     const [name,east,north,power]=tx?.source ?? ["",0,0,0];
     const link=tx ? propagation(road,east*1000,north*1000,charge) : idle;
     const ripple=Math.sin(i*75.8+time*13+seed)**2;
-    const noise=.035+.055*ripple+(1-link.path)**2*(.16+.18*Math.sin(time*1.7+i)**2);
+    const baseline=.035+.055*ripple+(1-link.path)**2*(.16+.18*Math.sin(time*1.7+i)**2);
+    const noise=Math.min(1,baseline+interference);
     const fixed=tx && overrides?.get(name);
     const carrier=fixed ?? power*link.strength*(.92+.08*Math.cos(phase*4+i));
     const received=carrier>noise+.09;
-    return {...link,name,phase,clip:tx?.clip,upcoming,noise,level:received?carrier:noise,received};
+    return {...link,name,phase,clip:tx?.clip,upcoming,noise,interference,level:received?carrier:noise,received};
   });
 }
 
@@ -172,6 +198,7 @@ export function radioReceiver(weather:Weather){
   const c=canvas.getContext("2d")!;
   const sound={...defaultRadioSound};
   const broadcast=schedule();
+  const staticLevel=lightningNoise();
   const developer=document.querySelector<HTMLDetailsElement>("#radioDev")!;
   const report=document.getElementById("radioLive")!;
   const overrides=new Map<string,number>();
@@ -182,6 +209,7 @@ export function radioReceiver(weather:Weather){
   }
   let reception:ReturnType<typeof spectrum>[number] | undefined;
   function update(channel:number,road:number,online:boolean,hour:number,t:number){
+    const interference=staticLevel(weather,road,t,online);
     const event=broadcast(t,requested);
     // Monitor the transmitted dialogue even with the mast offline or tuned away.
     if(developer.open && !developer.parentElement!.hidden){
@@ -203,10 +231,10 @@ export function radioReceiver(weather:Weather){
       c.fillText("MAST OFFLINE",250,220);
       return true;
     }
-    if(selected===channel && t>=last && t-last<.1) return;
+    if(selected===channel && t>=last && t-last<.1 && interference<=(reception?.interference??0)) return;
     last=t;
     selected=channel;
-    const bands=spectrum(t,weather.seed,road,ionosphere(weather.seed,weather.climateTime,hour,road),event,overrides);
+    const bands=spectrum(t,weather.seed,road,ionosphere(weather.seed,weather.climateTime,hour,road),event,overrides,interference);
     const active=reception=bands[channel-1];
     const label=active.received?"RX":"SQL";
     status="CH "+channel+" · "+(active.received

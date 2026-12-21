@@ -177,3 +177,33 @@ test("live report follows the broadcast through pauses, triggers and random resu
 test("all scheduled voice clips have developer transcripts",()=>{
   for(const {clip} of conversations.flat()) assert.ok(radioLines[clip]?.trim());
 });
+
+import {lightningNoise} from "../src/radio.ts";
+import {radioHiss} from "../src/radioAudio.ts";
+import {Weather} from "../src/weather.ts";
+
+test("lightning lifts the whole band and is audible through closed squelch",()=>{
+  const w=new Weather(), noise=lightningNoise();
+  assert.equal(noise(w,1800,0,true),0);
+  w.strikeAt(0,-1000,1000);
+  const far=noise(w,1800,1,true);
+  const event=schedule(()=>0)(0);
+  const bands=spectrum(0,1,1800,()=>1,event);
+  const noisy=spectrum(0,1,1800,()=>1,event,undefined,far);
+  noisy.forEach((band,i)=>{
+    assert.ok(Math.abs(band.noise-bands[i].noise-far)<1e-9);
+    assert.ok(radioHiss(band,false,0)>0);
+    assert.equal(radioHiss(bands[i],false,0),0);
+  });
+  w.visibleStrike={...w.strike,target:"Cloud",y:1800,altitude:90};
+  const close=noise(w,1800,2,true);
+  assert.ok(close>far && far>0);
+  assert.ok(noise(w,1800,3,true)<close);
+  assert.equal(noise(w,1800,4.5,true),0);
+  w.strikeAt(0,0,1000);
+  assert.equal(noise(w,1800,5,false),0);
+  assert.equal(noise(w,1800,6,true),0);
+  w.cells=[];
+  w.strikeAt(0,0,1000);
+  assert.equal(noise(w,1800,7,true),0);
+});
