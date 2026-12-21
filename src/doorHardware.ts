@@ -44,10 +44,9 @@ export function doorHardware(doors:CabDoors, leaves:ReturnType<typeof cab>["wall
   const steel = new T.MeshLambertMaterial({color:0x53636a});
   const index = new T.MeshBasicMaterial({color:0xfff1b0});
   const hardware = doors.leaves.map((door,i)=>{
-    const {panel,finish,glass,edge} = leaves[i];
+    const {panel,finish,glass,edge,top} = leaves[i];
     const lock = new T.Group();
     lock.name=door.name+" deadbolt";
-    panel.parent!.add(lock);
     const brass = new T.MeshLambertMaterial({color:0xe4ac51});
     const thumbturn = new T.Group();
     thumbturn.name="thumbturn";
@@ -57,7 +56,6 @@ export function doorHardware(doors:CabDoors, leaves:ReturnType<typeof cab>["wall
       mesh.position.set(x,y,z);
       parent.add(mesh);
     }
-    part(lock,touchArea,invisible,0,.05,0);
     part(lock,new T.CylinderGeometry(.099,.107,.06,40),steel,0,0,0);
     part(thumbturn,new T.CylinderGeometry(.086,.094,.025,40),brass,0,.043,0);
     // Rounded thumb grip with a single enamel stripe pointing at the detent.
@@ -71,7 +69,13 @@ export function doorHardware(doors:CabDoors, leaves:ReturnType<typeof cab>["wall
     display.name="mode window";
     display.position.y=.121;
     lock.add(display);
-    return {door,lock,panel,thumbturn,display,brass,finish,glass,edge};
+    // Measure the visible knob before adding its larger touch target.
+    const lockBox=new T.Box3().setFromObject(lock);
+    panel.parent!.add(lock);
+    edge.geometry.computeBoundingBox();
+    top.geometry.computeBoundingBox();
+    part(lock,touchArea,invisible,0,.05,0);
+    return {door,lock,lockBox,panel,thumbturn,display,brass,finish,glass,edge,top};
   });
   type Hardware = typeof hardware[number];
   type Target = {item:Hardware; bolt:boolean};
@@ -102,6 +106,10 @@ export function doorHardware(doors:CabDoors, leaves:ReturnType<typeof cab>["wall
       return {item,bolt};
     }
   }
+  const outline=new T.Box3Helper(new T.Box3(),0xfff191);
+  outline.name="door selection";
+  outline.raycast=()=>{};
+  const bounds=new T.Box3();
   function focus(t?:Target) {
     for (const item of hardware) {
       item.brass.emissive.setHex(t?.item===item && t.bolt ? 0x73552b : 0);
@@ -110,6 +118,28 @@ export function doorHardware(doors:CabDoors, leaves:ReturnType<typeof cab>["wall
       item.finish.emissive.setHex(tint);
       item.edge.material.emissive.setHex(tint);
     }
+    outline.visible=!!t;
+    if (!t) return;
+    const {lock,lockBox,panel,edge,top,door}=t.item;
+    const parent=t.bolt ? lock : panel;
+    if (outline.parent!==parent) parent.add(outline);
+    const box=outline.box;
+    if (t.bolt) {
+      box.copy(lockBox);
+    } else {
+      // Work in leaf coordinates so the box follows both deck cutaways
+      // and side doors. Exclude the portion sliding inside the wall.
+      box.copy(edge.geometry.boundingBox!).applyMatrix4(edge.matrix);
+      if (top.visible) {
+        bounds.copy(top.geometry.boundingBox!).applyMatrix4(top.matrix);
+        box.union(bounds);
+      } else {
+        const pocket=door.slide*.5-panel.position.x;
+        box.min.x=Math.min(box.min.x,pocket);
+        box.max.x=Math.max(box.max.x,pocket);
+      }
+    }
+    box.expandByScalar(.012);
   }
   function press(t:Target) {
     const {door}=t.item;

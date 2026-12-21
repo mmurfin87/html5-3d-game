@@ -720,7 +720,6 @@ export function cabControls(
     useDoor() {
       if (boltDrag) return true;
       if (!doorFocus || !inReach(doorFocus.item.door) || !canInteract() || overview() ||
-          (armed() && !(walkingLook() && doorFocus.bolt)) ||
           walker.route || document.querySelector("dialog[open]")) return false;
       hardware.press(doorFocus);
       return true;
@@ -739,11 +738,10 @@ export function cabControls(
       const aiming = walkingLook() && (weapon || mouseAim());
       sight.hidden = !(ready && aiming && !weapon);
       // The shotgun has its own center reticle, even with the cursor released.
-      // Only the deadbolt accepts E while armed. Firing never operates a control.
-      const hit = ready && !pan && drag === undefined && (aiming || (!weapon && cursor))
+      // Overhead aiming uses the cursor. E operates the outlined object.
+      const hit = ready && !pan && drag === undefined && (aiming || cursor)
         ? pick(aiming ? undefined : cursor) : undefined;
-      const target = boltDrag?.target ?? hardware.target(hit,inReach);
-      doorFocus = weapon && !target?.bolt ? undefined : target;
+      doorFocus = boltDrag?.target ?? hardware.target(hit,inReach);
       hardware.focus(doorFocus);
       bank.update(!weapon && hit && reachableKey(hit.object) ? hit.object : undefined);
       const receiver = !weapon && hit && receiverButton(hit);
@@ -763,7 +761,7 @@ export function cabControls(
         updateDriver();
         return;
       }
-      const id = current();
+      const id = doorFocus ? undefined : current();
       button.hidden = !id;
       if (id) {
         const label =

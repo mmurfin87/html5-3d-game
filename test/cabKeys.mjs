@@ -100,6 +100,20 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   ui.update(false);
   assert.ok(brass.emissive.getHex());
   assert.equal(ui.focusedDoor,door);
+  const outline=bolt.getObjectByName("door selection");
+  assert.ok(outline instanceof T.Box3Helper && outline.visible);
+  assert.equal(outline.material.color.getHex(),0xfff191);
+  assert.ok(outline.box.containsPoint(new T.Vector3(0,.121,0)));
+  assert.ok(outline.box.max.x<.14);
+  armed=true;
+  ui.update(false);
+  assert.ok(outline.visible && outline.parent===bolt);
+  click(0,-7.7,.59);
+  assert.equal(door.mode,"Auto");
+  assert.ok(ui.useDoor());
+  assert.equal(door.mode,"Locked");
+  door.setMode("Auto");
+  armed=false;
   for (const mode of ["Locked","Manual","Auto"]) {
     assert.ok(ui.useDoor());
     ui.update(false);
@@ -110,6 +124,7 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   canvas.dispatchEvent(new Event("pointerleave"));
   ui.update(false);
   assert.equal(ui.useDoor(),false);
+  assert.equal(outline.visible,false);
   assert.equal(brass.emissive.getHex(),0);
   click(0,-7.7,.59);
   assert.equal(door.mode,"Locked");
@@ -178,6 +193,7 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
     ui.update(false);
     assert.equal(ui.focusedDoor,door);
     assert.equal(ui.onDeadbolt,true);
+    assert.ok(outline.visible && outline.parent===bolt);
     assert.ok(brass.emissive.getHex());
     click(0,-7.683,1.38);
     assert.equal(ui.twisting,false);
@@ -191,12 +207,19 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   canInteract=false;
   ui.update(false);
   assert.equal(ui.useDoor(),false);
+  assert.equal(outline.visible,false);
   assert.equal(brass.emissive.getHex(),0);
   canInteract=true;
   camera.lookAt(0,.65,-7.5);
   ui.update(false);
-  assert.equal(ui.focusedDoor,undefined);
-  assert.equal(ui.useDoor(),false);
+  assert.equal(ui.focusedDoor,door);
+  assert.ok(outline.visible && outline.parent===leaf.panel);
+  assert.ok(outline.box.max.x-outline.box.min.x>1);
+  click(0,-7.5,.65);
+  assert.equal(door.manualOpen,false);
+  assert.ok(ui.useDoor());
+  assert.equal(door.manualOpen,true);
+  assert.ok(ui.useDoor());
   assert.equal(door.manualOpen,false);
   armed=false;
   captured=true;
@@ -261,10 +284,15 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
         click(edgeX,edgeZ,elevation(d.deck)+.45,["pointermove"]);
       }
       ui.update(false);
+      armed=true;
+      ui.update(false);
+      assert.ok(outline.visible && outline.parent.name===d.name+" door");
+      assert.ok(outline.box.max.x-outline.box.min.x<.25);
       assert.equal(ui.focusedDoor?.name,d.name);
       assert.equal(ui.onDeadbolt,false);
       assert.ok(ui.useDoor());
       assert.equal(d.manualOpen,false,d.name);
+      armed=false;
       d.toggleManual();
     }
     d.setMode("Auto");
