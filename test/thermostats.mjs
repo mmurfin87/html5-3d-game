@@ -27,7 +27,7 @@ test("wall thermostats expose each zone in both views and keep diagnostics on th
   for(const [name,deck,z] of [["Engineering",-1,-9.21],["Cab",0,-7.65],["Storage",0,-7.36],
     ["Habitat",1,-7.36],["Greenhouse",2,-7.36]]) {
     room=name;
-    const x=room==="Engineering"?-1.6:-2, y=deck*rise+1.19, side=room==="Cab"?-1:1;
+    const x=room==="Engineering"?-1.6:room==="Cab"?-1:-2, y=deck*rise+1.19, side=room==="Cab"?-1:1;
     player.x=x;player.z=z+side;
     const c=j.controls[room];
     for(const overhead of [false,true]) {

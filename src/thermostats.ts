@@ -25,9 +25,9 @@ export function climatePlant(j:Journey) {
   const ray=new T.Raycaster();
   const span=Math.PI*.75;
   const centre=new T.Vector2();
-  function station(room:Room,deck:number,z:number,reverse=false) {
+  function station(room:Room,deck:number,x:number,z:number,reverse=false) {
     const group=new T.Group();
-    group.position.set(room==="Engineering"?-1.6:-2,deck*rise,z);
+    group.position.set(x,deck*rise,z);
     if(reverse) group.rotation.y=Math.PI;
     const parts=new Parts(), b=parts.box.bind(parts);
     b(0,1.19,0,.84,.46,.08,brass);
@@ -146,8 +146,8 @@ export function climatePlant(j:Journey) {
     }
     return {group,room,deck,update,orient,controls,screen,lcd};
   }
-  const stations=[station("Engineering",-1,-9.21),station("Cab",0,-7.65,true),
-    station("Storage",0,-7.36),station("Habitat",1,-7.36),station("Greenhouse",2,-7.36)];
+  const stations=[station("Engineering",-1,-1.6,-9.21),station("Cab",0,-1,-7.65,true),
+    station("Storage",0,-2,-7.36),station("Habitat",1,-2,-7.36),station("Greenhouse",2,-2,-7.36)];
   type Item=typeof stations[number]["controls"][number];
   let focus:Item|undefined;
   function nearby(room:Room|undefined,player:{x:number,z:number}) {
