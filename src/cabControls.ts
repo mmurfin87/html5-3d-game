@@ -1,5 +1,6 @@
 import { doorHardware } from "./doorHardware.ts";
-import { keyBank, securityKeys } from "./cabKeys.ts";
+import { knobGesture } from "./knob.ts";
+import { speedAngle, keyBank, securityKeys } from "./cabKeys.ts";
 import { doorPlan } from "./doorPlan.ts";
 import {roadLabel,onRoad} from "./route.ts";
 import {defaultRadioSound,airtime,conversations,tune,channels,type radioReceiver} from "./radio.ts";
@@ -318,6 +319,7 @@ export function cabControls(
   let pan: { id: number; x: number; y: number } | undefined;
   function endPan() {
     boltDrag=undefined;
+    speedDrag=undefined;
     if (pan && canvas.hasPointerCapture(pan.id))
       canvas.releasePointerCapture(pan.id);
     pan = undefined;
@@ -389,15 +391,22 @@ export function cabControls(
     active:() => j.autopilot, press:() => { release(); keys.clear(); j.command("nav"); }});
   bank.panelControl(.31,.204,"STOP",{station:"nav", label:() => "STOP", danger:true,
     press:() => { release(); keys.clear(); j.command("stop"); }},"stop");
-  bank.panelControl(0,-.22,"STEPS",{station:"nav", label:() => "STEPS",
+  bank.panelControl(.28,-.22,"STEPS",{station:"nav", label:() => "STEPS",
     disabled:() => !j.canToggleSteps, active:() => j.stepsRequestedUp, press:() => j.toggleSteps()});
-  for (const delta of [-1,1]) {
-    bank.panelControl(.288*delta,-.22,"SPD",{station:"nav", label:() => delta<0 ? "SPD −" : "SPD +",
-      press:() => {
-        j.cruise = T.MathUtils.clamp(Math.round(j.cruise*10+delta)/10,.5,5);
-        syncCruise();
-      }},delta<0 ? "minus" : "plus");
+  let speedDrag: {id:number, gesture:ReturnType<typeof knobGesture>, hit:T.Intersection} | undefined;
+  let direction=1;
+  function setSpeed(value:number) {
+    j.cruise=T.MathUtils.clamp(Math.round(value*10)/10,.5,5);
+    syncCruise();
   }
+  const dial=bank.panelControl(-.345,-.22,"KM/H",{
+    station:"nav", label:()=>"Cruise · "+(j.cruise*6.48).toFixed(1)+" km/h",
+    press(){
+      if (j.cruise>=5) direction=-1;
+      if (j.cruise<=.5) direction=1;
+      setSpeed(j.cruise+direction*.1);
+    }
+  },{speed:()=>j.cruise});
   window.addEventListener("blur", endPan);
   // Project the physical handle so the hit area follows the camera and viewport.
   let stickClick = false;
@@ -442,9 +451,17 @@ export function cabControls(
     if (seated || current(key.station)) return key;
   }
   canvas.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || boltDrag) return;
+    if (e.button !== 0 || speedDrag || boltDrag) return;
     stickClick = lookedAround = false;
     const hit = handsFree() && (seated || current("nav") || walker.doors.nearest(walker.p)) ? pick(e) : undefined;
+    if (hit && reachableKey(hit.object)===dial.key && !overview() && !walker.route && !pan && drag===undefined) {
+      const center=dial.group.localToWorld(new T.Vector3(0,.082,.017));
+      const gesture=knobGesture(center,camera,canvas,e,walkingLook() && mouseAim(),
+        speedAngle(j.cruise),speedAngle(.5),speedAngle(5));
+      speedDrag={id:e.pointerId,gesture,hit};
+      if (document.pointerLockElement!==canvas) canvas.setPointerCapture(e.pointerId);
+      return;
+    }
     const target = hardware.target(hit,inReach);
     if (target?.bolt && !overview() && !walker.route) {
       const twist=hardware.twist(target,camera,canvas,e,walkingLook() && mouseAim());
@@ -485,6 +502,15 @@ export function cabControls(
     canvas.setPointerCapture(drag);
   });
   canvas.addEventListener("pointermove", (e) => {
+    if (speedDrag?.id===e.pointerId) {
+      const angle=speedDrag.gesture.move(e);
+      if (angle!==undefined) {
+        lookedAround=true;
+        if (handsFree() && !overview() && !walker.route && reachableKey(speedDrag.hit.object) &&
+            !document.querySelector("dialog[open]")) setSpeed(2.75+angle*3/Math.PI);
+      }
+      return;
+    }
     if (boltDrag?.id === e.pointerId) {
       lookedAround=boltDrag.twist.move(e);
       return;
@@ -512,6 +538,7 @@ export function cabControls(
     "lostpointercapture",
   ] as const)
     canvas.addEventListener(event, (e) => {
+      if (speedDrag?.id===e.pointerId) speedDrag=undefined;
       if (boltDrag?.id === e.pointerId) {
         if (event==="pointerup" && lookedAround && handsFree() && !overview() && !walker.route &&
             inReach(boltDrag.target.item.door) && !document.querySelector("dialog[open]")) {
@@ -710,10 +737,11 @@ export function cabControls(
       facing.z = -1;
       syncCruise();
     },
-    get twisting(){return !!boltDrag;},
+    get twisting(){return !!boltDrag || !!speedDrag;},
     get onDeadbolt(){return doorFocus?.bolt;},
     get focusedDoor(){return doorFocus?.item.door;},
     useFocusedControl() {
+      if (speedDrag) return true;
       if (panelFocus && (seated || current(panelFocus.station)) && canInteract() && !overview() &&
           !walker.route && !document.querySelector("dialog[open]")) {
         panelFocus.press();
@@ -740,7 +768,7 @@ export function cabControls(
       sight.hidden = !(ready && aiming && !weapon);
       // The shotgun has its own center reticle, even with the cursor released.
       // Overhead aiming uses the cursor. E operates the outlined object.
-      const hit = ready && !pan && drag === undefined && (aiming || cursor)
+      const hit = ready && speedDrag ? speedDrag.hit : ready && !pan && drag === undefined && (aiming || cursor)
         ? pick(aiming ? undefined : cursor) : undefined;
       doorFocus = boltDrag?.target ?? hardware.target(hit,inReach);
       hardware.focus(doorFocus);

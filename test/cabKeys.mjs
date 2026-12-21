@@ -358,7 +358,7 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   click(-2.31,-8.971);
   assert.equal(j.autopilot,false);
   armed=true;
-  click(-2,-9.395,.79,["pointermove"]);
+  click(-1.72,-9.395,.79,["pointermove"]);
   ui.update(false);
   assert.ok(ui.useFocusedControl());
   armed=false;
@@ -368,17 +368,47 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   assert.ok(j.autopilot);
   click(-1.69,-8.971);
   assert.equal(j.autopilot,false);
-  click(-2.288,-9.395);
+  click(-2.345,-9.378,.828);
   assert.equal(j.cruise,4.9);
   aim=armed=true;
   camera.position.set(-1.55,1.55,-8.2);
-  click(-1.712,-9.395,.79,["pointermove"]);
+  click(-2.345,-9.378,.828,["pointermove"]);
   ui.update(false);
   assert.ok(ui.useFocusedControl());
-  assert.equal(j.cruise,5);
+  assert.equal(j.cruise,4.8);
   aim=armed=false;
   camera.position.set(-1.5,5.081,-6.3035);
   camera.lookAt(-1.5,.44,-8.42);
+  for (const type of ["mouse","touch"]) {
+    j.cruise=5;
+    click(-2.345,-9.378,.828,["pointerdown"],type);
+    assert.ok(ui.twisting);
+    click(-2.57,-9.378,.828,["pointermove"],type);
+    assert.ok(j.cruise<5);
+    const setting=j.cruise;
+    click(-2.57,-9.378,.828,["pointerup","click"],type);
+    assert.equal(ui.twisting,false);
+    assert.equal(j.cruise,setting);
+  }
+  // The switches must not obscure their legends from either camera.
+  cockpit.root.updateMatrixWorld(true);
+  const legends=[];
+  cockpit.root.traverse(mesh=>{
+    if (mesh.geometry?.parameters?.width===.211 && mesh.geometry.parameters.height===.067)
+      legends.push(mesh);
+  });
+  assert.equal(legends.length,6);
+  for (const face of legends) {
+    const x=Math.round(face.getWorldPosition(new T.Vector3()).x);
+    for (const eye of [new T.Vector3(x,1.24,-8.02),new T.Vector3(-1.5,5.081,-6.3035)]) {
+      for (const y of [-.022,.022]) {
+        const aim=face.localToWorld(new T.Vector3(0,y,0));
+        const ray=new T.Raycaster(eye,aim.sub(eye).normalize());
+        const hit=ray.intersectObject(cockpit.root).find(h=>h.object.isMesh && h.object.visible);
+        assert.ok(hit?.object===face,"visible legend at "+face.parent.parent.position.toArray());
+      }
+    }
+  }
   walker.p.x=-1;
   click(-1.115);
   assert.equal(door.mode,"Locked");

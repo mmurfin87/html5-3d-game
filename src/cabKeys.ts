@@ -46,6 +46,8 @@ export function securityKeys(system: CabDoors) {
 
 // The cap itself is the hit target. Its local coordinates follow the console
 // in both camera views, including while the driver sits down.
+export const speedAngle=(value:number)=>(value-2.75)*Math.PI/3;
+
 export function keyBank(root: T.Group) {
   const keys = new Map<T.Object3D, Key>();
   const draws: (() => void)[] = [];
@@ -54,7 +56,7 @@ export function keyBank(root: T.Group) {
     mount(root, base.x+x, .779, base.z+z, width, depth, key);
   }
   let focus: T.Object3D | undefined;
-  function panelControl(x:number, z:number, title:string, action:Key, kind:"rocker"|"minus"|"plus"|"stop"|(()=>string)="rocker") {
+  function panelControl(x:number, z:number, title:string, action:Key, kind:"rocker"|{speed:()=>number}|"stop"|(()=>string)="rocker") {
     const base=cabItems[action.station];
     const beam=typeof kind==="function" ? kind : undefined;
     let until=0;
@@ -74,29 +76,39 @@ export function keyBank(root: T.Group) {
       return mesh;
     }
     part(.211,.016,.126,0x23323a,.008);
-    const canvas = document.createElement("canvas");
-    canvas.width=420;
-    canvas.height=252;
-    const ctx=canvas.getContext("2d")!;
-    ctx.fillStyle="#192930";
-    ctx.fillRect(0,0,420,252);
-    ctx.fillStyle="#ffe9ba";
-    ctx.font="bold 60px sans-serif";
-    ctx.textAlign="center";
-    ctx.fillText(title,210,61,390);
-    if (beam) {
-      ctx.font="bold 42px sans-serif";
-      ["OFF","AUTO","ON"].forEach((label,i)=>ctx.fillText(label,76+i*134,241,122));
+    // A tilted plaque rises above the switch, clear of the grip at seated eye height.
+    function plaque(x:number,y:number,z:number,w:number,h:number,tilt:number) {
+      const backing=part(w,.012,h,0x14222c,y,z);
+      backing.position.x=x;
+      backing.rotation.x=tilt;
+      const canvas=document.createElement("canvas");
+      canvas.width=512;
+      canvas.height=Math.round(512*h/w);
+      const ctx=canvas.getContext("2d")!;
+      const map=new T.CanvasTexture(canvas);
+      map.colorSpace=T.SRGBColorSpace;
+      const face=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}));
+      face.rotation.x=-Math.PI/2;
+      face.position.y=.0065;
+      backing.add(face);
+      keys.set(face,key);
+      return (text:string,color="#fff1c9")=>{
+        ctx.fillStyle="#10212a";
+        ctx.fillRect(0,0,512,canvas.height);
+        ctx.fillStyle=color;
+        ctx.textAlign="center";
+        ctx.textBaseline="middle";
+        ctx.font="bold "+Math.round(canvas.height*.85)+"px monospace";
+        ctx.fillText(text,256,canvas.height*.53,488);
+        map.needsUpdate=true;
+      };
     }
-    const map=new T.CanvasTexture(canvas);
-    map.colorSpace=T.SRGBColorSpace;
-    const face=new T.Mesh(new T.PlaneGeometry(.207,.122),new T.MeshBasicMaterial({map}));
-    face.rotation.x=-Math.PI/2;
-    face.position.y=.0165;
-    group.add(face);
-    keys.set(face,key);
+    plaque(0,.094,-.048,.211,.067,.72)(title);
+    part(.208,.065,.018,0x192930,.048,-.061);
+    if (beam) plaque(0,.019,.05,.207,.032,.32)("OFF  AUTO  ON");
+    const speed=typeof kind==="object" ? kind.speed : undefined;
     const outline=new T.Box3Helper(new T.Box3(
-      new T.Vector3(-.106,0,-.064),new T.Vector3(.106,.064,.064)),0xfff191);
+      new T.Vector3(-.106,0,-.079),new T.Vector3(speed ? .307 : .106,.125,.069)),0xfff191);
     const line=outline.material as T.LineBasicMaterial;
     line.depthTest=false;
     line.depthWrite=false;
@@ -109,7 +121,7 @@ export function keyBank(root: T.Group) {
       const grip=part(.051,.034,.048,0xbb8644,.04);
       part(.007,.002,.043,0xffedab,.018,0,grip);
       sync=()=>{ grip.position.x=beam()==="Auto" ? 0 : beam()==="On" ? .066 : -.066; };
-    } else if (kind==="stop" || kind==="minus" || kind==="plus") {
+    } else if (kind==="stop" || speed) {
       const stop=kind==="stop";
       function disc(radius:number,height:number,y:number,color:number) {
         const mesh=new T.Mesh(new T.CylinderGeometry(radius,radius,height,32),
@@ -119,13 +131,22 @@ export function keyBank(root: T.Group) {
         keys.set(mesh,key);
         return mesh;
       }
-      disc(.045,.015,.025,stop ? 0xffc129 : 0x8899a3);
-      const cap=disc(stop ? .039 : .033,.029,.045,stop ? 0xe32618 : 0x26566a);
-      if (!stop) {
-        part(.04,.002,.008,0xfff3d8,.015,0,cap);
-        if (kind==="plus") part(.008,.002,.04,0xfff3d8,.015,0,cap);
-      }
-      sync=()=>{cap.position.y=performance.now()<until ? .033 : .045;};
+      disc(.049,.015,.025,stop ? 0xffc129 : 0xb18b52);
+      const cap=disc(.043,stop ? .029 : .05,stop ? .045 : .056,stop ? 0xe32618 : 0x243945);
+      if (speed) {
+        const stripe=part(.008,.003,.036,0xffda86,.026,-.02,cap);
+        stripe.material.emissive.setHex(0x99702c);
+        const display=plaque(.208,.068,0,.196,.1,.72);
+        part(.196,.045,.074,0x14222c,.035,0).position.x=.208;
+        let last=-1;
+        sync=()=>{
+          const value=speed();
+          if (value===last) return;
+          last=value;
+          cap.rotation.y=-speedAngle(value);
+          display((value*6.48).toFixed(1),"#78ffbe");
+        };
+      } else sync=()=>{cap.position.y=performance.now()<until ? .033 : .045;};
     } else {
       part(.121,.012,.086,0x090f14,.022,.017);
       const rocker=part(.105,.026,.074,0x50626a,.04,.017);
@@ -141,6 +162,7 @@ export function keyBank(root: T.Group) {
       outline.visible=!!focus && keys.get(focus)===key;
       sync();
     });
+    return {key,group};
   }
   function mount(parent:T.Object3D, x:number, y:number, z:number, width:number, depth:number, key:Key) {
     const canvas = document.createElement("canvas");
