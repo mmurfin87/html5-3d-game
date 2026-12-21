@@ -153,8 +153,8 @@ export function keyBank(root: T.Group) {
     });
     return {key,group:mount};
   }
-  function radarControl(node:T.Object3D,label:()=>string,press:()=>void) {
-    const key:Key={station:"weather",label,press};
+  function receiverControl(node:T.Object3D,station:"radio"|"weather",label:()=>string,press:()=>void) {
+    const key:Key={station,label,press};
     // Keep the outline on the entire switch as the paddle tilts.
     node.updateWorldMatrix(true,true);
     const local=node.matrixWorld.clone().invert();
@@ -197,7 +197,7 @@ export function keyBank(root: T.Group) {
       return lamp;
     });
     const index=()=>selector.value===choices[1]?1:0;
-    radarControl(group,()=>title+" · "+selector.selectedOptions[0].text,()=>{
+    receiverControl(group,"weather",()=>title+" · "+selector.selectedOptions[0].text,()=>{
       selector.value=choices[1-index()];
       selector.dispatchEvent(new Event("change",{bubbles:true}));
     });
@@ -222,7 +222,7 @@ export function keyBank(root: T.Group) {
       map.needsUpdate=true;
     });
   }
-  return {panelControl, radioDial, radarControl, radarRocker, keys, update(target?:T.Object3D) {
+  return {panelControl, radioDial, receiverControl, radarRocker, keys, update(target?:T.Object3D) {
     focus = target;
     for (const draw of draws) draw();
   }};

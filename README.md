@@ -119,7 +119,7 @@ Use **Headlights** (H) to cycle Auto, On and Off. Auto follows daylight. **Cab**
 
 Moving storm cells bring drizzle, rain, sleet, snow, lightning and hail. Cloud cover, precipitation, fog and the length of the seasonal day affect solar charging. The cab weather station reports sunrise, sunset, wind, precipitation and available sunlight.
 
-From the driver’s seat or standing beside navigation, tap the overhead radar (**P**) or radio (**R**) to open it. In first person, look up at the console and press **E**. The entire map table opens the chart.
+From the driver’s seat or standing beside navigation, point at the overhead radar or radio screen and press **E** or tap the screen to open it. Press **E** on a control to operate it directly. **R** reloads your weapon. The entire map table opens the chart.
 
 The two rockers beside the radar scope light up on the selected side. **MODE** switches between precipitation (PREC) and velocity (VEL). **RANGE** switches between 6 km and 1.5 km. Click, tap or aim and press **E** to flip a rocker. Select the red warning strip to acknowledge the siren or the scope to open the full report.
 

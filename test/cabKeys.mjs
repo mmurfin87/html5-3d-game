@@ -53,6 +53,18 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   camera.lookAt(-1.5,.44,-8.42);
   for (const unit of cockpit.overhead.children) unit.rotation.x=-1.05;
   ui.update(false);
+  function checkPanelShortcuts() {
+    for(const key of ["r","p"]) {
+      const event=Object.assign(new Event("keydown",{cancelable:true}),{key,code:"Key"+key.toUpperCase()});
+      window.dispatchEvent(event);
+      assert.ok(!event.defaultPrevented);
+      assert.ok(!dialog.open);
+    }
+  }
+  walker.p.x=-2;
+  armed=true;
+  checkPanelShortcuts();
+  armed=false;
   const radar=cockpit.barometer;
   function pointRadar(name,events,type="mouse") {
     const node=radar.getObjectByName(name);
@@ -536,9 +548,19 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   ui.update(false);
   assert.equal(ui.channel,6);
   assert.notEqual(tuning.grip.rotation.z,rotation);
+  checkPanelShortcuts();
+  const radioScreen=cockpit.overhead.getObjectByName("radio.display").getWorldPosition(new T.Vector3());
+  click(radioScreen.x,radioScreen.z,radioScreen.y,["pointermove"]);
+  ui.update(false);
+  assert.ok(ui.useFocusedControl());
+  assert.ok(dialog.open && !ui.radarOpen);
+  ui.use();
+  assert.ok(!dialog.open);
   camera.lookAt(radar.getWorldPosition(new T.Vector3()));
   pointRadar("radar.MODE");
   assert.equal(mode.value,"rain");
-  pointRadar("weather.display");
+  pointRadar("weather.display",["pointermove"]);
+  ui.update(false);
+  assert.ok(ui.useFocusedControl());
   assert.ok(ui.radarOpen);
 });

@@ -352,8 +352,6 @@ export function cabControls(
       e.altKey
     )
       return;
-    if(e.code==="KeyR") use("radio");
-    if(e.code==="KeyP") use("weather");
     if(!seated) return;
     if(/^Digit[0-9]$/.test(e.code)) channel=Number(e.code.slice(-1)) || channels;
     if (e.code === "KeyC") center();
@@ -435,10 +433,12 @@ export function cabControls(
     ["rain","wind"],["PREC","VEL"]);
   bank.radarRocker(cockpit.barometer,-.067,"RANGE",el("radarRange") as HTMLSelectElement,
     ["6000","1500"],["6 km","1.5 km"]);
-  bank.radarControl(cockpit.beacon,()=>el("radarClear").textContent||"Clear siren & light",
+  bank.receiverControl(cockpit.beacon,"weather",()=>el("radarClear").textContent||"Clear siren & light",
     ()=>el("radarClear").click());
-  bank.radarControl(cockpit.barometer.getObjectByName("weather.display")!,
+  bank.receiverControl(cockpit.barometer.getObjectByName("weather.display")!,"weather",
     ()=>"Weather report",()=>use("weather"));
+  bank.receiverControl(cockpit.overhead.getObjectByName("radio.display")!,"radio",
+    ()=>"Open radio",()=>use("radio"));
   const dials=[dial,tuning,gain];
   window.addEventListener("blur", endPan);
   // Project the physical handle so the hit area follows the camera and viewport.
@@ -685,15 +685,15 @@ export function cabControls(
     const {x,y} = node.worldToLocal(hit.point.clone());
     const sound = radio.sound;
     function dial(x:number,y:number,w:number,press:()=>void) {
-      return {node,x,y,z:.037,w,h:w,press};
+      return {node,x,y,z:.037,w,h:w,label:y>0?"Raise squelch":"Lower squelch",press};
     }
-    function key(x:number,y:number,press:()=>void) {
-      return {node,x,y,z:.017,w:.028,h:.018,press};
+    function key(x:number,y:number,label:string,press:()=>void) {
+      return {node,x,y,z:.017,w:.028,h:.018,label,press};
     }
     if (Math.abs(x+.171)<.03 && y>.055)
-      return key(-.172,.074,()=>{sound.muted=!sound.muted;});
+      return key(-.172,.074,sound.muted?"Unmute radio":"Mute radio",()=>{sound.muted=!sound.muted;});
     if (Math.abs(x-.076)<.025 && Math.abs(y)<.065) {
-      if (Math.abs(y)<.018) return key(.076,0,()=>{sound.auto=!sound.auto;});
+      if (Math.abs(y)<.018) return key(.076,0,"Toggle adaptive squelch",()=>{sound.auto=!sound.auto;});
       return dial(.076,y>0 ? .042 : -.04,.035,()=>{
         sound.auto=false;
         sound.squelch=T.MathUtils.clamp(sound.squelch+(y>0 ? 5 : -5),0,100);
@@ -701,7 +701,7 @@ export function cabControls(
     }
     if (y<-.06 && x>=-.138 && x<.048) {
       const i = Math.floor((x+.138)/.031);
-      return key(-.123+i*.031,-.077,()=>{channel=i+1;});
+      return key(-.123+i*.031,-.077,"Channel "+(i+1),()=>{channel=i+1;});
     }
   }
   canvas.addEventListener("click", (e) => {
@@ -800,9 +800,10 @@ export function cabControls(
       doorFocus = boltDrag?.target ?? hardware.target(hit,inReach);
       hardware.focus(doorFocus);
       const key = hit && reachableKey(hit.object);
-      panelFocus = key;
       bank.update(key ? hit?.object : undefined);
-      const receiver = !key && !weapon && hit && receiverButton(hit);
+      const receiver = !key && hit && receiverButton(hit);
+      panelFocus = receiver ? {station:"radio",label:()=>receiver.label,
+        press(){receiver.press();showSound();}} : key;
       glow.visible = !!receiver;
       if (receiver) {
         const {node,x,y,z,w,h} = receiver;
