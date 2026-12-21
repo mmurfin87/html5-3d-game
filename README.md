@@ -33,7 +33,7 @@ On a phone, use portrait or landscape. The lower-left pad controls movement. The
 
 ## A first walk
 
-New games start in Truck view on the level 01 port gangway outside the cab. Move to enter walking view. Use WASD, the arrow keys or the touch pad. In the overhead view, up moves toward the bow. On Cockpit, walk sideways through an open doorway to reach the catwalk. After the camera turns, release the direction key. Left and right now follow the rail, and up walks through an open doorway into the ship. A held key keeps its direction through the turn.
+New games open with a five-second sweep from Truck view to your character on the level 01 port gangway outside the cab. Move or switch views to take over immediately. Opening the menu ends the sweep. Resume and Load never replay it. With reduced motion enabled, you start in Truck view. Use WASD, the arrow keys or the touch pad. In the overhead view, up moves toward the bow. On Cockpit, walk sideways through an open doorway to reach the catwalk. After the camera turns, release the direction key. Left and right now follow the rail, and up walks through an open doorway into the ship. A held key keeps its direction through the turn.
 
 Hold **Shift** while moving or tap **Run** to toggle running. The amber stamina meter lasts four seconds at 1.7× walking speed. Walk or rest to refill it automatically. When exhausted, you walk until the meter reaches 30%. Running does not speed up climbing.
 

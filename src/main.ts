@@ -288,11 +288,15 @@ for (const event of ["resize", "scroll"])
   window.visualViewport?.addEventListener(event, resize);
 addEventListener("resize", resize);
 addEventListener("pageshow", resize);
+// Only a fresh journey gets a camera move. Saves keep their ordinary view mode.
+const introDuration = 5;
+let introSeconds: number | null = reducedMotion.matches ? null : 0;
 let overview = true,
   fast = false;
 const el = (id: string) => document.getElementById(id)!;
 function toggleOverview(mouse: boolean) {
   standUp();
+  introSeconds = null;
   overview = !overview;
   if (mouse && walkingLook()) captureMouse();
 }
@@ -318,6 +322,7 @@ const walkingLook = () => !struggle.active && firstPerson && !overview && !guns.
 function togglePerspective(mouse: boolean) {
   if (cabUI.seated || guns.active) return;
   if (reclining) {standUp();return;}
+  introSeconds = null;
   firstPerson = overview || !firstPerson;
   overview = false;
   if (firstPerson) {
@@ -594,7 +599,7 @@ function held(key: string, arrow: string) {
 }
 installAudio();
 let phase = 0,
-  side = 0;
+  side = walker.side;
 function step(dt: number) {
   cabUI.view.step(dt);
   frameSeconds+=dt;
@@ -635,8 +640,10 @@ function step(dt: number) {
     held("a", "left") ||
     held("w", "up") ||
     held("s", "down")
-  )
+  ) {
+    introSeconds = null;
     overview = false;
+  }
   let horizontal = cabUI.seated ? 0 : held("d", "right") - held("a", "left");
   let vertical = cabUI.seated ? 0 : held("s", "down") - held("w", "up");
   if(horizontal||vertical)standUp();
@@ -868,11 +875,19 @@ function render() {
       (34 + journey.extension * 7) / camera.aspect,
       23 + journey.extension * 7,
     );
-    camera.position
+    const wide = new T.Vector3()
       .set(-0.79, 0.13 + journey.extension * 0.245, -0.78)
       .normalize()
       .multiplyScalar(range)
       .add(focus);
+    if (introSeconds !== null) {
+      // Sweep out around the port wing, settling into the live walking camera.
+      const t = T.MathUtils.smoothstep(introSeconds, 0, introDuration);
+      wide.lerp(camera.position, t);
+      wide.x -= 3 * Math.sin(Math.PI * t);
+      focus.lerp(center, t);
+    }
+    camera.position.copy(wide);
     camera.lookAt(focus);
   }
   if (compact) {
@@ -1124,6 +1139,7 @@ function applyLayout(plan:Layout){
 const management=menu(new LocalStore(),walker,
   ()=>capture(journey,walker,weather,{overview,fast,run:runEnabled,ammo:arsenal.save(),...cabUI.settings()},dogs.pack.save(),chickens.save()),
   save=>{
+    introSeconds = null;
     applyLayout(save.layout);
     clearRoute(journey);
     Object.assign(journey,save.journey);
@@ -1165,6 +1181,7 @@ const management=menu(new LocalStore(),walker,
     phase=0;
     viewportChanged=true;
   },applyLayout,()=>{
+    introSeconds = null;
     keys.clear();
     guns.leave();
     cabUI.pause();
@@ -1184,7 +1201,16 @@ document.addEventListener("visibilitychange",()=>stats.pause());
 renderer.setAnimationLoop((now) => {
   if ((mouseLocked() || hoverLook) && !canLook()) releaseMouse();
   if(management.open){stats.pause();last=now;carry=0;return;}
-  broadcastTime+=Math.max(0,(now-last)/1000);
+  const elapsed = Math.max(0, (now - last) / 1000);
+  broadcastTime += elapsed;
+  // Start on the first rendered frame and keep camera timing independent of simulation speed.
+  if (introSeconds !== null && renderedOverview !== undefined) {
+    introSeconds += elapsed;
+    if (introSeconds >= introDuration || reducedMotion.matches) {
+      introSeconds = null;
+      overview = false;
+    }
+  }
   carry += Math.min(0.15, (now - last) / 1000);
   last = now;
   // The sun and all animated geometry advance only on simulation ticks.
