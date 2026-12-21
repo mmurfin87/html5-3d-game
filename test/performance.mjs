@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {FrameStats} from "../src/performance.ts";
+import {FrameStats,ticksDue,tickSeconds} from "../src/performance.ts";
 
 test("performance snapshots count rendered intervals, skip pauses and retain rare snow costs",()=>{
   const stats=new FrameStats();
@@ -31,4 +31,23 @@ test("performance snapshots count rendered intervals, skip pauses and retain rar
   stats.reset();
   assert.equal(stats.snapshot().fps,null);
   assert.equal(stats.snapshot().targets.mobile.minimumSustainedFps,30);
+});
+
+
+test("rounded display timestamps keep one walking tick per 60 Hz frame without drift",()=>{
+  for(const hz of [60,120,144]){
+    let last=0,carry=0,total=0;
+    for(let i=1;i<=hz*10;i++){
+      const now=Math.round(i*10000/hz)/10;
+      carry+=(now-last)/1000;
+      last=now;
+      const steps=ticksDue(carry);
+      if(hz===60) assert.equal(steps,1);
+      total+=steps;
+      carry-=steps*tickSeconds;
+    }
+    assert.equal(total,600);
+    assert.ok(Math.abs(carry)<1e-9);
+  }
+  assert.equal(ticksDue(.15),9);
 });

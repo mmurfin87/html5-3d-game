@@ -31,7 +31,7 @@ import { horde } from "./horde.ts";
 import {weatherStation} from "./weatherStation.ts";
 import {localSnow,spillDoors} from "./walkSnow.ts";
 import {tread} from "./roofSnow.ts";
-import { FrameStats } from "./performance.ts";
+import { FrameStats, ticksDue, tickSeconds } from "./performance.ts";
 import { wingLoad, sectionCover, solarCover, roofIndex, footing, snowPace, snowReport } from "./snow.ts";
 import { snowCover } from "./snowCover.ts";
 import { shelterFog } from "./shelterFog.ts";
@@ -80,6 +80,8 @@ const canvas = document.querySelector("canvas")!;
 const renderer = new T.WebGLRenderer({ canvas, antialias: true });
 const scene = new T.Scene();
 const camera = new T.PerspectiveCamera(44, 1, 0.06, 260);
+// Include any security camera passes in the frame reported by gamePerf.
+renderer.info.autoReset=false;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.BasicShadowMap;
 const cars:CarSurface[]=[], footprints:CarFootprint[]=[];
@@ -121,7 +123,9 @@ vehicle.add(van.root);
 const climate=climatePlant(journey);
 journey.lights.ceiling=true;
 const habitat=habitatLights(journey);
-vehicle.add(habitat.root);
+// Keep the light count stable when the cutaway hides a deck. Three.js
+// otherwise needs a different shader program for every lit material.
+vehicle.add(habitat.root,habitat.task);
 vehicle.add(climate.root);
 const rear = rearGangway();
 const gangs = wheelGangs();
@@ -163,7 +167,7 @@ const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
 const beacon=cockpit.beacon;
 const redLight=new T.PointLight(0xff1008,0,2.25,1.5);
 redLight.position.set(-2,1.22,-8.86);
-cockpit.root.add(redLight);
+vehicle.add(redLight);
 const lampSwitch=document.querySelector<HTMLButtonElement>("#lampSwitch")!;
 const radarClear=document.querySelector<HTMLButtonElement>("#radarClear")!;
 lampSwitch.onclick=radarClear.onclick=()=>lamp.clear();
@@ -662,8 +666,9 @@ function held(key: string, arrow: string) {
   return Number(keys.has(key) || keys.has("arrow" + arrow));
 }
 installAudio();
+let movedThisFrame=false;
 let phase = 0,
-  side = walker.side;
+  side = walker.side, sideTarget = side;
 function step(dt: number) {
   cabUI.view.step(dt);
   frameSeconds+=dt;
@@ -786,6 +791,7 @@ function step(dt: number) {
     weather.snow,
   );
   const walking = x !== 0 || z !== 0;
+  movedThisFrame ||= walking || climbing;
   if (walker.doors.leaves.some(d=>d.open>0)) {
     const start=performance.now();
     spillDoors(weather.snow,walker.doors);
@@ -822,8 +828,10 @@ function step(dt: number) {
     }
   } else if (player.deck === 0 && player.z < -7.5 && !walker.side && (horizontal || vertical))
     actor.rotation.y = Math.atan2(-horizontal, -vertical);
-  const target = walker.side;
-  side += (target - side) * (1 - Math.exp(-dt * 6));
+  // Ease into the catwalk orbit as well as out of it, including reversals.
+  const follow=1-Math.exp(-dt*8);
+  sideTarget+=(walker.side-sideTarget)*follow;
+  side+=(sideTarget-side)*follow;
 }
 const compactControls = matchMedia("(pointer: coarse), (max-width:760px)");
 function setText(node: Element, value: string) {
@@ -890,12 +898,13 @@ function render() {
   van.lights.visible = compact && beams;
   const bus=journey.bus;
   const red=journey.lights.cab==="Red";
-  dome.visible=bus.delivered.dome>0 && !cutaway;
+  const domeOn=bus.delivered.dome>0 && !cutaway;
+  if(cutaway) redLight.intensity=0;
   dome.color.setHex(red?0xff1206:0xffd798);
-  dome.intensity=red?1.85:2.8;
+  dome.intensity=domeOn ? (red?1.85:2.8) : 0;
   diffuser.material.color.setHex(red?0xff3012:0xffedc8);
   habitat.update(levels[1],eyes || outside || d>1,bus.delivered.lamps>0);
-  diffuser.visible=dome.visible && (eyes || outside || seatBlend>0.95);
+  diffuser.visible=domeOn && (eyes || outside || seatBlend>0.95);
   warm.forEach((l) => {
     l.intensity = levels[1].visible && journey.lights.ceiling && bus.delivered.lamps>0 ? 6.4 : 0;
   });
@@ -908,13 +917,7 @@ function render() {
   );
   const pitch = T.MathUtils.lerp(
     1.12 - stern * 0.36,
-    walker.height > 1
-      ? 0.01
-      : walker.height > 0
-        ? 0.16
-        : walker.height === 0
-          ? gangwayPitch(journey.extension)
-          : 0.31 + walker.height * 0.16,
+    T.MathUtils.lerp(gangwayPitch(journey.extension),.15,T.MathUtils.smoothstep(-walker.height,0,1)),
     blend,
   );
   const center = new T.Vector3(
@@ -930,19 +933,23 @@ function render() {
     )
     .multiplyScalar(radius)
     .add(center);
-  if (d === 0 && !walker.route) {
-    const close = T.MathUtils.smoothstep(-z, 6.4, 7.95) *
+  // The express stairs start inside the cab zoom region. Follow physical
+  // height in both directions so acquiring a route never cuts the camera.
+  if (Math.abs(walker.height)<1) {
+    const close = (1-T.MathUtils.smoothstep(Math.abs(walker.height),0,1)) *
+      T.MathUtils.smoothstep(-z, 6.4, 7.95) *
       (1 - T.MathUtils.smoothstep(Math.abs(x + 1.5), 1.85, 3));
     const range = Math.max(5.1, 5.9 / camera.aspect);
     center.lerp(new T.Vector3(-1.5, 0.44, -8.42), close);
     camera.position.lerp(new T.Vector3(-1.5, 0.44 + range * 0.91, -8.42 + range * 0.415), close);
   }
-  camera.lookAt(center);
-  if (cutaway || (d === 0 && z < -9.5)) {
+  const patioZoom=cutaway ? 1 : d===0 ? T.MathUtils.smoothstep(-z,9,10) : 0;
+  if (patioZoom) {
     const range = Math.max(7.6, 9 / camera.aspect);
-    camera.position.set(x, y + range * 0.96, z + range * 0.28);
-    camera.lookAt(x, y, z);
+    camera.position.lerp(new T.Vector3(x,y+range*.96,z+range*.28),patioZoom);
+    center.lerp(new T.Vector3(x,y,z),patioZoom);
   }
+  camera.lookAt(center);
   if (overview) {
     const focus = new T.Vector3(0, 0.45, -0.55);
     const range = Math.max(
@@ -1033,10 +1040,14 @@ function render() {
   van.walls.scale.y = details.visible ? 1 : .18;
   if (compact) details.visible = false;
   const wideShot=overview && introSeconds===null;
-  cockpit.update(journey, cabUI.update(compactControls.matches,wideShot));
+  // In the side view the camera sees the entire truck again. Keep fine
+  // controls when approaching the cab or any of the forward thermostats.
+  const distantControls=wideShot || (!overview && !eyes && !guns.active && !cabUI.seated &&
+    !cctv.panel.open && z>-4 && (walker.side!==0 || walker.height>=1));
+  cockpit.update(journey, cabUI.update(compactControls.matches,distantControls));
   boards.root.visible = below || !!frontFlight;
   const aim = boards.root.visible ? boards.update(camera, walkingLook() && inEngineering()) : undefined;
-  climate.update(levels,!eyes && !outside,wideShot);
+  climate.update(levels,!eyes && !outside,distantControls);
   const zone=thermostat.refresh();
   const rocker=lightSwitch();
   const sofa=loungeSeat();
@@ -1062,7 +1073,7 @@ function render() {
   cctv.update();
   el("cameras").hidden=compact;
   const nearMonitor=!compact && !overview && (cabUI.seated || (d===0 && z<-7.5 && x<.5 && x>=-3.5));
-  const feeds=cctv.receivers.filter(r=>cctv.due(r,camera,nearMonitor));
+  const feeds=cctv.pending(camera,nearMonitor,movedThisFrame);
   function captureFeeds(){
     for(const r of feeds){
       sky(journey.hour,r.lens,weather,0,roadRotation);
@@ -1289,7 +1300,7 @@ const management=menu(new LocalStore(),walker,
       door.manualOpen = manual?.open ?? false;
     }
     walker.resetInput();
-    side=walker.side;
+    side=sideTarget=walker.side;
     firstPerson = false;
     overview=save.settings.overview;
     fast=save.settings.fast;
@@ -1335,12 +1346,15 @@ renderer.setAnimationLoop((now) => {
   last = now;
   // The sun and all animated geometry advance only on simulation ticks.
   // Keep the previous canvas (including shadows) between identical frames.
-  if (carry < 1 / 60 && !viewportChanged && overview === renderedOverview) return;
+  const ticks=ticksDue(carry);
+  if (ticks === 0 && !viewportChanged && overview === renderedOverview) return;
   stats.begin();
+  movedThisFrame=false;
+  renderer.info.reset();
   const start=performance.now();
-  while (carry >= 1 / 60) {
-    step(1 / 60);
-    carry -= 1 / 60;
+  for(let i=0;i<ticks;i++){
+    step(tickSeconds);
+    carry -= tickSeconds;
   }
   supply(journey.effective, healthy, station.rx.online, journey.bus.auxiliary);
   station.update(journey.distance*1.8);

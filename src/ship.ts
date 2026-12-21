@@ -529,11 +529,17 @@ export class Walker {
       const dx=local.x-start.x, dz=local.z-start.z;
       return {x:dx,z:dz,climbing:false,stride:dx*x+dz*z>0};
     }
+    // If the player turns along the gangway while still straddling the
+    // jamb, finish clearing it at walking speed instead of snapping outward.
+    if (p.deck===0 && this.side && !motion.dx && motion.dz && Math.abs(p.x)<4.71) {
+      const outward=Math.min(Math.abs(motion.dz),4.71-Math.abs(p.x));
+      motion.dx=this.side*outward;
+      motion.dz=Math.sign(motion.dz)*(Math.abs(motion.dz)-outward);
+    }
     move(p, motion.dx, motion.dz, this.doors);
     // Center a doorway crossing on the narrow gangway.
     if (p.deck === -1 && this.side) p.x = Math.sign(p.x) * 7;
     if (p.deck >= 0) {
-      if (Math.abs(before.x) < 4.5 && this.side) p.x = this.side * 4.71;
       if (!this.frame && this.side && Math.abs(p.x) > 5) p.x = 5 * this.side;
     }
     if (footing(snow,p)>=snowLimit) {

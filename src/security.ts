@@ -326,9 +326,24 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
       r.video.color.setHex(online?0xffffff:0);
       if(r===active)sync();
     }
+    if(online){
+      const preview=!panel.open && Number(mode.value)>0;
+      r.target.setSize(preview?320:960,preview?180:540);
+    }
     return online;
   }
-  return {receivers,panel,select,activity,weatherAlert,update,due,
+  function pending(camera:T.PerspectiveCamera,near:boolean,moving:boolean){
+    if(panel.open || Number(mode.value)===0)
+      return receivers.filter(r=>due(r,camera,near));
+    // Never stack two full scene passes on a doorway frame. Keep the last
+    // snapshots during a walk and refresh the oldest visible one first.
+    if(!near || moving)return [];
+    const [a,b]=receivers;
+    const first=a.next<=b.next?a:b, second=first===a?b:a;
+    if(due(first,camera,true))return [first];
+    return due(second,camera,true)?[second]:[];
+  }
+  return {receivers,panel,select,activity,weatherAlert,update,due,pending,
     setMode(r:Receiver,mode:Mode=modes[(modes.indexOf(r.mode)+1)%modes.length]){
       configure(r,mode);
     },

@@ -167,3 +167,24 @@ test("the expanded toggle mirrors the selected cab lever and leaves the other al
   assert.equal(toggle.value,"1");
   assert.equal(left.lever.rotation.x,0);
 });
+
+test("walking defers cached previews and stationary frames refresh one at a time",t=>{
+  const {monitor,element,left,right}=setup(t);
+  const camera=new T.PerspectiveCamera();
+  camera.position.set(-2,1.24,-8.02);
+  camera.lookAt(-1.4,1.4,-9.29);
+  camera.updateMatrixWorld();
+  assert.deepEqual(monitor.pending(camera,true,true),[]);
+  assert.equal(monitor.pending(camera,true,false)[0],left);
+  assert.equal(left.target.width,320);
+  assert.equal(monitor.pending(camera,true,false)[0],right);
+  assert.deepEqual(monitor.pending(camera,true,false),[]);
+  element("#feedRate").value="0";
+  element("#feedRate").onchange();
+  assert.equal(monitor.pending(camera,true,true).length,2);
+  assert.equal(right.target.width,960);
+  element("#feedRate").value="2";
+  monitor.open();
+  assert.equal(monitor.pending(camera,false,true).length,1);
+  assert.equal(left.target.width,960);
+});

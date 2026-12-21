@@ -380,3 +380,21 @@ test("the sealed starboard wall blocks passage while Port Bow stays clear of the
   walk(0,1,21);
   assert.ok(w.p.z > -6.2);
 });
+
+test("side door crossings and immediate turns stay within one walking stride",()=>{
+  for(const side of [-1,1]){
+    const walker=new Walker({x:side*3,z:0,deck:0});
+    for(let i=0;i<65;i++){
+      const {x,z}=walker.step(side,0,1/60);
+      assert.ok(Math.hypot(x,z)<=2.9/60+1e-8);
+      if(walker.side) break;
+    }
+    assert.equal(walker.side,side);
+    walker.step(0,0,1/60);
+    for(let i=0;i<30;i++){
+      const {x,z}=walker.step(side,0,1/60);
+      assert.ok(Math.hypot(x,z)<=2.9/60+1e-8);
+    }
+    assert.ok(Math.abs(walker.p.x)>=4.7 && walker.p.z< -1);
+  }
+});

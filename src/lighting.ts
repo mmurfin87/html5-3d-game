@@ -89,8 +89,7 @@ export function habitatLights(j:Journey) {
     for(const x of [-.58,.58])box(ceiling,x,1.623,z,.037,.03,.34,inset);
   }
   const task=new T.PointLight(0xffbf72,0,2.65,1.45);
-  task.position.set(0,1.33,-6.83);
-  root.add(task);
+  task.position.set(0,rise+1.33,-6.83);
   const strips:T.Mesh[]=[], pools:T.Mesh[]=[];
   for(const x of [-1.25,1.25]) {
     box(root,x,1.52,-7.32,2.46,.085,.36,bronze);
@@ -140,7 +139,7 @@ export function habitatLights(j:Journey) {
     for(const m of ceilingLenses)m.material=on?lit:dark;
     for(const m of strips)m.material=work?lit:dark;
     for(const m of pools)m.visible=work;
-    task.intensity=work?2.1:0;
+    task.intensity=level.visible && work?2.1:0;
     for(const l of lamps)l.update(power);
     if(previous!==on || tinted!==level) {
       previous=on;tinted=level;
@@ -152,5 +151,5 @@ export function habitatLights(j:Journey) {
       });
     }
   }
-  return {root,target,update,rebuild};
+  return {root,task,target,update,rebuild};
 }

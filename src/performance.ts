@@ -4,6 +4,14 @@ const targets = {
   desktop: {minimumSustainedFps:60, snowPhysicsMs:2, snowRenderingMs:2, snowMemoryMB:30},
 };
 
+export const tickSeconds=1/targets.simulationHz;
+
+// Animation timestamps rounded to 0.1 ms can alternate between 16.6 and
+// 16.7 ms. Allow a slightly early tick and carry its debt into the next frame.
+export function ticksDue(carry:number) {
+  return Math.floor((carry+.0001)/tickSeconds);
+}
+
 // Record only rendered frames. Allocate and sort summaries on demand.
 export class FrameStats {
   private previous?: number;
