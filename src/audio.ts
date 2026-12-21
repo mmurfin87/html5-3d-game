@@ -251,6 +251,38 @@ function createMixer() {
     source.stop(t + length);
   }
 
+  function poultry(kind:import("./chickens.ts").FlockSound, ear:Listener, at:{x:number,y:number,z:number}){
+    const {gain,pan}=locate(ear,at,kind==="crow"?8:3.6);
+    const level=gain*(Math.abs(ear.y-at.y)>1.6?.48:1);
+    const shift=.96+Math.random()*.08;
+    function note(delay:number,length:number,start:number,peak:number,end:number,volume:number){
+      call(start*shift,peak*shift,end*shift,length,volume*level,delay,pan);
+    }
+    if(kind==="crack"){
+      for(const t of [0,.047,.146,.177,.245]){
+        hit(4200,.32*level,.05,true,t,pan,.001);
+        hit(960,.065*level,.034,false,t,pan,.001);
+      }
+      note(.39,.135,2050,3270,2440,.043);
+      return;
+    }
+    if(kind==="tweet"){
+      note(0,.109,1980,3160,2490,.034);
+      note(.15,.15,2170,3320,1840,.029);
+      return;
+    }
+    // A breathy attack under a nasal harmonic stack. Sustain the last dawn syllable.
+    const phrase=kind==="crow"
+      ? [[0,.17,410,565,470],[.18,.22,460,640,590],[.41,.12,510,570,435],
+         [.54,.17,460,645,602],[.71,.84,595,621,350]]
+      : [[0,.105,480,790,330],[.13,.12,460,750,370],[.27,.32,450,930,265]];
+    for(const [delay,len,a,b,c] of phrase){
+      hit(b*2.4,.13*level,len,true,delay,pan);
+      for(const h of [1,2,3,4,6])
+        note(delay,len,a*h,b*h,c*h,(h===2?.087:.068/h));
+    }
+  }
+
   function outdoors(j: Journey, w: Weather, openness: number, breeze: number) {
     const now = ctx.currentTime;
     const {hours, surface, type} = w.local;
@@ -422,7 +454,7 @@ function createMixer() {
     hit(snow > 0.01 ? 2850 : metal ? 1600 : deck === -2 ? 2100 : 690, 0.19, snow > 0.01 ? 0.29 : 0.13, true);
     if (metal && snow < 0.01) hit(493, 0.026, 0.23, false, 0.015);
   }
-  return {storm,tornadoAlarm,radio:radioAudio(ctx,output,noise), ctx, output, noise, update, step, hit, bark, shriek, bite, shot, turn};
+  return {storm,tornadoAlarm,radio:radioAudio(ctx,output,noise), ctx, output, noise, update, step, hit, bark, poultry, shriek, bite, shot, turn};
 }
 
 export let mixer: ReturnType<typeof createMixer> | undefined;

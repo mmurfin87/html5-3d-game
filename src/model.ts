@@ -1,4 +1,3 @@
-import {penIntact} from "./chickens.ts";
 import {pillowAt,upholstery} from "./lounge.ts";
 import { deckRoom } from "./thermal.ts";
 import { cabWindows } from "./doors.ts";
@@ -274,7 +273,6 @@ function markLanding(parts: Parts, stairs: Staircase[], p: Landing) {
 }
 
 export function deck(d: number) {
-  const run=d===2&&penIntact();
   const parts = new Parts(),
     b = parts.box.bind(parts);
   const stairs = interiorStairs();
@@ -326,8 +324,19 @@ export function deck(d: number) {
           b(x - Math.sign(x) * 0.41, 0.02, z, 0.05, 0.02, 1, gold);
         }
       }
+      if (t === "pen") {
+        b(x,.065,z,1,.13,1,0x915134);
+        b(x,.14,z,1,.05,1,0xdcb264);
+        for(let i=0;i<10;i++)b(x-.4+i*31%81/100,.169,z-.4+i*23%79/100,.09,.01,.025,i%2?0xffdf87:0xb98244);
+        for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+          if(tile(d,x+dx,z+dz,undefined,stairs)==="pen")continue;
+          const u=x+dx*.47,v=z+dz*.47;
+          for(const y of [.3,.56])b(u,y,v,dx?.055:1,.08,dz?.055:1,0xd28850);
+          b(u+dz*.47,.35,v-dx*.47,.09,.7,.09,0x915134);
+          b(u+dz*.47,.71,v-dx*.47,.115,.05,.115,0xffd080);
+        }
+      }
       if (t === "crop") {
-        if(run && x>=2 && x<=3 && z>=2 && z<=4)continue;
         b(x, 0.18, z, 0.96, 0.36, 0.97, 0x8a4928);
         b(x, 0.37, z, 0.88, 0.05, 0.89, 0x483127);
         for (let k = -1; k <= 1; k++) {

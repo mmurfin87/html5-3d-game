@@ -1,9 +1,8 @@
 import { keepSleeping, restScore } from "./rest.ts";
-import { tile } from "./ship.ts";
+import { pens, type Run } from "./pen.ts";
 
-// The run uses six existing solid planters. Custom rooms take priority.
 export function penIntact() {
-  return [2, 3].every((x) => [2, 3, 4].every((z) => tile(2, x, z) === "crop"));
+  return pens().length > 0;
 }
 export const names = [
   "Poppy",
@@ -15,7 +14,9 @@ export const names = [
   "Bean",
   "Mochi",
 ];
-export const nest = { x: 1.94, z: 1.96 };
+export type FlockSound = "crow" | "squawk" | "crack" | "tweet";
+type Sound = (kind: FlockSound, point: Point) => void;
+const defaultRun = pens()[0];
 const actions = [
   "Roaming",
   "Pecking",
@@ -28,12 +29,8 @@ const actions = [
 ] as const;
 type Action = (typeof actions)[number];
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
-const range = (x: number, z: number) => ({
-  x: 1.83 + 1.34 * clamp(x),
-  z: 1.85 + 2.3 * clamp(z),
-});
 function bird(id: number, social: number, bold: number, mother = -1) {
-  const p = mother < 0 ? range(id / 2, 0.65) : { ...nest };
+  const p = mother < 0 ? { x: 1.85 + id * 0.65, z: 3.35 } : { x: 0, z: 0 };
   return {
     id,
     mother,
@@ -52,6 +49,19 @@ function bird(id: number, social: number, bold: number, mother = -1) {
 type Bird = ReturnType<typeof bird>;
 type Point = { x: number; z: number };
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
+export function settle(f: Flock, run: Run) {
+  for (const b of f.birds) {
+    if (!run.inside(b)) {
+      const cell = run.cells[b.id % run.cells.length];
+      b.x = cell.x + (b.id % 2 ? 0.21 : -0.21);
+      b.z = cell.z + ((b.id % 3) - 1) * 0.23;
+    }
+    if (b.id === f.hen) {
+      b.goal = { ...run.nest };
+      if (f.brood > 0) Object.assign(b, run.nest);
+    } else if (!run.inside(b.goal)) start(b, "Roaming", b, 0);
+  }
+}
 export function newFlock() {
   return {
     birds: [bird(0, 0.95, 0.25), bird(1, 0.55, 0.95), bird(2, 0.08, 0.3)],
@@ -72,14 +82,36 @@ function start(b: Bird, action: Action, goal: Point, seconds: number) {
   b.goal = { x: goal.x, z: goal.z };
   b.timer = seconds;
 }
-function choose(f: Flock, b: Bird, night: boolean) {
+export function startle(f: Flock, run: Run, source: Point, sound: Sound) {
+  const nearest = f.birds
+    .filter((b) => b.id !== f.hen && b.action !== "Fleeing")
+    .sort((a, b) => distance(a, source) - distance(b, source))[0];
+  if (!nearest || distance(nearest, source) > 5) return;
+  const refuge = run.cells.reduce((a, b) =>
+    distance(a, source) > distance(b, source) ? a : b,
+  );
+  start(nearest, "Fleeing", refuge, 1.5);
+  sound("squawk", nearest);
+}
+function choose(f: Flock, b: Bird, night: boolean, run: Run, sound?: Sound) {
   const needs = {
     energy: b.energy,
     drainPerSecond: 0.009,
     sleepPressure: night ? 1 : 0,
   };
-  const pick = () => range(random(f), 0.2 + 0.8 * random(f));
-  const perch = range((b.id % 4) / 3, b.id < 4 ? 1 : 0.84);
+  const pick = () => {
+    const cell = run.cells[Math.floor(random(f) * run.cells.length)];
+    return {
+      x: cell.x + random(f) * 0.5 - 0.25,
+      z: cell.z + random(f) * 0.5 - 0.25,
+    };
+  };
+  const bed =
+    run.cells[run.cells.length - 1 - ((b.id >> 1) % run.cells.length)];
+  const perch = {
+    x: bed.x + (b.id % 2 ? 0.22 : -0.22),
+    z: bed.z + (b.id >= run.cells.length * 2 ? -0.23 : 0.23),
+  };
   if (restScore(needs, 0.15, distance(b, perch) / 0.52) > 1.25) {
     start(b, "Sleeping", perch, 3);
     return;
@@ -107,9 +139,13 @@ function choose(f: Flock, b: Bird, night: boolean) {
       start(
         friend,
         "Fleeing",
-        range(friend.x < 2.5 ? 1 : 0, friend.z < 3 ? 1 : 0.25),
+        run.cells.reduce(
+          (best, c) => (distance(c, b) > distance(best, b) ? c : best),
+          pick(),
+        ),
         2,
       );
+      sound?.("squawk", friend);
       friend.affinity[b.id] = Math.max(-1, friend.affinity[b.id] - 0.35);
       return;
     }
@@ -127,10 +163,7 @@ function choose(f: Flock, b: Bird, night: boolean) {
       .map(([x, z]) => ({ x: friend.x + x, z: friend.z + z }))
       .filter(
         (p) =>
-          p.x >= 1.83 &&
-          p.x <= 3.17 &&
-          p.z >= 1.85 &&
-          p.z <= 4.15 &&
+          run.inside(p) &&
           !f.birds.some((a) => a !== b && distance(p, a.goal) < 0.32),
       )
       .sort((a, c) => distance(a, b) - distance(c, b))[0];
@@ -141,7 +174,14 @@ function choose(f: Flock, b: Bird, night: boolean) {
 }
 
 // All times use the simulation clock. Only time settled on the nest incubates an egg.
-export function stepFlock(f: Flock, dt: number, night: boolean) {
+export function stepFlock(
+  f: Flock,
+  dt: number,
+  night: boolean,
+  run = defaultRun,
+  sound?: Sound,
+) {
+  const nest = run.nest;
   f.elapsed += dt;
   if (f.hen < 0 && f.birds.length < names.length) {
     f.untilLay = Math.max(0, f.untilLay - dt);
@@ -154,7 +194,8 @@ export function stepFlock(f: Flock, dt: number, night: boolean) {
   }
   for (const b of f.birds) {
     b.age += dt;
-    const d = distance(b, b.goal);
+    const waypoint = run.waypoint(b, b.goal);
+    const d = distance(b, waypoint);
     if (d > 0.001) {
       const step = Math.min(
         1,
@@ -162,8 +203,8 @@ export function stepFlock(f: Flock, dt: number, night: boolean) {
           (b.action === "Fleeing" || b.action === "Chasing" ? 1.35 : 0.52)) /
           d,
       );
-      b.x += (b.goal.x - b.x) * step;
-      b.z += (b.goal.z - b.z) * step;
+      b.x += (waypoint.x - b.x) * step;
+      b.z += (waypoint.z - b.z) * step;
       b.energy = clamp(b.energy - dt * 0.009);
       continue;
     }
@@ -173,9 +214,15 @@ export function stepFlock(f: Flock, dt: number, night: boolean) {
       f.brood += dt;
       if (f.brood >= 36) {
         const inherit = (n: number) => clamp(n + 0.4 * (random(f) - 0.5));
-        f.birds.push(
-          bird(f.birds.length, inherit(b.social), inherit(b.bold), b.id),
+        const chick = bird(
+          f.birds.length,
+          inherit(b.social),
+          inherit(b.bold),
+          b.id,
         );
+        Object.assign(chick, nest, { goal: { ...nest } });
+        f.birds.push(chick);
+        sound?.("crack", nest);
         f.hen = -1;
         f.brood = 0;
         f.untilLay = 48;
@@ -203,14 +250,15 @@ export function stepFlock(f: Flock, dt: number, night: boolean) {
       b.energy = clamp(b.energy - dt * 0.009);
       if (b.timer > 0 && b.action !== "Roaming" && !night) continue;
     }
-    choose(f, b, night);
+    choose(f, b, night, run, sound);
+    if (!night && b.age < 120 && b.action === "Pecking") sound?.("tweet", b);
   }
 }
 export function validFlock(f: Flock) {
   const between = (v: number, a = 0, b = Number.MAX_SAFE_INTEGER) =>
     Number.isFinite(v) && v >= a && v <= b;
   const point = (p: Point) =>
-    between(p?.x, 1.8, 3.2) && between(p?.z, 1.8, 4.2);
+    between(p?.x, -4.5, 4.5) && between(p?.z, -7.5, 7.5);
   return (
     Array.isArray(f?.birds) &&
     between(f.birds.length, 3, names.length) &&

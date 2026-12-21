@@ -219,7 +219,7 @@ Look for the straw pen on the right side of the Greenhouse, aft of the stairs. O
 
 Poppy, Pepper and Juniper roam, peck and roost at night. Calm encounters build preferences and chases teach birds to avoid a bully. Hens take turns brooding one egg for 36 simulation seconds. Chicks mature in two simulation minutes and can raise chicks themselves. Laying pauses at eight birds. No feeding or tending is required.
 
-The pen occupies six crop tiles (columns 8–9, rows 10–12). Editing those tiles pauses the flock until all six are crops again.
+In **Edit layout**, paint **Chicken pen** tiles (CP) on any interior deck. Tiles sharing an edge form one enclosure. The flock occupies the largest enclosure. Clearing the last tile pauses the flock until you place another. Rusty the rooster crows at dawn. Listen for squawks during scuffles or nearby gunfire, chirping chicks and a crack when an egg hatches.
 
 ### Homeship dogs
 

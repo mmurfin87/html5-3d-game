@@ -185,6 +185,7 @@ export function menu(
     turn: "↱",
     wall: "▰",
     crop: "Cr",
+    pen: "CP",
     counter: "Co",
     plant: "P",
     engine: "M",
@@ -524,7 +525,7 @@ export function menu(
         const hatch = turretEntry(d, x, z);
         if (hatch) cell.textContent = x < 0 ? "◀" : "▶";
         cell.title =
-          (existing ? "Switchback " + cell.textContent : heading ? "Next landing " + heading : hatch ? "Turret hatch" : kind) +
+          (existing ? "Switchback " + cell.textContent : heading ? "Next landing " + heading : hatch ? "Turret hatch" : kind === "pen" ? "Chicken pen" : kind) +
           (shared
             ? " · All levels · exit sideways"
             : flight
@@ -551,7 +552,8 @@ export function menu(
     (el("undo") as HTMLButtonElement).disabled = !history.undo.length;
     (el("redo") as HTMLButtonElement).disabled = !history.redo.length;
     message.textContent =
-      brush === "mounts" ? "Choose a perimeter cell. ▤ Furniture · □ Window · Solid clears a fitting."
+      brush === "pen" ? "Paint adjoining tiles to expand the pen. The flock lives in the largest connected pen."
+        : brush === "mounts" ? "Choose a perimeter cell. ▤ Furniture · □ Window · Solid clears a fitting."
         : brush === "turn" ? "Clear the treads and turns on both levels. Select Switchback again to restart."
         : brush === "stairs"
           ? "Teal cells have clearance. Tap another cell to check the obstruction."

@@ -49,6 +49,7 @@ export const tools = {
   counter: "Counter",
   plant: "Plant",
   crop: "Crop",
+  pen: "Chicken pen",
   engine: "Machine",
 };
 export function editable(d: number, x: number, z: number) {

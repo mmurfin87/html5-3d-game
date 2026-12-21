@@ -2,12 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   newFlock,
+  settle,
+  startle,
   stepFlock,
   validFlock,
   names,
   penIntact,
 } from "../src/chickens.ts";
-import { setLayout } from "../src/ship.ts";
+import { pens } from "../src/pen.ts";
+import { validateLayout } from "../src/layout.ts";
+import { fitsFloor, setLayout } from "../src/ship.ts";
 
 function run(f, seconds, night = false) {
   for (let i = 0; i < seconds * 30; i++) stepFlock(f, 1 / 30, night);
@@ -61,9 +65,74 @@ test("Night roosting lasts until daylight and delays laying", () => {
   assert.ok(f.brood > 0);
 });
 
-test("Changing the pen footprint suspends the run", (t) => {
+const cleared = Object.fromEntries(
+  [2, 3].flatMap((x) => [2, 3, 4].map((z) => ["2," + x + "," + z, "floor"])),
+);
+
+test("Pen tiles merge across edges and clear individually", (t) => {
   t.after(() => setLayout({}));
-  assert.ok(penIntact());
+  assert.equal(pens()[0].cells.length, 6);
   setLayout({ "2,2,3": "floor" });
+  assert.equal(pens()[0].cells.length, 5);
+  setLayout(cleared);
   assert.ok(!penIntact());
+  const single = { ...cleared, "1,3,5": "pen" };
+  validateLayout(single);
+  setLayout(single);
+  assert.equal(pens()[0].deck, 1);
+  assert.equal(pens()[0].cells.length, 1);
+  assert.equal(fitsFloor({ deck: 1, x: 3, z: 5 }), false);
+  setLayout({ ...single, "1,4,6": "pen" });
+  assert.equal(pens().length, 2);
+  setLayout({ ...single, "1,4,6": "pen", "1,4,5": "pen" });
+  assert.equal(pens()[0].cells.length, 3);
+});
+
+test("Flock follows a bent pen without crossing a fence, even after a resize", (t) => {
+  t.after(() => setLayout({}));
+  const f = newFlock();
+  for (const plan of [
+    {
+      ...cleared,
+      "1,3,5": "pen",
+      "1,4,5": "pen",
+      "1,4,6": "pen",
+      "1,4,7": "pen",
+    },
+    { ...cleared, "1,4,6": "pen" },
+  ]) {
+    validateLayout(plan);
+    setLayout(plan);
+    const run = pens()[0];
+    settle(f, run);
+    for (let i = 0; i < 9000; i++) {
+      stepFlock(f, 1 / 30, false, run);
+      for (const b of f.birds)
+        assert.ok(run.inside(b), JSON.stringify([b.x, b.z]));
+    }
+    assert.ok(validFlock(f));
+    assert.ok(f.birds.length > 3);
+  }
+});
+
+test("Shells crack once per hatch, awake chicks tweet and scuffles trigger squawks", () => {
+  const f = newFlock(),
+    events = [];
+  for (let i = 0; i < 18000; i++)
+    stepFlock(f, 1 / 30, false, undefined, (kind) => events.push(kind));
+  assert.equal(events.filter((e) => e === "crack").length, f.birds.length - 3);
+  assert.ok(events.includes("tweet"));
+  assert.ok(events.includes("squawk"));
+});
+
+test("Nearby shots startle a bird while distant shots leave the pen quiet", () => {
+  const f = newFlock(),
+    run = pens()[0],
+    events = [];
+  const sound = (kind) => events.push(kind);
+  startle(f, run, { x: -5, z: -7 }, sound);
+  assert.deepEqual(events, []);
+  startle(f, run, { x: 2, z: 3 }, sound);
+  assert.deepEqual(events, ["squawk"]);
+  assert.equal(f.birds[0].action, "Fleeing");
 });

@@ -301,7 +301,10 @@ const dogs = companions(vehicle, walker, chickens.save);
 const skyBirds = birds(scene);
 const talons = document.getElementById("talons")!;
 let scratched = 0;
-const zombies = horde(scene,undefined,source=>dogs.pack.sound("Gunfire",1,source),skyBirds.eagle);
+const zombies = horde(scene,undefined,source=>{
+  dogs.pack.sound("Gunfire",1,source);
+  chickens.gunshot(source);
+},skyBirds.eagle);
 const struggle = new Struggle();
 const drawGrab = grabView(struggle, captureMouse);
 const guns = mounts(vehicle, levels, walker, canvas, keys, zombies);
@@ -776,7 +779,7 @@ function render() {
     (g, i) => (g.visible = eyes || outside || (!cutaway && i <= Math.floor(walker.height))),
   );
   cockpit.walls.greenhouseDoor.visible = levels[2].visible;
-  chickens.render(levels[2].visible);
+  chickens.render(levels);
   dogs.visibility(levels);
   rear.base.visible = levels[2].visible;
   rear.top.visible = rear.base.visible &&
@@ -932,6 +935,7 @@ function render() {
     x:actor.position.x, y:cabUI.seated ? 1.24 : y+1.35, z:actor.position.z,
     rightX:camera.matrixWorld.elements[0], rightZ:camera.matrixWorld.elements[2],
   },cockpit.speaker,inCab,walker.doors.leaves);
+  chickens.listen(listener);
   mixer?.update(journey, weather, walker, !shelter.indoors.value, inCab, listener, zombies.voices);
   breakers.hidden = !inEngineering();
   if (electrical.panel.open) electrical.update();
