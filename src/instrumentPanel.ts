@@ -93,7 +93,7 @@ export function instrumentPanel(j:Journey,rx:Receiver){
       const {key,canvas}=row;
       const unit=row.unit=key==="temperature"?units.temperature:key==="speed"?units.speed:row.unit;
       if(canvas.nextSibling!.textContent!==unit) canvas.nextSibling!.textContent=unit;
-      const value=rx.online.display?sample?.[key]:undefined;
+      const value=rx.online.receiver?sample?.[key]:undefined;
       const text=value===undefined?"---":key==="bearing"?
         String(Math.round(value*180/Math.PI+360)%360).padStart(3,"0"):key==="speed"?
         formatSpeed(value).split(" ")[0]:key==="temperature"?

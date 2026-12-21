@@ -41,7 +41,7 @@ export function weatherFace(unit:T.Object3D){
       print(sensors[i].short,36,y-37,42,"#b5c9c8");
       print(unit,445-c.measureText(unit).width,y-37,42,"#b5c9c8");
       if(switches[id] && !online[id])print("!",221,y-37,42,"#ffb54d");
-      if(!online.display || !switches[id])return;
+      if(!switches[id])return;
       const width=canvas.width*2;
       c.drawImage(canvas,445-width,y-23,width,96);
     });

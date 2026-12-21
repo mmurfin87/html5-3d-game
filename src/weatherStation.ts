@@ -25,8 +25,9 @@ function draw(screen:HTMLCanvasElement, rx:Receiver, road:number, time:number,ve
   c.setTransform(1,0,0,1,240,240);
   c.fillStyle="#06141d";
   c.fillRect(-240,-240,480,480);
-  if(!rx.online.display || !rx.online.receiver || !rx.online.scanner){
-    if(!scannerOn && rx.online.display && rx.online.receiver){
+  if(!rx.online.display)return;
+  if(!rx.online.receiver || !rx.online.scanner){
+    if(!scannerOn && rx.online.receiver){
       c.textAlign="center";
       c.strokeStyle="#23404a";
       c.lineWidth=2;
@@ -44,8 +45,8 @@ function draw(screen:HTMLCanvasElement, rx:Receiver, road:number, time:number,ve
     c.fillStyle="#ffcb76";
     c.font="bold 39px monospace";
     c.textAlign="center";
-    c.fillText(!rx.online.display?"DISPLAY OFF":!rx.online.receiver?"NO RECEIVER":"RADAR OFFLINE",0,-10);
-    if(rx.online.display && rx.online.receiver)
+    c.fillText(!rx.online.receiver?"NO RECEIVER":"RADAR OFFLINE",0,-10);
+    if(rx.online.receiver)
       c.fillText(Math.floor(age)+" s offline",0,50);
     c.textAlign="start";
     return;
@@ -205,9 +206,9 @@ export function weatherStation(roof:T.Group, barometer:T.Group, texture:T.Canvas
     updateFace(updatePanel(),journey.switches,d);
     mode.disabled=distance.disabled=!d.scanner || !d.receiver || !d.display;
     const panel=document.getElementById("radar")!;
-    panel.classList.toggle("unavailable",!d.display || !d.receiver);
-    panel.classList.toggle("noScan",!d.scanner);
-    const summary=!d.display?"Display offline":!d.receiver?"Weather receiver offline":rx.forecast.summary;
+    panel.classList.toggle("unavailable",!d.receiver);
+    panel.classList.toggle("noScan",!d.display || !d.scanner);
+    const summary=!d.receiver?"Weather receiver offline":rx.forecast.summary;
     if(outlook.textContent!==summary) outlook.textContent=summary;
     const warning=rx.warning(road);
     rotation.hidden=!warning;
@@ -220,7 +221,7 @@ export function weatherStation(roof:T.Group, barometer:T.Group, texture:T.Canvas
     const trend=document.querySelector<HTMLCanvasElement>("#trends")!.getContext("2d")!;
     trend.clearRect(0,0,600,144);
     trend.font="bold 23px monospace";
-    if(!d.display || !current) return;
+    if(!current) return;
     (["temperature","humidity","pressure"] as const).forEach((key,i)=>{
       const values=rx.history.map(s=>s[key]);
       const valid=values.filter(v=>v!==undefined);

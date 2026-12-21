@@ -414,7 +414,6 @@ function weatherAlert(){
 function weatherReport(detail = false) {
   const {online,history}=station.rx;
   if(!online.receiver) return "Weather receiver offline";
-  if(detail && !online.display) return "Weather display offline";
   const air=weather.local, wind=history.at(-1);
   const speed=wind?.speed===undefined?"Anemometer offline":formatSpeed(wind.speed);
   const conditions=(air.fog>.65 && !air.mm?"Fog":air.type)+(air.mm?" "+air.mm.toFixed(1)+" mm/h":"")
