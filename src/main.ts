@@ -113,7 +113,8 @@ if(land) {
   camera.updateProjectionMatrix();
 }
 const sky = atmosphere(scene,!!land),
-  road = beatty ? beattyDrive(scene,obstacles,land) : highway(scene,cars,footprints,obstacles);
+  mappedRoad = beatty ? beattyDrive(scene,obstacles,land) : undefined,
+  road = mappedRoad ?? highway(scene,cars,footprints,obstacles);
 const tracks=new GroundTracks(footprints);
 const deposits=snowCover(scene,tracks,cars,land);
 const journey = new Journey();
@@ -1403,6 +1404,10 @@ Object.assign(window,{
   }
 });
 document.addEventListener("visibilitychange",()=>stats.pause());
+if(mappedRoad?.preload){
+  await mappedRoad.preload(journey);
+  last=performance.now();
+}
 renderer.setAnimationLoop((now) => {
   if ((mouseLocked() || hoverLook) && !canLook()) releaseMouse();
   if(management.open){stats.pause();last=now;carry=0;return;}

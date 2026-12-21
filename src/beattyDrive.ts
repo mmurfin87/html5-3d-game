@@ -1,3 +1,4 @@
+import {streamRoads,type Ranges} from "./streamRoads.ts";
 import {horizontalScale,verticalScale} from "./worldScale.ts";
 import {grades,pavementLift} from "./route.ts";
 import {interchange} from "./interchange.ts";
@@ -32,10 +33,10 @@ function strip(curve: T.Curve<T.Vector3>, offset: number, width: number, y: numb
 }
 
 // Reuse one mesh per surface type for the street grid.
-function townStreets(tile:T.Group) {
+function townStreets(tile:T.Group,ranges?:Ranges,groundOnly=false) {
   // Ground lies at -.03 in tile coordinates. Keep water and lots below pavement.
   const surfaces=new Map<number,T.BufferGeometry[]>();
-  for(const {points,kind,tags} of terrain) {
+  if(!ranges) for(const {points,kind,tags} of terrain) {
     let geometry:T.BufferGeometry, color:number;
     if(kind==="waterway") {
       const river=tags.waterway==="river";
@@ -56,19 +57,30 @@ function townStreets(tile:T.Group) {
   for(const [color,batch] of surfaces) {
     tile.add(new T.Mesh(mergeGeometries(batch),new T.MeshLambertMaterial({color})));
   }
+  if(groundOnly) return;
+  if(ranges){
+    for(const [a,b] of ranges.get(0)??[]){
+      tile.add(strip(mainRoad,0,roads[0].width+2,0,0x89796b,a,b),strip(mainRoad,0,roads[0].width,.02,0x615f62,a,b));
+      for(const side of [-1,1]) tile.add(strip(mainRoad,side*5.4,.14,.04,0xeee5cf,a,b),
+        strip(mainRoad,side*.18,.12,.04,0xe7b644,a,b));
+    }
+    for(const [a,b] of ranges.get(1)??[]) tile.add(strip(branch,0,9,.029,0x716b65,a,b));
+  }
+  const streets=ranges?[...ranges.keys()].filter(i=>i>=2).map(i=>roads[i]):roads.slice(2);
   for(const kind of ["motorway","trunk","primary","secondary","tertiary","residential","service","track"]) {
-    const surfaces=roads.slice(2).filter(r=>(r.kind==="unclassified"?"residential":r.kind.replace("_link",""))===kind);
+    const surfaces=streets.filter(r=>(r.kind==="unclassified"?"residential":r.kind.replace("_link",""))===kind);
     if(!surfaces.length) continue;
     const freeway=kind==="motorway";
     const color=freeway?0x57565a:kind==="track"?0xa68359:kind==="service"?0x91857c:kind==="secondary"?0x655f60:0x807878;
     const y=freeway?.024:kind==="track"?.006:kind==="service"?.01:kind==="secondary"?.018:.014;
     function outside(r:typeof roads[number],offset:number,width:number,level:number,tint:number) {
       const sections=grades.get(r.index)?.sections;
-      if(!sections) return [strip(r.curve,offset,width,level,tint)];
-      const first=sections[0].a,last=sections.at(-1)!.b, length=r.curve.getLength();
       const meshes=[];
-      if(first>0) meshes.push(strip(r.curve,offset,width,level,tint,0,first));
-      if(last<length) meshes.push(strip(r.curve,offset,width,level,tint,last,length));
+      for(const [start,end] of ranges?.get(r.index)??[[0,r.curve.getLength()]]){
+        const first=sections?.[0].a??end,last=sections?.at(-1)?.b??end;
+        if(start<first) meshes.push(strip(r.curve,offset,width,level,tint,start,Math.min(end,first)));
+        if(end>last) meshes.push(strip(r.curve,offset,width,level,tint,Math.max(start,last),end));
+      }
       return meshes;
     }
     const strips=surfaces.flatMap(r=>outside(r,0,r.width,y,color));
@@ -135,10 +147,10 @@ export function beattyDrive(scene: T.Scene, obstacles:Obstacles, land?:Land) {
   document.body.append(credit);
 
   const tile = new T.Group();
-  // Retain oversized clearances for the homeship.
-  tile.add(strip(mainRoad,0,roads[0].width+2,0,0x89796b),strip(mainRoad,0,roads[0].width,.02,0x615f62),
+  const streaming=region==="orlando" && new URLSearchParams(location.search).get("stream")==="1";
+  if(!streaming) tile.add(strip(mainRoad,0,roads[0].width+2,0,0x89796b),strip(mainRoad,0,roads[0].width,.02,0x615f62),
     strip(branch,0,city?9:15,.029,0x716b65));
-  townStreets(tile);
+  townStreets(tile,undefined,streaming);
   const parts = new Parts();
   const buildings=townBuildings(obstacles);
   const scrub = sceneryRandom();
@@ -147,7 +159,7 @@ export function beattyDrive(scene: T.Scene, obstacles:Obstacles, land?:Land) {
   const pine=new T.ConeGeometry(1,1,7);
   const lots=buildings.children.map(building=>new T.Box3().setFromObject(building).expandByScalar(1.5));
   for (const side of [-1,1]) {
-    tile.add(strip(mainRoad,side*(city?5.4:9),.14,.04,0xeee5cf),
+    if(!streaming) tile.add(strip(mainRoad,side*(city?5.4:9),.14,.04,0xeee5cf),
       strip(mainRoad,side*.18,.12,.04,0xe7b644));
     const count=Math.ceil(mainRoad.getLength()/17);
     for (let i=0; i<count; i++) {
@@ -195,6 +207,26 @@ export function beattyDrive(scene: T.Scene, obstacles:Obstacles, land?:Land) {
   const count=obstacles.size;
   const point=new T.Vector3(),matrix=new T.Matrix4();
   const height=land?.height ?? (()=>0);
+  function placeSurfaces(source:T.Group,target:T.Group,transform:T.Matrix4,index=0){
+    for(const child of source.children) {
+      const surface=(child as T.Mesh<T.BufferGeometry,T.MeshLambertMaterial>).clone();
+      if(land) {
+        if(!index){
+          const color=surface.material.color;
+          land.surfaces.set(color,color.clone());
+          surface.material.addEventListener("dispose",()=>land.surfaces.delete(color));
+        }
+        const level=surface.geometry.attributes.position.getY(0);
+        surface.geometry=drape(surface.geometry,transform,height);
+        // Preserve layer order when centimetre offsets lose depth precision.
+        const layer=1+Math.round((level+.022)*1000);
+        surface.renderOrder=layer;
+        surface.material.polygonOffset=true;
+        surface.material.polygonOffsetUnits=-Math.ceil(layer/10);
+      } else surface.applyMatrix4(transform);
+      target.add(surface);
+    }
+  }
   for(const [index,transform] of [new T.Matrix4(),repeat,repeat.clone().invert()].entries()) {
     if(city && index) break;
     if(index) obstacles.repeat(transform,count);
@@ -211,20 +243,7 @@ export function beattyDrive(scene: T.Scene, obstacles:Obstacles, land?:Land) {
     }
     props.applyMatrix4(transform);
     world.add(props,town);
-    for(const child of tile.children) {
-      const surface=(child as T.Mesh<T.BufferGeometry,T.MeshLambertMaterial>).clone();
-      if(land) {
-        if(!index) land.surfaces.set(surface.material.color,surface.material.color.clone());
-        const level=surface.geometry.attributes.position.getY(0);
-        surface.geometry=drape(surface.geometry,transform,height);
-        // Preserve layer order when centimetre offsets lose depth precision.
-        const layer=1+Math.round((level+.022)*1000);
-        surface.renderOrder=layer;
-        surface.material.polygonOffset=true;
-        surface.material.polygonOffsetUnits=-Math.ceil(layer/10);
-      } else surface.applyMatrix4(transform);
-      world.add(surface);
-    }
+    placeSurfaces(tile,world,transform,index);
   }
   if(land) {
     land.mesh.position.y=-.03;
@@ -235,12 +254,20 @@ export function beattyDrive(scene: T.Scene, obstacles:Obstacles, land?:Land) {
     ground.position.y=-4.5;
     scene.add(ground);
   }
-  if(grades.size) interchange(world,roads,grades,height,obstacles);
+  if(grades.size) interchange(world,roads,grades,height,obstacles,streaming?"fixtures":"all");
+  const stream=streaming?streamRoads(world,ranges=>{
+    const surfaces=new T.Group(),group=new T.Group();
+    townStreets(surfaces,ranges);
+    placeSurfaces(surfaces,group,new T.Matrix4());
+    interchange(group,roads,grades,height,obstacles,ranges);
+    return group;
+  }):undefined;
   scene.add(world);
-  return (distance:number,j:import("./power.ts").Journey)=>{
+  const update=(distance:number,j:import("./power.ts").Journey)=>{
     const view=viewAt(distance,j.airportRoad,j);
     view.decompose(world.position,world.quaternion,world.scale);
     point.setFromMatrixPosition(matrix.copy(view).invert());
+    stream?.(point);
     world.scale.set(horizontalScale,verticalScale,horizontalScale);
     world.position.multiplyScalar(horizontalScale);
     world.position.y=-4.47-verticalScale*(height(point.x,point.z)+pavementLift(j.street,distance));
@@ -250,4 +277,6 @@ export function beattyDrive(scene: T.Scene, obstacles:Obstacles, land?:Land) {
     }
     return world.quaternion;
   };
+  return Object.assign(update,{preload:stream && ((j:import("./power.ts").Journey)=>
+    stream(new T.Vector3().setFromMatrixPosition(viewAt(j.distance,j.airportRoad,j).clone().invert())))});
 }

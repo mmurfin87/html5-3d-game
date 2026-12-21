@@ -63,10 +63,12 @@ export function halfWidth(lanes:number){
 
 // Build the local road cross sections in map coordinates. Like the streets,
 // all faces are split and draped against the same USGS grid afterwards.
-export function interchange(world:T.Group,network:Road[],grades:Map<number,Profile>,height:Land["height"],obstacles:Obstacles){
+export function interchange(world:T.Group,network:Road[],grades:Map<number,Profile>,height:Land["height"],obstacles:Obstacles,mode:"all"|"fixtures"|import("./streamRoads.ts").Ranges="all"){
+  const ranges=typeof mode==="string"?undefined:mode;
   const batches=new Map<number,number[]>();
   const concrete=0xb5aca0,edge=0xe4dfcf,asphalt=0x47484b;
   function quad(color:number,a:T.Vector3,b:T.Vector3,c:T.Vector3,d:T.Vector3){
+    if(mode==="fixtures") return;
     if(!batches.has(color)) batches.set(color,[]);
     const out=batches.get(color)!;
     for(const p of [a,b,c,a,c,d]) out.push(p.x,p.y,p.z);
@@ -74,6 +76,8 @@ export function interchange(world:T.Group,network:Road[],grades:Map<number,Profi
   const decks:{p:T.Vector3;half:number;lift:number}[]=[];
   const supports:{p:T.Vector3;lift:number;angle:number;half:number}[]=[];
   for(const [index,g] of grades){
+    const selected=ranges?.get(index);
+    if(ranges && !selected) continue;
     const road=network[index],curve=road.curve,length=curve.getLength();
     function slice(at:number){
       const p=curve.getPointAt(at/length),t=curve.getTangentAt(at/length);
@@ -82,6 +86,7 @@ export function interchange(world:T.Group,network:Road[],grades:Map<number,Profi
         new T.Vector3(p.x-t.z*x,lift+.04+y,p.z+t.x*x)};
     }
     for(const [k,{a,b,lanes,layer}] of g.sections.entries()){
+      if(selected && !selected.some(([lo,hi])=>lo<b && hi>a)) continue;
       const half=halfWidth(lanes),n=Math.ceil((b-a)/1.6);
       function widthAt(d:number) {
         const before=g.sections[k-1],after=g.sections[k+1];
@@ -94,7 +99,13 @@ export function interchange(world:T.Group,network:Road[],grades:Map<number,Profi
       for(let i=1;i<=n;i++){
         const at=T.MathUtils.lerp(a,b,i/n),cur=slice(at);
         const width=widthAt(at);
+        // Keep the original continuous sampling phase across tile changes.
+        const mid=a+(b-a)*(i-.5)/n;
+        if(selected && !selected.some(([lo,hi])=>mid>=lo && mid<hi)){
+          prev=cur;previousWidth=width;continue;
+        }
         const ribbon=(color:number,x:number,y:number,u:number,v:number)=>
+          mode!=="fixtures" &&
           quad(color,prev.point(x*previousWidth/half,y),prev.point(u*previousWidth/half,v),
             cur.point(u*width/half,v),cur.point(x*width/half,y));
         ribbon(asphalt,-half,0,half,0);
@@ -114,7 +125,7 @@ export function interchange(world:T.Group,network:Road[],grades:Map<number,Profi
           const x=(lane-lanes/2)*3.65*metre;
           ribbon(edge,x-.045,.02,x+.045,.02);
         }
-        decks.push({p:cur.p,half:width,lift:cur.lift});
+        if(!ranges) decks.push({p:cur.p,half:width,lift:cur.lift});
         if(cur.lift>.12 || prev.lift>.12){
           ribbon(0x645f5b,half,-slab,-half,-slab);
           for(let j=1;j<=lanes;j++){
@@ -122,11 +133,11 @@ export function interchange(world:T.Group,network:Road[],grades:Map<number,Profi
             ribbon(0x796f64,x,-slab,x,0);
           }
           if(cur.lift>slab){
-            obstacles.span(cur.p.x,cur.p.z,cur.angle,width,cur.lift-slab,cur.lift);
+            if(!ranges) obstacles.span(cur.p.x,cur.p.z,cur.angle,width,cur.lift-slab,cur.lift);
             // Soft contact shade where the sun shadow map is out of range.
             const ground=(s:typeof cur,x:number)=>s.point(x,.035-s.lift);
             quad(0,ground(prev,-previousWidth),ground(prev,previousWidth),ground(cur,width),ground(cur,-width));
-            if(cur.lift>1.6) supports.push({p:cur.p,lift:cur.lift,angle:cur.angle,half:width});
+            if(!ranges && cur.lift>1.6) supports.push({p:cur.p,lift:cur.lift,angle:cur.angle,half:width});
           } else if(!layer){
             for(const x of [-half,half]) ribbon(concrete,x,-slab,x,-cur.lift-.1);
           }
@@ -135,7 +146,7 @@ export function interchange(world:T.Group,network:Road[],grades:Map<number,Profi
       }
     }
     const tags=road.way.tags;
-    if(tags.destination && road.kind==="motorway_link" && typeof document!=="undefined"){
+    if(!ranges && tags.destination && road.kind==="motorway_link" && typeof document!=="undefined"){
       const sign=document.createElement("canvas");
       if(!sign.getContext) continue;
       sign.width=512;sign.height=144;

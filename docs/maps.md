@@ -81,6 +81,8 @@ When the Beatty route starts, [main.ts](../src/main.ts) calls `beattyDrive`. It 
 
 ### Proposed US-scale design
 
+See the [Orlando streaming prototype](streaming.md) for the implemented road layer and the agreed tile rules.
+
 This section describes future work. There is no nationwide tile loader or routing index in this release.
 
 - **Publish data tiles.** Keep source extracts in the build archive. Publish a versioned manifest, compressed local vector features, terrain height grids from a separately licensed source if needed, and a routing graph. Use shared regional boundaries and stable feature IDs. Assign each building one owner tile and retain references in neighboring tiles. Keep shared road endpoints connected across seams.

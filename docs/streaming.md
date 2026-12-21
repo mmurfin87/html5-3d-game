@@ -1,0 +1,24 @@
+# Orlando streaming contract
+
+## Spatial ownership
+
+1. Index every edge between consecutive road nodes in every closed tile its centerline segment intersects. Include both complete original endpoints, even if both lie outside. Include both sides of a grid line and all tiles touching a corner. Never clip edges, snap positions or insert boundary nodes.
+2. Keep the spatial index separate from identity. Tile A receives nodes 1–3, B receives 2–5 and C receives 4–6. Edges 2–3 and 4–5 appear twice on the wire and once in the scene. A new grid size changes membership only.
+3. Resolve each node ID to one coordinate pair in a common projection. Preserve OSM longitude and latitude and string IDs. Lossless E7 integers, delta coding and compression are acceptable. Project before applying game scales. Use the same nearby rendering origin for every tile.
+4. Retain an edge while any active tile references it. Pin anything needed by the vehicle, trailer, collision system or route. Acquire the replacement window before releasing the old one. Ignore stale responses. Arrival order, reversal and reload must yield the same geometry.
+5. Preserve ordered way membership, attributes, junctions and restrictions. Never infer a junction from geometric overlap. Within a snapshot the preferred edge key is source way ID plus ordinal. The current Orlando export already joins some ways and lacks per-edge source way IDs. Its temporary key is snapshot version, exported road index and edge ordinal. Never persist this key across map updates.
+6. Share tangent, grade, width and cross-section data at continuous joins. Use junction geometry at actual intersections. Keep bridge profiles, clearance, piers, approaches and marking phase independent of tile ownership. A future server may supply derived cross-sections alongside source nodes.
+7. Terrain may use regular grids. Share border heights, include neighbors for normals and stitch resolution changes. Physics and roads must keep a stable elevation and triangle interpolation when visual detail changes.
+8. Give buildings and structures stable identities. Preserve shared topology for large polygon subdivisions. Seed procedural scenery by world coordinates and feature identity. Persist gameplay edits separately from cached tiles.
+
+## Implemented road surface prototype
+
+Run `npm run dev` with Node 24. The dev and build hooks generate static files from the checked-in Orlando export. No remote map service is required. Open `/?route=orlando&start=interchange&stream=1`. Try `start=offramp` and `start=onramp` for the semi. Remove `stream=1` for the resident comparison.
+
+- `maps/orlando/manifest.json` contains the road snapshot hash, tile size in metres and occupied keys. Absent keys are empty. The origin is the first main route node. X increases east and Z south using the route projection. Keys are floor indices joined by an underscore.
+- `maps/orlando/{version}/{x}_{z}.json` contains `{version, edges}`. Each entry is `[roadIndex, ordinal, start, end]`. Each endpoint is `[nodeId, longitude, latitude]`. The source is © OpenStreetMap contributors under ODbL. See [map provenance](maps.md).
+- The client requests a 7 × 7 window of 512 m tiles, validates endpoint pairs against the resident graph and batches each edge under one owner. Entering a new cell fetches missing tiles only. Geometry uses the full route spline and the original bridge tessellation. Each deck strip belongs to the edge containing its arc midpoint. Removed batches release GPU resources.
+- Inspect browser Network requests for the manifest and versioned JSON. On failure the last successful window remains and requests retry after two seconds. A cold failure or driving past the loaded area can leave pavement missing. There is no driving interlock yet.
+- Only road surface rendering streams. The full routing graph, USGS grid, bridge fixtures and collisions, buildings and land cover remain resident. This prototype still transfers the regional data. Independent routing, elevation tiles, persistent caching and background mesh construction remain future work.
+
+Run `node --test test/roadTiles.mjs` to check coverage, stale loads, ownership during I-4 travel and byte-level triangle positions with material colors against the resident USGS-draped interchange.

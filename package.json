@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.mjs",
-    "import-map": "python3 scripts/import-beatty.py"
+    "import-map": "python3 scripts/import-beatty.py",
+    "predev": "node scripts/road-tiles.mjs",
+    "prebuild": "node scripts/road-tiles.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"

@@ -1,0 +1,66 @@
+import * as T from "three";
+import {RoadWindow,size,tileIndex,type Edge,type Tile} from "./roadTiles.ts";
+import {roads} from "./route.ts";
+
+export type Ranges=Map<number,[number,number][]>;
+export function rangesFor(edges:Edge[]){
+  const ranges:Ranges=new Map();
+  for(const [index,i] of edges){
+    const curve=roads[index].curve,lengths=curve.getLengths();
+    const distance=(n:number)=>{
+      const t=n*(lengths.length-1)/(curve.points.length-1),j=Math.floor(t);
+      return j===lengths.length-1?lengths[j]:T.MathUtils.lerp(lengths[j],lengths[j+1],t-j);
+    };
+    if(!ranges.has(index)) ranges.set(index,[]);
+    ranges.get(index)!.push([distance(i),distance(i+1)]);
+  }
+  return ranges;
+}
+
+export function streamRoads(world:T.Group,build:(ranges:Ranges)=>T.Group){
+  const active=new RoadWindow(),meshes=new Map<string,T.Group>();
+  let manifest:{version:string;size:number;keys:string[]}|undefined;
+  let center="",retry=0;
+  const read=async(path:string)=>{
+    const response=await fetch("./maps/orlando/"+path+".json");
+    if(!response.ok) throw Error(path+" "+response.status);
+    return response.json();
+  };
+  async function update(x:number,z:number){
+    const key=x+"_"+z;
+    if(center===key || Date.now()<retry) return;
+    center=key;
+    try{
+      const data=manifest??=await read("manifest");
+      if(center!==key) return;
+      if(data.size!==size) throw Error("Tile size mismatch");
+      const available=new Set(data.keys),keys:string[]=[];
+      for(let i=x-3;i<=x+3;i++) for(let j=z-3;j<=z+3;j++)
+        if(available.has(i+"_"+j)) keys.push(i+"_"+j);
+      await active.move(keys,async k=>{
+        const tile:Tile=await read(data.version+"/"+k);
+        if(tile.version!==data.version) throw Error("Tile version mismatch");
+        for(const [r,i,a,b] of tile.edges){
+          const points=roads[r].way.points;
+          if(JSON.stringify([points[i],points[i+1]])!==JSON.stringify([a,b]))
+            throw Error("Road graph mismatch "+k);
+        }
+        return tile;
+      },changes=>{
+        const next=new Map<string,T.Group>();
+        for(const [k,edges] of changes) if(edges.length) next.set(k,build(rangesFor(edges)));
+        for(const k of changes.keys()){
+          const old=meshes.get(k);
+          if(!old) continue;
+          world.remove(old);
+          old.traverse(m=>{if(m instanceof T.Mesh){m.geometry.dispose();m.material.dispose();}});
+          meshes.delete(k);
+        }
+        for(const [k,group] of next){world.add(group); meshes.set(k,group);}
+      });
+    }catch(error){
+      if(center===key){center="";retry=Date.now()+2000;console.warn("Road stream retry",error);}
+    }
+  }
+  return (p:T.Vector3)=>update(tileIndex(p.x),tileIndex(p.z));
+}
