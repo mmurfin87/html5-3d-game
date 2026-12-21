@@ -1,3 +1,7 @@
+import {weatherFace} from "./weatherFace.ts";
+import {deviceKW} from "./electrical.ts";
+import {instrumentPanel} from "./instrumentPanel.ts";
+import type {Journey} from "./power.ts";
 import { formatSpeed, formatTemp } from "./units.ts";
 import {Anemometer} from "./anemometer.ts";
 import {powerBoard} from "./model.ts";
@@ -14,7 +18,7 @@ function velocityColor(v:number){
   if(speed<4) return "#435365";
   return (v<0?inbound:outbound)[speed<15?0:speed<35?1:speed<70?2:3];
 }
-function draw(screen:HTMLCanvasElement, rx:Receiver, road:number, time:number,velocity:boolean,radius:number){
+function draw(screen:HTMLCanvasElement, rx:Receiver, road:number, time:number,velocity:boolean,radius:number,scannerOn:boolean){
   const count=radius===closeRange?closeGates:gates;
   const scale=219/radius;
   const c=screen.getContext("2d")!;
@@ -22,6 +26,20 @@ function draw(screen:HTMLCanvasElement, rx:Receiver, road:number, time:number,ve
   c.fillStyle="#06141d";
   c.fillRect(-240,-240,480,480);
   if(!rx.online.display || !rx.online.receiver || !rx.online.scanner){
+    if(!scannerOn && rx.online.display && rx.online.receiver){
+      c.textAlign="center";
+      c.strokeStyle="#23404a";
+      c.lineWidth=2;
+      c.beginPath(); c.arc(0,0,214,0,2*Math.PI); c.stroke();
+      c.fillStyle="#abccc9";
+      c.font="bold 36px monospace";
+      c.fillText("RADAR OFF",0,-10);
+      c.fillStyle=mint;
+      c.font="26px monospace";
+      c.fillText(deviceKW.scanner+" kW saved",0,40);
+      c.textAlign="start";
+      return;
+    }
     const age=time-(rx.offlineSince??time);
     c.fillStyle="#ffcb76";
     c.font="bold 39px monospace";
@@ -117,8 +135,10 @@ function draw(screen:HTMLCanvasElement, rx:Receiver, road:number, time:number,ve
   c.fillText(rx.lastSweep===undefined?"SCAN…":"SCAN "+Math.floor(time-rx.lastSweep)+"s",-232,225);
 }
 
-export function weatherStation(roof:T.Group, barometer:T.Group, texture:T.CanvasTexture, weather:Weather){
+export function weatherStation(roof:T.Group, barometer:T.Group, texture:T.CanvasTexture, weather:Weather, journey:Journey){
   const rx=new Receiver();
+  const updatePanel=instrumentPanel(journey,rx);
+  const updateFace=weatherFace(barometer);
   const screen=document.querySelector<HTMLCanvasElement>("#scope")!;
   const outlook=document.getElementById("outlook")!;
   const mode=document.querySelector<HTMLSelectElement>("#radarMode")!;
@@ -182,6 +202,8 @@ export function weatherStation(roof:T.Group, barometer:T.Group, texture:T.Canvas
     const t=weather.elapsed;
     if(t>=last && t-last<.125) return;
     last=t;
+    updateFace(updatePanel(),journey.switches,d);
+    mode.disabled=distance.disabled=!d.scanner || !d.receiver || !d.display;
     const panel=document.getElementById("radar")!;
     panel.classList.toggle("unavailable",!d.display || !d.receiver);
     panel.classList.toggle("noScan",!d.scanner);
@@ -193,7 +215,7 @@ export function weatherStation(roof:T.Group, barometer:T.Group, texture:T.Canvas
       const text=warning+" · Radar rotation · "+formatSpeed(rx.rotation.difference) + " difference";
       if(rotation.textContent!==text) rotation.textContent=text;
     }
-    draw(screen,rx,road,t,mode.value==="wind",Number(distance.value));
+    draw(screen,rx,road,t,mode.value==="wind",Number(distance.value),journey.switches.scanner);
     texture.needsUpdate=true;
     const trend=document.querySelector<HTMLCanvasElement>("#trends")!.getContext("2d")!;
     trend.clearRect(0,0,600,144);

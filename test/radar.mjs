@@ -73,7 +73,7 @@ test("instrument failures affect only their readings and dependent warnings",()=
   rx.observe(w,0);
   assert.equal(rx.history[0].bearing,undefined);
   assert.equal(rx.forecast.warning,"High wind");
-  Object.assign(rx.online,{vane:true,speed:false,probe:false,pressure:false});
+  Object.assign(rx.online,{vane:true,speed:false,probe:false,humidity:false,pressure:false});
   rx.observe(w,0);
   const sample=rx.history.at(-1);
   assert.equal(sample.bearing,Math.PI/2);

@@ -1,3 +1,5 @@
+import {rockerFactory} from "./powerRocker.ts";
+import {weatherSwitch} from "./batSwitch.ts";
 import * as T from "three";
 import { cabItems } from "./furniture.ts";
 type Console = "dash" | "nav" | "solar";
@@ -177,59 +179,79 @@ export function keyBank(root: T.Group) {
     draws.push(()=>{outline.visible=!!focus && keys.get(focus)===key;});
     return key;
   }
-  function radarToggle(parent:T.Group,x:number,title:string,selector:HTMLSelectElement,
-    choices:[string,string],labels:[string,string]) {
+  function radarToggle(parent:T.Group,x:number,title:string,
+    labels:[string,string],index:()=>number,press:()=>void,live:()=>boolean) {
     const group=new T.Group();
-    fineControls.push(group);
+    group.position.set(x,.006,0);
     group.name="radar."+title;
-    group.position.set(x,.055,0);
+    fineControls.push(group);
     parent.add(group);
     const canvas=document.createElement("canvas");
-    canvas.width=240; canvas.height=450;
+    canvas.width=320; canvas.height=484;
     const ctx=canvas.getContext("2d")!;
     const map=new T.CanvasTexture(canvas);
     map.colorSpace=T.SRGBColorSpace;
-    group.add(new T.Mesh(new T.PlaneGeometry(.08,.15),new T.MeshBasicMaterial({map})));
-    const socket=new T.Mesh(new T.BoxGeometry(.039,.058,.009),new T.MeshStandardMaterial({color:0x060d11}));
-    socket.position.set(0,-.013,.004);
-    group.add(socket);
-    const pivot=new T.Group();
-    pivot.name="toggle";
-    pivot.position.set(0,-.013,.01);
-    group.add(pivot);
-    const lever=new T.Mesh(new T.BoxGeometry(.025,.014,.039),new T.MeshStandardMaterial({color:0xffe7b7}));
-    lever.position.z=.017;
-    pivot.add(lever);
-    const index=()=>selector.value===choices[1]?1:0;
-    receiverControl(group,"weather",()=>title+" · "+selector.selectedOptions[0].text,()=>{
-      selector.value=choices[1-index()];
-      selector.dispatchEvent(new Event("change",{bubbles:true}));
-    });
+    group.add(new T.Mesh(new T.PlaneGeometry(.08,canvas.height/4000),new T.MeshBasicMaterial({map})));
+    const mount=new T.Group();
+    mount.scale.setScalar(.83);
+    group.add(mount);
+    const {lever,illuminate}=weatherSwitch(mount,-.023,-.01);
+    lever.scale.z=.77;
+    receiverControl(group,"weather",()=>title+" · "+labels[index()],press);
     let last=-1;
     draws.push(()=>{
+      illuminate(live());
       const selected=index();
       if(last===selected)return;
       last=selected;
-      pivot.rotation.x=selected ? .68 : -.68;
+      lever.rotation.x=selected ? .8 : -.8;
       ctx.fillStyle="#0c1b21";
-      ctx.fillRect(0,0,240,450);
+      ctx.fillRect(0,0,320,canvas.height);
       ctx.textAlign="center";
       ctx.fillStyle="#ffe7b6";
-      ctx.font="bold 70px monospace";
-      ctx.fillText(title,120,68,222);
       ctx.font="bold 65px monospace";
+      ctx.fillText(title,160,64,304);
+      ctx.font="bold 60px monospace";
       labels.forEach((text,i)=>{
         ctx.fillStyle=i===selected?"#78ffbe":"#9db3bc";
-        ctx.fillText(text,120,i===0?145:425,222);
+        ctx.fillText(text,231,i===0?155:408,163);
       });
       map.needsUpdate=true;
     });
+  }
+  const rocker=rockerFactory();
+  function powerSwitch(parent:T.Object3D,x:number,y:number,name:string,label:string,
+    on:()=>boolean,press:()=>void,live:()=>boolean){
+    const group=new T.Group();
+    group.name=name;
+    group.position.set(x,y,0);
+    fineControls.push(group);
+    parent.add(group);
+    const top=name.startsWith("radar.");
+    if(top){
+      const canvas=document.createElement("canvas");
+      canvas.width=320; canvas.height=236;
+      const ctx=canvas.getContext("2d")!;
+      ctx.fillStyle="#0c1b21";
+      ctx.fillRect(0,0,320,236);
+      ctx.fillStyle="#ffe7b6";
+      ctx.textAlign="center";
+      ctx.font="bold 48px monospace";
+      ctx.fillText(label,160,47);
+      const map=new T.CanvasTexture(canvas);
+      map.colorSpace=T.SRGBColorSpace;
+      group.add(new T.Mesh(new T.PlaneGeometry(.08,.059),new T.MeshBasicMaterial({map})));
+    }
+    const update=rocker(group,top?-.007:0);
+    receiverControl(group,name==="radio.power"?"radio":"weather",()=>label+(on()?" · On":" · Off"),press);
+    draws.push(()=>update(on(),live()));
   }
   function alarmButton(parent:T.Group,clear:HTMLButtonElement) {
     const group=new T.Group();
     fineControls.push(group);
     group.name="radar.silence";
-    group.position.set(-.232,-.08,0);
+    group.position.set(-.232,-.095,0);
+    group.scale.y=.8;
     parent.add(group);
     group.add(new T.Mesh(new T.BoxGeometry(.166,.089,.012),new T.MeshStandardMaterial({color:0x11191d})));
     const cap=new T.Mesh(new T.BoxGeometry(.15,.073,.021),new T.MeshStandardMaterial({color:0xb32322}));
@@ -257,7 +279,7 @@ export function keyBank(root: T.Group) {
     });
     draws.push(()=>{cap.position.z=performance.now()<until ? .006 : .016;});
   }
-  return {fineControls, panelControl, radioDial, receiverControl, radarToggle, alarmButton, keys, update(target?:T.Object3D) {
+  return {fineControls, panelControl, radioDial, receiverControl, radarToggle, powerSwitch, alarmButton, keys, update(target?:T.Object3D) {
     focus = target;
     for (const draw of draws) draw();
   }};

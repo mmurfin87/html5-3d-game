@@ -1,3 +1,4 @@
+import {sensors,sensorY} from "./instrumentPanel.ts";
 import { formatTemp, roadSpeed } from "./units.ts";
 import { vanPanel } from "./vanPanel.ts";
 import { survivorPower } from "./instruments.ts";
@@ -33,6 +34,7 @@ export function cabControls(
   canInteract: () => boolean,
   armed: () => boolean,
   cctv: ReturnType<typeof import("./security.ts").security>,
+  online:Journey["switches"]=j.switches,
 ) {
   const {root, stick, walls} = cockpit;
   const handsFree = () => canInteract() && !armed();
@@ -436,10 +438,25 @@ export function cabControls(
     rotary:{min:-span,max:span,angle:()=>span*(radio.sound.volume/50-1),
       turn:a=>setVolume(50*(1+a/span))},
   });
-  bank.radarToggle(cockpit.barometer,-.275,"MODE",el("radarMode") as HTMLSelectElement,
-    ["rain","wind"],["PREC","VEL"]);
-  bank.radarToggle(cockpit.barometer,-.189,"RANGE",el("radarRange") as HTMLSelectElement,
-    ["6000","1500"],["6 km","1.5 km"]);
+  function radarSelector(x:number,title:string,id:string,values:[string,string],labels:[string,string]){
+    const select=el(id) as HTMLSelectElement;
+    bank.radarToggle(cockpit.barometer,x,title,labels,()=>Number(select.value===values[1]),()=>{
+      select.value=select.value===values[0]?values[1]:values[0];
+      select.dispatchEvent(new Event("change",{bubbles:true}));
+    },()=>online.scanner && online.display && online.receiver);
+  }
+  radarSelector(-.275,"MODE","radarMode",["rain","wind"],["PREC","VEL"]);
+  radarSelector(-.189,"RANGE","radarRange",["6000","1500"],["6 km","1.5 km"]);
+  for(const [id,x,title] of [["scanner",-.275,"RADAR"],["display",-.189,"DISPLAY"]] as const){
+    bank.powerSwitch(cockpit.barometer,x,.103,"radar."+title,title,()=>j.switches[id],
+      ()=>{j.switches[id]=!j.switches[id];},()=>online[id]);
+  }
+  sensors.forEach(({id,label},i)=>{
+    bank.powerSwitch(cockpit.barometer,.284,sensorY(i),"weather."+id,label,()=>j.switches[id],
+      ()=>{j.switches[id]=!j.switches[id];},()=>online[id]);
+  });
+  bank.powerSwitch(cockpit.overhead.getObjectByName("radio.receiver")!,-.172,.072,"radio.power","Radio power",
+    ()=>j.switches.radio,()=>{j.switches.radio=!j.switches.radio;},()=>online.radio);
   bank.alarmButton(cockpit.barometer,el("radarClear") as HTMLButtonElement);
   bank.receiverControl(cockpit.beacon,"weather",()=>el("radarClear").textContent||"Clear siren & light",
     ()=>el("radarClear").click());
@@ -712,8 +729,6 @@ export function cabControls(
     function key(x:number,y:number,label:string,press:()=>void) {
       return {node,x,y,z:.017,w:.028,h:.018,label,press};
     }
-    if (Math.abs(x+.171)<.03 && y>.055)
-      return key(-.172,.074,sound.muted?"Unmute radio":"Mute radio",()=>{sound.muted=!sound.muted;});
     if (Math.abs(x-.076)<.025 && Math.abs(y)<.065) {
       if (Math.abs(y)<.018) return key(.076,0,"Toggle adaptive squelch",()=>{sound.auto=!sound.auto;});
       return dial(.076,y>0 ? .042 : -.04,.035,()=>{

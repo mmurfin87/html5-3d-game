@@ -208,7 +208,7 @@ export function radioReceiver(weather:Weather){
     requested={channel,turns:conversations[index]};
   }
   let reception:ReturnType<typeof spectrum>[number] | undefined;
-  function update(channel:number,road:number,online:boolean,hour:number,t:number){
+  function update(channel:number,road:number,online:boolean,hour:number,t:number,switchedOn=true){
     const interference=staticLevel(weather,road,t,online);
     const event=broadcast(t,requested);
     // Monitor the transmitted dialogue even with the mast offline or tuned away.
@@ -220,15 +220,16 @@ export function radioReceiver(weather:Weather){
     requested=undefined;
     if(!online) reception=undefined;
     if(!online){
-      if(!selected && status) return;
+      const message=switchedOn?"Radio mast offline":"Radio off";
+      if(!selected && status===message) return;
       selected=0;
-      status="Radio mast offline";
+      status=message;
       c.fillStyle="#06141d";
       c.fillRect(0,0,500,400);
       c.textAlign="center";
       c.fillStyle="#ffda85";
       c.font="bold 50px monospace";
-      c.fillText("MAST OFFLINE",250,220);
+      c.fillText(switchedOn?"MAST OFFLINE":"RADIO OFF",250,220);
       return true;
     }
     if(selected===channel && t>=last && t-last<.1 && interference<=(reception?.interference??0)) return;

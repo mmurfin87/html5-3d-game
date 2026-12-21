@@ -325,7 +325,7 @@ Use local wind, pressure, thermal and shear readings alongside recent precipitat
 
 ### Stage 6D · Instrument reliability
 
-The developer console independently switches the radar scanner, anemometer, vane, combined temperature and humidity probe, barometer, receiver, display and radio mast. Faults last for the session and leave the environment simulation and developer readings intact. Speed and direction can fail independently. Trend graphs retain a minute of history with gaps and stale ages. Forecasts drop estimates that lack the necessary observations.
+The developer console independently switches the radar scanner, anemometer, vane, temperature and humidity sensors, barometer, receiver, display and radio mast. Faults last for the session and leave the environment simulation and developer readings intact. Speed and direction can fail independently. Trend graphs retain a minute of history with gaps and stale ages. Forecasts drop estimates that lack the necessary observations.
 
 A scanner outage drops tracks and leaves local sensing intact. Recovery requires new sweeps. The taller radio mast shadows a 10° sector aft even when unpowered. Weak echoes are harder to detect at distance and distant arrival windows widen. Receiver failure clears the observation history. A display outage leaves the receiver and driver alerts running. The radio mast has its own failure state.
 

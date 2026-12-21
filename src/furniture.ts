@@ -112,7 +112,7 @@ export const targets = {
   solar: target("solar", "Survivor · Solar & security", "configure"),
   radio: target("nav", "Tune radio", "configure", -.07, .36),
   map: target("map", "View map", "use"),
-  weather: target("nav", "Weather report", "use", -.36, -.08),
+  weather: target("nav", "Weather report", "use", -.53, -.25),
   seat: target("seat", "Sit", "use", -0.325, 0.325),
 };
 export type Target = keyof typeof targets;

@@ -1195,7 +1195,10 @@ function furnishCab(root: T.Group, beatty: boolean) {
     housing.box(0,0,-.049,width,height,.09,radio?0x22272a:dark);
     housing.box(0,radio ? .125:.15,-.06,.12,radio ? .08:.055,.05,steel);
     housing.box(0,-height/2,-.046,width-.01,.009,.075,radio?black:gold);
-    if(!radio) housing.box(-.232,0,-.049,.184,height,.09,steel);
+    if(!radio){
+      housing.box(-.232,0,-.049,.184,height,.09,steel);
+      housing.box(.225,0,-.049,.17,height,.09,steel);
+    }
     if(radio){
       const box=housing.box.bind(housing);
       const knob=new T.CylinderGeometry(.5,.5,1,32).rotateX(Math.PI/2);
@@ -1217,7 +1220,6 @@ function furnishCab(root: T.Group, beatty: boolean) {
         box(x,y,.014,.012,.002,.002,trim);
       }
       for(let k=0;k<6;k++) key(-.123+k*.031,-.077);
-      key(-.172,.074,red);
       key(-.172,-.077);
       key(.076,0);
       key(.076,-.077);

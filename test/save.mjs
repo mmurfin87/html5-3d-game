@@ -535,3 +535,11 @@ test("eastbound express saves keep their height on the reversed flight", () => {
   assert.equal(loaded.route.direction.x,-1);
   assert.equal(loaded.route.progress,1/3);
 });
+
+test("cab switches persist and default to on in older saves", () => {
+  const save = snapshot();
+  save.journey.switches.scanner = false;
+  assert.equal(decode(JSON.stringify(save)).journey.switches.scanner, false);
+  delete save.journey.switches;
+  assert.deepEqual(decode(JSON.stringify(save)).journey.switches, new Journey().switches);
+});

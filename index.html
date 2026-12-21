@@ -375,7 +375,7 @@
       dialog button {position:static; padding:10px; margin:4px}
       dialog [hidden] {display:none}
       dialog[aria-labelledby="panel-title"],dialog[aria-labelledby="panel-title"] * {touch-action:pan-y}
-      dialog:has(#radar:not([hidden])) {max-height:92dvh;padding:14px}
+      dialog:has(#radar:not([hidden])) {width:min(660px,96vw);max-height:94dvh;padding:16px}
       dialog:has(#radar:not([hidden])) p {font-size:13px;line-height:1.45}
       #radar {font:12px monospace;color:#abccc9;text-align:center;background:#06141d;margin-top:8px;padding:6px;border-radius:8px}
       #outlook {white-space:pre-line;color:#ffdb91;line-height:1.55;padding:4px;background:#132d36}
@@ -400,16 +400,39 @@
       #radioLevels input[type=range] {width:100%;height:30px;touch-action:none}
       #radioDev small {display:block;color:#abccc9}
       #spectrum {height:auto;cursor:pointer;margin:12px auto;width:min(100%,55dvh)}
-      #radar.unavailable > :not(#scope):not(#outlook), #radar.noScan .legend {display:none}
+      #radar.unavailable .legend, #radar.unavailable .history, #radar.noScan .legend {display:none}
       dialog:has(#radar:not([hidden])) form {position:absolute;top:2px;right:10px}
       dialog:has(#radar:not([hidden])) h2 {padding:0 70px 6px 0}
       #radar #radarClear:disabled {background:#203641;border-color:#486471;color:#adc2ca;cursor:default}
       #manualDrive input {display:block;width:100%;height:36px;touch-action:none}
-      #radar select {background:#132d36;color:#e1f2ec;border:1px solid #407075;padding:8px;border-radius:6px;font:inherit;margin:3px 0}
+      #radar select {max-width:38%;background:#132d36;color:#e1f2ec;border:1px solid #407075;padding:8px 4px;border-radius:6px;font:inherit;margin:3px 0}
       #radar .couplet {color:#ffb599;font-weight:bold;padding:4px}
-      #scope {width:min(100%,30dvh);height:auto;margin:auto}
+      #scope {width:min(100%,280px);height:auto;margin:auto}
+      #radar {padding:12px}
+      .instrumentGrid {display:grid;grid-template-columns:1.15fr 1fr;gap:14px;margin:10px 0}
+      .instrumentGrid > div {min-width:0}
+      .switchRow {display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+      dialog .power {display:inline-flex;align-items:center;justify-content:center;gap:7px;margin:0;padding:8px 10px;min-height:36px;background:#182d36;color:#adc2ca;border:1px solid #405963;border-radius:6px;font:bold 12px monospace;cursor:pointer}
+      dialog .power::before {content:"⏻";font:18px/1 sans-serif}
+      dialog .power[aria-pressed=true] {color:#78f4ce;border-color:#338b7b;background:#0e3535}
+      dialog .power.blocked {color:#ffcb76;border-color:#987648}
+      dialog .power:hover {border-color:white}
+      #instruments {display:grid;gap:5px;align-content:start}
+      .instrument {background:#0b202a;border:1px solid #233e48;border-radius:6px;display:flex;align-items:center;justify-content:space-between;text-align:left;padding:8px 10px}
+      .instrument b {display:block;letter-spacing:1.3px;text-transform:uppercase;font-size:11px;margin-bottom:5px}
+      .instrument output {display:flex;gap:8px;align-items:end;color:#78f4ce;font-size:14px;min-height:27px}
+      .instrument canvas {width:auto;height:27px;filter:drop-shadow(0 0 4px #54ffce38)}
+      #instrumentPower {display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+      #instrumentPower strong {margin-left:auto;color:#ffcb76;font-size:14px}
+      .history {border-top:1px solid #25444d;margin-top:12px;padding-top:4px}
+      @media(max-width:610px){
+        .instrumentGrid {grid-template-columns:100%}
+        #instruments {grid-row:1}
+        #scope {width:min(100%,240px)}
+        #radar {padding:6px}
+      }
       #trends {height:auto;margin-top:6px}
-      #radar small {display:block;font-size:11px;margin-top:6px}
+      #radar small {display:block;font:11px/1.4 monospace;letter-spacing:0;color:#abccc9;margin-top:6px}
       dialog:has(#locks:not([hidden])) {width:min(96vw,710px);max-width:98vw;padding:12px;max-height:96dvh}
       dialog:has(#locks:not([hidden])) form {position:absolute;right:8px;top:4px}
       dialog:has(#locks:not([hidden])) h2 {padding-right:68px;font-size:17px}
@@ -1029,20 +1052,30 @@
     <dialog aria-labelledby="panel-title">
       <h2 id="panel-title"></h2>
       <div id="radar" hidden>
-        <button id="radarClear" disabled>Clear siren &amp; light</button><br>
-        <select id="radarMode" aria-label="Radar mode"><option value="rain">Precipitation</option><option value="wind">Velocity</option></select>
-        <select id="radarRange" aria-label="Radar range"><option value="6000">6 km</option><option value="1500">1.5 km</option></select>
-        <div class="couplet" hidden></div>
+        <div id="instrumentPower"><strong></strong></div>
         <div id="outlook"></div>
+        <div class="couplet" hidden></div>
+        <div class="instrumentGrid">
+        <div>
+        <div class="switchRow" id="scannerPower">
+        <select id="radarMode" aria-label="Radar mode"><option value="rain">Precip</option><option value="wind">Velocity</option></select>
+        <select id="radarRange" aria-label="Radar range"><option value="6000">6 km</option><option value="1500">1.5 km</option></select>
+        </div>
         <canvas id="scope" width="480" height="480" aria-label="Precipitation radar, road ahead up, six kilometre radius"></canvas>
         <div class="legend" id="velocityKey" hidden><span style="color:#50ffbb">Toward</span> · <span style="color:#ff8075">Away</span>
         <small>Brighter means faster · Amber sector is blind</small></div>
         <div class="legend" id="rainKey"><span style="color:#56dfa3">Rain</span> · <span style="color:#83caff">Snow</span> · <span style="color:#ff8abb">Sleet / hail</span>
         <small>Brighter echoes indicate heavier precipitation · Amber sector is blind</small></div>
+        </div>
+        <div><div id="instruments"></div><small>Wind blows toward the angle shown · 0° ahead</small></div>
+        </div>
+        <button id="radarClear" hidden disabled>Clear siren &amp; light</button>
+        <details class="history"><summary>Sensor trends · Last 60 s</summary>
         <canvas id="trends" width="600" height="144" aria-label="Temperature, humidity and pressure trends"></canvas>
-        <small>Last 60 s · Each trace scaled separately</small>
+        <small>Last 60 s · Each trace scaled separately</small></details>
       </div>
       <div id="radioPanel" hidden>
+        <div id="radioPower"></div>
         <canvas id="spectrum" width="500" height="400" aria-label="Radio spectrum, channels one through ten"></canvas>
         Tap to tune · Peaks show active channels
         <div id="radioSound" role="group" aria-label="Radio audio">

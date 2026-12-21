@@ -93,7 +93,7 @@ export class Receiver {
       this.rotation=undefined;
     }
     let changed=restart || this.second!==Math.floor(time) || d.speed!==prev.speed ||
-      d.vane!==prev.vane || d.probe!==prev.probe || d.pressure!==prev.pressure;
+      d.vane!==prev.vane || d.humidity!==prev.humidity || d.probe!==prev.probe || d.pressure!==prev.pressure;
     Object.assign(prev,d);
     if(!d.receiver) return;
     if(changed){
@@ -103,7 +103,7 @@ export class Receiver {
       const {surface:s,gust,shear,upper,mm,type}=weather.local;
       this.history.push({
         temperature:d.probe?s.temperature:undefined,
-        humidity:d.probe?s.humidity:undefined,
+        humidity:d.humidity?s.humidity:undefined,
         pressure:d.pressure?s.pressure:undefined,
         speed:d.speed?Math.hypot(s.east,s.forward)*gust:undefined,
         bearing:d.vane?Math.atan2(s.east,s.forward):undefined,

@@ -1,3 +1,4 @@
+import {batSwitch} from "./batSwitch.ts";
 import * as T from "three";
 import { elevation } from "./model.ts";
 import type { Run } from "./pen.ts";
@@ -35,19 +36,7 @@ function receiver(overhead:T.Group,side:number) {
   tick.position.set(0,.018,.019);
   dial.add(tick);
   // A pivoting bat handle sits beside three individually selectable legends.
-  const chrome=new T.MeshStandardMaterial({color:0xcbd4d6,roughness:.34,metalness:.26});
-  const bezel=new T.Mesh(new T.CylinderGeometry(.022,.023,.012,6).rotateX(Math.PI/2),chrome);
-  bezel.position.set(.161,-.053,.006);
-  monitor.add(bezel);
-  const lever=new T.Group();
-  lever.position.set(.161,-.053,.013);
-  monitor.add(lever);
-  const shaft=new T.Mesh(new T.CylinderGeometry(.008,.006,.044,12).rotateX(Math.PI/2),chrome);
-  shaft.position.z=.022;
-  const tip=new T.Mesh(new T.CapsuleGeometry(.012,.018,4,12).rotateX(Math.PI/2),
-    new T.MeshBasicMaterial({color:0xffb542}));
-  tip.position.z=.05;
-  lever.add(shaft,tip);
+  const {bezel,lever}=batSwitch(monitor,.161,-.053);
   const legends=modes.map((name,i)=>{
     const canvas=document.createElement("canvas");
     canvas.width=192; canvas.height=104;

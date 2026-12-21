@@ -86,6 +86,21 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   pointRadar("radar.RANGE",["pointerdown","pointerup","click"],"touch");
   assert.equal(range.value,"1500");
   assert.equal(changes,2);
+  for(const [name,id] of [["radar.RADAR","scanner"],["radar.DISPLAY","display"],
+    ...["probe","humidity","pressure","speed","vane"].map(id=>["weather."+id,id])]){
+    pointRadar(name);
+    assert.equal(j.switches[id],false,name);
+    ui.update(false);
+    const handle=radar.getObjectByName(name).getObjectByName("rocker");
+    const lens=handle.getObjectByName("lens");
+    const unlit=lens.material;
+    assert.ok(handle.rotation.y<0);
+    pointRadar(name);
+    assert.equal(j.switches[id],true,name);
+    ui.update(false);
+    assert.ok(handle.rotation.y>0);
+    assert.notEqual(lens.material,unlit);
+  }
   ui.update(false);
   const paddle=toggle.getObjectByName("toggle");
   const rangeToggle=radar.getObjectByName("radar.RANGE");
@@ -580,6 +595,19 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   assert.equal(ui.channel,6);
   assert.notEqual(tuning.grip.rotation.z,rotation);
   checkPanelShortcuts();
+  const power=tuning.mount.parent.localToWorld(new T.Vector3(-.172,.074,.015));
+  click(power.x,power.z,power.y);
+  assert.equal(j.switches.radio,false);
+  ui.update(false);
+  const radioRocker=cockpit.overhead.getObjectByName("radio.power").getObjectByName("rocker");
+  const darkLens=radioRocker.getObjectByName("lens").material;
+  assert.ok(radioRocker.rotation.y<0);
+  assert.equal(sound.muted,false);
+  click(power.x,power.z,power.y);
+  assert.equal(j.switches.radio,true);
+  ui.update(false);
+  assert.ok(radioRocker.rotation.y>0);
+  assert.notEqual(radioRocker.getObjectByName("lens").material,darkLens);
   const radioScreen=cockpit.overhead.getObjectByName("radio.display").getWorldPosition(new T.Vector3());
   click(radioScreen.x,radioScreen.z,radioScreen.y,["pointermove"]);
   ui.update(false);

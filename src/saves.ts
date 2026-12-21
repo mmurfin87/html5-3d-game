@@ -78,7 +78,7 @@ export function capture(
       destination: roads[j.destinationRoad]?.key ?? "",
     },
     layout: getLayout(),
-    journey: { ...j, lights:structuredClone(j.lights), controls: structuredClone(j.controls), rooms: {...j.rooms}, frost: {...j.frost}, trips: {...j.trips}, circuits: {...j.circuits}, throttle: 0, steering: 0 },
+    journey: { ...j, switches:{...j.switches}, lights:structuredClone(j.lights), controls: structuredClone(j.controls), rooms: {...j.rooms}, frost: {...j.frost}, trips: {...j.trips}, circuits: {...j.circuits}, throttle: 0, steering: 0 },
     weather: { ...weather, tuning:{...weather.tuning}, snow: weather.snapshotSnow(), strike: {...weather.strike}, cells: structuredClone(weather.cells) },
     settings,
     ...(flock ? {flock} : {}),
@@ -327,6 +327,9 @@ export function decode(raw: string): Save {
     j.rooms = defaults.rooms;
     j.frost = defaults.frost;
   }
+  if (j && !Object.hasOwn(j,"switches")) j.switches = defaults.switches;
+  fields(j.switches, defaults.switches);
+  check(!Array.isArray(j.switches));
   fields(j, defaults);
   restoreMap(s);
   fields(j.rooms, defaults.rooms);

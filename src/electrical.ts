@@ -49,7 +49,7 @@ export const capacityKWh = 500;
 export const secondsPerHour = 10;
 export const kwPerPercentPerSecond = capacityKWh * secondsPerHour / 100;
 export const deviceKW: Record<Device, number> = {
-  scanner: 1.5, speed: .01, vane: .01, pressure: .01, probe: .02,
+  scanner: 1.5, speed: .01, vane: .01, pressure: .01, probe: .01, humidity: .01,
   receiver: .1, display: .1, radio: .25,
 };
 

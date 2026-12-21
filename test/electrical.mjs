@@ -118,3 +118,21 @@ test("cab selector and Habitat loads use independent breakers and respect a main
   j.charge=0;
   assert.equal(j.bus.delivered.lamps,0);
 });
+
+test("cab switches remove demand without overriding faults or breakers", () => {
+  const j = new Journey(), online = instruments();
+  j.switches.scanner = j.switches.radio = j.switches.humidity = false;
+  assert.equal(j.bus.requested.radar, 0);
+  assert.equal(j.bus.requested.radio, 0);
+  assert.equal(Math.round(j.bus.delivered.weather * 1000), 240);
+  supply(j.effective, j.enabled, online);
+  assert.equal(online.probe, true);
+  assert.equal(online.humidity, false);
+  assert.equal(j.breakerState("weather", true), "Connected");
+  j.circuits.radio = false;
+  j.healthy.scanner = false;
+  j.switches.scanner = j.switches.radio = true;
+  supply(j.effective, j.enabled, online);
+  assert.equal(online.radio, false);
+  assert.equal(online.scanner, false);
+});

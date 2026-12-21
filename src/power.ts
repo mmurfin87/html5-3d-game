@@ -38,6 +38,12 @@ export class Journey {
   }
   get sunrise() { return 12-(this.#sun?.hours ?? 12)/2; }
   get sunset() { return 24-this.sunrise; }
+  switches = instruments();
+  get enabled() {
+    const enabled = { ...this.healthy };
+    for (const id of devices) enabled[id] &&= this.switches[id];
+    return enabled;
+  }
   circuits = connectedCircuits();
   trips = newTrips();
   firstShed: Priority = "radar";
@@ -191,7 +197,7 @@ export class Journey {
   get driveKW() { return this.draw * kwPerPercentPerSecond + this.#accelerationKW; }
   get bus() {
     const air=this.air;
-    const bus=balance(this.effective, this.healthy, this.storedKWh, this.generationKW,
+    const bus=balance(this.effective, this.enabled, this.storedKWh, this.generationKW,
       this.driveKW, this.extension !== Number(this.requested) ? this.motorKW : 0, this.reserve, air.kw,
       this.lights.cab==="White" ? .024 : this.lights.cab==="Red" ? .006 : 0,
       (this.lights.ceiling ? .12 : 0)+(this.lights.kitchen ? .04 : 0)+this.lights.bunks.length*.005);

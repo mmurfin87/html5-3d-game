@@ -152,7 +152,7 @@ vehicle.add(climate.root);
 const rear = rearGangway();
 const gangs = wheelGangs();
 const cockpit = cab(beatty);
-const station=weatherStation(levels[roofDeck],cockpit.barometer,cockpit.radarMap,weather);
+const station=weatherStation(levels[roofDeck],cockpit.barometer,cockpit.radarMap,weather,journey);
 const wetGlass = windshield(cockpit.root);
 vehicle.add(
   rear.base, rear.top,
@@ -440,7 +440,7 @@ el("cameras").onclick=()=>{
 };
 const cabUI = cabControls(walker, journey, cockpit, camera, canvas, () => overview, keys,weatherReport, walkingLook,radio,beatty,
   () => mouseLocked() || hoverLook, () => lab.stopStrike.hidden && !guns.active && !struggle.active,
-  () => arsenal.armed,cctv);
+  () => arsenal.armed,cctv,station.rx.online);
 
 const controlPanel = document.querySelector<HTMLDialogElement>('dialog[aria-labelledby="panel-title"]')!;
 controlPanel.addEventListener("close", () => {
@@ -1071,7 +1071,7 @@ function render() {
   guns.render(camera, overview);
   arsenal.render();
   // Leave room for both screens on tall portrait viewports.
-  const seatedFov=Math.max(64,2*T.MathUtils.radToDeg(Math.atan(.315/camera.aspect)));
+  const seatedFov=Math.max(64,2*T.MathUtils.radToDeg(Math.atan(.59/camera.aspect)));
   const fov=guns.active ? 68 : T.MathUtils.lerp(eyes ? 74 : 44,seatedFov,blendSeat);
   if(camera.fov!==fov){
     camera.fov=fov;
@@ -1439,15 +1439,16 @@ renderer.setAnimationLoop((now) => {
     step(tickSeconds);
     carry -= tickSeconds;
   }
-  supply(journey.effective, healthy, station.rx.online, journey.bus.auxiliary);
+  supply(journey.effective, journey.enabled, station.rx.online, journey.bus.auxiliary);
   station.update(journey.distance*1.8);
-  if(radio.update(cabUI.channel,journey.distance*1.8,station.rx.online.radio,journey.hour,broadcastTime)) cockpit.radioMap.needsUpdate=true;
+  if(radio.update(cabUI.channel,journey.distance*1.8,station.rx.online.radio,journey.hour,broadcastTime,journey.switches.radio)) cockpit.radioMap.needsUpdate=true;
   const rotation=station.rx.rotation;
   cctv.weatherAlert(rotation?tornadoTarget(rotation,journey.distance*1.8,weather.local.funnel):undefined);
   const tornado=!!rotation;
   const intensity=lamp.update(tornado,now/1000,reducedMotion.matches);
   mixer?.tornadoAlarm(intensity>0);
   radarClear.disabled=!intensity;
+  radarClear.hidden=!intensity;
   const caption=tornado && !intensity ? "Warning acknowledged" : "Clear siren & light";
   if(radarClear.textContent!==caption) radarClear.textContent=caption;
   redLight.intensity=intensity*3.8;
