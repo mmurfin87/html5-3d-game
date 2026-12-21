@@ -10,7 +10,7 @@ globalThis.location={search:"?route=orlando&start=interchange"};
 const {semiTruck}=await import("../src/semi.ts");
 const {semiLayout,isSemi}=await import("../src/ship.ts");
 const {validateLayout}=await import("../src/layout.ts");
-const {roads,grades,laneCenter,selectDestination,floridaEntry,driveStep,roadLabel}=await import("../src/route.ts");
+const {roads,grades,rampDrive,laneCenter,selectDestination,floridaEntry,driveStep,roadLabel}=await import("../src/route.ts");
 const obstacles=new Obstacles();
 const world=new Group();
 interchange(world,roads,grades,()=>0,obstacles);
@@ -103,4 +103,21 @@ test("the 13 ft 6 in semi clears the 16 ft opening with its entire 53 ft trailer
   // A lower beam across only the rear of the trailer must still register.
   obstacles.span(0,9,0,3,4/mapMetres,5/mapMetres);
   assert.ok(obstacles.clearance(0,0,0,0)<obstacles.vehicleHeight);
+});
+
+for(const name of ["offramp","onramp"]) test("articulated semi completes the I-4 "+name,()=>{
+  obstacles.configure(true,0,true,true);
+  const {goal,...entry}=rampDrive(name);
+  const j=Object.assign(new Journey(),entry,{autopilot:true,lateral:laneCenter(entry.street,entry.distance)});
+  assert.ok(selectDestination(j,true,goal));
+  let peak=0;
+  for(let i=0;i<30000 && !j.arrived;i++){
+    const start=j.distance;
+    j.distance+=.1;
+    assert.ok(driveStep(j,start,true,obstacles));
+    peak=Math.max(peak,Math.abs(j.trailerAngle));
+  }
+  assert.ok(j.arrived);
+  assert.ok(peak>.2 && peak<.5);
+  assert.ok(Math.abs(j.trailerAngle)<peak/2);
 });

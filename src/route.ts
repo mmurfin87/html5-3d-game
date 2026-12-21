@@ -1,3 +1,4 @@
+import {articulate,maxBend} from "./trailer.ts";
 import {mapMetres} from "./worldScale.ts";
 import {profiles,halfWidth} from "./interchange.ts";
 import {network,straightPlan,type Itinerary,type Stop} from "./planner.ts";
@@ -244,6 +245,7 @@ type Guidance={
   road:number;
   origin:T.Vector3;
   initialHeading:number;
+  offset:number;
 };
 const guidance=new WeakMap<Journey,Guidance>();
 
@@ -270,7 +272,7 @@ export function selectDestination(j:Journey,beatty:boolean,goal:Stop) {
   j.destinationRoad=goal.road;
   j.destinationAt=goal.at;
   j.arrived=false;
-  const state={plan,goal,progress:0,distance:j.distance,road:start.road,
+  const state={plan,goal,offset:laneCenter(start.road,start.at),progress:0,distance:j.distance,road:start.road,
     origin:pose.p,initialHeading:pose.heading};
   guidance.set(j,state);
   return state;
@@ -313,7 +315,8 @@ function follow(j:Journey, beatty:boolean, travel:number, camper:boolean, blocke
   const blend=Math.min(1,next/Math.min(12,plan.total || 1));
   if(camper && beatty && grades.size){
     const lane=laneCenter(j.street,j.distance);
-    const offset=T.MathUtils.lerp(j.lateral,lane,Math.min(1,travel*.16))*blend;
+    state.offset=T.MathUtils.lerp(state.offset,lane,Math.min(1,travel*.16));
+    const offset=state.offset*blend;
     p.x+=Math.cos(heading)*offset;
     p.z+=Math.sin(heading)*offset;
   }
@@ -360,11 +363,16 @@ export function driveStep(j:Journey,previous:number,beatty:boolean,obstacles?:im
     j.command("stop");
     return 0;
   }
+  const before=obstacles?.semi ? poseAt(j,previous,beatty) : undefined;
   const blocked=(p:T.Vector3,heading:number)=>{
     if(!obstacles) return false;
     const floor=pavementLift(j.street,j.distance);
-    const free=obstacles.clearance(p.x,p.z,heading,floor);
-    if(free>=obstacles.vehicleHeight && !obstacles.blocked(p.x,p.z,heading)) return false;
+    const bend=before ? articulate(before,{p,heading},j.trailerAngle,obstacles.scale) : 0;
+    const free=obstacles.clearance(p.x,p.z,heading,floor,bend);
+    if(Math.abs(bend)<=maxBend && free>=obstacles.vehicleHeight && !obstacles.blocked(p.x,p.z,heading,bend)){
+      j.trailerAngle=bend;
+      return false;
+    }
     j.clearance=free<obstacles.vehicleHeight ? free*1.8 : 0;
     j.odometer=Math.max(0,j.odometer-Math.abs(travel));
     j.command("stop");
@@ -469,4 +477,17 @@ export function floridaEntry(start:string) {
     distance=lengths[Math.round(i*(lengths.length-1)/(points.length-1))]-180;
   }
   return {street:road.index,distance};
+}
+
+// Anchor the two demonstration drives to ramp nodes, independent of the
+// order in which ways appear in the next Orlando extract.
+export function rampDrive(start:string){
+  const exit=start==="offramp";
+  const ramp=roads.find(r=>r.way.id===(exit?"710290090":"603480680"))!;
+  const merge=roads.find(r=>r.way.id===(exit?"975286324":"603480678"))!;
+  const from=exit ? roads.find(r=>r.name==="I-4 E")! : ramp;
+  const to=roads.find(r=>r.name===(exit?"Florida's Turnpike S":"I-4 W"))!;
+  const distance=exit ? nearest(ramp.samples[0],from).t*from.curve.getLength()-65 : 0;
+  const at=nearest(merge.samples.at(-1)!,to).t*to.curve.getLength()+90;
+  return {street:from.index,distance,goal:{road:to.index,at}};
 }

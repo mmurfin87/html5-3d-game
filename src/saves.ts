@@ -28,6 +28,7 @@ import {
   type Walker,
   type Passage,
 } from "./ship.ts";
+import {maxBend,semiRoadFits} from "./trailer.ts";
 import { validateLayout } from "./layout.ts";
 
 // A remote adapter can implement the same asynchronous contract.
@@ -284,6 +285,7 @@ export function decode(raw: string): Save {
     if (j.stepsRequestedUp) j.stairLift = 1;
   }
   const defaults = new Journey();
+  if(j && !Object.hasOwn(j,"trailerAngle")) j.trailerAngle=0;
   if (j && !Object.hasOwn(j, "circuits")) j.circuits = defaults.circuits;
   if (j && typeof j === "object" && !Object.hasOwn(j, "reserve")) j.reserve = false;
   if (j && typeof j === "object" && !Object.hasOwn(j,"airportRoad")) j.airportRoad = false;
@@ -457,7 +459,10 @@ export function decode(raw: string): Save {
     pitch: 0,
   });
   fields(p, { deck: 0, x: 0, z: 0 });
-  position(p);
+  check(within(j.trailerAngle,-maxBend,maxBend));
+  const semiOutside=s.layout?.vehicle==="semi" && p.deck===-2;
+  if(semiOutside) check(Number.isFinite(p.x) && Number.isFinite(p.z) && semiRoadFits(p,j.trailerAngle));
+  else position(p);
   check(
     within(j.charge, 0, 100) &&
       within(j.hour, 0, 24) &&
@@ -505,7 +510,7 @@ export function decode(raw: string): Save {
   if (!s.route && p.deck === -1 && p.z >= -9.3 && p.z <= -7.7 &&
       Math.abs(p.x) > 2.3 && Math.abs(p.x) <= 3.3)
     p.x = Math.sign(p.x) * 2.25;
-  validateLayout(s.layout, s.route ? undefined : p);
+  validateLayout(s.layout, s.route || semiOutside ? undefined : p);
   if (s.route) s.route = readRoute(p, s.route, s.layout);
   return s;
 }

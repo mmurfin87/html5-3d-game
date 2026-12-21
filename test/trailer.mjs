@@ -1,0 +1,63 @@
+import {Obstacles} from "../src/obstacles.ts";
+import test from "node:test";
+import assert from "node:assert/strict";
+import {Walker,semiLayout,setLayout} from "../src/ship.ts";
+import {rear,articulate,pin,cargoHeight,cargoFloor} from "../src/trailer.ts";
+import {Journey} from "../src/power.ts";
+import {capture,decode} from "../src/saves.ts";
+import {Weather} from "../src/weather.ts";
+
+test("a turning tractor swings the trailer and straight travel settles it",()=>{
+  const pose=(x,z,heading)=>({p:{x,z},heading});
+  let angle=articulate(pose(0,0,0),pose(.5,-3,.2),0,1);
+  assert.ok(angle>.2);
+  const straight=(z)=>pose(0,z,0);
+  assert.ok(articulate(straight(0),straight(1),angle,1)>angle);
+  for(let i=0;i<200;i++) angle=articulate(straight(0),straight(-1),angle,1);
+  assert.ok(Math.abs(angle)<.001);
+});
+
+for(const side of [-1,1])test("parked sleeper cab to cargo, save, and return via side "+side,()=>{
+  setLayout(semiLayout());
+  try{
+    const walker=new Walker({deck:0,x:side<0?-3:0,z:-8});
+    const p=walker.p;
+    const walk=(dx,dz,n)=>{for(let i=0;i<n;i++)walker.step(dx,dz,1/60,true)};
+    walk(side,0,80);
+    assert.equal(p.deck,-2);
+    const x=p.x;
+    walk(0,1,Math.round((rear+4-p.z)*60/2.9));
+    assert.ok(p.z>rear+3);
+    walk(-side,0,Math.round(Math.abs(x)*60/2.9));
+    walk(0,-1,200);
+    assert.equal(cargoHeight(p,0),cargoFloor);
+    const settings={overview:false,fast:false,run:false,seated:false,channel:1,headlights:"Auto",cabLight:false,yaw:0,pitch:-.19};
+    const save=decode(JSON.stringify(capture(new Journey(),walker,new Weather(),settings)));
+    assert.deepEqual(save.player,p);
+    walk(0,1,200);
+    walk(side,0,Math.round(Math.abs(x)*60/2.9));
+    walk(0,-1,Math.round((p.z+2.25)*60/2.9));
+    walk(-side,0,85);
+    assert.equal(p.deck,0);
+  } finally {setLayout({});}
+});
+
+test("swinging trailer picks up obstacles outside the tractor path",()=>{
+  const o=new Obstacles();
+  o.configure(true,0,true,true);
+  o.add(4,8,.15);
+  assert.equal(o.blocked(0,0,0),false);
+  assert.ok(o.blocked(0,0,0,.55));
+});
+
+test("rear boarding steps follow the parked trailer",()=>{
+  setLayout(semiLayout());
+  try{
+    const angle=.4,s=Math.sin(angle),c=Math.cos(angle);
+    const z=rear+4-pin;
+    const walker=new Walker({deck:-2,x:z*s,z:pin+z*c});
+    walker.trailerAngle=angle;
+    for(let i=0;i<180;i++) walker.step(-s,-c,1/60,true);
+    assert.equal(cargoHeight(walker.p,angle),cargoFloor);
+  } finally {setLayout({});}
+});

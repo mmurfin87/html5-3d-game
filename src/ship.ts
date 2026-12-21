@@ -1,3 +1,4 @@
+import {semiRoadFits,cargoHeight} from "./trailer.ts";
 import { vanDoorway, vanLocal, vanRoad, vanRoadFits } from "./vanSpace.ts";
 import {rearStairs,switchback,roadDeck,frontStairs,ladderFoot,ladderTop,wheelStops} from "./exterior.ts";
 import { footing, snowPace, snowLimit, type Deposit } from "./snow.ts";
@@ -236,9 +237,9 @@ export function partition(d: number, x: number, z: number, plan = layout) {
   return { across: across || !lengthwise, lengthwise };
 }
 
-export function fitsFloor(p: Position, plan = layout) {
+export function fitsFloor(p: Position, plan = layout,bend=0) {
   if (isVan(plan)) {
-    if (p.deck === roadDeck) return vanRoadFits(p);
+    if (p.deck === roadDeck) return isSemi(plan) ? semiRoadFits(p,bend) : vanRoadFits(p);
     if (p.deck === 0 && p.x >= -3.5 && p.x <= .5 && vanDoorway(p.x,p.z)) return true;
   }
   if (wallBlocked(p, radius, plan) || blocked(p, radius)) return false;
@@ -314,6 +315,7 @@ export function passage(
   }
 }
 export class Walker {
+  trailerAngle=0;
   readonly doors = new CabDoors(isVan);
   p: Position;
   route?: Passage;
@@ -518,7 +520,9 @@ export class Walker {
         if (outside !== (p.deck === roadDeck) && !parked) return false;
         if ((!outside || crossing) && this.doors.blocks(nx,nz,radius)) return false;
         const next = outside ? vanRoad(nx,nz) : {deck:0,x:nx,z:nz};
-        if (!fitsFloor(next) || footing(snow,next)>=snowLimit) return false;
+        if (!fitsFloor(next,layout,this.trailerAngle) || footing(snow,next)>=snowLimit) return false;
+        if(isSemi() && outside && p.deck===roadDeck &&
+          Math.abs(cargoHeight(p,this.trailerAngle)-cargoHeight(next,this.trailerAngle))>.35) return false;
         Object.assign(p,next);
         local.x=nx;
         local.z=nz;

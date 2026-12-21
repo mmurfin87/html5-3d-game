@@ -4,7 +4,7 @@ const requested = new URLSearchParams(globalThis.location?.search).get("route");
 export const region = requested==="orlando" ? "orlando"
   : requested==="breckenridge" || requested==="breckinridge" ? "breckenridge"
   : requested==="beatty" ? "beatty" : "highway";
-export const floridaStarts=["interchange","downtown","stcloud","i4","turnpike"];
+export const floridaStarts=["offramp","onramp","interchange","downtown","stcloud","i4","turnpike"];
 const start=new URLSearchParams(globalThis.location?.search).get("start") || "";
 export const floridaStart=region==="orlando" && floridaStarts.includes(start) ? start : "";
 export const city = region==="orlando" || region==="breckenridge";

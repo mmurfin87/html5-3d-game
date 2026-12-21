@@ -1,4 +1,5 @@
 import * as T from "three";
+import {pin,cargoFloor} from "./trailer.ts";
 import {Parts} from "./model.ts";
 import {semiSize} from "./worldScale.ts";
 import {vanOrigin} from "./vanSpace.ts";
@@ -7,6 +8,7 @@ import {vanOrigin} from "./vanSpace.ts";
 // shares the one-level interior, doors and controls with the compact layout.
 export function semiTruck(){
   const {height:h,width:w,trailerLength:l,trailerFront:f}=semiSize;
+  const panels=new Parts(),doors=new Parts(),steps=new Parts();
   const rear=f+l,mid=f+l/2;
   const frame=new Parts(),cab=new Parts(),roof=new Parts(),box=new Parts();
   const red=0xb82f1d,accent=0xef5526,black=0x20262a,steel=0x87939b,
@@ -56,33 +58,50 @@ export function semiTruck(){
     cab.box(s*2.4,2.28,-4,.26,.52,.27,steel);
     roof.box(s*2.32,3.14,3.38,.12,3.38,.12,chrome,0,cylinder);
     roof.box(s*2.32,4.85,3.38,.12,.05,.12,black,0,cylinder);
-    for(const z of [5.75,8.18,rear-6.1,rear-3.7])frame.box(s*1.83,.92,z,1.36,.36,.35,black);
+    for(const z of [5.75,8.18])frame.box(s*1.83,.92,z,1.36,.36,.35,black);
+    for(const z of [rear-6.1,rear-3.7])box.box(s*1.83,.92,z,1.36,.36,.35,black);
   }
   for(let i=-2;i<=2;i++)roof.box(i*.85,2.98,-4.36,.21,.1,.14,amber);
   // Ribbed box, reflective conspicuity tape, landing gear and rear doors.
-  box.box(0,(h+1.9)/2,mid,w-.1,h-1.9,l,ivory);
+  box.box(0,cargoFloor-.07,mid,w-.1,.14,l,0xa4764c);
+  box.box(0,(h+2)/2,f,w-.1,h-2,.12,ivory);
+  for(let i=-5;i<=5;i++)box.box(i*.44,cargoFloor+.005,mid,.016,.01,l,0x755338);
+  for(let i=0;i<6;i++){
+    steps.box(0,cargoFloor*(1-i/6)-.14,rear+.25+i*.5,2.3,.12,.5,steel);
+    steps.box(0,cargoFloor*(1-i/6)-.07,rear+.47+i*.5,2.3,.04,.06,amber);
+  }
   box.box(0,1.73,mid,2.84,.34,l,black);
-  box.box(0,h-.07,mid,w,.14,l,chrome);
+  panels.box(0,h-.07,mid,w,.14,l,chrome);
   box.box(0,1.92,mid,w,.22,l,steel);
   for(const s of [-1,1]){
     const x=s*w/2;
-    for(let i=0;i<33;i++)box.box(x,(h+2)/2,f+i*l/32,.05,h-2,.055,chrome);
-    for(let i=0;i<32;i++)box.box(x,1.95,f+(i+.5)*l/32,.065,.09,l/32,i%2?ivory:red);
-    box.box(x,2.44,mid,.06,.49,l,navy);
-    box.box(x,2.8,mid,.07,.1,l,accent);
+    panels.box(x-s*.08,(h+2)/2,mid,.12,h-2,l,ivory);
+    box.box(x-s*.08,2.12,mid,.14,.22,l,ivory);
+    steps.box(s*2.32,(h+2)/2,rear+.16,.35,h-2.2,.24,steel);
+    for(let i=0;i<33;i++)panels.box(x,(h+2)/2,f+i*l/32,.05,h-2,.055,chrome);
+    for(let i=0;i<32;i++)panels.box(x,1.95,f+(i+.5)*l/32,.065,.09,l/32,i%2?ivory:red);
+    panels.box(x,2.44,mid,.06,.49,l,navy);
+    panels.box(x,2.8,mid,.07,.1,l,accent);
     box.box(s*1.93,1.18,f+7,.24,1.22,.32,black);
     box.box(s*1.93,.59,f+7,.61,.13,.55,steel);
     box.box(s*1.95,.94,rear-2.4,1.18,1.39,.08,black);
-    box.box(s*1.27,(h+2)/2,rear,2.47,h-2.2,.08,0xd4dbdb);
-    for(const x of [.52,1.99])box.box(s*x,(h+2)/2,rear+.08,.06,h-2.38,.09,steel);
-    for(const y of [2.5,3.5,4.6])box.box(s*2.33,y,rear+.09,.46,.08,.08,steel);
+    doors.box(s*1.27,(h+2)/2,rear,2.47,h-2.2,.08,0xd4dbdb);
+    for(const x of [.52,1.99 ])doors.box(s*x,(h+2)/2,rear+.08,.06,h-2.38,.09,steel);
+    for(const y of [2.5,3.5,4.6])doors.box(s*2.33,y,rear+.09,.46,.08,.08,steel);
     box.box(s*1.9,1.77,rear,.97,.2,.17,red);
     box.box(s*1.75,1.17,rear,.13,1.06,.15,steel);
     box.box(s*1.75,h-.16,rear,.28,.11,.1,red);
   }
   box.box(0,.69,rear,4.78,.23,.28,chrome);
   const root=frame.finish(),walls=cab.finish(),top=roof.finish();
-  root.add(walls,top,box.finish(),...wheels);
+  const trailer=new T.Group(),load=new T.Group();
+  const sides=panels.finish(),gate=doors.finish(),stairs=steps.finish();
+  load.add(box.finish(),sides,gate,stairs,...wheels.slice(3));
+  trailer.position.z=pin;
+  load.position.z=-pin;
+  trailer.add(load);
+  stairs.visible=false;
+  root.add(walls,top,trailer,...wheels.slice(0,3));
   root.position.set(-vanOrigin.x,-vanOrigin.height,-vanOrigin.z);
-  return {root,walls,roof:top,wheels};
+  return {root,walls,roof:top,wheels,trailer,sides,gate,stairs};
 }

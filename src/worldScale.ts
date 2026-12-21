@@ -17,5 +17,5 @@ export const semiSize={
   width:8.5*foot/cellMetres,
   trailerLength:53*foot/cellMetres,
   front:-8,
-  trailerFront:5
+  trailerFront:6
 };

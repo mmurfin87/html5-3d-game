@@ -124,6 +124,7 @@ export class Journey {
   odometer = 0;
   cruise = 5;
   throttle = 0;
+  trailerAngle = 0;
   steering = 0;
   lateral = 0;
   longitudinal = 0;

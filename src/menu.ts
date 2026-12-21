@@ -691,7 +691,7 @@ export function menu(
     try {
       if (start) throw Error("Finish the switchback or select another tool to cancel it.");
       validateDraft();
-      if ((draft.levels !== undefined || isVan()) && !walker.route && !fitsFloor(walker.p,draft)) {
+      if ((draft.levels !== undefined || isVan()) && !walker.route && !fitsFloor(walker.p,draft,walker.trailerAngle)) {
         Object.assign(walker.p,{deck:0,x:0,z:-7});
         walker.resetInput();
       }

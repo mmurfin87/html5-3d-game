@@ -17,7 +17,7 @@ import { switchboard } from "./switchboard.ts";
 import {Obstacles} from "./obstacles.ts";
 import {highwayTileLength} from "./exterior.ts";
 import { modes } from "./doors.ts";
-import {laneCenter,floridaEntry,driveStep,routeSpeed,clearRoute,roadFrame,roadMotion} from "./route.ts";
+import {rampDrive,selectDestination,laneCenter,floridaEntry,driveStep,routeSpeed,clearRoute,roadFrame,roadMotion} from "./route.ts";
 import { Struggle } from "./struggle.ts";
 import { grabView } from "./grabView.ts";
 import { beattyDrive } from "./beattyDrive.ts";
@@ -45,6 +45,7 @@ import {LocalStore,capture} from "./saves.ts";
 import {buildView, disposeDeck} from "./buildView.ts";
 import {vanFloorHeight,vanLocal} from "./vanSpace.ts";
 import {camper,vanOffset} from "./camper.ts";
+import {cargoHeight,pin} from "./trailer.ts";
 import {semiTruck} from "./semi.ts";
 import {isSemi,semiLayout,camperVan,setLayout,isVan,factoryBody,levelCount,type Layout} from "./ship.ts";
 import {Weather} from "./weather.ts";
@@ -117,7 +118,9 @@ const sky = atmosphere(scene,!!land),
 const tracks=new GroundTracks(footprints);
 const deposits=snowCover(scene,tracks,cars,land);
 const journey = new Journey();
-if(floridaStart) Object.assign(journey,floridaEntry(floridaStart));
+const demo=floridaStart==="offramp" || floridaStart==="onramp" ? rampDrive(floridaStart) : undefined;
+if(demo) Object.assign(journey,{street:demo.street,distance:demo.distance});
+else if(floridaStart) Object.assign(journey,floridaEntry(floridaStart));
 // Fresh journeys are already underway. Loading replaces all four drive settings.
 journey.stepsRequestedUp = true;
 journey.stairLift = 1;
@@ -717,6 +720,7 @@ function step(dt: number) {
     stats.weatherMs+=performance.now()-weatherStart;
     journey.setSun(weather.local,sectionCover(weather.snow, panelSnow));
     const extension=journey.extension;
+    if(isSemi() && player.deck===-2) journey.command("stop");
     const beforeStep = journey.distance;
     const conditioning=journey.step(dt,routeSpeed(journey,beatty),surface.temperature);
     advanceRooms(journey.rooms, journey.frost, hull, walker.doors, dt, surface.temperature,
@@ -812,6 +816,7 @@ function step(dt: number) {
     cabUI.facing.x = horizontal;
     cabUI.facing.z = vertical;
   }
+  walker.trailerAngle=journey.trailerAngle;
   const { x, z, climbing } = walker.step(
     horizontal, vertical,
     dt,
@@ -880,7 +885,8 @@ function render() {
   const cutaway = !compact && !eyes && !overview && (below || frontFlight || d === -2);
   shell.visible = cockpit.root.visible = !cutaway;
   stairs.scale.y = 1 - 0.42 * journey.stairLift;
-  const y = compact ? vanFloorHeight(player) : elevation(walker.height);
+  const onTrailer=isSemi() && player.deck===-2 ? cargoHeight(player,journey.trailerAngle) : 0;
+  const y = compact ? vanFloorHeight(player)+onTrailer : elevation(walker.height);
   actor.position.set(x, y + 0.045, z);
   if (cabUI.seated) actor.position.set(cabUI.seat.x, 0.2, cabUI.seat.z - 0.09);
   const stern = d >= 2 ? T.MathUtils.smoothstep(z, 6, 8) : 0;
@@ -894,6 +900,10 @@ function render() {
   const tractor=isSemi();
   van.root.visible = compact && !tractor;
   semi.root.visible=tractor;
+  semi.trailer.rotation.y=journey.trailerAngle;
+  semi.stairs.visible=tractor && player.deck===-2 && journey.canToggleSteps;
+  semi.gate.visible=!semi.stairs.visible;
+  semi.sides.visible=overview || eyes || player.deck!==-2;
   semi.roof.visible=outside;
   semi.walls.visible=outside;
   if(tractor) for(const wheel of semi.wheels) wheel.rotation.x=(journey.reversed?1:-1)*travelScale*journey.distance/.91;
@@ -1014,14 +1024,19 @@ function render() {
     camera.lookAt(focus);
   }
   if (compact) {
-    const focus = new T.Vector3(-1.5,.42,tractor && overview ? 9 : -5.65);
+    const focus = new T.Vector3(-1.5,.42,-5.65);
+    if(tractor && overview){
+      focus.x+=14*Math.sin(journey.trailerAngle);
+      focus.z+=pin+8*Math.cos(journey.trailerAngle);
+    }
     if (!overview) {
       const follow = T.MathUtils.smoothstep(Math.max(Math.abs(x+1.5),Math.abs(z+5.65)),2,5);
-      focus.lerp(new T.Vector3(x,y,z),follow);
+      focus.lerp(new T.Vector3(x,y,z),tractor && player.deck===-2 ? 1 : follow);
     }
     const range = overview && tractor ? Math.max(41,60/camera.aspect) : overview ? Math.max(12,14/camera.aspect) : Math.max(14.8,7.4/camera.aspect);
     camera.position.set(overview ? -.84 : 0,overview ? .46 : 1,overview ? -.74 : .25)
       .normalize().multiplyScalar(range).add(focus);
+    if(overview && tractor && demo) camera.position.set(-12,Math.max(50,58/camera.aspect),26).add(focus);
     camera.lookAt(focus);
     for (const w of van.wheels) w.rotation.x = wheels[0].rotation.x*tireRadius/.61;
   }
@@ -1042,7 +1057,7 @@ function render() {
     camera.position.lerp(new T.Vector3(cabUI.seat.x,1.24,cabUI.seat.z-0.17),blendSeat);
     camera.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(view.pitch,view.yaw,0,"YXZ")),blendSeat);
   }
-  bridgeView.hidden=floridaStart!=="interchange" || !overview;
+  bridgeView.hidden=(!demo && floridaStart!=="interchange") || !overview;
   if(!bridgeView.hidden){
     setText(bridgeView,["Aerial","Approach","Ship view"][bridgeCamera]);
     if(bridgeCamera){
@@ -1190,7 +1205,8 @@ function render() {
   if (eyes && link) setText(action, "Follow the stairs to climb");
   const depth = footing(weather.snow,walker.snowPosition);
   const pace = snowPace(depth);
-  const location = frontFlight ? "Front stairs"
+  const location = tractor && overview ? "Hitch · "+Math.round(Math.abs(journey.trailerAngle)*180/Math.PI)+"°"
+    : onTrailer ? "Trailer" : frontFlight ? "Front stairs"
     : insideFlight && Number.isInteger(walker.route!.start.deck) && Number.isInteger(walker.route!.end.deck) ? "Stairs"
     : insideFlight || (!Number.isInteger(d) && d < 2) ? "Switchback"
     : below ? (z < -9.5 ? "Service landing" : z < -7.5 ? "Engineering" : z < 2.5 ? "Service gangway" : "Motor bay")
@@ -1227,6 +1243,7 @@ function render() {
     : d === 1 ? "Twin turrets · Both front corners"
     : d >= 2 && z >= 7.5
       ? "Roof  ↓ → ↑　·　Greenhouse  ↓ ← ↑"
+    : tractor && d===-2 ? onTrailer ? "Exit down the rear steps" : "Walk beside the trailer to the rear steps · Return through either cab door"
     : compact && d === -2 ? "Walk to either cab step · Move toward the door to board"
     : compact && inCab ? journey.canToggleSteps ? "Walk left or right through a cab door to exit" : "Park and disengage autopilot to exit"
     : d === -2 && !walker.route ? "↓ Return to stairs　·　→ Climb"
@@ -1288,6 +1305,7 @@ let last = performance.now(),
   carry = 0;
 function applyLayout(plan:Layout){
   standUp();
+  if(!isSemi(plan) || !isSemi()) journey.trailerAngle=0;
   setLayout(plan);
   if (isVan()) {
     journey.stepsRequestedUp = true;
@@ -1314,11 +1332,15 @@ function applyLayout(plan:Layout){
     parent.add(next);
   }
 }
-const startVehicle=new URLSearchParams(location.search).get("vehicle");
+const startVehicle=demo ? "semi" : new URLSearchParams(location.search).get("vehicle");
 if(startVehicle==="van" || startVehicle==="semi"){
   applyLayout(startVehicle==="semi" ? semiLayout() : camperVan());
   Object.assign(player,{x:0,z:-7,deck:0});
   journey.lateral=laneCenter(journey.street,journey.distance);
+}
+if(demo){
+  selectDestination(journey,true,demo.goal);
+  introSeconds=null;
 }
 const management=menu(new LocalStore(),walker,
   ()=>capture(journey,walker,weather,{overview,fast,run:runEnabled,ammo:arsenal.save(),...cabUI.settings()},dogs.pack.save(),chickens.save()),
