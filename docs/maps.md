@@ -75,9 +75,9 @@ npm run dev
 
 ### What ships today
 
-The checked-in TypeScript data is about 682 KiB before bundling for the initial migration. It contains selected vector features and tags. The build includes this data in the application bundle. The Nevada PBF, source imagery, generated meshes, individual facade details and collision samples are absent from the shipped map. The playable ground is flat. A separate USGS mesh supplies the surrounding relief. Building height or level tags describe structures, not terrain.
+The checked-in TypeScript data is about 682 KiB before bundling for the initial migration. It contains selected vector features and tags. The build includes this data in the application bundle. The Nevada PBF, source imagery, generated meshes, individual facade details and collision samples are absent from the shipped map. The USGS mesh supplies the ground beneath the OpenStreetMap features. Building height or level tags describe structures, not terrain.
 
-When the Beatty route starts, [main.ts](../src/main.ts) calls `beattyDrive`. It constructs every road surface, all building meshes and every ground layer for the region. A seeded generator places rocks. The same construction pass registers obstacles. Two adjacent scene copies share geometry and materials to repeat the highway. Frustum culling saves drawing work outside the camera, but the geometry and obstacle records stay in memory. Saves reference the map through road keys and journey state. Reloading reconstructs the scenery from the installed map and generator.
+When the Beatty route starts, [main.ts](../src/main.ts) calls `beattyDrive`. It constructs every road surface, all building meshes and every ground layer for the region. A seeded generator places rocks. The same construction pass registers obstacles. Two adjacent scene copies repeat the highway. They share materials and detailed building geometry, with pavement fitted to the terrain at each copy’s position. Frustum culling saves drawing work outside the camera, but the geometry and obstacle records stay in memory. Saves reference the map through road keys and journey state. Reloading reconstructs the scenery from the installed map and generator.
 
 ### Proposed US-scale design
 
@@ -98,4 +98,6 @@ The [USGS 3D Elevation Program](https://www.usgs.gov/3d-elevation-program) suppl
 
 The importer bilinearly samples 385 columns by 465 rows every 75 metres in the route projection. The output stores little-endian unsigned 16-bit metres, west to east and north to south. Column 160, row 304 corresponds to the first US 95 node. Regenerate the grid and update the origin test if that node moves.
 
-The Beatty renderer samples the vehicle elevation and draws the surrounding mesh at compressed viewing distances. The first 1.4 km blends down into the flat foreground. The mesh resets with each route repeat. Grade, collisions, energy use and road positions are unchanged. Missing data leaves the procedural skyline active.
+The Beatty renderer uses a single terrain mesh at 1.8 metres per unit. Roads, paint, waterways and land polygons are split at cell boundaries and diagonals to match the terrain triangles. Buildings sit level at their centre elevation with foundations extending into the slope. Near snow patches sample the same triangles. Further out, snow tints the ground and pavement. Beyond 340 units groups of buildings switch to simplified roofs and walls.
+
+Clear air can have 30 km of meteorological visibility. Beatty fades at about 11 km to stay inside the elevation extract. The default procedural highway retains its shorter rendering distance. The vehicle follows the elevation at its centre, but collision tests, mileage, suspension and energy use still assume level driving. The map origin resets on each route repeat, so distant terrain can change at the boundary. If elevation loading fails, the route falls back to flat ground and the procedural skyline.

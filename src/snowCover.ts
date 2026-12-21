@@ -1,3 +1,4 @@
+import type {Land} from "./relief.ts";
 import {groundCover} from "./groundCover.ts";
 import {tileOffset,tileLength,type CarSurface} from "./highway.ts";
 import type {GroundTracks} from "./groundTracks.ts";
@@ -119,7 +120,7 @@ function gangway(scene:T.Scene) {
   };
 }
 
-export function snowCover(scene:T.Scene,tracks:GroundTracks,cars:CarSurface[]) {
+export function snowCover(scene:T.Scene,tracks:GroundTracks,cars:CarSurface[],land?:Land) {
   const updateRoof=gangway(scene), updateWalks=walkCover(scene);
   const geometry=blanket();
   const capacity=surfaces.length+6;
@@ -131,7 +132,7 @@ export function snowCover(scene:T.Scene,tracks:GroundTracks,cars:CarSurface[]) {
   const previous:Deposit["grid"][]=[],versions:number[]=[];
   const coverage=new T.InstancedBufferAttribute(new Float32Array(capacity*4),4);
   geometry.setAttribute("coverage",coverage);
-  const grain=snowGrain(),updateGround=groundCover(scene,tracks,grain);
+  const grain=snowGrain(),updateGround=groundCover(scene,tracks,grain,land);
   const mesh=new T.InstancedMesh(geometry,snowMaterial(atlas,grain),capacity);
   mesh.frustumCulled=false;
   mesh.receiveShadow=true;

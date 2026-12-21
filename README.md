@@ -218,7 +218,7 @@ The regional map covers 12.27 km of US 95, Airport Road, NV 374 and the Beatty s
 
 Planning uses shared OSM node IDs, road lengths and mapped one-way tags within the current map copy. Disconnected roads are unavailable. Without a destination, autopilot follows the current segment and stops at the end of a side road.
 
-Beatty uses [USGS 3DEP elevation data](docs/maps.md#beatty-mountain-relief) for the surrounding mountains. The road surface and driving physics remain level.
+Beatty uses [USGS 3DEP elevation data](docs/maps.md#beatty-mountain-relief) for the valley, mountains and road surface. OpenStreetMap roads, markings, waterways and lots follow the terrain. Driving still uses horizontal distances and level vehicle physics.
 
 The map table and 3D world share roads, building outlines, waterways, parking, land use and natural features. The renderer fills in missing architectural details. Wall collision samples are omitted within the widened driving corridor, so the truck can visually overlap a facade there. Routes end at the extract boundary.
 

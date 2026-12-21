@@ -1,4 +1,3 @@
-import { beattyRelief } from "./relief.ts";
 import { elevation as solarElevation } from "./atmosphere.ts";
 import { fogBounds } from "./visibility.ts";
 import type { Weather } from "./weather.ts";
@@ -28,7 +27,7 @@ function cloudLattice() {
   return texture;
 }
 
-export function atmosphere(scene: T.Scene, observer?: T.Vector3) {
+export function atmosphere(scene: T.Scene, mapped=false) {
   const fog = new T.Fog(0xe7c79f, 20, 135);
   scene.fog = fog;
   const key = new T.DirectionalLight(0xffebca, 2.1);
@@ -52,7 +51,7 @@ export function atmosphere(scene: T.Scene, observer?: T.Vector3) {
     uniforms: {
       lattice: { value: cloudLattice() },
       storm: { value: 0 },
-      mapped: { value: false },
+      mapped: { value: mapped },
       clarity: { value: 0 },
       veil: { value: 0 },
       drift: { value: 0 },
@@ -114,11 +113,10 @@ export function atmosphere(scene: T.Scene, observer?: T.Vector3) {
   });
   const sky = new T.Mesh(new T.SphereGeometry(185, 48, 24), material);
   sky.renderOrder = -2;
-  if(observer) void beattyRelief(sky,observer).catch(error=>console.warn("Using fallback skyline",error));
   scene.add(key, ambient, sky);
   const night = new T.Color(0x203465),
     sand = new T.Color(0xb49373),
-    day = new T.Color(0xfbe2bb),
+    day = new T.Color(mapped ? 0xc5d6e1 : 0xfbe2bb),
     dusk = new T.Color(0xf18d55);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   return (hour: number, camera: T.Camera, w: Weather, focusDistance: number, roadRotation: T.Quaternion) => {
@@ -135,17 +133,16 @@ export function atmosphere(scene: T.Scene, observer?: T.Vector3) {
       .lerp(day, light)
       .lerp(dusk, 0.68 * orange);
     const { sight, type } = w.local;
-    Object.assign(fog, fogBounds(sight.metres, focusDistance));
+    Object.assign(fog, fogBounds(sight.metres, focusDistance,mapped));
     material.uniforms.veil.value = sight.veil;
     const tint = type === "Snow" ? 0xe2f1ff : w.local.fog > w.strength ? 0xbbc7cc : 0x394957;
     fog.color.lerp(new T.Color(tint).multiplyScalar(.18+.82*light),
       Math.max(sight.veil, .65*w.strength, w.local.fog));
-    // The sky stays bright above the ridges. Roads and low slopes fade
-    // to the same dusty midtone until weather takes over the whole view.
+    // Only the procedural highway needs a separate sand-coloured horizon.
     const clarity = T.MathUtils.smoothstep(sight.metres,180,950);
     material.uniforms.clarity.value = clarity;
     material.uniforms.horizon.value.copy(fog.color);
-    fog.color.lerp(sand,clarity*light*(1-.65*shade));
+    if(!mapped) fog.color.lerp(sand,clarity*light*(1-.65*shade));
     sky.quaternion.copy(roadRotation);
     sky.position.copy(camera.position);
     material.uniforms.light.value = light;

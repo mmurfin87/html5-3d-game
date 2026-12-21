@@ -1,3 +1,4 @@
+import {drape,type Land} from "./relief.ts";
 import {townBuildings} from "./architecture.ts";
 import {mergeGeometries} from "three/addons/utils/BufferGeometryUtils.js";
 import {Obstacles,sceneryRandom} from "./obstacles.ts";
@@ -63,12 +64,51 @@ function townStreets(tile:T.Group) {
   }
 }
 
-export function beattyDrive(scene: T.Scene, obstacles:Obstacles, observer:T.Vector3) {
+// Keep detailed facades close to the vehicle. Distant blocks share a
+// draw call for their roofs and walls, including below-grade foundations.
+function placeTown(buildings:T.Group,transform:T.Matrix4,height:Land["height"]) {
+  const cells=new Map<string,T.Group>();
+  const point=new T.Vector3();
+  for(const source of buildings.children) {
+    const building=(source as T.Mesh).clone();
+    const geometry=building.geometry;
+    if(!geometry.boundingBox) geometry.computeBoundingBox();
+    geometry.boundingBox!.getCenter(point);
+    const key=Math.floor(point.x/160)+","+Math.floor(point.z/160);
+    point.applyMatrix4(transform);
+    building.position.y=height(point.x,point.z);
+    if(!cells.has(key)) cells.set(key,new T.Group());
+    cells.get(key)!.add(building);
+  }
+  const town=new T.Group();
+  for(const near of cells.values()) {
+    const shells=near.children.map(child=>{
+      const source=(child as T.Mesh).geometry;
+      const geo=new T.BufferGeometry();
+      for(const [name,attr] of Object.entries(source.attributes)) geo.setAttribute(name,attr);
+      geo.setIndex(source.userData.shell);
+      return geo.toNonIndexed().translate(0,child.position.y,0);
+    });
+    const far=new T.Mesh(mergeGeometries(shells),(near.children[0] as T.Mesh).material);
+    far.geometry.computeBoundingSphere();
+    const lod=new T.LOD();
+    lod.position.copy(far.geometry.boundingSphere!.center);
+    near.position.copy(lod.position).negate();
+    far.position.copy(near.position);
+    lod.addLevel(near,0);
+    lod.addLevel(far,340,.1);
+    town.add(lod);
+  }
+  town.applyMatrix4(transform);
+  return town;
+}
+
+export function beattyDrive(scene: T.Scene, obstacles:Obstacles, land?:Land) {
   const random=sceneryRandom();
   const credit = document.createElement("a");
   credit.href = "https://www.openstreetmap.org/copyright";
   credit.target = "_blank";
-  credit.textContent = "US 95 · Beatty, NV · © OpenStreetMap contributors";
+  credit.textContent = "US 95 · Beatty, NV · "+(land?"USGS 3DEP · ":"")+"© OpenStreetMap contributors";
   credit.style.cssText = "position:fixed;bottom:4px;right:6px;background:#151923cc;color:white;font:11px sans-serif;padding:4px;z-index:5";
   document.body.append(credit);
 
@@ -78,7 +118,7 @@ export function beattyDrive(scene: T.Scene, obstacles:Obstacles, observer:T.Vect
     strip(branch,0,15,.029,0x716b65));
   townStreets(tile);
   const parts = new Parts();
-  tile.add(townBuildings(obstacles));
+  const buildings=townBuildings(obstacles);
   const scrub = sceneryRandom();
   const rock = new T.IcosahedronGeometry(1);
   const junction = branch.getPointAt(0);
@@ -114,24 +154,57 @@ export function beattyDrive(scene: T.Scene, obstacles:Obstacles, observer:T.Vect
       }
     }
   }
-  tile.add(parts.finish());
-  const world = new T.Group();
-  const before = tile.clone(), after = tile.clone();
-  before.applyMatrix4(repeat.clone().invert());
-  after.applyMatrix4(repeat);
+  const scenery=parts.finish();
+  const world=new T.Group();
   const count=obstacles.size;
-  obstacles.repeat(repeat,count);
-  obstacles.repeat(repeat.clone().invert(),count);
-  world.add(before,tile,after);
-  const ground = new T.Mesh(new T.PlaneGeometry(800,800),new T.MeshLambertMaterial({color:0xc0985f}));
-  ground.rotation.x = -Math.PI/2;
-  ground.position.y = -4.5;
-  ground.receiveShadow = true;
-  scene.add(world,ground);
-  return (distance: number, j: import("./power.ts").Journey) => {
-    viewAt(distance,j.airportRoad,j).decompose(world.position,world.quaternion,world.scale);
-    observer.copy(world.position).negate().applyQuaternion(world.quaternion.clone().invert());
-    world.position.y = -4.47;
+  const point=new T.Vector3(),matrix=new T.Matrix4();
+  const height=land?.height ?? (()=>0);
+  for(const [index,transform] of [new T.Matrix4(),repeat,repeat.clone().invert()].entries()) {
+    if(index) obstacles.repeat(transform,count);
+    const props=scenery.clone();
+    const town=placeTown(buildings,transform,height);
+    for(const child of props.children) {
+      const instances=child as T.InstancedMesh;
+      for(let i=0;i<instances.count;i++) {
+        instances.getMatrixAt(i,matrix);
+        point.setFromMatrixPosition(matrix).applyMatrix4(transform);
+        matrix.elements[13]+=height(point.x,point.z);
+        instances.setMatrixAt(i,matrix);
+      }
+    }
+    props.applyMatrix4(transform);
+    world.add(props,town);
+    for(const child of tile.children) {
+      const surface=(child as T.Mesh<T.BufferGeometry,T.MeshLambertMaterial>).clone();
+      if(land) {
+        if(!index) land.surfaces.set(surface.material.color,surface.material.color.clone());
+        const level=surface.geometry.attributes.position.getY(0);
+        surface.geometry=drape(surface.geometry,transform,height);
+        // Preserve layer order when centimetre offsets lose depth precision.
+        const layer=1+Math.round((level+.022)*1000);
+        surface.renderOrder=layer;
+        surface.material.polygonOffset=true;
+        surface.material.polygonOffsetUnits=-Math.ceil(layer/10);
+      } else surface.applyMatrix4(transform);
+      world.add(surface);
+    }
+  }
+  if(land) {
+    land.mesh.position.y=-.03;
+    world.add(land.mesh);
+  } else {
+    const ground=new T.Mesh(new T.PlaneGeometry(800,800),new T.MeshLambertMaterial({color:0xc0985f}));
+    ground.rotation.x=-Math.PI/2;
+    ground.position.y=-4.5;
+    scene.add(ground);
+  }
+  scene.add(world);
+  return (distance:number,j:import("./power.ts").Journey)=>{
+    const view=viewAt(distance,j.airportRoad,j);
+    view.decompose(world.position,world.quaternion,world.scale);
+    point.setFromMatrixPosition(matrix.copy(view).invert());
+    world.position.y=-4.47-height(point.x,point.z);
+    if(land) land.toMap.copy(matrix);
     return world.quaternion;
   };
 }

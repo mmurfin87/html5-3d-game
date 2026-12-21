@@ -1,4 +1,5 @@
 import {security} from "./security.ts";
+import {loadLandscape} from "./relief.ts";
 import { formatSpeed, formatTemp, roadSpeed } from "./units.ts";
 import {pickedAnimal} from "./petting.ts";
 import {nearbySofa} from "./lounge.ts";
@@ -83,11 +84,18 @@ renderer.shadowMap.type = T.BasicShadowMap;
 const cars:CarSurface[]=[], footprints:CarFootprint[]=[];
 const beatty = new URLSearchParams(location.search).get("route") === "beatty";
 const obstacles=new Obstacles(beatty ? 0 : highwayTileLength);
-const observer = beatty ? new T.Vector3() : undefined;
-const sky = atmosphere(scene,observer),
-  road = beatty ? beattyDrive(scene,obstacles,observer!) : highway(scene,cars,footprints,obstacles);
+const land=beatty ? await loadLandscape().catch(error=>{
+  console.warn("Using flat Beatty fallback",error);
+  return undefined;
+}) : undefined;
+if(land) {
+  camera.far=7600;
+  camera.updateProjectionMatrix();
+}
+const sky = atmosphere(scene,!!land),
+  road = beatty ? beattyDrive(scene,obstacles,land) : highway(scene,cars,footprints,obstacles);
 const tracks=new GroundTracks(footprints);
-const deposits=snowCover(scene,tracks,cars);
+const deposits=snowCover(scene,tracks,cars,land);
 const journey = new Journey();
 // Fresh journeys are already underway. Loading replaces all four drive settings.
 journey.stepsRequestedUp = true;
@@ -388,6 +396,7 @@ function weatherReport(detail = false) {
 const radio=radioReceiver(weather);
 let broadcastTime=0;
 const cctv=security(cockpit.overhead,()=>chickens.pen);
+cctv.lens.far=camera.far;
 el("cameras").onclick=()=>{
   if(isVan() || overview || document.querySelector("dialog[open]"))return;
   keys.clear();

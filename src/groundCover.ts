@@ -1,3 +1,4 @@
+import {snowTerrainGLSL,type Land} from "./relief.ts";
 import * as T from "three";
 import {width,height,type GroundTracks,type Patches} from "./groundTracks.ts";
 
@@ -45,32 +46,39 @@ export function patchGeometry(b:Patches){
 
 // Merge untouched cells along each row, splitting at road edges. The
 // flat and detailed meshes meet at identical positions even with MSAA.
-export function flatGeometry(tracks:GroundTracks){
+export function flatGeometry(tracks:GroundTracks,mapped=false){
   const geo=new T.InstancedBufferGeometry();
   geo.setAttribute("position",new T.Float32BufferAttribute([0,0,0,0,0,1,1,0,1,1,0,0],3));
   geo.setIndex([0,1,2,0,2,3]);
   geo.computeVertexNormals();
   const edges=[-190,-38,-17,-10,11,190];
   // At most one run per alternating pair, plus the five road bands.
-  const runs=new T.InstancedBufferAttribute(new Int16Array(((width/2+5)*height+14)*4),4);
+  const runs=new T.InstancedBufferAttribute(new Int16Array((mapped ? 380*384 : (width/2+5)*height+14)*4),4);
   geo.setAttribute("bounds",runs);
   function rebuild(){
     let count=0;
+    function run(a:number,b:number,c:number,d:number){
+      if(!mapped) return runs.setXYZW(count++,a,b,c,d);
+      // Long merged snow rows need intermediate samples on a hillside.
+      const step=a>=-17 && b<=11 ? 1 : 2;
+      for(let z=c;z<d;z+=step) for(let x=a;x<b;x+=step)
+        runs.setXYZW(count++,x,Math.min(x+step,b),z,Math.min(z+step,d));
+    }
     for(let band=0;band<5;band++){
       const left=edges[band],right=edges[band+1];
-      if(band) runs.setXYZW(count++,left,left,-192,192);
-      runs.setXYZW(count++,left,right,-192,-height/2);
+      if(band && !mapped) run(left,left,-192,192);
+      run(left,right,-192,-height/2);
       for(let z=-height/2;z<height/2;z++){
         let start=left;
         const row=(z+height/2)*width+width/2;
         for(let x=Math.max(left,-width/2);x<Math.min(right,width/2);x++){
           if(!tracks.slots[row+x]) continue;
-          if(start<x) runs.setXYZW(count++,start,x,z,z+1);
+          if(start<x) run(start,x,z,z+1);
           start=x+1;
         }
-        if(start<right) runs.setXYZW(count++,start,right,z,z+1);
+        if(start<right) run(start,right,z,z+1);
       }
-      runs.setXYZW(count++,left,right,height/2,192);
+      run(left,right,height/2,192);
     }
     geo.instanceCount=count;
     runs.clearUpdateRanges();
@@ -80,18 +88,22 @@ export function flatGeometry(tracks:GroundTracks){
   return {geo,rebuild};
 }
 
-export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTexture){
+export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTexture,land?:Land){
   const snow=new T.Vector4();
   function material(b?:Patches,map?:T.DataTexture){
     const mat=new T.MeshLambertMaterial({color:0xe3f0ff,flatShading:true});
     const count=b ? b.n*b.n : 0;
-    mat.customProgramCacheKey=()=>"terrain"+count;
+    mat.customProgramCacheKey=()=>"terrain"+count+!!land;
     mat.onBeforeCompile=shader=>{
+      if(land) {
+        shader.uniforms.heights={value:land.samples};
+        shader.uniforms.toMap={value:land.toMap};
+      }
       shader.uniforms.snow={value:snow};
       shader.uniforms.grain={value:grain};
       if(map) shader.uniforms.field={value:map};
       const common="uniform vec4 snow; varying vec3 groundUV;\n";
-      shader.vertexShader=common+(b ? "attribute vec2 centerXZ; uniform sampler2D field;\n" : "attribute vec4 bounds;\n")+
+      shader.vertexShader=common+(land?snowTerrainGLSL:"")+(b ? "attribute vec2 centerXZ; uniform sampler2D field;\n" : "attribute vec4 bounds;\n")+
         shader.vertexShader.replace("#include <begin_vertex>",`
           #include <begin_vertex>
           float relief=0.;
@@ -111,6 +123,10 @@ export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTextur
             if(bounds.x==bounds.y)
               transformed.y=mix(-4.499,-4.444,road ? position.x : 1.-position.x);
           `}
+          ${land ? `
+            vec2 mapXZ=(toMap*vec4(transformed,1.)).xz;
+            transformed.y=-4.425+landY(mapXZ)-landY(toMap[3].xz);
+          ` : ""}
           transformed.y+=snow.x+relief*min(.12/1.8,snow.x*.65);
           groundUV=vec3(transformed.xz,relief);
         `);
@@ -143,6 +159,7 @@ export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTextur
     return {b,map,geo,mesh};
   });
   return (depth:number,distance:number)=>{
+    land?.snowCover(depth);
     flat.visible=depth>=.0001;
     snow.set(Math.min(depth,1.2)/1.8,Math.min(1,.15+Math.sqrt(depth/.085)*.86),tracks.scroll,distance%32);
     if(tracks.changed){

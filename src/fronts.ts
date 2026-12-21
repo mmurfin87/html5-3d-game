@@ -147,8 +147,7 @@ export function conditions(seed: number, time: number, hour: number, x: number, 
   const hours = a.climate.hours;
   const transmission = (1-.75*cover*cover)*(1-.85*strength)*(1-.35*fog);
   const irradiance = 1000*Math.max(0,elevation(hour,hours))*Math.min(1,.25+hours/21)*transmission;
-  const sight = visibility(mm, type==="Snow", Math.hypot(s.east,s.forward)*(1+.6*gustScale), fog, time);
-  sight.metres = Math.min(sight.metres,1200/(1+95*rotation));
+  const sight = visibility(mm, type==="Snow", Math.hypot(s.east,s.forward)*(1+.6*gustScale), fog, time, rotation);
   sight.veil = Math.max(sight.veil,rotation);
   return {...a, hour, sight, funnel, nearest, stage, rotation, dew:s.temperature-(100-s.humidity)/5, cloud:cover, fog, type, mm, strength,
     charge, gust, irradiance, hours, ground:a.climate.temperature*.55+s.temperature*.45};

@@ -51,10 +51,13 @@ export function model(index:number,obstacles?:Obstacles) {
   const roof=tags["roof:colour"] || (pitched?(seed%2?0x944635:0x505b61):0xa29481);
   const trim=canopy?0xb44229:0xf8e5b9;
   const positions:number[]=[],colors:number[]=[];
+  const shell:number[]=[];
+  let detail=false;
   const tint=new T.Color();
   function face(color:T.ColorRepresentation,...points:Point[]) {
     tint.set(color);
     for(let i=2;i<points.length;i++) for(const p of [points[0],points[i-1],points[i]]) {
+      if(!detail) shell.push(positions.length/3);
       positions.push(p.x,p.y,p.z);
       colors.push(tint.r,tint.g,tint.b);
     }
@@ -65,6 +68,7 @@ export function model(index:number,obstacles?:Obstacles) {
     else face(roof,...tri.map(top));
   }
   for(const edge of edges) {
+    detail=false;
     const {p,q,u,n,length}=edge;
     const at=(x:number,y:number,d=0)=>new T.Vector3(p.x+u.x*x+n.x*d,y,p.z+u.z*x+n.z*d);
     function panel(x:number,w:number,y:number,h:number,d:number,color:number) {
@@ -81,7 +85,7 @@ export function model(index:number,obstacles?:Obstacles) {
         p.clone().addScaledVector(u,-.12),p.clone().addScaledVector(n,-.12)];
       for(const [i,a] of post.entries()) {
         const b=post[(i+1)%4];
-        face(0x776e61,a,b,b.clone().setY(height),a.clone().setY(height));
+        face(0x776e61,a.clone().setY(-3),b.clone().setY(-3),b.clone().setY(height),a.clone().setY(height));
       }
       panel(0,length,height-.32,.32,0,trim);
       continue;
@@ -90,9 +94,10 @@ export function model(index:number,obstacles?:Obstacles) {
     const line=a*b<0?[p,p.clone().lerp(q,a/(a-b)),q]:[p,q];
     for(let i=1;i<line.length;i++) {
       const l=line[i-1],r=line[i],tl=top(l),tr=top(r);
-      face(wall,l,r,tr.clone().setY(tr.y-.16),tl.clone().setY(tl.y-.16));
+      face(wall,l.clone().setY(-3),r.clone().setY(-3),tr.clone().setY(tr.y-.16),tl.clone().setY(tl.y-.16));
       face(roof,tl.clone().setY(tl.y-.16),tr.clone().setY(tr.y-.16),tr,tl);
     }
+    detail=true;
     panel(0,length,0,.19,.01,0x82705b);
     const bays=Math.max(1,Math.floor(length/(hotel?2.2:2.6))), step=length/bays;
     for(let floor=0;floor<floors;floor++) for(let j=0;j<bays;j++) {
@@ -116,6 +121,7 @@ export function model(index:number,obstacles?:Obstacles) {
   geometry.setAttribute("position",new T.Float32BufferAttribute(positions,3));
   geometry.setAttribute("color",new T.Float32BufferAttribute(colors,3));
   geometry.computeVertexNormals();
+  geometry.userData.shell=shell;
   const mesh=new T.Mesh(geometry,material);
   mesh.name=tags.name || id;
   return mesh;

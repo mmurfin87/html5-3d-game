@@ -16,69 +16,130 @@ export function elevationGrid(buffer: ArrayBuffer) {
   return {heights,elevation};
 }
 
-// Render the DEM in the sky's coordinate frame. Preserve viewing angles and
-// depth order while fitting distant peaks inside the game's short far plane.
-export async function beattyRelief(sky:T.Mesh<T.SphereGeometry,T.ShaderMaterial>, observer:T.Vector3) {
-  const response = await fetch(new URL("./beatty-dem.bin",import.meta.url));
-  if (!response.ok) throw new Error(response.statusText);
-  const {heights,elevation} = elevationGrid(await response.arrayBuffer());
-  const geometry = new T.PlaneGeometry((columns-1)*spacing,(rows-1)*spacing,columns-1,rows-1);
+const step = spacing/1.8;
+export type Land = ReturnType<typeof landscape>;
+
+// The plane's index buffer divides each square along its NE–SW diagonal.
+// Use the same two planes for everything resting on the mesh.
+export function landscape(buffer:ArrayBuffer) {
+  const {heights}=elevationGrid(buffer);
+  const y=(i:number,j:number)=>(heights[j*columns+i]-heights[southOrigin*columns+eastOrigin])/1.8;
+  function height(x:number,z:number) {
+    const u=T.MathUtils.clamp(x/step+eastOrigin,0,columns-1);
+    const v=T.MathUtils.clamp(z/step+southOrigin,0,rows-1);
+    const i=Math.min(columns-2,Math.floor(u)), j=Math.min(rows-2,Math.floor(v));
+    const a=u-i,b=v-j;
+    return a+b<=1 ? (1-a-b)*y(i,j)+a*y(i+1,j)+b*y(i,j+1)
+      : (a+b-1)*y(i+1,j+1)+(1-b)*y(i+1,j)+(1-a)*y(i,j+1);
+  }
+  const geometry=new T.PlaneGeometry((columns-1)*step,(rows-1)*step,columns-1,rows-1);
   geometry.rotateX(-Math.PI/2);
-  geometry.translate(((columns-1)/2-eastOrigin)*spacing,0,((rows-1)/2-southOrigin)*spacing);
-  const positions = geometry.attributes.position;
-  heights.forEach((height,i)=>positions.setY(i,height));
+  const p=geometry.attributes.position;
+  for(let j=0;j<rows;j++) for(let i=0;i<columns;i++)
+    p.setXYZ(j*columns+i,(i-eastOrigin)*step,y(i,j),(j-southOrigin)*step);
   geometry.computeVertexNormals();
-  const eye = new T.Vector3();
-  const {light,flash,horizon,groundHaze,clarity,lattice} = sky.material.uniforms;
-  const material = new T.ShaderMaterial({
-    uniforms:{eye:{value:eye},light,flash,horizon,groundHaze,clarity,lattice},
-    vertexShader:`
-      uniform vec3 eye;
-      varying vec3 terrain;
-      varying vec3 slope;
-      void main(){
-        terrain=position-eye;
-        slope=normal;
-        // Tuck nearby slopes below the flat foreground fog at the join.
-        terrain.y-=55.*(1.-smoothstep(0.,1400.,length(terrain.xz)));
-        float radius=length(terrain);
-        vec3 point=normalize(terrain)*(140.+40.*radius/(radius+4000.));
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(point,1.);
-      }`,
-    fragmentShader:`
-      uniform float light,flash,clarity;
-      uniform sampler2D lattice;
-      uniform vec3 eye;
-      uniform vec3 horizon,groundHaze;
-      varying vec3 terrain;
-      varying vec3 slope;
-      void main(){
-        float r=length(terrain.xz);
-        if(r<285. || r>11800. || clarity<.001) discard;
-        vec3 n=normalize(slope);
-        float sun=max(0.,dot(n,normalize(vec3(-.8,.31,-.3))));
-        vec3 rock=mix(vec3(.37,.235,.16),vec3(.18,.15,.19),smoothstep(.02,.23,1.-n.y));
-        vec3 world=terrain+eye;
-        vec2 uv=world.xz+world.y*vec2(.6,-.7);
-        float stone=texture2D(lattice,uv/2700.).r+.55*texture2D(lattice,uv/660.).r;
-        rock*= (.08+light)*(.34+1.55*sun)*(.65+.45*stone);
-        rock=mix(rock,vec3(.19,.21,.29)*light,smoothstep(1300.,8400.,r));
-        float amount=clarity*smoothstep(285.,650.,r)*(1.-smoothstep(4500.,11800.,r));
-        // Blend by viewing angle as well as distance so the nearest
-        // visible slope meets the foreground fog at any road elevation.
-        vec3 haze=mix(groundHaze,horizon,smoothstep(800.,6500.,r));
-        vec3 mountain=mix(haze,rock,amount*.91);
-        gl_FragColor=vec4(mix(groundHaze,mountain,smoothstep(-.09,.018,normalize(terrain).y))+vec3(.29,.37,.52)*flash,1.);
-        #include <colorspace_fragment>
-      }`
-  });
-  const mesh = new T.Mesh(geometry,material);
-  mesh.frustumCulled=false;
-  mesh.renderOrder=-1;
-  mesh.onBeforeRender=()=>{
-    const x=observer.x*1.8, z=observer.z*1.8;
-    eye.set(x,elevation(x,z)+6,z);
+  const material=new T.MeshLambertMaterial({color:0xb59a78,side:T.DoubleSide});
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 land;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nland=position;');
+    shader.fragmentShader=`
+      varying vec3 land;
+      float hashLand(vec2 p) {
+        vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
+        q+=dot(q,q.yzx+33.33);
+        return fract((q.x+q.y)*q.z);
+      }
+      float noiseLand(vec2 p) {
+        vec2 f=smoothstep(vec2(0.),vec2(1.),fract(p)), i=floor(p);
+        return mix(mix(hashLand(i),hashLand(i+vec2(1,0)),f.x),
+                   mix(hashLand(i+vec2(0,1)),hashLand(i+1.),f.x),f.y);
+      }
+    `+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      float field=noiseLand(land.xz*.034);
+      float grain=noiseLand(land.xz*.32);
+      float stone=smoothstep(.004,.10,1.-abs(normalize(cross(dFdx(land),dFdy(land))).y));
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.58,.61,.69),stone);
+      diffuseColor.rgb*=.74+.32*field+.2*grain;
+    `);
   };
-  sky.add(mesh);
-  sky.material.uniforms.mapped.value=true;
+  const mesh=new T.Mesh(geometry,material);
+  mesh.receiveShadow=true;
+  // The dynamic snow mesh moves in vehicle coordinates. Share these exact
+  // samples with its vertex shader, including the diagonal interpolation.
+  const samples=new T.DataTexture(p.array.filter((_,i)=>i%3===1),columns,rows,T.RedFormat,T.FloatType);
+  samples.needsUpdate=true;
+  // Beyond the detailed track patches the same deposit still covers
+  // terrain and pavement. Tint shared materials once per depth change.
+  const surfaces=new Map([[material.color,material.color.clone()]]);
+  const snow=new T.Color(0xe3f0ff);
+  let last=0;
+  function snowCover(depth:number) {
+    if(depth===last) return;
+    last=depth;
+    const amount=T.MathUtils.smoothstep(depth,0,.035);
+    for(const [color,base] of surfaces) color.copy(base).lerp(snow,amount);
+  }
+  return {height,mesh,samples,toMap:new T.Matrix4(),surfaces,snowCover};
 }
+
+export async function loadLandscape() {
+  const response=await fetch(new URL("./beatty-dem.bin",import.meta.url));
+  if(!response.ok) throw new Error(response.statusText);
+  return landscape(await response.arrayBuffer());
+}
+
+// Cut each OSM triangle at every grid edge and diagonal it crosses. Merely
+// lifting its original vertices would leave long chords across valleys.
+export function drape(source:T.BufferGeometry, transform:T.Matrix4, height:Land["height"]) {
+  const positions=source.attributes.position, index=source.index;
+  const out:number[]=[];
+  function cut(poly:T.Vector3[],axis:number) {
+    if(axis===3) {
+      for(let i=2;i<poly.length;i++) for(const p of [poly[0],poly[i-1],poly[i]])
+        out.push(p.x,p.y+height(p.x,p.z),p.z);
+      return;
+    }
+    const coord=(p:T.Vector3)=>axis===0?p.x:axis===1?p.z:p.x+p.z;
+    let min=Infinity,max=-Infinity;
+    for(const p of poly) { min=Math.min(min,coord(p)); max=Math.max(max,coord(p)); }
+    const first=Math.floor((min+1e-6)/step)+1,last=Math.ceil((max-1e-6)/step)-1;
+    if(first>last) return cut(poly,axis+1);
+    const boundary=Math.floor((first+last)/2)*step;
+    const left:T.Vector3[]=[],right:T.Vector3[]=[];
+    let a=poly[poly.length-1];
+    for(const b of poly) {
+      const u=coord(a)-boundary,v=coord(b)-boundary;
+      if(u*v<0) {
+        const crossing=a.clone().lerp(b,u/(u-v));
+        left.push(crossing); right.push(crossing);
+      }
+      if(v<=0) left.push(b);
+      if(v>=0) right.push(b);
+      a=b;
+    }
+    cut(left,axis); cut(right,axis);
+  }
+  const point=(i:number)=>new T.Vector3().fromBufferAttribute(positions,index?index.getX(i):i).applyMatrix4(transform);
+  for(let i=0;i<(index?.count??positions.count);i+=3) cut([point(i),point(i+1),point(i+2)],0);
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute("position",new T.Float32BufferAttribute(out,3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+// Sample in game units relative to the vehicle, just like the CPU surface.
+export const snowTerrainGLSL=`
+  uniform sampler2D heights;
+  uniform mat4 toMap;
+  float landY(vec2 p) {
+    vec2 uv=clamp(p/${step}+vec2(${eastOrigin},${southOrigin}),vec2(0.),vec2(${columns-1},${rows-1}));
+    ivec2 i=min(ivec2(uv),ivec2(${columns-2},${rows-2}));
+    vec2 f=uv-vec2(i);
+    float a=texelFetch(heights,i+ivec2(1,0),0).r;
+    float b=texelFetch(heights,i+ivec2(0,1),0).r;
+    float d=1.-f.x-f.y;
+    if(d>=0.) return a*f.x+b*f.y+d*texelFetch(heights,i,0).r;
+    return a*(1.-f.y)+b*(1.-f.x)-d*texelFetch(heights,i+ivec2(1),0).r;
+  }
+`;
