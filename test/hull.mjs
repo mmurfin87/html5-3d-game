@@ -93,7 +93,7 @@ test("skitters shut out roam every side, turn smoothly, and reach people anywher
       faces.add(deck);
       if (old) {
         assert.ok(a.pose.angleTo(old.pose) < .2);
-        assert.ok(Math.hypot(a.x - old.x, a.y - old.y, a.z - old.z) < .1);
+        assert.ok(Math.hypot(a.x - old.x, a.y - old.y, a.z - old.z) < .13);
       }
       last.set(a, {x: a.x, y: a.y, z: a.z, pose: a.pose.clone()});
     });

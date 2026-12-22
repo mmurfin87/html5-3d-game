@@ -72,6 +72,35 @@ test("stepping aside during the leap makes it miss", () => {
   assert.ok(f.run(4), "and it tries again");
 });
 
+// Someone on the move is only caught where the leap crosses their path.
+for (const [name, from, dx, dz, caught] of [
+  ["walking away", floor(0, -1), 0, 2.9, false],
+  ["walking across", floor(0, -1), 2.9, 0, false],
+  ["walking into it", floor(0, -1), 0, -2.9, true],
+  ["walking out from under it", ceiling(0, 1), 0, 2.9, false],
+  ["barely moving", floor(0, -1), .8, 0, true],
+]) test("a leap at someone " + name + (caught ? " catches them" : " misses"), () => {
+  const player = {deck: 0, x: 0, z: 1}, f = fixture(from, player);
+  f.run(2, () => {
+    if (f.a.pounce?.elapsed >= .4) {
+      player.x += dx / 60;
+      player.z += dz / 60;
+    }
+    return f.a.stun > 0;
+  });
+  assert.equal(f.grip.active, caught);
+  assert.equal(f.a.stun > 0, !caught);
+});
+
+test("nobody is grabbed without a leap to see coming, however close", () => {
+  for (const pose of [floor(0, .6), ceiling(0, 1)]) {
+    const f = fixture(pose, {deck: 0, x: 0, z: 1});
+    let i = 0;
+    assert.ok(f.run(2, () => (i++, f.grip.active)));
+    assert.ok(i > 24 && i < 60, String(i));
+  }
+});
+
 test("it leaves a guarded player alone", () => {
   const f = fixture(floor(0, 0), {deck: 0, x: 0, z: 2, guarded: true});
   assert.ok(!f.run(5, () => f.a.pounce || f.a.attacking));
@@ -172,15 +201,15 @@ test("crew are grabbed from the floor and from the hull", () => {
       Object.assign(m, {x, z, deck: 0, anchor, transit: ""});
       Object.assign(crew.tasks[i], {job: undefined, goal: null, waypoint: null, paused: 1e9});
     });
-    let start;
+    const theo = crew.members.find(m => m.name === "Theo");
+    let height;
     for (let i = 0; i < 180 && !crew.holds[0]?.latched; i++) {
       h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, undefined, pack.doors, undefined, undefined, undefined, crew.prey);
       crew.step(1 / 60, {hour: 14, jobs: () => [], defense: h});
-      if (crew.holds[0]) start ??= a.clasp.frame.clone();
+      if (crew.holds[0]) height ??= a.y;
+      else Object.assign(theo, {x, z, anchor: x + "," + z, transit: ""}); // Rooted to the spot.
     }
     assert.ok(crew.holds[0]?.latched);
-    // The clasp begins on the surface it sprang from: belly down, or against the hull.
-    const belly = [-start.elements[8], -start.elements[9], -start.elements[10]].map(n => Math.round(n) || 0);
-    assert.deepEqual(belly, pose.climbing ? [-1, 0, 0] : [0, -1, 0]);
+    assert.ok(height > .5 && height < 1.5, "it carries on from mid-leap: " + height);
   }
 });

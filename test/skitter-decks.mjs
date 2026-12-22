@@ -126,7 +126,7 @@ test("upper deck grabs, shots and stun stay on the player's floor",()=>{
     enemies.step(1/60,0,false,undefined,undefined,undefined,undefined,0,p,doors);
     grip.step(1/60,enemies.voices,true);
   }
-  tick();
+  for(let i=0;i<60 && !grip.active;i++) tick();
   assert.ok(grip.active);
   for(let i=0;i<requiredPresses;i++) grip.press();
   for(let i=0;i<60;i++) tick();

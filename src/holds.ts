@@ -11,8 +11,8 @@ type Boarder = Defense["voices"][number];
 // How a skitter clings to someone, in the frame of the person it is holding.
 export type Clasp = { frame: Matrix4; wrap: number; snap: number; time: number };
 
-const coil = 0.4, leap = 0.42, embrace = 0.16;
-const landing = coil + leap;
+// It has already leapt and touched them. All that is left is to clamp on.
+const landing = 0.2, embrace = 0.16;
 const reach = 0.55;
 // The middle of the skitter's body once it is on someone's back.
 const chest = new Vector3(0, 0.6, 0.36);
@@ -23,7 +23,7 @@ const clamp = (n: number) => Math.max(0, Math.min(1, n));
 
 export function seizable(a: Boarder, victim: Position, doors: CabDoors) {
   if (!a.attacking || a.grabbed || a.delay || a.stun) return false;
-  // A skitter only attacks once its leap is clear, whatever it is clinging to.
+  // A skitter only attacks once its leap has met them.
   return a.skitter || a.aboard && !a.climbing && a.deck === victim.deck &&
     Math.hypot(a.x - victim.x, a.z - victim.z) <= 1 && !doors.blocksSkitter(a, victim, 0.14, a.deck);
 }
@@ -45,7 +45,6 @@ export class Hold<V extends Position = Position> {
   private from: Vector3;
   private wounds: number;
   private start: Quaternion;
-  private normal: Vector3;
 
   constructor(attacker: Boarder, victim: V, mount?: Mount) {
     this.mount = mount;
@@ -54,16 +53,14 @@ export class Hold<V extends Position = Position> {
     attacker.grabbed = true;
     attacker.prey = victim;
     const { x, y, z, skitter } = attacker;
-    // Spring from whichever surface it clings to: floor, wall or ceiling.
     const crawl = crawlPose(attacker);
-    this.normal = new Vector3(0, 1, 0).applyQuaternion(crawl);
+    this.from = new Vector3(x, y, z).add(new Vector3(0, 0.1, 0).applyQuaternion(crawl));
     this.start = crawl.multiply(astride);
     if (skitter) Object.assign(attacker, { deck: victim.deck, aboard: true, climbing: false, search: undefined, pose: undefined });
     const dx = victim.x - x, dz = victim.z - z;
     if (Math.hypot(dx, dz) > 0.05) attacker.yaw = Math.atan2(dx, dz);
     // Skitters take people from behind. Zombies meet them face to face.
     this.yaw = attacker.yaw + (skitter ? Math.PI : 0);
-    this.from = new Vector3(x, y, z).addScaledVector(this.normal, 0.1);
     this.wounds = this.injuries;
     this.pose();
   }
@@ -161,19 +158,15 @@ export class Hold<V extends Position = Position> {
     const a = this.attacker;
     if (!a.skitter || a.delay) return;
     const { at: end, turn, size: full } = this.perch;
-    const t = clamp((this.elapsed - coil) / leap), arc = 4 * t * (1 - t);
+    const t = clamp(this.elapsed / landing);
     const at = this.from.clone().lerp(end, t);
-    // Shudder and sink on bent legs, then spring.
-    const ready = t ? 0 : clamp(this.elapsed / coil);
-    at.y += 0.1 * arc;
-    at.addScaledVector(this.normal, 0.09 * ready - 0.012 * ready * Math.sin(this.elapsed * 70));
     const spin = this.start.clone().slerp(turn, t * t * (3 - 2 * t));
     const size = this.mount ? 0.85 + (full - 0.85) * t : full;
     const frame = new Matrix4().compose(at, spin, new Vector3(size, size, size))
       .multiply(new Matrix4().makeTranslation(-chest.x, -chest.y, -chest.z));
     a.clasp = {
       frame, time: this.elapsed, snap: this.snap,
-      wrap: this.latched ? clamp((this.elapsed - landing) / embrace) : 0.55 * (1 - t) * (1 - ready),
+      wrap: this.latched ? clamp((this.elapsed - landing) / embrace) : 0.55 * (1 - t),
     };
   }
   // A skitter that has eaten its fill springs back to the ceiling.

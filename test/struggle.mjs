@@ -22,7 +22,7 @@ function fixture() {
 
 test("missed escapes reset indefinitely, then knock the living attacker to the floor",()=>{
   const {a,grip,tick} = fixture();
-  tick(22);
+  tick(60);
   assert.ok(grip.active && a.grabbed);
   for(let i=1;i<=3;i++) {
     for(let j=1;j<requiredPresses;j++) grip.press();
