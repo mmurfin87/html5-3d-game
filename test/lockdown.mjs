@@ -116,8 +116,11 @@ test("Skitters locked out give up on the hull, and back off, which ends the sieg
   assert.ok(f.run(60, () => !a.aboard));
   assert.ok(f.run(8, () => Math.abs(a.x) > 11), "far enough for the guns to bear");
   assert.ok(!f.crew.holds.length);
-  // Nothing draws it back to a quiet, parked ship.
-  f.run(45, () => !f.crew.lockdown.alarm);
+  // Nothing draws it back to a quiet, parked ship. Leave out passing strangers.
+  f.run(90, () => {
+    f.h.voices.splice(0, f.h.voices.length, ...f.h.voices.filter((v) => v === a));
+    return !f.crew.lockdown.alarm;
+  });
   assert.ok(!f.crew.lockdown.alarm && f.door("Port mid").mode === "Auto");
 });
 

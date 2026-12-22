@@ -151,6 +151,8 @@ export class Crew {
   say?: (i: number, line: string) => void;
   notice?: (message: string, i: number) => void;
   bitten?: (i: number) => void;
+  // The parts of a struggle worth remembering.
+  moment?: (title: string, rank: 1 | 2 | 3, i: number) => void;
   private pack: Pack;
   private snow?: Deposit[];
   private boarders = new WeakMap<object, number>();
@@ -448,7 +450,9 @@ export class Crew {
       t.paused = 0;
       this.holds.push(new Hold(a, m));
       m.fear = Math.max(m.fear, 0.8);
-      this.notice?.("A " + (a.skitter ? "skitter" : "zombie") + " has " + m.name + "!", i);
+      const title = "A " + (a.skitter ? "skitter" : "zombie") + " has " + m.name + "!";
+      this.notice?.(title, i);
+      this.moment?.(title, 2, i);
     }
     this.holds = this.holds.filter((h) => {
       const m = h.victim, a = h.attacker, i = this.members.indexOf(m), p = this.profile(i);
@@ -468,6 +472,7 @@ export class Crew {
       if (!m.health) {
         m.down = 14;
         this.notice?.(m.name + " is down!", i);
+        this.moment?.(m.name + " is down!", 3, i);
         record(m.journal, { time: this.time, actor: m.name, kind: "Knocked out", other: "By a " + kind, at: m.anchor, changes: {} });
         return false;
       }
@@ -477,7 +482,9 @@ export class Crew {
         if (k >= 0) this.experience(k, m.name, "Rescued", 0.12);
       } else record(m.journal, { time: this.time, actor: m.name, kind: "Escaped", other: "Escaped a " + kind, at: m.anchor, changes: {} });
       const hero = h.helper === "Player" ? "You" : h.helper;
-      this.notice?.(hero ? hero + " got the " + kind + " off " + m.name : m.name + " is free of the " + kind, i);
+      const title = hero ? hero + " got the " + kind + " off " + m.name : m.name + " is free of the " + kind;
+      this.notice?.(title, i);
+      this.moment?.(title, 2, i);
       return false;
     });
   }

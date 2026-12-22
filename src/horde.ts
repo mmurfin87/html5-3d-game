@@ -115,7 +115,8 @@ export function horde(
     new T.MeshLambertMaterial(),
     capacity * 32 + 1200 + 96,
   );
-  const owners: Zombie[] = [];
+  const owners: Zombie[] = [], hidden: Zombie[] = [];
+  let shown = 0, total = 0;
   boxes.count = 0;
   boxes.frustumCulled = false;
   boxes.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -596,11 +597,15 @@ export function horde(
     nav.begin(crowd);
     boxes.count = 0;
     owners.length = 0;
+    hidden.length = 0;
     // Keep hit centers up to date even on floors hidden by the cutaway.
     function drawVisible(a: Zombie) {
       const count = boxes.count;
       draw(a, scroll);
-      if (a.skitter && a.aboard && !a.search && a.deck>visibleDeck) boxes.count = count;
+      if (a.skitter && a.aboard && !a.search && a.deck>visibleDeck) {
+        boxes.count = count;
+        hidden.push(a);
+      }
       for (let index=count; index<boxes.count; index++) owners[index]=a;
     }
     timer -= dt;
@@ -778,6 +783,11 @@ export function horde(
         f.color = blood;
       }
     }
+    // Park the hidden ones past the end, for cameras that see every deck.
+    shown = boxes.count;
+    for (const a of hidden) draw(a, 0);
+    total = boxes.count;
+    boxes.count = shown;
     boxes.instanceMatrix.needsUpdate = true;
     if (boxes.instanceColor) boxes.instanceColor.needsUpdate = true;
   }
@@ -887,6 +897,7 @@ export function horde(
       }
     },
     spawnGroup,
+    reveal(all: boolean) { boxes.count = all ? total : shown; },
     eagle,
     groundStrike,
     strikeTarget(picker: T.Raycaster, vehicle: T.Object3D) {

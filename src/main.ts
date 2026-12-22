@@ -1,4 +1,5 @@
 import {horizontalScale} from "./worldScale.ts";
+import { highlights } from "./highlights.ts";
 import {driveUrl} from "./driveUrl.ts";
 import {region,atlas} from "./region.ts";
 import {roofCamera,tornadoTarget} from "./roofCamera.ts";
@@ -366,7 +367,8 @@ const zombies = horde(scene,undefined,source=>{
 const struggle = new Struggle();
 const drawGrab = grabView(struggle, captureMouse);
 const guns = mounts(vehicle, levels, walker, canvas, keys, zombies);
-const crew = shipmates(vehicle,walker,dogs.pack,chickens,guns,journey);
+const clips = highlights(()=>"Day "+journey.day+" · "+String(Math.floor(journey.hour)).padStart(2,"0")+":"+String(Math.floor(journey.hour%1*60)).padStart(2,"0"));
+const crew = shipmates(vehicle,walker,dogs.pack,chickens,guns,journey,m=>{if(!isVan())clips.offer(m);});
 let firstPerson = false;
 const walkingLook = () => !struggle.active && firstPerson && !overview && !guns.active;
 function togglePerspective(mouse: boolean) {
@@ -1215,8 +1217,9 @@ function render() {
       cctv.capture(r,renderer,scene);
     }
   }
-  if(cctv.panel.open)captureFeeds();
-  else if(feeds.length){
+  const filming=!compact && clips.due();
+  if(cctv.panel.open && feeds.length)captureFeeds();
+  if((feeds.length && !cctv.panel.open) || filming){
     // Reveal the upper decks only for the monitor pass, then restore the cab view.
     const visible=levels.map(level=>level.visible);
     const upper=[canopy,arrays.root,cockpit.walls.greenhouseDoor,rear.base,rear.top];
@@ -1227,7 +1230,16 @@ function render() {
     dogs.visibility(levels);
     crew.visibility(levels,camera);
     cockpit.walls.update(walker.doors,true);
-    captureFeeds();
+    if(!cctv.panel.open)captureFeeds();
+    if(filming){
+      const {visible:seen}=actor;
+      actor.visible=!guns.active;
+      zombies.reveal(true);
+      sky(journey.hour,clips.lens,weather,0,roadRotation);
+      clips.capture(renderer,scene);
+      zombies.reveal(false);
+      actor.visible=seen;
+    }
     levels.forEach((level,i)=>level.visible=visible[i]);
     upper.forEach((obj,i)=>obj.visible=state[i]);
     chickens.render(levels);
@@ -1389,6 +1401,7 @@ function applyLayout(plan:Layout){
     journey.stairLift = 1;
   }
   hull = envelope(plan);
+  clips.finish();
   crew.release();
   habitat.rebuild();
   chickens.rebuild();
@@ -1442,6 +1455,7 @@ const management=menu(new LocalStore(),walker,
     weather.flushSnow();
     weather.clearBoltTails();
     Object.assign(weather,save.weather);
+    clips.finish();
     crew.release();
     chickens.restore(save.flock);
     dogs.restore(save.dogs,weather.strike);
@@ -1488,11 +1502,11 @@ Object.assign(window,{
       weather:weather.local.type, gameRate:fast ? 8 : 1, climateRate:lab.rate()};
   }
 });
-document.addEventListener("visibilitychange",()=>stats.pause());
+document.addEventListener("visibilitychange",()=>{stats.pause();clips.finish();});
 last=performance.now();
 renderer.setAnimationLoop((now) => {
   if ((mouseLocked() || hoverLook) && !canLook()) releaseMouse();
-  if(management.open){stats.pause();last=now;carry=0;return;}
+  if(management.open || clips.panel.open){clips.finish();stats.pause();last=now;carry=0;return;}
   const elapsed = Math.max(0, (now - last) / 1000);
   broadcastTime += elapsed;
   // Start on the first rendered frame and keep camera timing independent of simulation speed.
