@@ -135,6 +135,8 @@ Aim down from a gun and lead moving targets. Headshots and crushed heads kill in
 
 A crushed torso forces a crawl.
 
+**Zombies pile up to get aboard**, even with the front steps raised. While you are parked, those in front of the bow crowd under the middle landing, brace on all fours and climb onto each other's backs. Those elsewhere claw at the hull for a while, then come round. From three bodies up, one can haul itself over the rail and take the upper stairs, one at a time. It usually takes eight or more zombies. A notice warns you when a heap starts to rise. Kill one underneath, throw a grenade or drive off, and everyone above it falls. Bodies in a heap stay there longer and can be climbed too. The patio machine gun can aim steeply enough to hit the bottom of the heap. Zombies with no arms, or too crippled to stand, only serve as steps.
+
 **A zombie with all its limbs picks up one with none** if it sees it within 9 units and has nobody right in front of it. It carries the body overhead, even at a sprint, and swings it as a club. A blow knocks you back a step, and wounds crew and animals. Shoot off one of its limbs, or kill either of them, and it drops the body.
 
 **Zombies grab you too**, on the road or aboard. One that gets within reach takes hold of your head and bites. Press **E** or tap 8 times within 4 seconds to throw it off, just as with a Skitter. Bites do not harm you.

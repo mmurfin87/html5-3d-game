@@ -28,6 +28,8 @@ export type Body = {
   pivot: number; hunch: number; // The stance it is easing toward.
   grabbed: boolean; maul: number; // How far the jaws are into someone.
   club?: unknown; swing: number;
+  // On all fours under someone, and clambering up over others.
+  riders?: number; mount?: unknown; haul?: unknown; brace?: number; scramble?: number;
 };
 export function ease(a: Body, dt: number) {
   const gait = gaitOf(a.missing);
@@ -37,7 +39,11 @@ export function ease(a: Body, dt: number) {
     hunch = 0.12;
     if (gait === "hound") pivot = 1.02;
   }
+  if (a.riders && !prone(gait)) [pivot, hunch] = [0.8, 1.45];
+  else if (a.mount || a.haul) hunch = 0.35;
   const rate = 1 - Math.exp(-9 * dt);
+  a.brace = (a.brace ?? 0) + (Number(!!a.riders) - (a.brace ?? 0)) * rate;
+  a.scramble = (a.scramble ?? 0) + (Number(!!(a.mount || a.haul)) - (a.scramble ?? 0)) * rate;
   a.pivot += (pivot - a.pivot) * rate;
   a.hunch += (hunch - a.hunch) * rate;
 }
@@ -128,6 +134,15 @@ export function posture(a: Body) {
     arm = (s) => tilt + 1.5 + 0.12 * s * Math.sin(p * 1.3);
     // Feet braced.
     leg = (s) => tilt + (gait === "walk" || gait === "lopsided" || gait === "headlong" ? 0.24 * s : 0);
+  }
+  const { brace = 0, scramble = 0 } = a;
+  if (brace > 0.01 || scramble > 0.01) {
+    const free = arm, stand = leg, shake = 0.05 * Math.sin(p * 9);
+    roll *= 1 - brace;
+    side *= 1 - brace;
+    // Hands and feet planted, or clawing hand over hand.
+    arm = (s) => between(between(free(s), tilt + 2.3 + 0.7 * s * Math.sin(p), scramble), tilt + 0.12 * s + shake, brace);
+    leg = (s) => between(between(stand(s), tilt + 0.65 - 0.65 * s * Math.sin(p), scramble), tilt - 0.1 * s + shake, brace);
   }
   if (a.fall) {
     // Lying down, whether dead or dragging itself along.

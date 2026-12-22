@@ -7,13 +7,14 @@ export type Foe = {
   aboard: boolean;
   grabbed: boolean;
   centers: T.Vector3[];
+  riders?: number;
 };
 export type Raider = { hp: number; phase: string; p: T.Vector3 };
-export type Post = { origin: T.Vector3; yaw: number; weapon: Weapon };
+export type Post = { origin: T.Vector3; yaw: number; weapon: Weapon; down?: number };
 // Close enough to matter, so a gunner does not wake every zombie on the horizon.
 export const engageRange = 30;
 const raiderRange = 40;
-const down = -0.75, up = 0.9;
+export const down = -0.75, up = 0.9;
 
 // Express a direction in the station's own yaw and pitch, within its stops.
 export function bearing(post: Post, at: T.Vector3) {
@@ -24,7 +25,7 @@ export function bearing(post: Post, at: T.Vector3) {
   const pitch = Math.atan2(dy, Math.hypot(dx, dz));
   if (post.weapon.aa) {
     if (pitch < 0.065) return;
-  } else if (Math.abs(yaw) > Math.PI / 2 || pitch < down || pitch > up) return;
+  } else if (Math.abs(yaw) > Math.PI / 2 || pitch < (post.down ?? down) || pitch > up) return;
   return { yaw, pitch, range };
 }
 // Zombies already aboard would put the ship in the line of fire.
@@ -43,7 +44,8 @@ export function foes(post: Post, crowd: readonly Foe[], raiders: readonly Raider
     const at = foe.centers[0];
     if (Math.abs(at.x - post.origin.x) > reach || Math.abs(at.z - post.origin.z) > reach) continue;
     const b = bearing(post, at);
-    if (b && b.range < reach) near.push({ foe: foe as object, at, range: b.range });
+    // Take the legs out from under a heap before picking off the top.
+    if (b && b.range < reach) near.push({ foe: foe as object, at, range: b.range - (foe.riders ? 2 : 0) });
   }
   near.sort((a, b) => a.range - b.range);
   const clear = [];

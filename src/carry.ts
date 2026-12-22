@@ -4,7 +4,7 @@ import { gaitOf } from "./gait.ts";
 export type Bearer<A> = {
   x: number; z: number; missing: number;
   skitter: boolean; aboard: boolean; climbing: boolean; grabbed: boolean;
-  delay: number; stun: number; flight?: unknown;
+  delay: number; stun: number; flight?: unknown; riders?: number;
   club?: A; carrier?: A; fetch?: A; patience: number; swing: number; hoist: number;
 };
 export const sight = 9;
@@ -33,7 +33,7 @@ export function settle<A extends Bearer<A>>(crowd: readonly A[]) {
     if (a.carrier && !crowd.includes(a.carrier)) a.carrier = undefined;
   }
 }
-export const loose = <A extends Bearer<A>>(crowd: readonly A[]) => crowd.filter((b) => helpless(b) && !b.carrier && !b.stun && !b.grabbed && !b.climbing);
+export const loose = <A extends Bearer<A>>(crowd: readonly A[]) => crowd.filter((b) => helpless(b) && !b.carrier && !b.riders && !b.stun && !b.grabbed && !b.climbing);
 
 // Choose the nearest one in sight that nobody else is already going for.
 export function seek<A extends Bearer<A>>(a: A, crowd: readonly A[], lying: readonly A[], dt: number, open: (b: A) => boolean) {

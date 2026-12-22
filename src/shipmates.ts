@@ -10,6 +10,7 @@ import { Hunt, type Animal } from "./hunt.ts";
 import type { Hold } from "./holds.ts";
 import { fillRows, meter, pct } from "./inspector.ts";
 import { nearbySofa } from "./lounge.ts";
+import { roadHeight } from "./exterior.ts";
 import { elevation, eyeScale, outfit, person } from "./model.ts";
 import type { mounts } from "./mounts.ts";
 import type { AnimalTarget } from "./petting.ts";
@@ -138,7 +139,12 @@ export function shipmates(
       else if (old.asleep && !asleep && m.health >= 0.8) voices.say(i, "up");
     });
   }
+  let heapSeen = -Infinity;
   function besieged(defense: Defense) {
+    // Warn once per heap, as soon as one is standing on another's back at the bow.
+    const heaped = defense.voices.some((a) => a.under && !a.delay && a.y > roadHeight + 0.9);
+    if (heaped && crew.time > heapSeen + 20) tell("Zombies are piling up at the front steps!");
+    if (heaped) heapSeen = crew.time;
     const { lockdown } = crew, struggling = crew.holds.length > 0 || hunt.holds.length > 0;
     // The doors reopen once nothing is outside, but it is not over with one still loose aboard.
     if (siege.over && !struggling && !defense.voices.some((a) => a.aboard && !a.delay)) {

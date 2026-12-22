@@ -3,7 +3,7 @@ import { enemyDefaults, groupSize, type EnemyKind } from "./enemySettings.ts";
 import { strikeDust } from "./strikeDust.ts";
 import type { Strike } from "./severe.ts";
 import { elevation, personHeight } from "./model.ts";
-import { tile, type Structure, type Layout, type Position } from "./ship.ts";
+import { isVan, tile, type Structure, type Layout, type Position } from "./ship.ts";
 import { vulnerable } from "./struggle.ts";
 import { isAnimal, type Clasp } from "./holds.ts";
 import { climb, roofSlope, canPounce, crawlPose, type Leap, type Pounce, type DeckTarget, type WallPoint, type Search } from "./skitter.ts";
@@ -28,6 +28,7 @@ import { ladderFoot, midpoint, roadHeight } from "./exterior.ts";
 import { approach, navigation } from "./zombieNavigation.ts";
 import { clubPose, ease, gaitOf, impact, pace as paces, posture, prone } from "./gait.ts";
 import { loose, pickUp, reach, seek, settle } from "./carry.ts";
+import { heap, topple } from "./pile.ts";
 import { notice, provoke, rally, sprintSpeed, step as stepSprint, type Runner, type Sprint } from "./sprint.ts";
 import * as T from "three";
 import type { Flares } from "./flares.ts";
@@ -97,6 +98,21 @@ function spawn(i: number, group: Encounter, plan: Layout) {
     patience: 0,
     swing: 0,
     hoist: 0,
+    gather: false,
+    idle: 0,
+    eager: 0,
+    under: undefined as unknown,
+    riders: 0,
+    offX: 0,
+    offZ: 0,
+    mount: undefined as { t: number; x: number; y: number; z: number } | undefined,
+    haul: undefined as { t: number; x: number; y: number; z: number } | undefined,
+    sprawl: 0,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    brace: 0,
+    scramble: 0,
     strike: 0,
     dx: 0,
     dy: 0,
@@ -113,7 +129,7 @@ function spawn(i: number, group: Encounter, plan: Layout) {
     centers: Array.from({ length: skitter ? 10 : 6 }, () => new vector()),
   };
 }
-type Zombie = Omit<ReturnType<typeof spawn>, "club" | "carrier" | "fetch"> & { club?: Zombie; carrier?: Zombie; fetch?: Zombie };
+type Zombie = Omit<ReturnType<typeof spawn>, "club" | "carrier" | "fetch" | "under"> & { club?: Zombie; carrier?: Zombie; fetch?: Zombie; under?: Zombie };
 // One swing of a club landing: on the player, on whoever is named, or on the truck.
 export type Blow = { attacker: Zombie; victim?: Position | "player" };
 type Fragment = {
@@ -138,6 +154,7 @@ export function horde(
 ) {
   const nav = navigation(structure);
   const crowd: Zombie[] = [];
+  const pile = heap<Zombie>({ claim: (a) => nav.claim(a as Zombie), land: (a) => nav.land(a as Zombie) });
   let enemies = true, figureScale = 1;
   const active = (kind: EnemyKind) => enemies && settings[kind].enabled;
   const kindOf = (a: { skitter?: boolean }) => a.skitter ? "skitters" : "zombies";
@@ -218,7 +235,8 @@ export function horde(
   function kill(a: Zombie, message: string) {
     kills++;
     a.flight = undefined;
-    a.delay = 2 + rand() * 3;
+    // Bodies in a heap lie there long enough to be climbed.
+    a.delay = (2 + rand() * 3) * (a.gather ? 5 : 1);
     a.attacking = false;
     a.strike = 0;
     nav.release(a);
@@ -485,7 +503,7 @@ export function horde(
         );
     }
     if (a.crushed & 1) box(a.x, a.y + 0.045, a.z, 0.59 * size, 0.14 * size, 0.73 * size, blood, yaw);
-    if (!a.flight && !a.carrier && a.crushed !== 63)
+    if (!a.flight && !a.carrier && !a.under && !a.haul && a.crushed !== 63)
       box(a.x, a.y + 0.003, a.z, 0.88 * size, 0.01, 0.53 * size, 0x392e30, yaw);
   }
 
@@ -703,7 +721,9 @@ export function horde(
       }
       return a.prey ?? walker;
     }
-    nav.begin(crowd.filter((a) => !a.carrier));
+    const parked = !scroll && !speedNow && !isVan(structure.plan);
+    pile.begin(crowd, parked, dt);
+    nav.begin(crowd.filter((a) => !a.carrier && !a.under && !a.sprawl));
     rally(crowd, dt);
     blows.length = 0;
     settle(crowd);
@@ -733,7 +753,7 @@ export function horde(
         if (a.delay <= 0) crowd.splice(i, 1);
         else {
           if (!a.aboard) a.z += scroll;
-          a.y = Math.max(a.aboard && !a.search ? elevation(a.deck) : ground, a.y - 7 * dt);
+          a.y = Math.max(a.aboard && !a.search ? elevation(a.deck) : pile.settle(a, ground, dt), a.y - 7 * dt);
           a.fall = Math.min(1, a.fall + dt * 3);
           drawVisible(a);
         }
@@ -795,6 +815,17 @@ export function horde(
       const gait = gaitOf(a.missing), crawling = !a.skitter && prone(gait);
       if (a.skitter) a.cycle = (a.cycle + dt) % 2.3;
       if (crawling) a.fall = Math.min(1, a.fall + dt * 3);
+      const near = a.skitter || a.aboard ? undefined : nearbyTarget(a.x, a.z + scroll, player, range);
+      const { x: fromX, z: fromZ } = a;
+      if (pile.step(a, dt, scroll, !!near && near !== player, !lowered)) {
+        a.dx = a.mount || a.haul ? a.x - fromX : 0;
+        a.dz = a.mount || a.haul ? a.z - fromZ : 0;
+        a.driftX = a.driftZ = 0;
+        a.lean *= Math.exp(-8 * dt);
+        a.strike += (Number(a.attacking) - a.strike) * (1 - Math.exp(-12 * dt));
+        a.phase += dt * (a.mount || a.haul ? 8 : a.attacking || a.sprawl ? 5 : 1.5);
+        continue;
+      }
       const rush = a.cycle < 0.58 || (a.cycle > 0.83 && a.cycle < 1.16);
       const speed = a.skitter
         ? (rush ? 6.8 : 0) * (a.missing ? 0.55 : 1)
@@ -1193,6 +1224,9 @@ export function horde(
         burst(a.centers[0], ray.direction.subVectors(a.centers[0], center).normalize(), 12);
         kill(a, "GRENADE");
       }
+      // The blast knocks down anyone else perched nearby.
+      for (const a of crowd)
+        if (!a.delay && !a.haul && (a.under || a.riders) && a.centers[0].distanceTo(center) < radius + 1.5) topple(a);
     },
     get status() {
       return "KILLS " + kills + (timer > 0 ? " · " + feedback : "");

@@ -4,7 +4,7 @@ import { turretEntries } from "./walls.ts";
 import * as T from "three";
 import { Parts, rise, ridgeRise } from "./model.ts";
 import { factoryBody, roofDeck, switchback, type Position, type Walker } from "./ship.ts";
-import { Gunner, foes, type Foe, type Raider } from "./gunner.ts";
+import { Gunner, down, foes, up, type Foe, type Raider } from "./gunner.ts";
 import { Weapon, capacity, reloadSeconds } from "./weapons.ts";
 
 const dark = 0x172934,
@@ -225,7 +225,9 @@ function mount(site: (typeof placements)[number]) {
   const feeds = cans.map((can) => can.finish());
   gun.add(body.finish(), ...feeds);
   aim.rotation.order = "YXZ";
-  const post = { origin: root.position.clone().add(aim.position), yaw: site.yaw, weapon };
+  const post = { origin: root.position.clone().add(aim.position), yaw: site.yaw, weapon,
+    // The patio mount hangs over the rail, to cover the foot of the front steps.
+    down: paired ? -1.05 : down };
   return { site, root, aim, gun, feeds, flashes, weapon, post, gunner: undefined as Gunner | undefined };
 }
 
@@ -439,7 +441,7 @@ export function mounts(
     const arc = Math.PI / 2;
     const aa=active.weapon.aa;
     r.y = aa ? (r.y-dx)%(2*Math.PI) : T.MathUtils.clamp(r.y - dx, -arc, arc);
-    r.x = aa ? T.MathUtils.clamp(r.x-dy,.065,arc) : T.MathUtils.clamp(r.x - dy, -0.75, 0.9);
+    r.x = aa ? T.MathUtils.clamp(r.x-dy,.065,arc) : T.MathUtils.clamp(r.x - dy, active.post.down, up);
     if (r.x !== oldX || r.y !== oldY) mixer?.turn();
   }
   canvas.addEventListener("pointermove", (e) => {

@@ -83,6 +83,7 @@ export class Struggle {
     if (!a.attacking || a.prey || a.grabbed || a.delay || a.stun || !canGrip(a)) return false;
     if (a.skitter) return true;
     const deck = a.aboard ? a.deck : roadDeck;
+    if (a.y - elevation(deck) > 0.6) return false; // Up on a heap of others.
     return !!player && !a.climbing && deck === player.deck && Math.hypot(a.x - player.x, a.z - player.z) <= 1 &&
       !(a.aboard && doors?.blocksSkitter(a, player, 0.14, deck));
   }

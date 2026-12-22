@@ -4,6 +4,7 @@ import { entrances, type CabDoors } from "./doors.ts";
 import { nearbyTarget, type Point } from "./roaming.ts";
 import { ladderFoot, ladderTop, midpoint, roadHeight } from "./exterior.ts";
 import { elevation } from "./model.ts";
+import { gatherPoint, span } from "./pile.ts";
 
 export function approach(x: number, z: number, heading = Math.atan2(-x, -z)) {
   return {
@@ -33,7 +34,7 @@ export function approach(x: number, z: number, heading = Math.atan2(-x, -z)) {
     waypoint: ladderTop,
   };
 }
-type Agent = ReturnType<typeof approach> & { skitter?: boolean };
+type Agent = ReturnType<typeof approach> & { skitter?: boolean; gather?: boolean };
 const clamp = (x: number, min: number, max: number) =>
   Math.max(min, Math.min(max, x));
 
@@ -226,6 +227,24 @@ export function navigation(structure: Structure) {
     a.climbing = false;
     a.atFoot = false;
   }
+  const landed = () => boarders.some(
+    (b) => Math.hypot(b.x - ladderTop.x, b.z - ladderTop.z) < 0.85,
+  );
+  // One at a time, whether they walk up the steps or come over the rail.
+  function claim(a: Agent) {
+    if (climber || landed()) return false;
+    climber = a;
+    a.climbing = true;
+    a.atFoot = false;
+    return true;
+  }
+  // Over the rail and onto the middle landing, with the upper flight ahead.
+  function land(a: Agent) {
+    a.atFoot = true;
+    a.x = midpoint.x;
+    a.y = elevation(midpoint.deck);
+    a.z = midpoint.z;
+  }
   // Pick up the floor graph again after moving freely across a deck.
   function rejoin(a: Agent) {
     a.waypoint = route(a.waypoint, a, true) ?? a.waypoint;
@@ -347,7 +366,9 @@ export function navigation(structure: Structure) {
     }
     const striking = a.attacking;
     a.attacking = false;
-    if (a.climbing && (!lowered || crawling || roaming)) {
+    // Raising the steps only shakes off whoever is on the lower flight.
+    const above = a.atFoot && a.x >= midpoint.x;
+    if (a.climbing && ((!lowered && !above) || crawling || roaming)) {
       release(a);
       a.z = ladderFoot.z - 1;
     }
@@ -363,9 +384,7 @@ export function navigation(structure: Structure) {
         !crawling &&
         !a.tried &&
         !climber &&
-        !boarders.some(
-          (b) => Math.hypot(b.x - ladderTop.x, b.z - ladderTop.z) < 0.85,
-        )
+        !landed()
       ) {
         a.tried = true;
         if (Math.random() < 0.35) {
@@ -395,9 +414,11 @@ export function navigation(structure: Structure) {
     // Only the parked truck blocks approach. Moving tires resolve individual impacts.
     const side = 6,
       rear = 8,
-      front = lowered && Math.abs(a.x) < 2.7 ? -11.9 : -10.6;
-    let goalX = (target?.x ?? 0) - a.x;
-    let goalZ = (target?.z ?? 0) - a.z;
+      front = (lowered || a.gather) && Math.abs(a.x) < 2.7 ? -11.9 : -10.6;
+    const gathering = a.gather && !scroll && !!target && target !== player;
+    const aim = gathering ? gatherPoint(a) : target;
+    let goalX = (aim?.x ?? 0) - a.x;
+    let goalZ = (aim?.z ?? 0) - a.z;
     const distance = Math.hypot(goalX, goalZ);
     if (roaming) {
       goalX = Math.sin(a.heading);
@@ -430,17 +451,19 @@ export function navigation(structure: Structure) {
       roaming && Math.hypot(a.driftX, a.driftZ) > 0.2
         ? Math.atan2(a.driftX, a.driftZ)
         : Math.atan2(goalX, goalZ);
-    if (target && distance < (striking ? 1.3 : 1)) a.attacking = true;
+    if (target && distance < (striking ? 1.3 : 1) && (!gathering || span(a) < 1.3)) a.attacking = true;
     const dx = Math.abs(a.x) - side,
       dz = Math.max(front - a.z, a.z - rear);
     if (!scroll && !roaming && Math.max(dx, dz) < (striking ? 0.4 : 0.25)) {
-      a.attacking = true;
-      // Blend the two wall normals across corners.
-      const weight = clamp(0.5 + dx - dz, 0, 1);
-      facing = Math.atan2(
-        -Math.sign(a.x) * weight,
-        -Math.sign(a.z) * (1 - weight),
-      );
+      if (!gathering) {
+        a.attacking = true;
+        // Blend the two wall normals across corners.
+        const weight = clamp(0.5 + dx - dz, 0, 1);
+        facing = Math.atan2(
+          -Math.sign(a.x) * weight,
+          -Math.sign(a.z) * (1 - weight),
+        );
+      }
       if (dx > dz) {
         a.x = Math.sign(a.x) * Math.max(side, Math.abs(a.x));
       } else {
@@ -451,5 +474,5 @@ export function navigation(structure: Structure) {
     a.yaw +=
       Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-8 * dt));
   }
-  return { begin, advance, charge, rejoin, release, deckRoute: route, ceilingRoute: deckRoutes(structure, true) };
+  return { begin, advance, charge, rejoin, release, claim, land, deckRoute: route, ceilingRoute: deckRoutes(structure, true) };
 }
