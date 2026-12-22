@@ -1,4 +1,4 @@
-import type { CabDoors } from "./doors.ts";
+import { doorTitle, type CabDoors } from "./doors.ts";
 import { positionText } from "./doorPlan.ts";
 import { survivorPower } from "./instruments.ts";
 import type { Journey } from "./power.ts";
@@ -22,7 +22,7 @@ export function vanPanel(root: HTMLElement, system: CabDoors, journey: Journey, 
   }
 
   const rows = system.cabLeaves.map(door => {
-    const name = door.name === "Patio" ? "Starboard" : door.name === "Cockpit" ? "Living area" : "Port";
+    const name = doorTitle(door,true);
     const row = document.createElement("div");
     row.className = "entry";
     row.setAttribute("role","group");
@@ -32,21 +32,16 @@ export function vanPanel(root: HTMLElement, system: CabDoors, journey: Journey, 
     const state = document.createElement("small");
     title.append(state);
     row.append(title);
-    const auto = control(row,"Auto",()=>door.setMode("Auto"));
-    const manual = control(row,"Manual",()=>door.setMode("Manual"));
-    const toggle = control(row,"Open",()=>door.toggleManual());
+    const toggle = control(row,"Open",()=>door.press());
     get("vanDoors").append(row);
     return () => {
       text(state,positionText(door));
       state.classList.toggle("ajar",door.open>0);
-      pressed(auto,door.mode==="Auto");
-      pressed(manual,door.mode==="Manual");
-      toggle.disabled = door.mode==="Auto";
       text(toggle,door.manualOpen ? "Close" : "Open");
     };
   });
-  control(get("vanModes"),"All auto",()=>system.setAll("Auto"));
-  control(get("vanModes"),"Lockdown",()=>system.lockdown());
+  const auto = control(get("vanModes"),"",()=>system.setAuto(!system.auto));
+  control(get("vanModes"),"Close all",()=>system.lockdown());
   control(get("vanPower"),"Solar",()=>solar.click()).id = "vanSolar";
 
   function update() {
@@ -58,6 +53,8 @@ export function vanPanel(root: HTMLElement, system: CabDoors, journey: Journey, 
     text(get("vanLoad"),power.load);
     text(get("vanSolar"),journey.requested ? "Retract solar" : "Deploy solar");
     text(get("vanDrive"),journey.motorOnline ? Math.round(journey.extension*100)+"% deployed" : "Drive offline");
+    text(auto,"Auto doors: "+(system.auto ? "On" : "Off"));
+    pressed(auto,system.auto);
     for (const refresh of rows) refresh();
   }
   return {update};

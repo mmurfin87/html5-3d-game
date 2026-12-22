@@ -275,7 +275,7 @@ test("top-down weapons fire from the walker and aim at the closest unobstructed 
   assert.ok(shot.distanceToPoint(hall.centers[1])<1e-6);
   const door = walker.doors.leaves.find(d=>d.name==="Cockpit");
   door.setMode("Manual");
-  door.toggleManual();
+  door.press();
   walker.doors.step(walker.p,0,0,1);
   kit.launch();
   for(let i=0;i<20;i++) kit.step(1/60,0);

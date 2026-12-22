@@ -339,35 +339,41 @@ test("old saves inherit the active lightning bolt",()=>{
   assert.equal(loaded.boltPower,loaded.flash);
 });
 
-test("legacy locks migrate to closed Manual doors alongside existing commands", () => {
-  const save = snapshot(new Walker({...spawn}));
-  assert.ok(!("locks" in save));
-  save.locks=["Greenhouse"];
-  save.manualDoors=[{name:"Cockpit",open:true}];
-  const loaded=decode(JSON.stringify(save));
-  assert.deepEqual(loaded.manualDoors,[{name:"Cockpit",open:true},{name:"Greenhouse",open:false}]);
-  assert.ok(!("locks" in loaded));
+test("per-door modes migrate to one auto switch", () => {
+  const load = extra => {
+    const save = {...snapshot(new Walker({...spawn})), ...extra};
+    delete save.autoDoors;
+    delete save.openDoors;
+    const loaded = decode(JSON.stringify(save));
+    assert.ok(!("locks" in loaded) && !("manualDoors" in loaded));
+    return [loaded.autoDoors, loaded.openDoors];
+  };
+  assert.deepEqual(load({}), [true,[]]);
+  assert.deepEqual(load({locks:["Greenhouse"],manualDoors:[{name:"Cockpit",open:true}]}), [true,[]]);
+  // A journey saved in lockdown stays shut.
+  assert.deepEqual(load({locks:["Port"],manualDoors:[{name:"Patio",open:true},{name:"Cockpit",open:false}]}), [false,["Patio"]]);
+  assert.throws(() => load({manualDoors:[{name:"Nowhere",open:true}]}));
 });
 
-test("manual door commands survive saves and older lock-only journeys decode", () => {
-  const walker = new Walker({...spawn});
-  const [a,b] = walker.doors.leaves;
-  a.setMode("Manual");
-  b.setMode("Manual");
-  b.toggleManual();
-  const save = snapshot(walker);
-  assert.deepEqual(decode(JSON.stringify(save)).manualDoors,
-    [{name:a.name,open:false},{name:b.name,open:true}]);
-  delete save.manualDoors;
-  assert.deepEqual(decode(JSON.stringify(save)).manualDoors, []);
+test("the auto switch and doors left open survive saves", () => {
+  const walker = new Walker({...spawn}), {doors} = walker;
+  const load = () => { const s = decode(JSON.stringify(snapshot(walker))); return [s.autoDoors,s.openDoors]; };
+  doors.leaves[1].press();
+  assert.deepEqual(load(), [true,[]]);
+  doors.setAuto(false);
+  doors.leaves[1].press();
+  assert.deepEqual(load(), [false,[doors.leaves[1].name]]);
+  // A crew lock saves as the state it goes back to.
+  Object.assign(doors.leaves[1],{secured:"Open",manualOpen:false});
+  assert.deepEqual(load(), [false,[doors.leaves[1].name]]);
 });
 
 test("legacy open cab windows are discarded without affecting door settings", () => {
   const state = snapshot();
   assert.ok(!Object.hasOwn(state, "windows"));
-  const loaded = decode(JSON.stringify({...state, windows:[true,true], manualDoors:[{name:"Port",open:true}]}));
+  const loaded = decode(JSON.stringify({...state, windows:[true,true], autoDoors:false, openDoors:["Port"]}));
   assert.ok(!Object.hasOwn(loaded, "windows"));
-  assert.deepEqual(loaded.manualDoors,[{name:"Port",open:true}]);
+  assert.deepEqual(loaded.openDoors,["Port"]);
 });
 
 test("map facing survives saves and earlier saves default to forward",()=>{
@@ -532,7 +538,7 @@ test("legacy climbs resume on the old landing and retired door modes are discard
   const loaded = decode(JSON.stringify(save));
   assert.equal(loaded.route,null);
   assert.deepEqual(loaded.player,save.route.start);
-  assert.deepEqual(loaded.manualDoors,[]);
+  assert.deepEqual(loaded.openDoors,[]);
 });
 
 test("eastbound express saves keep their height on the reversed flight", () => {

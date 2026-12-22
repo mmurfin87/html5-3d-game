@@ -3,7 +3,7 @@ import { mapTable } from "./mapTable.ts";
 import * as T from "three";
 import type { Journey } from "./power.ts";
 
-export type SurvivorDisplay = {status?:()=>{camper:boolean,total:number,manual:number,open:number}};
+export type SurvivorDisplay = {status?:()=>{camper:boolean,total:number,auto:boolean,sealed:boolean,open:number}};
 
 export function survivorPower(j: Journey) {
   const {load,solar,battery,runtime}=j.bus;
@@ -83,7 +83,7 @@ export function instruments(id: string, width: number, depth: number, beatty = f
       id === "dash"
         ? [units.speed, units.temperature, j.speed, j.batteryLabel].join()
         : id === "solar"
-          ? [power?.load,power?.generation,power?.remaining,j.batteryLabel,Math.round(j.extension*100),door?.camper,door?.total,door?.manual,door?.open].join()
+          ? [power?.load,power?.generation,power?.remaining,j.batteryLabel,Math.round(j.extension*100),door?.camper,door?.total,door?.auto,door?.sealed,door?.open].join()
           : id === "nav"
             ? [units.speed,j.autopilot,j.cruise].join()
             : id;
@@ -116,8 +116,8 @@ export function instruments(id: string, width: number, depth: number, beatty = f
       label("LOAD",380,125,29);
       label(power.load,380,165,35,"#ffbf67");
       line([20,191,492,191],"#40737c",3);
-      const closed = door.manual===door.total ? "LOCKDOWN" : "DOORS CLOSED";
-      label(door.open ? door.open+" / "+door.total+" OPEN" : closed,256,263,45,door.open ? "#ffbf67" : cyan);
+      const closed = "DOORS CLOSED · AUTO "+(door.auto ? "ON" : "OFF");
+      label(door.open ? door.open+" / "+door.total+" OPEN" : closed,256,263,door.open ? 45 : 32,door.open ? "#ffbf67" : cyan);
     } else if (power) {
       line([256,10,256,290],"#40737c",3);
       line([10,144,502,144],"#40737c",3);
@@ -128,9 +128,8 @@ export function instruments(id: string, width: number, depth: number, beatty = f
       label("BAT "+j.batteryLabel+"%",128,194,32);
       label(power.remaining,128,262,43,cyan);
       if (door) {
-        const lockdown=door.manual===door.total && !door.open;
-        label(lockdown ? "LOCKDOWN" : "DOORS",384,185,32,lockdown ? "#ff8566" : cream);
-        label(door.manual+"/"+door.total+" MANUAL",384,232,27,cyan);
+        label(door.sealed ? "CREW LOCKED" : "AUTO DOORS",384,185,32,door.sealed ? "#ff8566" : cream);
+        label(door.auto ? "ON" : "OFF",384,232,38,door.auto ? "#afff79" : "#ffbf67");
         label(door.open ? door.open+" OPEN" : "ALL CLOSED",384,278,32,door.open ? cream : "#afff79");
       }
     }

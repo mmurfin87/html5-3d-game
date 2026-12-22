@@ -78,15 +78,15 @@ test("a camper door in manual mode blocks travel from either side until opened",
     door.setMode("Manual");
     walk(w,1,0,45);
     assert.equal(w.p.deck,0);
-    door.toggleManual();
+    door.press();
     walk(w,1,0,26);
     assert.equal(w.p.deck,-2);
-    door.toggleManual();
+    door.press();
     walk(w,0,0,45);
     walk(w,-1,0,30);
     assert.equal(w.p.deck,-2);
     assert.equal(w.doors.nearest(w.doorPosition),door);
-    door.toggleManual();
+    door.press();
     walk(w,-1,0,25);
     assert.equal(w.p.deck,0);
   } finally {setLayout({});}
@@ -107,23 +107,17 @@ test("walk across the cab past the seat, around the nose and back through the op
   } finally {setLayout({});}
 });
 
-test("camper security commands only affect the doors on the van",()=>{
+test("the auto switch and lockdown carry over between the van and the truck",()=>{
   const {doors} = new Walker({deck:0,x:0,z:-8});
   try {
-    const truckOnly = doors.leaves.find(d=>d.name==="Engineering");
-    truckOnly.setMode("Manual");
-    truckOnly.toggleManual();
     setLayout(camperVan());
     assert.deepEqual(doors.physical.map(d=>d.name),["Port","Patio","Cockpit"]);
+    doors.leaves.forEach(d=>d.press());
     doors.lockdown();
-    assert.ok(doors.physical.every(d=>d.mode==="Manual" && !d.manualOpen));
-    assert.ok(truckOnly.manualOpen);
-    doors.setAll("Auto");
-    assert.ok(doors.physical.every(d=>d.mode==="Auto"));
-    assert.equal(truckOnly.mode,"Manual");
+    assert.ok(!doors.auto && doors.leaves.every(d=>d.mode==="Manual" && !d.manualOpen && !d.hold));
     setLayout({});
     assert.equal(doors.physical.length,doors.leaves.length);
-    doors.lockdown();
-    assert.equal(truckOnly.manualOpen,false);
+    doors.setAuto(true);
+    assert.ok(doors.leaves.every(d=>d.mode==="Auto"));
   } finally {setLayout({});}
 });

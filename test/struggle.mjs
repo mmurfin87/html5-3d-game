@@ -78,7 +78,7 @@ for (const side of [1,-1])
     const mid = doors.leaves.find(d=>d.name===prefix+"mid");
     if (side<0) {
       mid.setMode("Manual");
-      mid.toggleManual();
+      mid.press();
     }
     let entered = false;
     for(let i=0;i<950 && !a.attacking;i++){
@@ -96,7 +96,7 @@ for (const side of [1,-1])
 
 test("a sealed vehicle keeps the Skitter outside until it revisits a reopened door",()=>{
   const {doors,a,tick} = patrol(1);
-  doors.setAll("Manual");
+  doors.setAuto(false);
   let crossedRear = false, crossedCab = false;
   for(let i=0;i<3600 && !crossedCab;i++){
     tick();
@@ -113,7 +113,7 @@ test("a sealed vehicle keeps the Skitter outside until it revisits a reopened do
 
 test("a port cab entry leads across the seat to the cockpit doorway",()=>{
   const {doors,a,tick} = patrol(1);
-  doors.setAll("Manual");
+  doors.setAuto(false);
   for(const d of doors.leaves)
     if (d.name==="Port" || d.name==="Cockpit") d.setMode("Auto");
   let enteredCab = false;

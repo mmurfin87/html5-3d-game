@@ -188,248 +188,68 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   camera.position.set(-1.5,5.081,-6.3035);
   camera.lookAt(-1.5,.44,-8.42);
   for(const unit of cockpit.overhead.children) unit.rotation.x=-1.05;
-  // The cockpit and patio doors are both in reach. Only the targeted
-  // deadbolt should change, even when the other door is closer.
-  Object.assign(walker.p,{x:.12,z:-8.1});
-  cockpit.walls.update(walker.doors,false);
-  ui.update(false);
-  const bolt = cockpit.root.getObjectByName("Cockpit deadbolt");
-  const knob = bolt.getObjectByName("thumbturn");
-  const brass = knob.children[0].material;
-  const display = bolt.getObjectByName("mode window");
-  assert.equal(display.parent,bolt);
-  assert.equal(display.material.name,"Auto");
-  assert.equal(knob.children[0].geometry.parameters.radiusBottom,.094);
-  for (const mesh of bolt.children)
-    if (mesh.isMesh && mesh.material.visible)
-      assert.ok((mesh.geometry.parameters.radiusBottom ?? 0)<=.107);
-  const leaf = cockpit.walls.leaves[2];
-  assert.equal(cockpit.root.getObjectByName("Cockpit pull"),undefined);
-  const turn = Math.PI/6;
-  assert.equal(knob.rotation.y,-turn);
-  click(0,-7.7,.59,["pointermove"]);
-  ui.update(false);
-  assert.ok(brass.emissive.getHex());
-  assert.equal(ui.focusedDoor,door);
-  const outline=bolt.getObjectByName("door selection");
-  assert.ok(outline instanceof T.Box3Helper && outline.visible);
-  assert.equal(outline.material.color.getHex(),0xfff191);
-  assert.ok(outline.box.containsPoint(new T.Vector3(0,.121,0)));
-  assert.ok(outline.box.max.x<.14);
-  armed=true;
-  ui.update(false);
-  assert.ok(outline.visible && outline.parent===bolt);
-  click(0,-7.7,.59);
-  assert.equal(door.mode,"Auto");
-  assert.ok(ui.useFocusedControl());
-  assert.equal(door.mode,"Manual");
-  door.setMode("Auto");
-  armed=false;
-  for (const mode of ["Manual","Auto"]) {
+  // Every door opens and closes with a press, from both views and with either
+  // pointer. The outline stays on the frame while the leaf slides.
+  const rest=()=>walker.doors.step({deck:9,x:0,z:0},0,0,5);
+  const tap=["pointerdown","pointerup","click"];
+  walker.doors.setAuto(false);
+  for(const d of walker.doors.leaves) for(const firstPerson of [true,false]) for(const type of ["mouse","touch"]) {
+    const note=[d.name,firstPerson,type].join();
+    const y=elevation(d.deck), at=firstPerson ? .9 : .45;
+    Object.assign(walker.p,{deck:d.deck,x:d.x-(d.axis==="x"?1:0),z:d.z+(d.axis==="z"?1:0)});
+    aim=firstPerson;
+    if(firstPerson) camera.position.set(walker.p.x,y+1.35,walker.p.z);
+    else {
+      camera.position.set(d.x,y+5,d.z+2);
+      camera.lookAt(d.x,y,d.z);
+    }
+    cockpit.walls.update(walker.doors,firstPerson);
+    ui.update(false);
+    click(d.x,d.z,y+at,["pointermove"]);
+    ui.update(false);
+    assert.equal(ui.focusedDoor,d,note);
+    const outline=cockpit.walls.leaves[walker.doors.leaves.indexOf(d)].panel.parent.getObjectByName("door selection");
+    assert.ok(outline?.visible,note);
+    click(d.x,d.z,y+at,tap,type);
+    rest();
+    assert.equal(d.open,1,note);
+    assert.equal(walker.doors.leaves.filter(o=>o.open).length,1);
+    cockpit.walls.update(walker.doors,firstPerson);
+    ui.update(false);
+    assert.equal(ui.focusedDoor,d,note);
+    click(d.x,d.z,y+at,tap,type);
+    rest();
+    assert.equal(d.open,0,note);
+    // E works on the outlined door, even with the shotgun out.
+    armed=true;
+    ui.update(false);
+    click(d.x,d.z,y+at,tap,"mouse");
+    assert.ok(!d.manualOpen);
     assert.ok(ui.useFocusedControl());
-    ui.update(false);
-    assert.equal(door.mode,mode);
-    assert.equal(display.material.name,mode);
-    assert.equal(walker.doors.leaves[1].mode,"Auto");
+    assert.ok(d.manualOpen);
+    armed=false;
+    d.press();
+    rest();
   }
-  canvas.dispatchEvent(new Event("pointerleave"));
+  // Out of reach, a press says what to do instead of nothing.
+  aim=true;
+  Object.assign(walker.p,{deck:0,x:0,z:-5.7});
+  camera.position.set(0,1.35,-5.7);
+  cockpit.walls.update(walker.doors,true);
   ui.update(false);
-  assert.equal(ui.useFocusedControl(),false);
-  assert.equal(outline.visible,false);
-  assert.equal(brass.emissive.getHex(),0);
-  click(0,-7.7,.59);
-  assert.equal(door.mode,"Manual");
-  ui.update(false);
-  assert.equal(knob.rotation.y,turn);
-  click(.3,-7.5,.45,["pointermove"]);
-  ui.update(false);
-  assert.ok(leaf.finish.emissive.getHex());
-  assert.equal(ui.onDeadbolt,false);
-  click(.3,-7.5,.45);
-  assert.ok(door.manualOpen);
-  click(.3,-7.5,.45);
-  assert.equal(door.manualOpen,false);
-  // Begin at the left stop and trace a clockwise arc to the right stop.
-  function arc(a,events,type="mouse") {
-    click(.12*Math.sin(a),-7.7-.12*Math.cos(a),.59,events,type);
-  }
-  arc(-turn,["pointerdown"]);
-  arc(-turn/2,["pointermove"]);
-  ui.update(false);
-  assert.ok(knob.rotation.y>0 && knob.rotation.y<turn);
-  assert.equal(door.mode,"Manual");
-  arc(turn,["pointermove"]);
-  ui.update(false);
-  assert.equal(display.material.name,"Auto");
-  assert.equal(door.mode,"Manual");
-  arc(turn,["pointercancel"]);
-  ui.update(false);
-  assert.equal(knob.rotation.y,turn);
-  assert.equal(display.material.name,"Manual");
-  for (const type of ["mouse","touch"]) {
-    door.setMode("Manual");
-    ui.update(false);
-    arc(-turn,["pointerdown"],type);
-    arc(-turn/2,["pointermove"],type);
-    arc(turn,["pointermove","pointerup","click"],type);
-    assert.equal(door.mode,"Auto");
-    ui.update(false);
-    assert.equal(knob.rotation.y,-turn);
-  }
-  door.setMode("Manual");
-  arc(-turn,["pointerdown"],"touch");
-  arc(-turn*.8,["pointermove","pointerup"],"touch");
-  assert.equal(door.mode,"Auto");
-  door.setMode("Manual");
-  click(.3,-7.5,.45,["pointermove"]);
-  ui.update(false);
-  assert.equal(ui.focusedDoor,door);
-  assert.ok(ui.useFocusedControl());
-  assert.ok(door.manualOpen);
-  const frame = outline.parent;
-  const fixedBox = outline.box.clone();
-  const worldBox = () => {
-    frame.updateWorldMatrix(true,false);
-    return outline.box.clone().applyMatrix4(frame.matrixWorld);
-  };
-  const closed = worldBox();
-  for (const dt of [.08,1]) {
-    walker.doors.step(walker.p,0,0,dt);
-    cockpit.walls.update(walker.doors,false);
-    ui.update(false);
-    assert.ok(door.open>0);
-    assert.equal(ui.focusedDoor,door);
-    assert.ok(outline.visible && outline.parent===frame);
-    assert.ok(outline.box.equals(fixedBox) && worldBox().equals(closed));
-  }
-  assert.equal(door.open,1);
-  click(.3,-7.5,.45,["pointerdown","pointerup","click"],"touch");
-  walker.doors.step(walker.p,0,0,1);
+  click(0,-7.5,.9);
+  rest();
   assert.equal(door.open,0);
-  assert.equal(door.manualOpen,false);
-  aim = true;
-  camera.position.set(.12,1.35,-8.1);
-  cockpit.walls.update(walker.doors,true);
+  assert.equal(notice.textContent,"Move closer to the door");
+  // An automatic door still answers a press, then shuts itself.
+  walker.doors.setAuto(true);
+  walker.p.z=camera.position.z=-6.5;
   ui.update(false);
-  // Equipped shotgun uses the center reticle even with a free mouse.
-  armed=true;
-  camera.lookAt(0,1.38,-7.683);
-  for (const locked of [true,false]) {
-    captured=locked;
-    ui.update(false);
-    assert.equal(ui.focusedDoor,door);
-    assert.equal(ui.onDeadbolt,true);
-    assert.ok(outline.visible && outline.parent===bolt);
-    assert.ok(brass.emissive.getHex());
-    click(0,-7.683,1.38);
-    assert.equal(ui.twisting,false);
-    assert.equal(door.mode,"Manual");
-    for (const mode of ["Auto","Manual"]) {
-      assert.ok(ui.useFocusedControl());
-      assert.equal(door.mode,mode);
-      ui.update(false);
-    }
-  }
-  canInteract=false;
-  ui.update(false);
-  assert.equal(ui.useFocusedControl(),false);
-  assert.equal(outline.visible,false);
-  assert.equal(brass.emissive.getHex(),0);
-  canInteract=true;
-  camera.lookAt(0,.65,-7.5);
-  ui.update(false);
-  assert.equal(ui.focusedDoor,door);
-  assert.ok(outline.visible && outline.parent===frame);
-  assert.ok(outline.box.max.x-outline.box.min.x>1);
-  click(0,-7.5,.65);
-  assert.equal(door.manualOpen,false);
-  assert.ok(ui.useFocusedControl());
-  assert.equal(door.manualOpen,true);
-  assert.ok(ui.useFocusedControl());
-  assert.equal(door.manualOpen,false);
-  armed=false;
-  captured=true;
-  // Locked-cursor drags use relative motion and suppress the following click.
-  document.pointerLockElement=canvas;
-  click(0,-7.683,1.38,["pointerdown"]);
-  assert.equal(ui.twisting,true);
-  for (let i=0;i<11;i++)
-    canvas.dispatchEvent(Object.assign(new Event("pointermove"),{pointerId:1,movementX:3,movementY:0}));
-  click(0,-7.683,1.38,["pointerup","click"]);
-  assert.equal(ui.twisting,false);
-  assert.equal(door.mode,"Auto");
-  document.pointerLockElement=null;
-  door.setMode("Manual");
-  camera.lookAt(0,.65,-7.5);
-  ui.update(false);
-  assert.ok(leaf.finish.emissive.getHex());
-  const firstPersonBox=worldBox();
-  click(0,-7.5,.65);
-  assert.ok(door.manualOpen);
+  click(0,-7.5,.9);
   walker.doors.step(walker.p,0,0,1);
   assert.equal(door.open,1);
-  cockpit.walls.update(walker.doors,true);
-  ui.update(false);
-  assert.equal(ui.focusedDoor,door);
-  assert.ok(outline.visible && outline.parent===frame && worldBox().equals(firstPersonBox));
-  walker.p.z=-6.8;
-  camera.position.z=-6.8;
-  cockpit.walls.update(walker.doors,true);
-  ui.update(false);
-  camera.lookAt(-.48,.85,-7.39);
-  ui.update(false);
-  assert.equal(ui.focusedDoor,door);
-  assert.ok(leaf.edge.material.emissive.getHex());
-  assert.ok(ui.useFocusedControl());
-  assert.equal(door.manualOpen,false);
-  assert.equal(door.mode,"Manual");
-  click(0,-7.417,1.38);
-  assert.equal(door.mode,"Auto");
-  click(-.48,-7.39,.64);
-  assert.equal(door.mode,"Auto");
-  assert.equal(door.manualOpen,false);
-  for (const d of walker.doors.leaves) {
-    const dx = d.axis==="x" ? -.7 : 0;
-    const dz = d.axis==="z" ? .7 : 0;
-    Object.assign(walker.p,{deck:d.deck,x:d.x+dx,z:d.z+dz});
-    camera.position.set(walker.p.x,elevation(d.deck)+1.35,walker.p.z);
-    ui.update(false);
-    const x = d.x+(dx ? -.083 : 0);
-    const z = d.z+(dz ? .083 : 0);
-    click(x,z,elevation(d.deck)+1.38);
-    assert.equal(d.mode,"Manual",d.name);
-    d.setMode("Manual");
-    d.toggleManual();
-    walker.doors.step(walker.p,0,0,1);
-
-    for (const firstPerson of [true,false]) {
-      aim=firstPerson;
-      cockpit.walls.update(walker.doors,firstPerson);
-      if (firstPerson) {
-        camera.lookAt(d.x,elevation(d.deck)+.9,d.z);
-      } else {
-        camera.position.set(d.x,elevation(d.deck)+5,d.z+2);
-        camera.lookAt(d.x,elevation(d.deck),d.z);
-        ui.update(false);
-        click(d.x,d.z,elevation(d.deck)+.45,["pointermove"]);
-      }
-      ui.update(false);
-      armed=true;
-      ui.update(false);
-      assert.ok(outline.visible && outline.parent.name===d.name+" doorway");
-      assert.ok(outline.box.equals(fixedBox));
-      assert.equal(ui.focusedDoor?.name,d.name);
-      assert.equal(ui.onDeadbolt,false);
-      assert.ok(ui.useFocusedControl());
-      assert.equal(d.manualOpen,false,d.name);
-      armed=false;
-      d.toggleManual();
-    }
-    d.setMode("Auto");
-    walker.doors.step(walker.p,0,0,1);
-    cockpit.walls.update(walker.doors,true);
-    aim=true;
-  }
+  rest();
+  assert.equal(door.open,0);
   walker.p.deck=0;
   aim=false;
   camera.position.set(-1.5,5.081,-6.3035);
@@ -437,10 +257,6 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   Object.assign(walker.p,{x:-3,z:-8.2});
   cockpit.walls.update(walker.doors,false);
   ui.update(false);
-  click(0,-7.7,.59);
-  assert.equal(door.mode,"Auto");
-  click(-1.115);
-  assert.equal(door.mode,"Auto");
   click(-3.34,-9.017);
   assert.equal(ui.view.headlights,"On");
   armed=true;
@@ -566,7 +382,7 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
     if (mesh.geometry?.parameters?.width===.211 && mesh.geometry.parameters.height===.067)
       legends.push(mesh);
   });
-  assert.equal(legends.length,8);
+  assert.equal(legends.length,9);
   for (const face of legends) {
     const x=Math.round(face.getWorldPosition(new T.Vector3()).x);
     for (const eye of [new T.Vector3(x,1.24,-8.02),new T.Vector3(-1.5,5.081,-6.3035)]) {
@@ -590,18 +406,26 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   walker.p.x=-1;
   const doors=walker.doors.leaves;
   const allManualClosed=()=>doors.every(d=>d.mode==="Manual" && !d.manualOpen);
-  door.setMode("Manual");
-  door.toggleManual();
+  // One rocker turns automatic doors off and on.
+  click(-1.05);
+  assert.equal(walker.doors.auto,false);
+  assert.equal(notice.textContent,"Auto doors off · Press a door to open or close it");
+  assert.ok(allManualClosed());
+  assert.equal(cockpit.survivor.status().auto,false);
+  click(-1.05);
+  assert.ok(walker.doors.auto && doors.every(d=>d.mode==="Auto"));
+  walker.doors.setAuto(false);
+  door.press();
   door.open=1;
   click(-.76);
   assert.ok(allManualClosed());
-  assert.equal(cockpit.survivor.status().manual,doors.length);
+  assert.equal(walker.doors.auto,false);
   assert.ok(cockpit.survivor.status().open>0);
-  door.toggleManual();
+  door.press();
   assert.ok(door.manualOpen);
   click(-.76);
   assert.ok(allManualClosed());
-  walker.doors.setAll("Auto");
+  walker.doors.setAuto(true);
   aim = true;
   for (const unit of cockpit.overhead.children) unit.rotation.x=.15;
   camera.position.set(-1,1.35,-8.2);
@@ -611,7 +435,7 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   assert.ok(ui.useFocusedControl());
   assert.ok(allManualClosed());
   armed=false;
-  walker.doors.setAll("Auto");
+  walker.doors.setAuto(true);
   aim = false;
   walker.p.x=-1.45;
   ui.use("seat");
