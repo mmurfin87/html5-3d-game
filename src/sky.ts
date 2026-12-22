@@ -29,6 +29,7 @@ function cloudLattice() {
   return texture;
 }
 
+const glowRadius = 6.5;
 export function atmosphere(scene: T.Scene, mapped=false, flares?: Flares) {
   const bursts = Array.from({length:4},()=>new T.Vector4());
   const fog = new T.Fog(0xe7c79f, 20, 135);
@@ -111,9 +112,10 @@ export function atmosphere(scene: T.Scene, mapped=false, flares?: Flares) {
     sky=mix(sky,horizon,veil);
     sky=mix(groundHaze,sky,smoothstep(-.025,.035,d.y));
     sky+=vec3(.29,.37,.52)*flash;
-    // Shell bursts light the whole sky, brightest behind the explosion.
+    // Shell bursts light only the patch of sky around them. The length of each
+    // direction sets how sharply its glow falls off.
     float dark=1.;
-    for(int i=0;i<4;i++) dark*=1.-bursts[i].w*(.35+.65*exp(6.*(dot(d,bursts[i].xyz)-1.)));
+    for(int i=0;i<4;i++) dark*=1.-bursts[i].w*exp(dot(d,bursts[i].xyz)-length(bursts[i].xyz));
     // Filter out daylight blue first, which would turn the glow pink.
     sky=sky*mix(vec3(1.,.72,.3),vec3(1.),dark)+vec3(.92,.36,.055)*(1.-dark);
     gl_FragColor=vec4(sky,1.);
@@ -179,12 +181,15 @@ export function atmosphere(scene: T.Scene, mapped=false, flares?: Flares) {
       const power = reduced.matches ? 0 : .12+.88*murk;
       toRoad.copy(roadRotation).invert();
       flares.bursts.forEach((b,i)=>{
-        burst.subVectors(b.p,camera.position).normalize().applyQuaternion(toRoad);
+        burst.subVectors(b.p,camera.position);
+        // The lit patch has a fixed size, so distant bursts look smaller.
+        const falloff = Math.max(10,burst.lengthSq()/glowRadius**2);
+        burst.normalize().multiplyScalar(falloff).applyQuaternion(toRoad);
         bursts[i].set(burst.x,burst.y,burst.z,b.power*power);
       });
       const glow = flares.glow*power;
-      ambient.color.lerp(amber,.6*glow);
-      ambient.intensity += .8*glow;
+      ambient.color.lerp(amber,.2*glow);
+      ambient.intensity += .25*glow;
     }
     return light;
   };

@@ -107,7 +107,7 @@ The forward machine gun sits on the front patio rail. Walk right out of the cab 
 
 The two twin turrets are at the front corners of Habitat, forward of the solar wings. Walk to either corner and press **E** to enter.
 
-The **roof gangway** has a quad AA machine gun midway along the walkway and a twin flak cannon at the bow. Press **E** to mount, aim with the mouse, touch drag or WASD, and hold **Space** or **Fire**. Both turn a full circle and point up to the zenith. Lead targets with the quad’s slightly scattered tracers. Flak shells explode near Crows and eagles or at maximum range. In darkness, fog or a storm, every flak and grenade explosion lights the sky amber for about a second, so birds stand out as silhouettes. Release the trigger to cool the barrels.
+The **roof gangway** has a quad AA machine gun midway along the walkway and a twin flak cannon at the bow. Press **E** to mount, aim with the mouse, touch drag or WASD, and hold **Space** or **Fire**. Both turn a full circle and point up to the zenith. Lead targets with the quad’s slightly scattered tracers. Flak shells explode near Crows and eagles or at maximum range. In darkness, fog or a storm, every flak and grenade explosion lights a patch of sky around it amber for about a second, so nearby birds stand out as silhouettes. Release the trigger to cool the barrels.
 
 The birds that wander overhead are **Crows**. Wild Crows never attack, even when shot at. Mutant eagles command Crows of their own. Each eagle stands off, high and distant, and calls in a group of 5–8 Crows once nobody has fired at it for a few seconds. When they have joined it, it circles high overhead and sends them to dive at exposed players, including roof gunners.
 
