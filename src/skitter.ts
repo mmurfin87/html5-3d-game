@@ -22,7 +22,7 @@ export type Search = {
   goal?: Panel; scouting?: boolean; checked: Set<string>;
   entering?: boolean; leaving?: boolean;
 };
-// Someone guarded is out of reach for now, as when seated or at a gun.
+// Someone guarded is out of reach for now, as when driving or on the stairs.
 export type DeckTarget = Point & {deck?: number; guarded?: boolean; spine?: number};
 export type WallPoint = Point & { y: number; yaw: number; tilt: number; turn: number };
 export const roofSlope = 1.36 / 4.5;

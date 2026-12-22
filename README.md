@@ -114,11 +114,13 @@ The two twin turrets are at the front corners of Habitat, forward of the solar w
 
 The **roof gangway** has a quad AA machine gun midway along the walkway and a twin flak cannon at the bow. Press **E** to mount, aim with the mouse, touch drag or WASD, and hold **Space** or **Fire**. Both turn a full circle and point up to the zenith. Lead targets with the quad’s slightly scattered tracers. Flak shells explode near Crows and eagles or at maximum range. In darkness, fog or a storm, every flak and grenade explosion lights a patch of sky around it amber for about a second, so nearby birds stand out as silhouettes. Release the trigger to cool the barrels.
 
-The birds that wander overhead are **Crows**. Wild Crows never attack, even when shot at. Mutant eagles command Crows of their own. Each eagle stands off, high and distant, and calls in a group of 5–8 Crows once nobody has fired at it for a few seconds. When they have joined it, it circles high overhead and sends them to mob anyone in the open, including roof gunners. They go for you first.
+**A gun is no shelter.** Zombies, Skitters and Crows attack you and the crew at a gun just as they do anywhere else, and eagles do at any gun in the open. Only the two Habitat turrets are safe from birds, and only Skitters can climb that high. Blows and pecks land while you keep firing. Anything that grabs a gunner drags them off the gun, and you have to break free before you can take it again.
+
+The birds that wander overhead are **Crows**. Wild Crows never attack, even when shot at. Mutant eagles command Crows of their own. Each eagle stands off, high and distant, and calls in a group of 5–8 Crows once nobody has fired at it for a few seconds. When they have joined it, it circles high overhead and sends them to mob anyone in the open, including gunners. They go for you first.
 
 An eagle attacks only once all of its own Crows are dead. It swoops at whoever is nearest in the open, you, the crew or an animal, and latches on with its talons. It aims at one spot, so a quick sidestep makes it miss.
 
-- **You** are too heavy to carry off. It holds on and pecks until you press **E** or tap 8 times within 4 seconds, someone pulls it off, or it is shot. It plucks you from an open roof gun, too.
+- **You** are too heavy to carry off. It holds on and pecks until you press **E** or tap 8 times within 4 seconds, someone pulls it off, or it is shot. It plucks you off any gun in the open, too.
 - **Crew** have about three and a half seconds before it lifts them. Confident, rested and healthy people are more likely to wriggle free.
 - **Animals** have about one second.
 
@@ -154,7 +156,7 @@ A crushed torso forces a crawl.
 
 **Sprinting zombies do not climb, they hurl themselves.** They leap onto the heap from over three units away, scramble up it and fling themselves over the rail one after another. A sprinting pack can put its first zombie aboard within about four seconds of starting, and all but a few follow. Some leaps fall short. Shooting into a heap without killing can set the whole thing off.
 
-**A zombie with all its limbs picks up one with none** if it sees it within 9 units and has nobody right in front of it. It carries the body overhead, even at a sprint, and swings it as a club. A blow knocks you back a step, and wounds crew and animals. Shoot off one of its limbs, or kill either of them, and it drops the body.
+**A zombie with all its limbs picks up one with none** if it sees it within 9 units and has nobody right in front of it. It carries the body overhead, even at a sprint, and swings it as a club. A blow knocks you back a step, or jars you at a gun, and wounds crew and animals. Shoot off one of its limbs, or kill either of them, and it drops the body.
 
 **Zombies grab you too**, on the road or aboard. One that gets within reach takes hold of your head and bites. Press **E** or tap 8 times within 4 seconds to throw it off, just as with a Skitter. Bites do not harm you.
 

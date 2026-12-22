@@ -904,7 +904,7 @@ function step(dt: number) {
     motion.elements[12]*=travelScale;
     motion.elements[14]*=travelScale;
   }
-  const exposed = walker.exposed && !cabUI.seated && (!guns.active || guns.active.weapon.aa) && !struggle.active;
+  const exposed = walker.exposed && !cabUI.seated && !struggle.active;
   const vortex = {funnel:weather.local.funnel,distance:journey.distance};
   const strike = skyBirds.step(dt,[
     ...(exposed ? [{victim:player, kind:"player" as const, feet:new T.Vector3(player.x,elevation(walker.height),player.z),
@@ -913,11 +913,7 @@ function step(dt: number) {
   ],motion,vortex);
   const heldBefore = struggle.active;
   const captured = skyBirds.eagles.live.find(e=>e.clutching && e.catch!.kind==="player" && e!==struggle.attacker);
-  if (captured) {
-    // It plucks a gunner from an open mount.
-    guns.leave();
-    struggle.seize(captured);
-  }
+  if (captured) struggle.seize(captured);
   scratched = Math.max(0,scratched-dt);
   if (strike==="call") {
     mixer?.hit(1380,.085,.7,false,0,0,.07);
@@ -933,9 +929,9 @@ function step(dt: number) {
     for (const delay of [0,.034,.072]) mixer?.hit(1890,.32*loud,.26,true,delay);
   }
   talons.style.opacity=String(Math.min(1,scratched*2.5));
-  // Seated, on stairs, at a gun or in a menu, there is nobody to pounce on.
+  // In the driver's seat, on stairs or in a menu, there is nobody to pounce on. A gun is no shelter.
   const catchable = Number.isInteger(player.deck) && !walker.route &&
-    !guns.active && !cabUI.seated && !document.querySelector("dialog[open]");
+    !cabUI.seated && !document.querySelector("dialog[open]");
   const quarry = {...player,guarded:!catchable || struggle.active || struggle.cooldown>0};
   // Zombies move in truck coordinates and the scenery is registered on the map.
   toRoad.copy(roadFrame(journey,beatty).view).invert();
@@ -956,6 +952,8 @@ function step(dt: number) {
     overview || walkingLook() || guns.active || walker.side ? Infinity : Math.floor(walker.height),
     crew.prey, obstructed);
   struggle.step(dt,zombies.voices,catchable,player,walker.doors);
+  // Whatever has caught a gunner drags them off the gun.
+  if (struggle.active && guns.active) guns.leave();
   pummelled = Math.max(0,pummelled-dt*2);
   for (const {attacker,victim} of zombies.blows) {
     const range = Math.hypot(attacker.x-player.x,attacker.z-player.z);
@@ -965,8 +963,9 @@ function step(dt: number) {
       mixer?.hit(victim ? 520 : 1100,.6*loud,.16,true,.01);
     }
     if (victim!=="player" || !catchable || struggle.active) continue;
-    // Knocked back a step by the blow.
     pummelled = 1;
+    // Knocked back a step by the blow, unless there is a gun to hold on to.
+    if (guns.active) continue;
     const push = .5/Math.max(.1,range);
     move(player,(player.x-attacker.x)*push,(player.z-attacker.z)*push,structure.plan,walker.doors);
   }
@@ -1274,7 +1273,7 @@ function render() {
       camera.lookAt(0,aerial?0:1,aerial?-85*horizontalScale:-54);
     }
   }
-  guns.render(camera, overview);
+  guns.render(camera, overview || struggle.active);
   arsenal.render();
   // Leave room for both screens on tall portrait viewports.
   const seatedFov=Math.max(64,2*T.MathUtils.radToDeg(Math.atan(.59/camera.aspect)));

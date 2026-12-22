@@ -496,11 +496,11 @@ export function mounts(
       });
     }
   }
-  function render(camera: T.Camera, overview: boolean) {
+  function render(camera: T.Camera, busy: boolean) {
     for (const s of stations)
       s.root.visible = factoryBody(walker.structure.plan) && levels[Math.floor(s.site.deck)].visible;
     const station = nearby();
-    enter.hidden = !!active || overview || !station;
+    enter.hidden = !!active || busy || !station;
     if (station)
       enter.textContent = station.weapon.aa==="quad" ? "E · Quad AA machine gun" :
         station.weapon.aa==="flak" ? "E · Twin flak cannon" : station.weapon.twin
