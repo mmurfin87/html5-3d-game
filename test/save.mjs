@@ -417,6 +417,19 @@ test("breaker latches and priorities persist, migrate and reject impossible faul
   assert.equal(legacy.trips.radio, "");
 });
 
+test("saves from before the camera breaker load with it closed", () => {
+  const save = snapshot(), j = save.journey;
+  j.trips.cameras = "surge";
+  assert.equal(decode(JSON.stringify(save)).journey.trips.cameras, "surge");
+  delete j.trips.cameras;
+  delete j.circuits.cameras;
+  j.trips.radio = "surge";
+  const loaded = decode(JSON.stringify(save)).journey;
+  assert.equal(loaded.trips.cameras, "");
+  assert.equal(loaded.trips.radio, "surge");
+  assert.equal(loaded.circuits.cameras, true);
+});
+
 test("map destination is validated and survives a journey save",()=>{
   const save=snapshot();
   save.map.destination=roads[10].key;

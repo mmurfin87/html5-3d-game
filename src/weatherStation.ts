@@ -170,8 +170,8 @@ export function weatherStation(roof:T.Group, barometer:T.Group, texture:T.Canvas
   }
   for(const [id,x,z,h] of [["weather.scanner",.46,-5,1.74],["weather.sensors",-.46,-3,1.6]] as const){
     roof.add(powerBoard(id,x,z));
-    box(roof,x,h/2,z,.055,h,.055,steel);
-    box(roof,x,h-.08,z,.09,.14,.09,gold);
+    box(roof,x,h/2,z,.055,h,.055,steel).name=id+".mast";
+    box(roof,x,h-.08,z,.09,.14,.09,gold).name=id+".mast";
   }
   const scanner=mount("scanner",.46,1.79,-5);
   box(scanner,0,0,0,.92,.16,.14,ivory);

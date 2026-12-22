@@ -17,7 +17,7 @@ export const systems = [
     main: "Main bus", traction: "Traction motors", dome:"Cab lamp",
   }, equipment: { battery: "Battery management", dash: "Dashboard", nav: "Navigation", steps: "Front steps" } },
   { origin: "Survivor", location: "Starboard rack", circuits: {
-    solar: "Solar charging", actuator: "Wing motors", radar: "Weather radar", weather: "Weather instruments", radio: "Radio & cameras", hvac: "Climate plant", lamps:"Habitat lighting",
+    solar: "Solar charging", actuator: "Wing motors", radar: "Weather radar", weather: "Weather instruments", radio: "Radio", cameras: "Camera system", hvac: "Climate plant", lamps:"Habitat lighting",
   }, equipment: { wings: "Solar wing controls", habitat: "Habitat", greenhouse: "Greenhouse" } },
 ] as const;
 
@@ -54,7 +54,7 @@ export const deviceKW: Record<Device, number> = {
 };
 
 export function feed(id: Device) {
-  return id === "radio" || id === "cameraLeft" || id === "cameraRight" ? "radio" : id === "scanner" ? "radar" : "weather";
+  return id === "radio" ? "radio" : id === "cameraLeft" || id === "cameraRight" ? "cameras" : id === "scanner" ? "radar" : "weather";
 }
 
 export function auxiliaryAvailable(main:boolean,stored:number,reserve:boolean){
@@ -63,20 +63,20 @@ export function auxiliaryAvailable(main:boolean,stored:number,reserve:boolean){
 
 export function balance(circuits: Record<string, boolean>, healthy: Record<Device, boolean>,
   stored: number, solar: number, traction: number, motorKW: number, reserve: boolean, hvac=0, dome=0, lamps=0) {
-  const requested = { traction, hvac, dome, lamps, radar: 0, weather: 0, radio: 0, actuator: motorKW };
+  const requested = { traction, hvac, dome, lamps, radar: 0, weather: 0, radio: 0, cameras: 0, actuator: motorKW };
   for (const id of devices) if (healthy[id]) requested[feed(id)] += deviceKW[id];
   const delivered = { ...requested };
-  for (const id of ["traction", "radar", "weather", "radio", "hvac", "dome", "lamps", "actuator"] as const)
+  for (const id of ["traction", "radar", "weather", "radio", "cameras", "hvac", "dome", "lamps", "actuator"] as const)
     if (!circuits[id]) delivered[id] = 0;
   // Reserve the last 0.5 kWh for propulsion and wing travel.
-  const demand = delivered.traction + delivered.radar + delivered.weather + delivered.radio + delivered.actuator + delivered.hvac + delivered.dome + delivered.lamps;
+  const demand = delivered.traction + delivered.radar + delivered.weather + delivered.radio + delivered.cameras + delivered.actuator + delivered.hvac + delivered.dome + delivered.lamps;
   const auxiliary = auxiliaryAvailable(circuits.main,stored,reserve);
   const powered = circuits.main && (stored > 0 || solar >= (auxiliary ? demand : delivered.traction + delivered.actuator));
-  if (!auxiliary) delivered.dome = delivered.lamps = delivered.hvac = delivered.radar = delivered.weather = delivered.radio = 0;
+  if (!auxiliary) delivered.dome = delivered.lamps = delivered.hvac = delivered.radar = delivered.weather = delivered.radio = delivered.cameras = 0;
   if (!powered) {
-    delivered.traction = delivered.dome = delivered.lamps = delivered.hvac = delivered.radar = delivered.weather = delivered.radio = delivered.actuator = 0;
+    delivered.traction = delivered.dome = delivered.lamps = delivered.hvac = delivered.radar = delivered.weather = delivered.radio = delivered.cameras = delivered.actuator = 0;
   }
-  const load = delivered.traction + delivered.radar + delivered.weather + delivered.radio + delivered.actuator + delivered.hvac + delivered.dome + delivered.lamps;
+  const load = delivered.traction + delivered.radar + delivered.weather + delivered.radio + delivered.cameras + delivered.actuator + delivered.hvac + delivered.dome + delivered.lamps;
   const net = solar - load;
   const battery = stored >= capacityKWh && net > 0 ? 0 : net;
   return { requested, delivered, load, solar, powered, auxiliary, battery,

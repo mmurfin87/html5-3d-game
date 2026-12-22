@@ -553,8 +553,12 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   j.lightning("Radio mast");
   ui.update(false);
   assert.equal(radioLight.material.color.getHex(),0);
-  for(const r of monitor.receivers)
-    assert.equal(r.monitor.getObjectByName("indicator").material.color.getHex(),0);
+  const monitorLights=()=>monitor.receivers.map(r=>r.monitor.getObjectByName("indicator").material.color.getHex());
+  assert.ok(monitorLights().every(Boolean));
+  j.lightning("PTZ camera");
+  ui.update(false);
+  assert.deepEqual(monitorLights(),[0,0]);
+  j.resetBreaker("cameras");
   j.resetBreaker("radio");
   ui.update(false);
   assert.equal(radioLight.material.color.getHex(),0xffa359);

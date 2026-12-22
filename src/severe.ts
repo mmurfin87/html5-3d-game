@@ -53,7 +53,12 @@ export function discharge(c: Cell, time: number, road: number, extension: number
     const side = x<0 ? -1 : 1;
     const panel = extension>.05 && Math.abs(x)>7;
     y = road + Math.max(-8,Math.min(8,y-road));
-    if (Math.abs(x) <= 7 && Math.abs(y-road) >= 2) {
+    if (Math.abs(x) <= 7 && Math.abs(y-road) < 2) {
+      target = "PTZ camera";
+      x = -.46*1.8;
+      y = road-1.8;
+      altitude = (4.4 + 7.13 + 2.65)*1.8;
+    } else if (Math.abs(x) <= 7) {
       const aft = y < road;
       const radar = !aft && x >= 0;
       target = aft ? "Radio mast" : radar ? "Radar mast" : "Weather mast";

@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {Weather} from "../src/weather.ts";
+import {solar} from "../src/solar.ts";
+import {deck} from "../src/model.ts";
+import {weatherStation} from "../src/weatherStation.ts";
+import {Journey} from "../src/power.ts";
 import {roofCamera} from "../src/roofCamera.ts";
 import {project} from "../src/weatherProjection.ts";
 import {Raycaster,Vector3,Scene,Group,Mesh,BoxGeometry} from "three";
@@ -106,4 +110,53 @@ test("a visible PTZ intercepts the strike above the ship and hidden decks are ig
   assert.equal(group.strikeTarget(picker,ship).name,"Homeship");
   picker.ray.origin.set(3,12,-9);
   assert.equal(group.strikeTarget(picker,ship).name,"Patio");
+});
+
+test("bolts aimed at gangway equipment and each solar section trip its own breaker",t=>{
+  const canvas=()=>({getContext:()=>new Proxy({},{get:(o,k)=>o[k]??(()=>({addColorStop(){}}))}),style:{},dataset:{}});
+  const node=()=>({...canvas(),setAttribute(){},append(){},prepend(){},querySelector:canvas,classList:{toggle(){}}});
+  globalThis.document={createElement:node,getElementById:node,querySelector:node};
+  t.after(()=>{delete globalThis.document;});
+  const group=horde(new Scene(),structure,[]), ship=new Group(), journey=new Journey(structure);
+  const roof=deck(3,structure.plan), arrays=solar();
+  ship.add(roof,arrays.root);
+  roofCamera(roof,structure);
+  const barometer=new Group(), face=new Mesh();
+  face.name="weather.display";
+  barometer.add(face);
+  weatherStation(roof,barometer,{},new Weather(),journey);
+  arrays.update(1);
+  ship.updateMatrixWorld(true);
+  const strike=(x,z)=>{
+    const name=group.strikeTarget(new Raycaster(new Vector3(x,20,z),new Vector3(0,-1,0)),ship).name;
+    journey.lightning(name);
+    const tripped=Object.keys(journey.trips).filter(id=>journey.trips[id]);
+    for(const id of tripped)journey.resetBreaker(id);
+    return tripped;
+  };
+  assert.deepEqual(strike(.8,-5),["radar"]);
+  assert.deepEqual(strike(-.46,-3),["weather"]);
+  assert.deepEqual(strike(.46,6),["radio"]);
+  assert.deepEqual(strike(-.46,1),["cameras"]);
+  assert.deepEqual(strike(0,3),[]);
+  for(const [side,name] of [[-1,"port"],[1,"starboard"]])
+    for(let i=0;i<4;i++)
+      assert.deepEqual(strike(side*(4.72+1.2+i*2.21),2),["solar."+name+".pv."+(i+1)]);
+});
+
+test("the PTZ holds still and goes dark without power",()=>{
+  const roof=new Group(), ptz=roofCamera(roof,structure);
+  const pan=ptz.mast.children[0], lamp=roof.getObjectByName("Roof PTZ lamp").material.color;
+  ptz.adjust(1,0,0);
+  const angle=pan.rotation.y, lit=lamp.getHex();
+  assert.ok(angle);
+  ptz.setPower(false);
+  ptz.adjust(1,0,0);
+  ptz.point({title:"",center:new Vector3(50,0,20),radius:1});
+  assert.equal(pan.rotation.y,angle);
+  assert.notEqual(lamp.getHex(),lit);
+  ptz.setPower(true);
+  ptz.adjust(1,0,0);
+  assert.notEqual(pan.rotation.y,angle);
+  assert.equal(lamp.getHex(),lit);
 });

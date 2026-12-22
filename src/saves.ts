@@ -322,6 +322,9 @@ export function decode(raw: string): Save {
     Object.assign(j.circuits,{dome:true,lamps:true});
     Object.assign(j.trips,{dome:"",lamps:""});
   }
+  // The cameras once shared the radio breaker.
+  if (j?.circuits && typeof j.circuits==="object" && !Object.hasOwn(j.circuits,"cameras")) j.circuits.cameras=true;
+  if (j?.trips && typeof j.trips==="object" && !Object.hasOwn(j.trips,"cameras")) j.trips.cameras="";
   fields(j.lights,defaults.lights);
   const {cab,bunks}=j.lights;
   check(["White","Red","Off"].includes(cab) && Array.isArray(bunks) && bunks.length<=135 &&
