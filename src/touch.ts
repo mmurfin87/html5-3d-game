@@ -5,6 +5,11 @@ export const touchLayout = () => !!query?.matches;
 // Keyboard hints prefix their labels, as in "E · Sit".
 export const withoutKey = (label: string) => label.replace(/^[A-Z] · /, "");
 
+// A finger rolls several pixels between landing and lifting. Anything shorter is
+// still a tap on whatever it first touched.
+export const tapSlop = 12;
+const tapTime = 500;
+
 const deadzone = .16, snap = Math.tan(13*Math.PI/180);
 
 export type Push = {
@@ -39,10 +44,14 @@ export function drive(p: Readonly<Push>) {
 
 // The ring rests in the corner and moves under the thumb wherever it lands in
 // the surrounding zone. It follows a thumb that slides well past its edge.
-export function thumbstick(zone: HTMLElement, changed: (push: Readonly<Push>) => void) {
+// The zone can cover a control in the scene. begin finds one under the finger and
+// returns its action, which runs if the touch turns out to be a quick tap.
+export function thumbstick(zone: HTMLElement, changed: (push: Readonly<Push>) => void,
+  begin?: (e: PointerEvent) => (() => void) | undefined) {
   const ring = zone.querySelector<HTMLElement>(".ring")!;
   const knob = zone.querySelector<HTMLElement>(".knob")!;
   let id: number | undefined, value: Readonly<Push> = rest, x = 0, y = 0;
+  let tap: {x: number; y: number; at: number; run: () => void} | undefined;
   function set(next: Readonly<Push>) {
     value = next;
     zone.classList.toggle("running",next.run);
@@ -51,7 +60,7 @@ export function thumbstick(zone: HTMLElement, changed: (push: Readonly<Push>) =>
   function cancel() {
     if (id === undefined) return;
     const held = id;
-    id = undefined;
+    id = tap = undefined;
     if (zone.hasPointerCapture(held)) zone.releasePointerCapture(held);
     zone.classList.remove("held");
     ring.style.translate = knob.style.translate = "";
@@ -79,14 +88,28 @@ export function thumbstick(zone: HTMLElement, changed: (push: Readonly<Push>) =>
     if (id !== undefined || e.button !== 0) return;
     const bounds = zone.getBoundingClientRect(), scale = bounds.width/zone.offsetWidth || 1;
     id = e.pointerId;
+    const run = begin?.(e);
+    tap = run && {x:e.clientX,y:e.clientY,at:e.timeStamp,run};
     zone.setPointerCapture(id);
     zone.classList.add("held");
     x = (e.clientX-bounds.left)/scale;
     y = (e.clientY-bounds.top)/scale;
     move(e);
   };
-  zone.onpointermove = e => { if (e.pointerId === id) move(e); };
-  zone.onpointerup = zone.onpointercancel = zone.onlostpointercapture = e => {
+  zone.onpointermove = e => {
+    if (e.pointerId !== id) return;
+    if (tap && Math.hypot(e.clientX-tap.x,e.clientY-tap.y) >= tapSlop) tap = undefined;
+    move(e);
+  };
+  zone.onpointerup = e => {
+    if (e.pointerId !== id) return;
+    const pressed = tap && e.timeStamp-tap.at < tapTime ? tap.run : undefined;
+    cancel();
+    pressed?.();
+  };
+  // Keep the browser's follow-up click off a panel the tap has just opened.
+  zone.addEventListener("touchend",e => e.preventDefault(),{passive:false});
+  zone.onpointercancel = zone.onlostpointercapture = e => {
     if (e.pointerId === id) cancel();
   };
   zone.oncontextmenu = e => e.preventDefault();

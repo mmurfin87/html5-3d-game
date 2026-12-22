@@ -136,7 +136,11 @@ export class Journey {
     return this.stepsRequestedUp && this.stairLift === 1;
   }
   get canToggleSteps() {
-    return !this.speed && !this.autopilot && !this.throttle;
+    return !this.speed && !this.throttle && (!this.autopilot || this.pilotWaiting);
+  }
+  // Engaged, but holding still until the front steps are up.
+  get pilotWaiting() {
+    return this.autopilot && !this.stepsUp;
   }
   toggleSteps() {
     if (this.canToggleSteps) this.stepsRequestedUp = !this.stepsRequestedUp;
@@ -189,7 +193,7 @@ export class Journey {
       this.#accelerationKW = 0;
     }
     if (control === "solar") this.requested = !this.requested;
-    if (control === "nav" && this.driveOnline && this.stepsUp) {
+    if (control === "nav" && this.driveOnline) {
       if(this.arrived) {
         this.destinationRoad=-1;
         this.arrived=false;
@@ -238,8 +242,13 @@ export class Journey {
       this.hour -= 24;
       this.day++;
     }
-    if (!this.driveOnline || !this.charge || !this.stepsUp) this.command("stop");
-    const target = this.autopilot
+    if (!this.driveOnline || !this.charge) this.command("stop");
+    else if (!this.stepsUp) {
+      const engaged = this.autopilot;
+      this.command("stop");
+      this.autopilot = engaged;
+    }
+    const target = this.pilotWaiting ? 0 : this.autopilot
       ? Math.min(routeLimit,Math.max(0.5, Math.min(5, this.cruise)))
       : this.throttle * 5;
     const braking =

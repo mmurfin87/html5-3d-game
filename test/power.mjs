@@ -14,11 +14,38 @@ function readyTruck() {
   run(j, 1);
   return j;
 }
-test("drive inputs cannot move the truck or queue a start until steps are up", () => {
+test("an engaged pilot waits for the steps, then drives off", () => {
+  const j = new Journey();
+  j.command("nav");
+  run(j, 1);
+  assert.ok(j.autopilot && j.pilotWaiting);
+  assert.equal(j.odometer, 0);
+  assert.ok(j.canToggleSteps);
+  j.toggleSteps();
+  run(j, .25);
+  assert.ok(j.pilotWaiting);
+  assert.equal(j.odometer, 0);
+  run(j, 2);
+  assert.ok(j.autopilot && !j.pilotWaiting && j.speed > 0);
+  assert.ok(!j.canToggleSteps);
+});
+test("a waiting pilot can be stopped, switched off or lose power", () => {
+  for (const cancel of [j => j.command("stop"), j => j.command("nav"),
+    j => j.toggleBreaker("traction"), j => j.toggleBreaker("main")]) {
+    const j = new Journey();
+    j.command("nav");
+    run(j, .5);
+    cancel(j);
+    run(j, .1);
+    assert.equal(j.autopilot, false);
+    j.toggleSteps();
+    run(j, 2);
+    assert.equal(j.odometer, 0);
+  }
+});
+test("drive inputs cannot move the truck until steps are up", () => {
   const j = new Journey();
   function tryDrive() {
-    j.command("nav");
-    assert.equal(j.autopilot, false);
     for (const value of [1, -1]) {
       j.manual(value);
       assert.equal(j.throttle, 0);

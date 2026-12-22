@@ -729,13 +729,17 @@
         font:700 clamp(15px,2vw,21px)/1.35 system-ui;
       }
       #animalFight::before {content:"⚡ SCUFFLE";display:block;color:#ffd074;font-size:.8em;letter-spacing:.14em}
-      #petNotice, #crewNotice {
+      #petNotice, #crewNotice, #controlNotice {
         position:fixed;z-index:11;bottom:18%;left:50%;transform:translateX(-50%);
         pointer-events:none;font:600 14px system-ui;color:#fff4cf;background:#10272df5;
         padding:8px 16px;border-radius:18px;text-align:center;
       }
       /* Keep a call for help readable when a dog barks at the same moment. */
       #crewNotice:not([hidden]) ~ #petNotice {bottom:calc(18% + 48px)}
+      #controlNotice {bottom:calc(18% + 96px)}
+      /* An engaged control and the one it needs first */
+      button.waiting {animation:waiting .7s steps(1) infinite}
+      @keyframes waiting {50% {color:#ffca70;border-color:#ffca70;box-shadow:inset 0 0 0 2px #ffca70}}
       /* Spoken lines sit below the notices, like subtitles. */
       #crewSpeech {
         position:fixed;z-index:11;bottom:calc(18% - 40px);left:50%;transform:translateX(-50%);width:max-content;max-width:86vw;
@@ -986,8 +990,9 @@
         #controls #action {left:50%;right:auto;bottom:auto;top:92px;transform:translateX(-50%);padding:6px 10px}
         #animalFight {top:calc(env(safe-area-inset-top,0px) + 92px);padding:4px 14px;font-size:13px;border-width:1px}
         #animalFight::before {display:none}
-        #petNotice,#crewNotice {bottom:auto;top:calc(env(safe-area-inset-top,0px) + 128px);padding:6px 14px;font-size:13px;max-width:80vw}
+        #petNotice,#crewNotice,#controlNotice {bottom:auto;top:calc(env(safe-area-inset-top,0px) + 128px);padding:6px 14px;font-size:13px;max-width:80vw}
         #crewNotice:not([hidden]) ~ #petNotice {bottom:auto;top:calc(env(safe-area-inset-top,0px) + 166px)}
+        #controlNotice {top:calc(env(safe-area-inset-top,0px) + 128px);z-index:13}
 
         #driver button {min-height:44px}
         #driver section {position:absolute;display:flex;gap:6px}
@@ -1151,6 +1156,7 @@
     <div id="crewSpeech" hidden></div>
     <div id="animalFight" role="status" hidden></div>
     <div id="petNotice" role="status" hidden></div>
+    <div id="controlNotice" role="status" hidden></div>
     <dialog aria-labelledby="panel-title">
       <h2 id="panel-title"></h2>
       <div id="radar" hidden>

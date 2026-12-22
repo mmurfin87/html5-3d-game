@@ -5,6 +5,7 @@ import { vanPanel } from "./vanPanel.ts";
 import { survivorPower } from "./instruments.ts";
 import { doorHardware } from "./doorHardware.ts";
 import { knobGesture } from "./knob.ts";
+import { tapSlop } from "./touch.ts";
 import { speedAngle, keyBank, type Rotary } from "./cabKeys.ts";
 import { doorPlan } from "./doorPlan.ts";
 import {roadLabel,onRoad} from "./route.ts";
@@ -36,6 +37,8 @@ export function cabControls(
   armed: () => boolean,
   cctv: ReturnType<typeof import("./security.ts").security>,
   online:Journey["switches"]=j.switches,
+  // Is an animal standing between the finger and a control at this distance?
+  covered:(e:PointerEvent,distance:number)=>boolean=()=>false,
 ) {
   const {root, stick, walls} = cockpit;
   const handsFree = () => canInteract() && !armed();
@@ -50,6 +53,16 @@ export function cabControls(
     seated = false,
     channel = 1;
   const facing = { x: 0, z: -1 };
+  function pilotRefusal() {
+    if (j.autopilot) return;
+    if (!j.driveOnline) return "No drive power · Check Engineering";
+    if (!j.charge) return "Battery empty";
+    if (!onRoad(j,beatty)) return "Return to the road first";
+  }
+  function stepsRefusal() {
+    if (isVan(walker.structure.plan)) return "The van has no powered steps";
+    if (!j.canToggleSteps) return "Stop before lowering the steps";
+  }
   function current(direct?: Target) {
     if (overview() || walker.route) return;
     if (seated) return direct ?? "seat";
@@ -66,7 +79,8 @@ export function cabControls(
   const driverSteps = document.querySelector<HTMLButtonElement>("#steps")!;
   function updateSteps(button: HTMLButtonElement) {
     show(button.id, j.stepsRequestedUp ? "Lower front steps" : "Raise front steps");
-    button.disabled = isVan(walker.structure.plan) || !j.canToggleSteps;
+    button.disabled = !!stepsRefusal();
+    button.classList.toggle("waiting",j.pilotWaiting);
     if (isVan(walker.structure.plan)) show(button.id, "Camper van");
   }
   panelSteps.onclick = () => {
@@ -76,6 +90,7 @@ export function cabControls(
     if (seated && !overview()) j.toggleSteps();
   };
   function refresh() {
+    command.classList.toggle("waiting",active === "nav" && j.pilotWaiting);
     switch (active) {
       case "dash":
         show("panelCabLight", "Cab lights · " + j.lights.cab);
@@ -95,7 +110,7 @@ export function cabControls(
       case "nav":
         updateSteps(panelSteps);
         steer.disabled = throttle.disabled = !j.stepsUp;
-        command.disabled = !j.stepsUp || !onRoad(j,beatty);
+        command.disabled = !!pilotRefusal();
         command.textContent = j.autopilot
           ? "Disengage autopilot"
           : "Engage autopilot";
@@ -326,7 +341,7 @@ export function cabControls(
     },
   };
   let lookedAround = false;
-  let pan: { id: number; x: number; y: number } | undefined;
+  let pan: { id: number; x: number; y: number; moving?: boolean } | undefined;
   function endPan() {
     boltDrag=undefined;
     panelDrag=undefined;
@@ -368,7 +383,15 @@ export function cabControls(
     if (e.code === "KeyH") el("headlights").click();
     if (e.code === "KeyB") el("cabLight").click();
   });
-  const bank = keyBank(root);
+  const notice = el("controlNotice");
+  let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+  function explain(reason: string) {
+    notice.textContent = reason;
+    notice.hidden = false;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => { notice.hidden = true; },2600);
+  }
+  const bank = keyBank(root,explain);
   const hardware = doorHardware(walker.doors,walls.leaves);
   let doorFocus: ReturnType<typeof hardware.target>;
   let boltDrag: {
@@ -394,13 +417,14 @@ export function cabControls(
     press:cycleHeadlights},()=>view.headlights);
   bank.panelControl(-.115,.208,"CAB",{station:"dash", label:() => "Cab · "+j.lights.cab,
     active:() => view.cabLight, press:toggleCabLight},()=>j.lights.cab);
-  bank.panelControl(-.31,.204,"PILOT",{station:"nav", label:() => "PILOT",
-    disabled:() => !j.stepsUp || !onRoad(j,beatty) || !j.driveOnline,
+  const pilot=bank.panelControl(-.31,.204,"PILOT",{station:"nav", label:() => "PILOT",
+    refusal:pilotRefusal,
     powered:() => j.driveOnline && j.charge>0, active:() => j.autopilot, press:() => { release(); keys.clear(); j.command("nav"); }});
   bank.panelControl(.31,.204,"STOP",{station:"nav", label:() => "STOP",
     press:() => { release(); keys.clear(); j.command("stop"); }},"stop");
-  bank.panelControl(.28,-.22,"STEPS",{station:"nav", label:() => "STEPS",
-    disabled:() => isVan(walker.structure.plan) || !j.canToggleSteps, powered:() => j.mainOnline && j.charge>0, active:() => j.stepsRequestedUp, press:() => j.toggleSteps()});
+  const frontSteps=bank.panelControl(.28,-.22,"STEPS",{station:"nav", label:() => "STEPS",
+    refusal:stepsRefusal, powered:() => j.mainOnline && j.charge>0, active:() => j.stepsRequestedUp, press:() => j.toggleSteps()});
+  bank.interlock(pilot.key,frontSteps.key,()=>j.stepsUp);
   let panelDrag: {rotary:Rotary, id:number, gesture:ReturnType<typeof knobGesture>, hit:T.Intersection} | undefined;
   let direction=1;
   function setSpeed(value:number) {
@@ -486,7 +510,6 @@ export function cabControls(
   const dials=[dial,tuning,gain,...selectors];
   window.addEventListener("blur", endPan);
   // Project the physical handle so the hit area follows the camera and viewport.
-  let stickClick = false;
   let drag: number | undefined,
     originX = 0, origin = 0;
   function release() {
@@ -527,9 +550,58 @@ export function cabControls(
     if (!key) return;
     if (seated || current(key.station)) return key;
   }
+  function canOperate() {
+    return !overview() && !walker.route && handsFree() && !document.querySelector("dialog[open]");
+  }
+  // Find what a tap here would operate. The action checks its reach again,
+  // because the player can move before the finger lifts.
+  type Control = {distance:number; run:()=>void; handled:boolean; station?:boolean};
+  function controlAt(e: MouseEvent): Control | undefined {
+    if (!canOperate()) return;
+    const hit = pick(e);
+    if (!hit) return;
+    const door = hardware.target(hit,inReach);
+    if (door) {
+      const leaf = door.item.door;
+      // An open or automatic doorway must not take a tap meant for a pet beyond it.
+      const idle = !door.bolt && (leaf.mode === "Auto" || leaf.open > 0);
+      return {distance:idle ? Infinity : hit.distance, handled:true,
+        run:() => { if (inReach(leaf)) hardware.press(door); }};
+    }
+    const key = reachableKey(hit.object);
+    if (key) return {distance:hit.distance, handled:true,
+      run:() => { if (seated || current(key.station)) key.press(); }};
+    const receiver = receiverButton(hit);
+    if (receiver) return {distance:hit.distance, handled:true,
+      run:() => { if (current("radio")) { receiver.press(); showSound(); } }};
+    let node: T.Object3D | null = hit.object;
+    while (node && !node.userData.target) node = node.parent;
+    if (!node) return;
+    const {target} = node.userData;
+    if (seated && target === "seat") return;
+    return {distance:Infinity, station:true, run:() => use(target),
+      handled:node.name==="weather.receiver" || node.name==="radio.receiver"};
+  }
+  // Every finger keeps the control it landed on. Browsers send no click for a
+  // second finger or one that drifts, so touches act as they lift.
+  type Press = Control & {down:PointerEvent; moved:boolean};
+  const presses = new Map<number,Press>();
+  let mousePress: Press | undefined, settled = false;
+  const operates = (press?: Press): press is Press =>
+    !!press && !press.moved && canOperate() && !covered(press.down,press.distance);
+  canvas.addEventListener("touchend", e => {
+    if (settled) e.preventDefault();
+  }, {passive:false});
   canvas.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || panelDrag || boltDrag) return;
-    stickClick = lookedAround = false;
+    if (e.button !== 0) return;
+    settled = false;
+    const landed = controlAt(e);
+    const press = landed && {...landed,down:e,moved:false};
+    if (e.pointerType === "mouse") mousePress = press;
+    if (press) presses.set(e.pointerId,press);
+    else presses.delete(e.pointerId);
+    if (panelDrag || boltDrag) return;
+    lookedAround = false;
     const hit = handsFree() && (seated || current("nav") || current("radio") || current("solar") || walker.doors.nearest(walker.doorPosition)) ? pick(e) : undefined;
     const key=hit && reachableKey(hit.object);
     const control=key?.rotary && dials.find(d=>d.key===key);
@@ -575,30 +647,38 @@ export function cabControls(
       return;
     }
     if (drag !== undefined) return;
-    stickClick = true;
+    presses.delete(e.pointerId);
+    mousePress = undefined;
     originX = e.clientX;
     origin = e.clientY;
     drag = e.pointerId;
     canvas.setPointerCapture(drag);
   });
   canvas.addEventListener("pointermove", (e) => {
+    const press = presses.get(e.pointerId);
+    if (press && Math.hypot(e.clientX-press.down.clientX,e.clientY-press.down.clientY) >= tapSlop)
+      press.moved = true;
     if (panelDrag?.id===e.pointerId) {
       const angle=panelDrag.gesture.move(e);
       if (angle!==undefined) {
         lookedAround=true;
+        if (press) press.moved=true;
         if (handsFree() && !overview() && !walker.route && reachableKey(panelDrag.hit.object) &&
             !document.querySelector("dialog[open]")) panelDrag.rotary.turn(angle);
       }
       return;
     }
     if (boltDrag?.id === e.pointerId) {
-      lookedAround=boltDrag.twist.move(e);
+      if (boltDrag.twist.move(e)) {
+        lookedAround=true;
+        if (press) press.moved=true;
+      }
       return;
     }
     if (pan?.id === e.pointerId) {
       if (!seated && !walkingLook()) return endPan();
-      if (!lookedAround && Math.hypot(e.clientX-pan.x, e.clientY-pan.y) < 5) return;
-      lookedAround = true;
+      if (!pan.moving && (press ? !press.moved : Math.hypot(e.clientX-pan.x, e.clientY-pan.y) < 5)) return;
+      pan.moving = lookedAround = true;
       const sensitivity =
         2.7 / Math.min(canvas.clientWidth, canvas.clientHeight);
       view.move(
@@ -620,7 +700,7 @@ export function cabControls(
     canvas.addEventListener(event, (e) => {
       if (panelDrag?.id===e.pointerId) panelDrag=undefined;
       if (boltDrag?.id === e.pointerId) {
-        if (event==="pointerup" && lookedAround && handsFree() && !overview() && !walker.route &&
+        if (event==="pointerup" && boltDrag.twist.moved && handsFree() && !overview() && !walker.route &&
             inReach(boltDrag.target.item.door) && !document.querySelector("dialog[open]")) {
           boltDrag.twist.commit();
         }
@@ -628,8 +708,18 @@ export function cabControls(
       }
       if (e.pointerId === drag) release();
       if (e.pointerId === pan?.id) endPan();
+      const press = presses.get(e.pointerId);
+      presses.delete(e.pointerId);
+      if (event==="pointerup" && e.pointerType !== "mouse" && operates(press)) {
+        settled = true;
+        press.run();
+      }
     });
-  window.addEventListener("blur", release);
+  window.addEventListener("blur", () => {
+    release();
+    presses.clear();
+    mousePress = undefined;
+  });
   const throttle = panel.querySelector<HTMLInputElement>("#throttle")!;
   const steer=panel.querySelector<HTMLInputElement>("#steer")!;
   function releaseThrottle(){
@@ -712,7 +802,8 @@ export function cabControls(
       roadLabel(j,beatty)+" · " + (j.odometer * 0.0018).toFixed(2) + " km\n" + (j.faultAlert || j.state) + " · Cab " + formatTemp(j.rooms.Cab, 0),
     );
     updateSteps(driverSteps);
-    (el("auto") as HTMLButtonElement).disabled = !j.stepsUp || !onRoad(j,beatty);
+    (el("auto") as HTMLButtonElement).disabled = !!pilotRefusal();
+    for (const id of ["auto","barAuto"]) el(id).classList.toggle("waiting",j.pilotWaiting);
     show("auto", "Autopilot " + (j.autopilot ? "on" : "off"));
     el("auto").setAttribute("aria-pressed", String(j.autopilot));
     show("barAuto", "Autopilot " + (j.autopilot ? "on" : "off"));
@@ -764,45 +855,32 @@ export function cabControls(
     }
   }
   canvas.addEventListener("click", (e) => {
-    if (stickClick || lookedAround) {
+    const press = mousePress;
+    mousePress = undefined;
+    if (settled || lookedAround) {
       e.preventDefault();
       return;
     }
-    if (overview() || walker.route || !handsFree() || document.querySelector("dialog[open]")) return;
-    const hit = pick(e);
-    const doorTarget = hardware.target(hit,inReach);
-    if (doorTarget) {
-      e.preventDefault();
-      hardware.press(doorTarget);
-      return;
-    }
-    const key = reachableKey(hit?.object);
-    if (key) {
-      e.preventDefault();
-      key.press();
-      return;
-    }
-    const receiver = hit && receiverButton(hit);
-    if (receiver) {
-      e.preventDefault();
-      receiver.press();
-      showSound();
-      return;
-    }
-    let node: T.Object3D | null = hit?.object ?? null;
-    while (node && !node.userData.target) node = node.parent;
-    if(!node) return;
-    const overhead=node.name==="weather.receiver" || node.name==="radio.receiver";
-    if (seated && node.userData.target === "seat") return;
-    if(overhead) e.preventDefault();
-    use(node.userData.target);
+    if (!operates(press)) return;
+    if (press.handled) e.preventDefault();
+    press.run();
   });
   return {
+    // The animal handler leaves a tap alone once a control has claimed it.
+    get claimed() { return settled || operates(mousePress); },
+    // For touches that land on something drawn over the scene. Consoles are too
+    // broad a target here: an idle tap on the thumbstick must not open a panel.
+    tapAt(e: PointerEvent) {
+      const control = controlAt(e);
+      if (control && !control.station) return () => { if (canOperate()) control.run(); };
+    },
     use,
     walk,
     view,
     facing,
     pause() {
+      presses.clear();
+      mousePress = undefined;
       endPan();
       release();
     },
@@ -849,7 +927,7 @@ export function cabControls(
       // Switches and their labels are subpixel details in the distant truck view.
       // Restore them before picking, including the first frame back in the cab.
       for(const group of bank.fineControls) group.visible=!wide;
-      hardware.place(walker.doorPosition,seated || walkingLook(),overview(),inReach,lookedAround ? boltDrag?.target : undefined);
+      hardware.place(walker.doorPosition,seated || walkingLook(),overview(),inReach,boltDrag?.twist.moved ? boltDrag.target : undefined);
       const near = seated || walker.doors.nearest(walker.doorPosition) || current();
       const ready = near && !overview() && !walker.route && canInteract() && !document.querySelector("dialog[open]");
       const weapon = armed();
