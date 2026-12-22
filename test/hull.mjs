@@ -76,13 +76,14 @@ test("skitters shut out roam every side, turn smoothly, and reach people anywher
   try {
     const structure = new Structure(homeship());
     function swarm(target, seconds, each) {
+      seed = 12;
       const doors = new CabDoors(structure);
       doors.setAuto(false);
       const h = horde(new Scene(), structure, [-4, 0, 4].flatMap(z => [-6, 6].map(x => ({x, z, heading: 0, count: 1, skitter: true}))));
       const all = [...h.voices];
       for (let i = 0; i < seconds * 60; i++) {
         h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, target, doors);
-        if (all.every(each)) return true;
+        if (all.map(each).every(Boolean)) return true;
       }
     }
     const faces = new Set(), last = new Map();
@@ -93,13 +94,14 @@ test("skitters shut out roam every side, turn smoothly, and reach people anywher
       faces.add(deck);
       if (old) {
         assert.ok(a.pose.angleTo(old.pose) < .2);
-        assert.ok(Math.hypot(a.x - old.x, a.y - old.y, a.z - old.z) < .13);
+        // A tick at a full rush, while also sidling away from the others.
+        assert.ok(Math.hypot(a.x - old.x, a.y - old.y, a.z - old.z) < (6.8 + 2.4) / 60 + 1e-6);
       }
       last.set(a, {x: a.x, y: a.y, z: a.z, pose: a.pose.clone()});
     });
-    // Four sides and the tops, on every deck but the one below, whose door is no use.
+    // Four sides and the tops, on every walled deck.
     assert.ok(faces.size >= 5 + 3, [...faces].join(" "));
-    for (const target of [{deck: 3, x: 0, z: 1}, {deck: 2, x: 3, z: 8}, {deck: -1, x: 7, z: 1.4}, {deck: 0, x: 2, z: -9}]) {
+    for (const target of [{deck: 3, x: 0, z: 1}, {deck: 2, x: 3, z: 8}, {deck: -1, x: 7, z: 1.4}, {deck: 0, x: 2, z: -9}, {deck: -1, x: 2, z: 7}]) {
       const caught = new Set();
       assert.ok(swarm(target, 60, a => {
         if (a.attacking) caught.add(a);

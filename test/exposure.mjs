@@ -20,13 +20,13 @@ test("threshold and directional response respect world forward (-Z)",()=>{
 });
 
 test("exposure follows the hull including the open underbody aisle",()=>{
-  for (const [deck,x,z] of [[-1,0,-8],[-1,0,3],[0,-3,-8],[0,0,0],[1,0,0],[2,0,0]]) {
+  for (const [deck,x,z] of [[-1,0,-8],[0,-3,-8],[0,0,0],[1,0,0],[2,0,0]]) {
     const w=new Walker({deck,x,z}, structure);
     assert.equal(w.exposed,false);
     w.step(0,0,dt,true,false,gale);
     assert.deepEqual(w.p,{deck,x,z});
   }
-  for(const [deck,x,z] of [[0,2,-8],[-2,0,-14],[-1,0,0],[-1,7,0],[0,-5,0],[2,0,8],[3,0,0]])
+  for(const [deck,x,z] of [[0,2,-8],[-2,0,-14],[-1,0,0],[-1,0,3],[-1,2,7],[-1,7,0],[0,-5,0],[2,0,8],[3,0,0]])
     assert.equal(exposed({deck,x,z}),true);
 });
 

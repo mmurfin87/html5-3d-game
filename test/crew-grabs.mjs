@@ -207,7 +207,8 @@ test("Holds never strand anyone off the floor", () => {
       if (!w || w.deck === m.deck) assert.ok(fitsFloor(m, structure.plan), m.name);
       assert.ok(m.health >= 0 && m.health <= 1);
     });
-    for (const a of f.h.voices) assert.equal(!!a.clasp, f.crew.holds.some((h) => h.attacker === a));
+    // Zombies may have climbed aboard by now, and they hold people without a clasp.
+    for (const a of f.h.voices) if (a.skitter) assert.equal(!!a.clasp, f.crew.holds.some((h) => h.attacker === a));
   });
   assert.ok(grabs > 0);
 });

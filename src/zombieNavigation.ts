@@ -2,9 +2,9 @@ import { tile, fitsFloor, interiorStairs, type Structure, type Position } from "
 import { directions } from "./staircase.ts";
 import { entrances, type CabDoors } from "./doors.ts";
 import { nearbyTarget, type Point } from "./roaming.ts";
-import { ladderFoot, ladderTop, midpoint, roadHeight } from "./exterior.ts";
+import { frontStairs, ladderFoot, ladderTop, midpoint, roadHeight } from "./exterior.ts";
 import { elevation } from "./model.ts";
-import { gatherPoint, span } from "./pile.ts";
+import { gatherPoint, span, type Breach } from "./pile.ts";
 
 export function approach(x: number, z: number, heading = Math.atan2(-x, -z)) {
   return {
@@ -34,7 +34,7 @@ export function approach(x: number, z: number, heading = Math.atan2(-x, -z)) {
     waypoint: ladderTop,
   };
 }
-type Agent = ReturnType<typeof approach> & { skitter?: boolean; gather?: boolean };
+type Agent = ReturnType<typeof approach> & { skitter?: boolean; gather?: Breach; deck?: number };
 const clamp = (x: number, min: number, max: number) =>
   Math.max(min, Math.min(max, x));
 
@@ -99,6 +99,12 @@ function deckRoutes(structure: Structure, overhead = false) {
           !fitsFloor({deck,x:x-dir.x/2,z:z-dir.z/2},plan)) continue;
         connect(dest);
       }
+      // The upper front stairs lead down to Engineering and the motor catwalk.
+      if (!overhead) for (const { start, end } of frontStairs.flights) {
+        if (start.deck < -1) continue;
+        if (key(cell)===key(start)) connect(end);
+        if (key(cell)===key(end)) connect(start);
+      }
       if (overhead) for (const stairs of interiorStairs(plan)) {
         const bottom = stairs.landings[0], top = stairs.landings.at(-1)!;
         if (key(cell)===key(bottom)) connect(top);
@@ -120,7 +126,7 @@ function deckRoutes(structure: Structure, overhead = false) {
   function goalFor(cell: Position, target?: Point & {deck?:number}) {
     if (!edges.size || plan !== structure.plan) rebuild();
     const x = Math.round(target?.x ?? 0), z = Math.round(target?.z ?? -7);
-    const deck = overhead ? target?.deck ?? cell.deck : 0;
+    const deck = target?.deck ?? (overhead ? cell.deck : 0);
     const id = deck + "," + x + "," + z;
     let goal = goals.get(id);
     if (!goals.has(id)) {
@@ -164,6 +170,7 @@ export function navigation(structure: Structure) {
   const route = deckRoutes(structure);
   const boarders: Agent[] = [];
   let climber: Agent | undefined;
+  const hoisting = new Map<Breach, Agent>();
   // Accumulate both sides of each pair before anyone moves.
   function begin(crowd: (Agent & { flight?: unknown })[]) {
     cells.clear();
@@ -224,6 +231,7 @@ export function navigation(structure: Structure) {
   }
   function release(a: Agent) {
     if (climber === a) climber = undefined;
+    for (const [at, b] of hoisting) if (a === b) hoisting.delete(at);
     a.climbing = false;
     a.atFoot = false;
   }
@@ -231,20 +239,34 @@ export function navigation(structure: Structure) {
     (b) => Math.hypot(b.x - ladderTop.x, b.z - ladderTop.z) < 0.85,
   );
   // One at a time, whether they walk up the steps or come over the rail.
-  function claim(a: Agent) {
-    if (climber || landed()) return false;
-    climber = a;
+  function claim(a: Agent, at: Breach) {
+    if (at.stairs) {
+      if (climber || landed()) return false;
+      climber = a;
+    } else {
+      if (hoisting.has(at) || boarders.some((b) => b.deck === at.landing.deck &&
+        Math.hypot(b.x - at.landing.x, b.z - at.landing.z) < 0.85)) return false;
+      hoisting.set(at, a);
+    }
     a.climbing = true;
     a.atFoot = false;
     return true;
   }
-  // Over the rail and onto the middle landing, with the upper flight ahead.
-  function land(a: Agent) {
-    a.atFoot = true;
-    a.x = midpoint.x;
-    a.y = elevation(midpoint.deck);
-    a.z = midpoint.z;
+  // Over the rail. The upper flight still lies ahead of anyone on the front landing.
+  function land(a: Agent, at: Breach) {
+    const { x, z, deck } = at.landing;
+    Object.assign(a, { x, z, y: elevation(deck) });
+    if (at.stairs) {
+      a.atFoot = true;
+      return;
+    }
+    release(a);
+    Object.assign(a, { aboard: true, deck, waypoint: at.landing });
+    rejoin(a);
   }
+  // Partway along the upper front stairs.
+  const onStairs = (a: Agent) => a.aboard && !a.skitter && a.waypoint.z === ladderTop.z && a.z === ladderTop.z &&
+    a.x > midpoint.x && a.x < ladderTop.x;
   // Pick up the floor graph again after moving freely across a deck.
   function rejoin(a: Agent) {
     a.waypoint = route(a.waypoint, a, true) ?? a.waypoint;
@@ -266,9 +288,10 @@ export function navigation(structure: Structure) {
     const turn = heading - a.yaw;
     a.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-14 * dt));
     if (a.aboard) {
-      doors?.sense({ deck: 0, x: a.x, z: a.z }, dx, dz);
+      const deck = a.deck ?? 0;
+      doors?.sense({ deck, x: a.x, z: a.z }, dx, dz);
       const x = a.x + dx * step, z = a.z + dz * step;
-      if (!fitsFloor({ deck: 0, x, z }, structure.plan) || doors?.blocks(x, z, 0.2)) {
+      if (!fitsFloor({ deck, x, z }, structure.plan) || doors?.blocks(x, z, 0.2, deck)) {
         return true;
       }
       a.x = x;
@@ -308,13 +331,14 @@ export function navigation(structure: Structure) {
     dt = 1 / 60,
     player?: Point,
     range?: number,
-    deckPlayer?: Point,
+    deckPlayer?: Point & { deck?: number },
     doors?: CabDoors,
   ) {
     if (a.aboard) {
       a.attacking = false;
+      const deck = a.deck ?? 0, level = (deckPlayer?.deck ?? 0) === deck;
       doors?.sense(
-        { deck: 0, x: a.x, z: a.z },
+        { deck, x: a.x, z: a.z },
         a.waypoint.x - a.x,
         a.waypoint.z - a.z,
         a.skitter,
@@ -322,7 +346,7 @@ export function navigation(structure: Structure) {
       if (a.x === a.waypoint.x && a.z === a.waypoint.z) {
         const dest = route(a.waypoint, deckPlayer);
         if (!dest || (dest.x === a.x && dest.z === a.z)) {
-          a.attacking = !a.skitter || (!!deckPlayer && !doors?.blocksSkitter(a,deckPlayer,0.2));
+          a.attacking = !a.skitter ? !deckPlayer || level : (!!deckPlayer && !doors?.blocksSkitter(a,deckPlayer,0.2));
           return;
         }
         a.waypoint = dest;
@@ -332,7 +356,7 @@ export function navigation(structure: Structure) {
       if (
         boarders.some(
           (b) =>
-            b !== a &&
+            b !== a && (b.deck ?? 0) === deck &&
             Math.hypot(b.x - a.x, b.z - a.z) < 0.8 &&
             (b.waypoint.x - b.x) * dx + (b.waypoint.z - b.z) * dz >= 0 &&
             (b.x - a.x) * dx + (b.z - a.z) * dz > 0,
@@ -340,7 +364,7 @@ export function navigation(structure: Structure) {
       )
         return;
       if (
-        deckPlayer &&
+        deckPlayer && level && !onStairs(a) &&
         (!a.skitter || !doors?.blocksSkitter(a,deckPlayer,0.2)) &&
         Math.hypot(deckPlayer.x - a.x, deckPlayer.z - a.z) < 0.85 &&
         (deckPlayer.x - a.x) * dx + (deckPlayer.z - a.z) * dz > 0
@@ -350,9 +374,15 @@ export function navigation(structure: Structure) {
         return;
       }
       const x = a.x + Math.sign(dx) * step, z = a.z + Math.sign(dz) * step;
-      const blocked = a.skitter ? doors?.blocksSkitter(a,{x,z},0.2) : doors?.blocks(x,z,0.2);
+      const blocked = a.skitter ? doors?.blocksSkitter(a,{x,z},0.2) : doors?.blocks(x,z,0.2,deck);
       if (!blocked)
         walk(a, a.waypoint.x, a.waypoint.z, step);
+      if (!a.skitter && a.deck !== undefined && (a.waypoint.deck !== deck || onStairs(a))) {
+        // Between landings on the upper front stairs.
+        const t = clamp(a.x - midpoint.x - 0.5, 0, 1);
+        a.y = elevation(midpoint.deck) * (1 - t);
+        a.deck = t < 0.5 ? midpoint.deck : ladderTop.deck;
+      }
       return;
     }
     const target = nearbyTarget(a.x, a.z + scroll, player, range);
@@ -414,7 +444,7 @@ export function navigation(structure: Structure) {
     // Only the parked truck blocks approach. Moving tires resolve individual impacts.
     const side = 6,
       rear = 8,
-      front = (lowered || a.gather) && Math.abs(a.x) < 2.7 ? -11.9 : -10.6;
+      front = (lowered || a.gather?.stairs) && Math.abs(a.x) < 2.7 ? -11.9 : -10.6;
     const gathering = a.gather && !scroll && !!target && target !== player;
     const aim = gathering ? gatherPoint(a) : target;
     let goalX = (aim?.x ?? 0) - a.x;
@@ -474,5 +504,5 @@ export function navigation(structure: Structure) {
     a.yaw +=
       Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-8 * dt));
   }
-  return { begin, advance, charge, rejoin, release, claim, land, deckRoute: route, ceilingRoute: deckRoutes(structure, true) };
+  return { begin, advance, charge, rejoin, release, claim, land, onStairs, deckRoute: route, ceilingRoute: deckRoutes(structure, true) };
 }
