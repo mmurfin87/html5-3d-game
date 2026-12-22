@@ -28,21 +28,39 @@ test("a burst lights the sky towards it, then fades",t=>{
   const s=heavens(t);
   s.camera.position.set(5,2,0);
   s.render(0);
-  const calm=s.ambient.intensity;
+  const calm=s.ambient.intensity, warmth=s.ambient.color.r-s.ambient.color.b;
   s.flares.ignite(new T.Vector3(5,2,-30));
   s.render(0);
   assert.ok(s.bursts[0].w>.9);
-  assert.ok(new T.Vector3().copy(s.bursts[0]).distanceTo(new T.Vector3(0,0,-1))<1e-6);
+  assert.ok(new T.Vector3().copy(s.bursts[0]).normalize().distanceTo(new T.Vector3(0,0,-1))<1e-6);
   assert.ok(s.ambient.intensity>calm);
-  assert.ok(s.ambient.color.r>s.ambient.color.b);
+  assert.ok(s.ambient.color.r-s.ambient.color.b>warmth);
   // The dome turns with the road, so the glow has to stay on the explosion.
   const turn=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),1);
   s.render(0,{},turn);
-  assert.ok(new T.Vector3().copy(s.bursts[0]).applyQuaternion(turn).distanceTo(new T.Vector3(0,0,-1))<1e-6);
+  assert.ok(new T.Vector3().copy(s.bursts[0]).normalize().applyQuaternion(turn).distanceTo(new T.Vector3(0,0,-1))<1e-6);
   for(let i=0;i<180;i++) s.flares.step(1/60);
   s.render(0);
   assert.equal(s.bursts[0].w,0);
   assert.equal(s.ambient.intensity,calm);
+});
+
+test("the glow stays local and narrows with distance",t=>{
+  const s=heavens(t);
+  // Matches the falloff in the sky shader.
+  const lit=(distance,degrees)=>{
+    s.flares.clear();
+    s.flares.ignite(new T.Vector3(0,0,-distance));
+    s.render(0);
+    const b=s.bursts.find(b=>b.w>0), axis=new T.Vector3().copy(b);
+    const ray=axis.clone().normalize().applyAxisAngle(new T.Vector3(0,1,0),degrees*Math.PI/180);
+    return Math.exp(ray.dot(axis)-axis.length());
+  };
+  assert.ok(lit(40,0)>.99);
+  assert.ok(lit(40,10)>.5);
+  assert.ok(lit(40,35)<.02);
+  assert.ok(lit(5,20)>lit(40,20));
+  assert.ok(lit(1,75)<.01);
 });
 
 test("the glow is strong in fog and at night, faint on a clear day, and off for reduced motion",t=>{
