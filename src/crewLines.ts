@@ -1,8 +1,17 @@
 // Every line the crew can say: recording in public/voices, words, seconds, and
 // what has to be true first. Conditions are checked in voices.ts.
 export type Line = readonly [clip: string, text: string, seconds: number, need?: string];
+// Written but not recorded yet, so they appear as captions without a voice.
+export const captionOnly = (clip: string) => /-(breach|scold|sorry|judge|newsbreach-[a-z]+)-\d+$/.test(clip);
 export const crewLines: Readonly<Record<string, Readonly<Record<string, readonly Line[]>>>> = {
   Mara: {
+    breach: [["mara-breach-1", "Door's open. Who left that open?", 2.1]],
+    scold: [["mara-scold-1", "You opened the door. We count on that door.", 2.9]],
+    sorry: [["mara-sorry-1", "I know what I did. I'd count it differently next time. Maybe.", 4.1]],
+    judge: [["mara-judge-1", "That's how people die.", 1.6]],
+    "newsBreach:Theo": [["mara-newsbreach-theo-1", "Theo broke lockdown. Left the door wide open.", 3.0]],
+    "newsBreach:Imogen": [["mara-newsbreach-imogen-1", "Imogen broke lockdown. Imogen, of all people.", 3.0]],
+    "newsBreach:Dez": [["mara-newsbreach-dez-1", "Dez ran out and left the door open. Surprised? No.", 3.3]],
     skitter: [
       ["mara-skitter-1", "Skitter. Doors.", 1.4],
       ["mara-skitter-2", "Skitter, coming in fast.", 1.4],
@@ -197,6 +206,13 @@ export const crewLines: Readonly<Record<string, Readonly<Record<string, readonly
     "story:3:3": [["mara-story-3-3-1", "I still check channel six. Every watch. Don't tell the others.", 4.6]],
   },
   Theo: {
+    breach: [["theo-breach-1", "The door! They've left the door open!", 2.5]],
+    scold: [["theo-scold-1", "You left the door open. I understand why. But the hens were in here.", 4.5]],
+    sorry: [["theo-sorry-1", "I know. I'm sorry. I couldn't just stand there and watch.", 3.8]],
+    judge: [["theo-judge-1", "Oh dear. Well. I might have done the same.", 2.8]],
+    "newsBreach:Mara": [["theo-newsbreach-mara-1", "Mara left the door open and ran out. Mara did!", 3.1]],
+    "newsBreach:Imogen": [["theo-newsbreach-imogen-1", "Imogen ran out and forgot the door. It was very brave. And very bad.", 4.5]],
+    "newsBreach:Dez": [["theo-newsbreach-dez-1", "Dez went out in the middle of it all and left us wide open.", 3.9]],
     skitter: [
       ["theo-skitter-1", "Skitter! There's a skitter! Doors, please, somebody, the doors!", 3.8],
       ["theo-skitter-2", "Oh no. Oh no, it's one of those. Shut everything!", 4.2],
@@ -373,6 +389,13 @@ export const crewLines: Readonly<Record<string, Readonly<Record<string, readonly
     "story:3:3": [["theo-story-3-3-1", "They think you're doing better lately. So do I.", 3.2]],
   },
   Imogen: {
+    breach: [["imogen-breach-1", "That door is open. That door should not be open!", 3.2]],
+    scold: [["imogen-scold-1", "A lockdown with a door open is just a room with a door open.", 4.0]],
+    sorry: [["imogen-sorry-1", "It was indefensible. I'd run the numbers, and then I simply ran.", 4.3]],
+    judge: [["imogen-judge-1", "One open door. That's all it ever takes.", 2.7]],
+    "newsBreach:Mara": [["imogen-newsbreach-mara-1", "Mara broke lockdown. I had to check that twice.", 3.1]],
+    "newsBreach:Theo": [["imogen-newsbreach-theo-1", "Theo opened the door mid-lockdown. All heart, no head.", 3.6]],
+    "newsBreach:Dez": [["imogen-newsbreach-dez-1", "Dez left a door open during lockdown. I'm drafting a sign.", 3.9]],
     skitter: [
       ["imogen-skitter-1", "Skitter inbound. I'd like those doors shut.", 2.6],
       ["imogen-skitter-2", "Eight legs, closing. That's a skitter.", 1.7],
@@ -570,6 +593,13 @@ export const crewLines: Readonly<Record<string, Readonly<Record<string, readonly
     "story:3:3": [["imogen-story-3-3-1", "And then you lot were here. It's a terrible distraction. I've stopped minding.", 3.6]],
   },
   Dez: {
+    breach: [["dez-breach-1", "Door! Door, door, DOOR!", 1.6]],
+    scold: [["dez-scold-1", "Dude. The door. You left the whole door open!", 3.0]],
+    sorry: [["dez-sorry-1", "Yeah. My bad. But did you see me go, though?", 2.9]],
+    judge: [["dez-judge-1", "Seriously? With all of us in here?", 2.3]],
+    "newsBreach:Mara": [["dez-newsbreach-mara-1", "You won't believe it. Mara broke lockdown. Mara!", 3.2]],
+    "newsBreach:Theo": [["dez-newsbreach-theo-1", "Theo totally opened the door on us. In a lockdown!", 3.3]],
+    "newsBreach:Imogen": [["dez-newsbreach-imogen-1", "Imogen left the door open. Miss Lockdown herself!", 3.3]],
     skitter: [
       ["dez-skitter-1", "Skitter! Shut it, shut it, shut it!", 1.6],
       ["dez-skitter-2", "Heads up! Creepy-crawly on the way!", 1.9],

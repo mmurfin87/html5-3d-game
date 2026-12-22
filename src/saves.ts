@@ -91,7 +91,7 @@ export function capture(
     autoDoors: w.doors.auto,
     // Doors standing open while automatic opening is off.
     openDoors: w.doors.auto ? [] : w.doors.leaves
-      .filter(d => d.secured === "Open" || (!d.secured && d.manualOpen)).map(d => d.name as string),
+      .filter(d => d.secured === "Open" || (!d.secured && d.manualOpen && !d.ajar)).map(d => d.name as string),
     stamina: w.stamina,
     exhausted: w.exhausted,
     recoveryDelay: w.recoveryDelay,

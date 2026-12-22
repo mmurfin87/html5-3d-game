@@ -51,7 +51,17 @@ export class CabDoors {
   readonly leaves = entrances.map((door) => ({ ...door, open: 0, hold: 0, mode: "Auto" as Mode, manualOpen: false,
     // Set while the crew have locked this door, to the state it goes back to.
     secured: undefined as "Auto" | "Open" | undefined,
+    // Someone ran out in a lockdown and never looked back. Stays open until shut.
+    ajar: false,
+    leaveOpen() {
+      this.manualOpen = this.ajar = true;
+    },
+    shutAgain() {
+      this.manualOpen = this.ajar = false;
+      this.hold = 0;
+    },
     setMode(mode: Mode) {
+      if (this.ajar) this.shutAgain();
       this.secured = undefined;
       if (this.mode === mode) return;
       this.mode = mode;
@@ -61,6 +71,7 @@ export class CabDoors {
     // A press always does something. A door that closes itself, or that the
     // crew have locked, opens long enough to walk through.
     press() {
+      if (this.ajar) return this.shutAgain();
       if (this.mode === "Auto" || this.secured) {
         this.hold = pressOpen;
         return;

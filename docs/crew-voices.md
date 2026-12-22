@@ -715,10 +715,60 @@ Longer talks are built from these pieces, and what gets said decides what the li
 
 ---
 
+# A broken lockdown
+
+*Shown as captions. Not recorded yet.*
+
+## A door is left open in a lockdown
+- **Mara:** "Door's open. Who left that open?"
+- **Theo:** "The door! They've left the door open!"
+- **Imogen:** "That door is open. That door should not be open!"
+- **Dez:** "Door! Door, door, DOOR!"
+
+## Telling them so
+- **Mara:** "You opened the door. We count on that door."
+- **Theo:** "You left the door open. I understand why. But the hens were in here."
+- **Imogen:** "A lockdown with a door open is just a room with a door open."
+- **Dez:** "Dude. The door. You left the whole door open!"
+
+## Owning up
+- **Mara:** "I know what I did. I'd count it differently next time. Maybe."
+- **Theo:** "I know. I'm sorry. I couldn't just stand there and watch."
+- **Imogen:** "It was indefensible. I'd run the numbers, and then I simply ran."
+- **Dez:** "Yeah. My bad. But did you see me go, though?"
+
+## News: Mara broke lockdown
+- **Theo:** "Mara left the door open and ran out. Mara did!"
+- **Imogen:** "Mara broke lockdown. I had to check that twice."
+- **Dez:** "You won't believe it. Mara broke lockdown. Mara!"
+
+## News: Theo broke lockdown
+- **Mara:** "Theo broke lockdown. Left the door wide open."
+- **Imogen:** "Theo opened the door mid-lockdown. All heart, no head."
+- **Dez:** "Theo totally opened the door on us. In a lockdown!"
+
+## News: Imogen broke lockdown
+- **Mara:** "Imogen broke lockdown. Imogen, of all people."
+- **Theo:** "Imogen ran out and forgot the door. It was very brave. And very bad."
+- **Dez:** "Imogen left the door open. Miss Lockdown herself!"
+
+## News: Dez broke lockdown
+- **Mara:** "Dez ran out and left the door open. Surprised? No."
+- **Theo:** "Dez went out in the middle of it all and left us wide open."
+- **Imogen:** "Dez left a door open during lockdown. I'm drafting a sign."
+
+## Hearing who broke lockdown
+- **Mara:** "That's how people die."
+- **Theo:** "Oh dear. Well. I might have done the same."
+- **Imogen:** "One open door. That's all it ever takes."
+- **Dez:** "Seriously? With all of us in here?"
+
+---
+
 # What the game needs to add
 
 - **A few new memories ◇:** surviving a swarm, being hurt in one, you rescuing an animal and a skill improving noticeably. Each is one more entry in the journal the crew already keep.
 - **What they have already said**, so a saved game does not repeat an old thank-you.
 - **Longer memory.** The journal holds the last 24 events, so a routine afternoon can push out a rescue. Big events need to outlast small ones.
 
-The crew currently only ever grow fonder of each other, so there are no arguments or grudges in this script.
+A broken lockdown is the only thing the crew hold against each other. Everything else makes them fonder.

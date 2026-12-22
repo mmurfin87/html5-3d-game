@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { Pack } from "../src/dogs.ts";
 import { Crew, roster, validCrew } from "../src/crew.ts";
-import { crewLines } from "../src/crewLines.ts";
+import { captionOnly, crewLines } from "../src/crewLines.ts";
 import { Voices } from "../src/voices.ts";
 import { Structure, homeship } from "../src/ship.ts";
 import { CabDoors } from "../src/doors.ts";
@@ -28,8 +28,9 @@ const all = Object.entries(crewLines).flatMap(([who, keys]) =>
 
 test("every line has its own recording and nothing is left over", () => {
   const files = readdirSync(new URL("../public/voices/", import.meta.url)).sort();
-  assert.deepEqual(files, all.map((l) => l.clip + ".mp3").sort());
-  for (const l of all) {
+  const recorded = all.filter((l) => !captionOnly(l.clip));
+  assert.deepEqual(files, recorded.map((l) => l.clip + ".mp3").sort());
+  for (const l of recorded) {
     const bytes = readFileSync(new URL("../public/voices/" + l.clip + ".mp3", import.meta.url));
     assert.ok(bytes.length > 1500, l.clip);
     // 48 kbit/s, so size gives the length.
@@ -41,7 +42,7 @@ test("everyone can answer every kind of moment", () => {
   for (const { name } of roster) {
     for (const k of kinds) if (!["breaker", "watch"].includes(k)) assert.ok(crewLines[name][k], name + " " + k);
     for (const other of roster) if (other.name !== name)
-      for (const k of ["rescue:", "freedBy:", "grieve:"]) assert.ok(crewLines[name][k + other.name], name + " " + k + other.name);
+      for (const k of ["rescue:", "freedBy:", "grieve:", "newsBreach:"]) assert.ok(crewLines[name][k + other.name], name + " " + k + other.name);
   }
   // Every opening line has its answer.
   for (const { who, key } of all) {

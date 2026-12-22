@@ -4,7 +4,7 @@ import { conditionsAt, type Sky } from "./animalWeather.ts";
 import { mixer } from "./audio.ts";
 import type { coop } from "./coop.ts";
 import { Crew, hurt, onShift, roster, skills, traits } from "./crew.ts";
-import { animalJobs, breakerJobs, gunJobs, lockdownJobs } from "./crewJobs.ts";
+import { animalJobs, breakerJobs, doorJobs, gunJobs, lockdownJobs } from "./crewJobs.ts";
 import { isCat, type Defense, type Pack } from "./dogs.ts";
 import { Hunt, type Animal } from "./hunt.ts";
 import type { Hold } from "./holds.ts";
@@ -19,6 +19,7 @@ import type { Journey } from "./power.ts";
 import type { Struggle } from "./struggle.ts";
 import { decks, type Walker } from "./ship.ts";
 import { exposed } from "./exposure.ts";
+import { captionOnly } from "./crewLines.ts";
 import { Voices } from "./voices.ts";
 import type { Deposit } from "./snow.ts";
 
@@ -70,6 +71,7 @@ export function shipmates(
   crew.struggle = struggle;
   const providers = [
     lockdownJobs(crew),
+    doorJobs(crew),
     gunJobs(crew, guns),
     breakerJobs(crew, journey),
     animalJobs(crew, pack, flock, () => !journey.daylight),
@@ -112,7 +114,8 @@ export function shipmates(
   });
   voices.onSpeak = ({ name, text, clip }) => {
     caption.textContent = name + ": “" + text + "”";
-    mixer?.speech.play(clip);
+    if (captionOnly(clip)) mixer?.speech.stop();
+    else mixer?.speech.play(clip);
   };
   crew.cue = (i, key, tags) => { voices.say(i, key, tags); };
   crew.onGreet = (i, away) => voices.greet(i, away);

@@ -1,8 +1,10 @@
 import { Conversations, notice, type Chat } from "./conversation.ts";
+import { Breaches, sight } from "./breach.ts";
 import { conditionsAt, type Sky } from "./animalWeather.ts";
 import { distance, flat, key, nearest } from "./dogRoutes.ts";
 import { isCat, type Defense, type Pack } from "./dogs.ts";
 import { adjust, journal, record, validJournal } from "./experiences.ts";
+import type { CabDoors } from "./doors.ts";
 import { exposed } from "./exposure.ts";
 import { Hold, seizable } from "./holds.ts";
 import type { Hunt } from "./hunt.ts";
@@ -68,13 +70,14 @@ export type Job = {
   minSkill?: number;
   suit?: (i: number) => number; // Extra reasons to pick one person over another.
   cue?: string; // What they might say about it, with any tags after a space.
+  heedless?: boolean; // Goes regardless of lockdown, and leaves doors open.
   critical?: boolean; // Goes to the best available person, even off shift.
   start?: (i: number) => void;
   work?: (i: number, dt: number) => boolean | void; // True once finished.
   end?: (i: number, done: boolean) => void;
 };
 type Boarder = Defense["voices"][number];
-type Grip = Pick<Hold<Position & { name: string }>, "attacker" | "victim" | "latched"> & { loosen: (amount: number, helper: string) => void };
+type Grip = Pick<Hold<Position & { name: string }>, "attacker" | "victim" | "latched"> & { meal?: number; loosen: (amount: number, helper: string) => void };
 type Bond = { trust: number; affection: number; nextVisit: number };
 
 function create(i: number, p: Position) {
@@ -158,6 +161,7 @@ export class Crew {
   onGreet?: (i: number, away: number) => void;
   // Returns how long to stand and talk when the player can hear it.
   onTalk?: (i: number, j: number, chat: Chat) => number;
+  readonly breaches = new Breaches(this);
   readonly talks = new Conversations(this);
   notice?: (message: string, i: number) => void;
   bitten?: (i: number) => void;
@@ -197,6 +201,7 @@ export class Crew {
     this.holds = [];
     this.spared.clear();
     this.lockdown.reset();
+    this.breaches.reset();
     this.talks.reset();
     this.tasks.forEach((_, i) => this.finish(i, false));
     this.time = save?.time ?? 0;
@@ -299,11 +304,11 @@ export class Crew {
       at: bed.entry, face: bed, urgency: 0, seconds: Infinity,
     };
   }
-  experience(i: number, other: string, kind: string, quality: number) {
+  experience(i: number, other: string, kind: string, quality: number, faith = 0.7 * quality) {
     const m = this.members[i], b = this.bond(m, other);
     const { affection, trust } = b;
     b.affection = adjust(affection, quality);
-    b.trust = adjust(trust, 0.7 * quality);
+    b.trust = adjust(trust, faith);
     record(m.journal, {
       time: this.time, actor: m.name, kind, other, at: m.anchor,
       changes: { affection: [affection, b.affection], trust: [trust, b.trust] },
@@ -382,7 +387,7 @@ export class Crew {
     if (job.at) return hops.has(job.at) && this.lockdown.permits(from, job.at, job.kind) && snowPace(footing(this.snow, job.at)) ? job.at : undefined;
     const target = job.near!;
     const end = nearest(this.map.nodes, target);
-    if (!hops.has(end) || end.deck !== target.deck || !this.lockdown.permits(from, end, job.kind)) return;
+    if (!hops.has(end) || end.deck !== target.deck || !(job.heedless || this.lockdown.permits(from, end, job.kind))) return;
     // An intruder is met head on. Everyone else gets some room.
     if (job.kind === "Defend" && !job.beside) return end;
     const options = beside(this.map, hops, target, end, distance)
@@ -582,6 +587,51 @@ export class Crew {
   private mettle(i: number, friend: string) {
     return friend === "Player" ? 0.2 : this.members.some((m) => m.name === friend) ? 0 : 0.35 * this.members[i].skills.animals;
   }
+  // How much further they would go for someone they trust, or less for someone they do not.
+  private faith(i: number, name: string) {
+    return this.members.some((m) => m.name === name) ? (this.members[i].bonds[name]?.trust ?? 0.5) - 0.5 : 0;
+  }
+  // Love against good sense. Above zero they stop counting what it costs everyone else.
+  heedless(i: number, victim: { name: string; health?: number }) {
+    const m = this.members[i], p = this.profile(i);
+    const person = victim.name === "Player" || this.members.some((o) => o.name === victim.name);
+    const pull = 0.5 * (m.bonds[victim.name]?.affection ?? 0.5) + (person ? 0.25 : 0.6 * m.skills.animals ** 2) +
+      0.1 * (1 - (victim.health ?? 1));
+    const restraint = 0.32 + 0.35 * p.diligence + 0.2 * m.fear + 0.3 * (1 - m.health) +
+      0.015 * Math.min(6, this.lockdown.raiders.length);
+    return pull - restraint;
+  }
+  // Someone they love is caught on the wrong side of a locked door, in plain view.
+  private rush(orders: Map<number, Job>, routes: Map<Position, Position>[], w: World) {
+    if (!this.lockdown.closed) return;
+    for (const { attacker, victim, meal } of this.grips) {
+      if (meal || !this.lockdown.outside(nearest(this.map.nodes, victim))) continue;
+      let best = -1, high = 0;
+      this.members.forEach((m, i) => {
+        if (this.helpless(i) || this.asleep(i) || m.health < hurt || orders.get(i)?.heedless || victim.name === m.name ||
+          m.deck !== victim.deck || flat(m, victim) > sight) return;
+        // Once running, second thoughts come too late.
+        const will = this.heedless(i, victim) + (this.tasks[i].job?.heedless ? 0.2 : 0);
+        if (will > high && this.place(i, { ...this.fight(i, attacker, w), heedless: true }, routes[i])) { best = i; high = will; }
+      });
+      if (best < 0) continue;
+      const job = this.fight(best, attacker, w);
+      orders.set(best, { ...job, heedless: true, label: "Running out to save " + (victim.name === "Player" ? "you" : victim.name) });
+    }
+  }
+  private burst(i: number, door: CabDoors["leaves"][number], w: World) {
+    const { near } = this.tasks[i].job!, m = this.members[i];
+    const victim = this.grips.find(({ victim: v }) => near && v.deck === near.deck && flat(v, near) < 0.6)?.victim.name;
+    // Too late to matter, so no need to throw caution away.
+    if (!victim) return this.lockdown.admit(door);
+    if (!this.lockdown.breach(door) || !this.breaches.begin(m.name, victim, door, w.defense?.voices ?? [])) return;
+    this.breaches.note(i, victim, door);
+    this.notice?.(m.name + " left the " + door.name + " door open to save " + (victim === "Player" ? "you" : victim) + "!", i);
+    const [k] = this.members.map((_, k) => k)
+      .filter((k) => k !== i && this.members[k].deck === door.deck && flat(this.members[k], door) < sight && !this.asleep(k) && !this.helpless(k))
+      .sort((a, b) => flat(this.members[a], door) - flat(this.members[b], door));
+    if (k !== undefined) this.cue?.(k, "breach");
+  }
   species(name: string) {
     const k = this.pack.dogs.findIndex((d) => d.name === name);
     return k < 0 ? "hen" : isCat(k) ? "cat" : "dog";
@@ -624,7 +674,7 @@ export class Crew {
     // Seeing a friend in trouble brings out courage. An injury saps it.
     const friend = grips.find((h) => h.attacker === enemy)?.victim.name;
     const nerve = p.confidence + 0.15 * p.diligence - 0.4 * m.fear - 0.5 * (1 - m.health) +
-      (friend ? 0.15 + 0.4 * (m.bonds[friend]?.affection ?? 0.5) + this.mettle(i, friend) : 0);
+      (friend ? 0.15 + 0.4 * (m.bonds[friend]?.affection ?? 0.5) + this.mettle(i, friend) + 0.4 * this.faith(i, friend) : 0);
     const caution = 0.45 + 0.4 * p.sensitivity + 0.12 * (local.length - 1);
     if (enemy && m.health >= hurt && nerve > caution) return this.fight(i, enemy, w);
     m.fear = Math.max(m.fear, 0.3 + 0.4 * p.sensitivity);
@@ -646,8 +696,13 @@ export class Crew {
     const orders = new Map<number, Job>();
     this.members.forEach((_, i) => {
       const job = this.threat(i, routes[i], w);
-      if (job) orders.set(i, job);
+      if (!job) return;
+      // Itching to help, but not past a locked door. Leaves them free for other work.
+      if (job.near && !this.lockdown.permits(this.map.cells.get(this.members[i].anchor)!, nearest(this.map.nodes, job.near), job.kind))
+        this.remark(i, job);
+      else orders.set(i, job);
     });
+    this.rush(orders, routes, w);
     // Nobody stays out on the catwalks with a skitter this close.
     const { lockdown } = this;
     const inside = (i: number): Job | undefined => {
@@ -661,13 +716,13 @@ export class Crew {
       if (job) orders.set(i, job);
     });
     // Call for help beyond the people who can see it happening.
-    for (const { attacker } of this.grips) {
+    for (const { attacker, victim } of this.grips) {
       let best = -1, high = 0.9;
       this.members.forEach((m, i) => {
         if (orders.has(i) || this.helpless(i) || m.health < hurt || m.fear > 0.8) return;
         const job = this.fight(i, attacker, w), at = this.place(i, job, routes[i]);
         if (!at) return;
-        const score = this.score(i, job, seconds[i].get(at) ?? 99, at, w) + 0.5 * this.profile(i).confidence;
+        const score = this.score(i, job, seconds[i].get(at) ?? 99, at, w) + 0.5 * this.profile(i).confidence + this.faith(i, victim.name);
         if (score > high) { best = i; high = score; }
       });
       if (best >= 0) orders.set(best, this.fight(best, attacker, w));
@@ -708,6 +763,7 @@ export class Crew {
     if (sample) {
       this.tick -= 0.25;
       this.sample(w);
+      this.breaches.step(w.defense?.voices ?? [], this.grips);
     }
     this.members.forEach((m, i) => {
       const t = this.tasks[i];
@@ -735,7 +791,7 @@ export class Crew {
       if (t.waypoint) {
         const p = this.profile(i);
         const door = this.map.edges.get(at)!.find((e) => e.to === t.waypoint)?.door;
-        if (door) this.lockdown.admit(door);
+        if (door) t.job?.heedless ? this.burst(i, door, w) : this.lockdown.admit(door);
         const speed = (1.45 + 0.55 * p.activity) * (t.job?.critical ? 1.7 : 1) * (m.energy < 0.15 ? 0.7 : 1) * (0.45 + 0.55 * m.health);
         if (travel(this.map, this.pack.doors, m, t, speed, dt, w.snow)) t.stuck = 0;
         // Turn back from a drift or a door held shut, then pick something else.

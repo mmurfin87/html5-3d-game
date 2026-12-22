@@ -7,7 +7,7 @@ const victim = 3, helping = 2.5, urgent = 2, direct = 1, ambient = 0;
 const levels: Record<string, number> = {
   pounced: victim, seized: victim, bitten: victim,
   skitter: urgent, swarm: urgent, swarmAgain: urgent, lockdown: urgent, gun: urgent, eagle: urgent,
-  fight: urgent, flee: urgent, rescue: helping, petGrabbed: helping, roused: urgent, breaker: urgent,
+  breach: urgent, fight: urgent, flee: urgent, rescue: helping, petGrabbed: helping, roused: urgent, breaker: urgent,
   hit: direct, sealed: direct, clear: direct, clearHurt: direct, freedBy: direct, freedByYou: direct,
   escaped: direct, savedYou: direct, wake: direct, petSaved: direct, reset: direct, holdFire: direct, fireAtWill: direct,
 };
@@ -16,7 +16,7 @@ const patience = [0.1, 7, 2.5, 0.8];
 // Shouted or said over the intercom, so they carry to every deck.
 const carries = new Set(["sealed", "clear", "clearHurt", "holdFire", "fireAtWill"]);
 // Seconds before anyone says the same kind of thing again.
-const rest: Record<string, number> = { hit: 25, gun: 12, eagle: 20, fight: 8, flee: 12, bitten: 15, petGrabbed: 15, rescue: 8, roused: 15, thunder: 90, watch: 120, relax: 150, view: 150 };
+const rest: Record<string, number> = { hit: 25, breach: 20, gun: 12, eagle: 20, fight: 8, flee: 12, bitten: 15, petGrabbed: 15, rescue: 8, roused: 15, thunder: 90, watch: 120, relax: 150, view: 150 };
 // Counted for each person rather than for the whole crew.
 const personal = new Set(["bitten", "petGrabbed", "rescue"]);
 const ambientGap = 40;

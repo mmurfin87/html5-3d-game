@@ -59,6 +59,25 @@ export class Lockdown {
       (this.engineering.has(to) && this.outside(from));
   }
 
+  // Whether going out means unlocking something.
+  get closed() { return this.alarm || this.doors.locked; }
+  get ajar() { return this.exits.filter((d) => d.ajar); }
+  // Throw a locked door open and forget about it, whatever is on the other side.
+  // Returns true if it was shut until now.
+  breach(d: Leaf) {
+    if (d.mode === "Auto" || (d.manualOpen && !this.passing.has(d))) return false;
+    this.passing.delete(d);
+    d.leaveOpen();
+    return true;
+  }
+  // Where to stand to shut a door from the safe side.
+  threshold(d: Leaf) {
+    let found: Position | undefined;
+    for (const [p, edges] of this.map?.edges ?? [])
+      if (edges.some((e) => e.door === d) && (!found || !this.outside(p))) found = p;
+    return found;
+  }
+
   private shut(d: Leaf) {
     if (this.released.has(d) || this.ours.has(d) || (d.mode === "Manual" && !d.manualOpen)) return;
     d.secured = d.mode === "Auto" ? "Auto" : "Open";
@@ -80,6 +99,7 @@ export class Lockdown {
     this.passing.set(d, this.time + 0.5);
   }
   private restore() {
+    for (const d of this.doors.leaves) if (d.ajar) d.shutAgain();
     for (const d of this.ours) {
       if (!d.secured) continue;
       const { secured } = d;

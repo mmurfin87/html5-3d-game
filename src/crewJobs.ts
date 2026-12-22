@@ -1,6 +1,6 @@
 import type { Pack } from "./dogs.ts";
 import { isCat } from "./dogs.ts";
-import { distance } from "./dogRoutes.ts";
+import { distance, flat } from "./dogRoutes.ts";
 import type { Crew, Job } from "./crew.ts";
 import { Gunner } from "./gunner.ts";
 import { withinReach, type mounts } from "./mounts.ts";
@@ -77,6 +77,37 @@ export function lockdownJobs(crew: Crew) {
         return true;
       },
     }];
+  };
+}
+
+// Someone has to shut the door behind whoever ran out of it. They hold it for a
+// person they trust to come back, for as long as they dare.
+export function doorJobs(crew: Crew) {
+  const waited = new Map<object, number>();
+  return (): Job[] => {
+    const { lockdown, breaches } = crew;
+    for (const d of waited.keys()) if (!lockdown.ajar.some((o) => o === d)) waited.delete(d);
+    return lockdown.ajar.flatMap((d) => {
+      const at = lockdown.threshold(d);
+      if (!at) return [];
+      const runner = crew.members.findIndex((m) => breaches.open.some((b) => b.doors.has(d) && b.who === m.name));
+      const out = () => runner >= 0 && lockdown.outside(crew.map.cells.get(crew.members[runner].anchor)!);
+      return [{
+        id: "door:" + d.name, kind: "Lockdown", label: "Shutting the " + d.name + " door", at, face: d,
+        critical: true, urgency: 2.4, seconds: Infinity,
+        suit: (i) => i === runner && out() ? -9 : 0.4 * crew.profile(i).diligence,
+        work(i, dt) {
+          const threat = lockdown.raiders.some((a) => a.deck === d.deck && flat(a, d) < 4);
+          const spent = (waited.get(d) ?? 0) + dt * (threat ? 3 : 1);
+          waited.set(d, spent);
+          if (out() && spent < 8 * (crew.members[i].bonds[crew.members[runner].name]?.trust ?? 0.5)) return;
+          d.shutAgain();
+          crew.notice?.(crew.members[i].name + " shut the " + d.name + " door" + (out() ? " with " + crew.members[runner].name + " still outside" : ""), i);
+          crew.cue?.(i, "sealed");
+          return true;
+        },
+      } satisfies Job];
+    });
   };
 }
 

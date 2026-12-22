@@ -1,4 +1,5 @@
 import { hurt, type Crew } from "./crew.ts";
+import type { Outcome } from "./breach.ts";
 import { crewLines } from "./crewLines.ts";
 import { record } from "./experiences.ts";
 
@@ -52,7 +53,7 @@ export class Conversations {
     const parts: (Part & { rank: number })[] = [];
     for (const [id, when] of Object.entries(mine)) {
       if ((theirs[id] ?? -1) >= when) continue;
-      const [kind, who, by] = id.split(":");
+      const [kind, who, by, outcome, end] = id.split(":");
       const tell = (rank: number, key: string, answer: string, what: string, effect: () => void) => parts.push({
         rank, turns: [{ i, key }, { i: j, key: answer }],
         learn: () => { theirs[id] = when; this.hears(j, a.name, what); effect(); },
@@ -62,6 +63,11 @@ export class Conversations {
         // Someone who is worried goes to see for themselves.
         tell(1, "newsHurt:" + who, "worry", who + " was hurt", () => { crew.bond(b, who).nextVisit = 0; });
       else if (kind === "tip" && theirs.tip === undefined) tell(2, "newsTip", "noted", "how to shake off a skitter", () => {});
+      // Straight to their face, or behind their back. Clearing the air mends a little.
+      else if (kind === "breach" && who === b.name) tell(2, "scold", "sorry", "that opening the door was reckless",
+        () => crew.experience(i, who, "Cleared the air with", 0.04, 0.08));
+      else if (kind === "breach" && who !== a.name && by !== b.name) tell(2, "newsBreach:" + who, "judge", who + " had broken a lockdown for " + (by === "Player" ? "you" : by),
+        () => crew.breaches.judge(b.name, who, by, outcome as Outcome, end === "saved", 0.5));
       // First-hand accounts only. A good word goes a long way.
       else if (kind === "saved" && who === a.name && by !== b.name) tell(3,
         by === "Player" ? "newsDriver" : "newsSavedBy:" + by, by === "Player" ? "impressed" : "proud",

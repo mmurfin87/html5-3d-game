@@ -437,6 +437,8 @@ Let the player claim a bunk, set a wake time and sleep while parked or on autopi
 
 `src/conversation.ts` plans longer talks. Each person keeps `facts`: what they know and when it happened. A talk opens with a visit to anyone hurt or shaken, then up to two pieces of news. Otherwise it rotates through their day, a story, a quick exchange and health. The listener learns only when the talk finishes. To add news, record a fact where it happens and give `news` its lines and effect.
 
+A heedless rescue is attachment beating discipline. `heedless` in `src/crew.ts` weighs affection, a soft spot for animals and the victim's health against diligence, fear, injury and the number of raiders. It names nobody, so the traits decide who breaks. A job marked `heedless` ignores the lockdown and leaves each locked door `ajar`. `src/breach.ts` follows what comes in, then lets the witnesses judge it. Lines matched by `captionOnly` have no recording yet.
+
 Ship systems offer jobs in `src/crewJobs.ts`. A job names a place, an urgency, a skill and the work done there. Critical jobs go to the best available person. To add gardening or repair, add the skill to `skills`, give each crew member a starting value, default it in older saves and offer jobs from the new system.
 
 ### Stage 7I · Greenhouse gardening
