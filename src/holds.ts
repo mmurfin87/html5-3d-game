@@ -12,6 +12,7 @@ export type Clasp = { frame: Matrix4; wrap: number; snap: number; time: number }
 
 const coil = 0.4, leap = 0.42, embrace = 0.16;
 const landing = coil + leap;
+const reach = 0.55;
 // The middle of the skitter's body once it is on someone's back.
 const chest = new Vector3(0, 0.6, 0.36);
 // Belly to the ceiling and head toward the victim, from upright on their back.
@@ -89,9 +90,9 @@ export class Hold<V extends Position = Position> {
     const fight = this.latched && !this.meal ? 1 : 0;
     body.position.set(v.x, elevation(v.deck) + 0.025, v.z);
     if (!a.skitter) {
-      body.position.x = a.x + 0.42 * Math.sin(a.yaw);
-      body.position.z = a.z + 0.42 * Math.cos(a.yaw);
-      body.position.y += 1.05;
+      body.position.x = a.x + 0.42 * a.size * Math.sin(a.yaw);
+      body.position.z = a.z + 0.42 * a.size * Math.cos(a.yaw);
+      body.position.y += 1.05 * a.size;
     }
     body.rotation.set(0, heading + 0.22 * fight * Math.sin(t * 11), 0.2 * fight * Math.sin(t * 17), "YXZ");
   }
@@ -123,7 +124,16 @@ export class Hold<V extends Position = Position> {
     const a = this.attacker, before = this.chewing;
     this.elapsed += dt;
     a.phase += dt * 5;
-    if (!a.skitter) a.strike = 1;
+    if (!a.skitter) {
+      a.strike = 1;
+      // Step in until the victim is within arm's reach.
+      const dx = this.victim.x - a.x, dz = this.victim.z - a.z, distance = Math.hypot(dx, dz);
+      const stride = Math.min(2 * dt, distance - reach);
+      if (stride > 0) {
+        a.x += dx * stride / distance;
+        a.z += dz * stride / distance;
+      }
+    }
     if (this.latched) {
       this.grip -= dt * effort;
       // Shots and blows shake it loose.

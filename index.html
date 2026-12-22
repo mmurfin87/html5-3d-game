@@ -473,10 +473,10 @@
       #weather-lab .tools,#weather-lab .tools *:not(input) {touch-action:pan-y}
       #weather-lab .vehicle {background:#163946;padding:10px 16px;border-bottom:1px solid #70c7bc66}
       #weather-lab .close {float:right}
-      #manage #openWeather {background:#19555c;border-color:#70c7bc}
+      #manage #openWeather,#manage #openEnemies {background:#19555c;border-color:#70c7bc}
       @media(pointer:coarse) {
-        #manage #openWeather,#weather-lab button,#weather-lab select,#weather-lab input[type=range] {min-height:44px}
-        #weather-lab input[type=checkbox] {width:20px;height:20px;vertical-align:middle}
+        #manage #openWeather,#manage #openEnemies,#enemy-lab button,#enemy-lab input[type=range],#weather-lab button,#weather-lab select,#weather-lab input[type=range] {min-height:44px}
+        #enemy-lab input[type=checkbox],#weather-lab input[type=checkbox] {width:20px;height:20px;vertical-align:middle}
       }
       @media(max-height:480px) {
         #weather-lab[open] {overflow:auto;display:block}
@@ -502,6 +502,16 @@
       #weather-lab .seed button {background:#ffc75e;color:#142430;font-weight:bold;padding:8px}
       #weather-lab .seasons button {padding:6px;margin:6px 2px;font-size:12px}
       #weather-lab p {font-size:13px;line-height:1.4;margin:10px 0}
+      #enemy-lab {width:min(440px,94vw);max-height:94dvh;overflow:auto;font:14px/1.5 system-ui;font-variant-numeric:tabular-nums}
+      #enemy-lab .close {float:right}
+      #enemy-lab fieldset {border:0;background:#0a202b;border-radius:8px;padding:10px 12px;margin:10px 0}
+      #enemy-lab legend {float:left;width:100%;padding:0;font-weight:bold;color:#ffcb76}
+      #enemy-lab .size {clear:both;display:grid;grid-template-columns:auto minmax(0,1fr) 2ch;align-items:center;gap:8px;min-height:38px}
+      #enemy-lab .size input {width:100%;accent-color:#92e7d5}
+      #enemy-lab output {text-align:right;color:#92e7d5}
+      #enemy-lab .count {margin-left:8px;color:#c8e3dc}
+      #enemy-lab p {font-size:13px;margin:8px 0}
+      #enemy-lab .result {min-height:1.5em;color:#aaf6e2}
       #stop-strike {position:fixed;bottom:14%;left:50%;transform:translateX(-50%);z-index:30;background:#ffe16c;color:#132433;white-space:nowrap}
       #weather-readout {position:fixed;left:8px;top:32%;pointer-events:none;background:#081e28ed;color:#cdf6ee;padding:8px;z-index:20;border-left:3px solid #70c7bc}
       @media(max-width:710px){
@@ -1282,7 +1292,7 @@
           </select></label>
           <button id="startRegion">Start drive</button>
         </div>
-        <button id="openWeather">Weather console</button><button id="edit">Edit layout</button><button id="resume">Resume</button>
+        <button id="openWeather">Weather console</button><button id="openEnemies">Enemies console</button><button id="edit">Edit layout</button><button id="resume">Resume</button>
         <h2 style="margin-top:18px">Choose a vehicle</h2>
         <p>Preview and customize before applying. Save your current layout first to keep it.</p>
         <button id="van">Camper van · 1 level</button><button id="semi">Semi · 53 ft trailer</button><button id="factoryTruck">Homeship · 3 levels</button><button id="scratch">Bare truck</button>

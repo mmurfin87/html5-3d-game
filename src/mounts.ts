@@ -234,7 +234,7 @@ export function mounts(
     airburst?(path:T.Line3,radius:number):boolean;
     blast?(center:T.Vector3,radius:number):void;
     readonly voices?: readonly Foe[];
-    readonly eagle?: Raider;
+    readonly eagles?: readonly Raider[];
   },
 ) {
   const stations = placements.map(mount);
@@ -451,7 +451,7 @@ export function mounts(
     for (const s of stations) {
       const w = s.weapon;
       const firing = s === active ? trigger || keys.has(" ")
-        : !!s.gunner && factoryBody(walker.structure.plan) && s.gunner.step(dt, s.post, s.aim.rotation, targets?.voices ?? [], targets?.eagle);
+        : !!s.gunner && factoryBody(walker.structure.plan) && s.gunner.step(dt, s.post, s.aim.rotation, targets?.voices ?? [], targets?.eagles);
       const hot = w.overheated, reload = w.reload;
       if (w.step(dt, firing)) {
         mixer?.shot(w.twin || !!w.aa, w.barrel%2);
@@ -521,7 +521,7 @@ export function mounts(
       return stations.flatMap((s, index) => s === active ? [] : [{
         index, site: s.site, name: stationName(s.site), aa: !!s.weapon.aa,
         gunner: s.gunner,
-        threats: foes(s.post, targets?.voices ?? [], targets?.eagle, limit).length,
+        threats: foes(s.post, targets?.voices ?? [], targets?.eagles, limit).length,
         // Still out of range, but headed this way.
         incoming: s.weapon.aa ? 0 : foes(s.post, approaching, undefined, limit, 60).length,
       }]);

@@ -1,11 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {Scene, Vector3 as V} from "three";
-import {birds, Eagle, steer, clearFlight} from "../src/birds.ts";
+import {birds, Eagle, Eagles, steer, clearFlight} from "../src/birds.ts";
 import {horde} from "../src/horde.ts";
 import { Structure, homeship } from "../src/ship.ts";
 
 const structure = new Structure(homeship());
+const solo = {enabled:true,size:1};
+function single(scene) {
+  const sky=birds(scene,solo);
+  return {...sky,eagle:sky.eagles.members[0]};
+}
 
 test("flock separates at close range, aligns with neighbors and regroups",()=>{
   const bird=x=>({p:new V(x,0,0),v:new V(),force:new V()});
@@ -44,23 +49,23 @@ test("hull blocks strikes and the eagle circles while sheltered",()=>{
 });
 
 test("shooting down an eagle cancels the attack and counts one kill",()=>{
-  const scene=new Scene(), {step,eagle}=birds(scene);
-  const enemies=horde(scene, structure,[],undefined,eagle);
+  const scene=new Scene(), {step,eagles,eagle}=single(scene);
+  const enemies=horde(scene, structure,[],undefined,eagles);
   const feet=new V(0,7.13,0);
   for(let i=0;i<600 && eagle.phase!=="dive";i++) step(1/60,feet);
   assert.equal(eagle.phase,"dive");
-  for (const bird of eagle.flock) bird.gone=10; // Isolate the eagle hitbox.
+  for (const bird of eagles.flock) bird.gone=10; // Isolate the eagle hitbox.
   const start=feet.clone().add(new V(0,1,0));
-  for(let i=0;i<4;i++) assert.ok(enemies.hit(start,eagle.p));
-  assert.equal(eagle.hp,2);
-  for(let i=0;i<2;i++) assert.ok(enemies.hit(start,eagle.p));
+  for(let i=0;i<15;i++) assert.ok(enemies.hit(start,eagle.p));
+  assert.equal(eagle.hp,5);
+  for(let i=0;i<5;i++) assert.ok(enemies.hit(start,eagle.p));
   assert.equal(eagle.hp,0);
   assert.match(enemies.status,/KILLS 1 · EAGLE DOWN/);
   for(let i=0;i<180;i++) assert.equal(step(1/60,feet),undefined);
 });
 
 test("dead eagles land and remain in the world after the next eagle arrives",()=>{
-  const e=new Eagle();
+  const flight=new Eagles(solo), [e]=flight.members;
   e.v.set(3,-6,1);
   e.damage(e.maxHp);
   let turn=0;
@@ -75,21 +80,22 @@ test("dead eagles land and remain in the world after the next eagle arrives",()=
   assert.ok(e.grounded);
   const landed=e.p.clone();
   assert.ok(landed.y>-4.4 && landed.y<-3.8);
-  for(let i=0;i<3300;i++) e.step(1/60);
-  assert.equal(e.hp,6);
-  assert.deepEqual(e.remains[0].p,landed);
+  for(let i=0;i<3300;i++) flight.step(1/60);
+  assert.equal(flight.live.length,1);
+  assert.equal(flight.live[0].hp,20);
+  assert.deepEqual(flight.remains[0].p,landed);
 });
 
 test("an eagle provokes the flock, gunfire alone never does",()=>{
-  const scene=new Scene(), {step,eagle}=birds(scene);
-  const targets=horde(scene, structure,[],undefined,eagle);
+  const scene=new Scene(), {step,eagles,eagle}=single(scene);
+  const targets=horde(scene, structure,[],undefined,eagles);
   const feet=new V(0,7.13,2);
-  const first=eagle.flock[0];
+  const first=eagles.flock[0];
   eagle.p.set(65,18,0);
   assert.ok(targets.hit(first.p.clone().add(new V(0,2,0)),first.p));
   step(1/60,feet);
   assert.equal(eagle.angry,false);
-  eagle.p.copy(eagle.flock[1].p);
+  eagle.p.copy(eagles.flock[1].p);
   let pecked=false;
   for(let i=0;i<360;i++) if(step(1/60,feet)==="peck") pecked=true;
   assert.ok(pecked);
@@ -99,40 +105,69 @@ test("an eagle provokes the flock, gunfire alone never does",()=>{
 });
 
 test("an airburst wounds a healthy eagle and downs nearby flock members",()=>{
-  const scene=new Scene(), {eagle}=birds(scene);
-  const targets=horde(scene, structure,[],undefined,eagle);
-  const at=eagle.flock[0].p;
+  const scene=new Scene(), {eagles,eagle}=single(scene);
+  const targets=horde(scene, structure,[],undefined,eagles);
+  const at=eagles.flock[0].p;
   eagle.p.copy(at);
   targets.blast(at,5);
-  assert.equal(eagle.hp,2);
-  targets.blast(at,5);
+  assert.equal(eagle.hp,16);
+  for(let i=0;i<4;i++) targets.blast(at,5);
   assert.equal(eagle.hp,0);
-  assert.ok(eagle.flock.filter(b=>b.gone).length>1);
-  assert.ok(eagle.flock.some(b=>!b.gone));
+  assert.ok(eagles.flock.filter(b=>b.gone).length>1);
+  assert.ok(eagles.flock.some(b=>!b.gone));
 });
 
 test("disabling enemies clears encounters, keeps the flock and blocks respawns until re-enabled",()=>{
   const scene=new Scene();
-  const sky=birds(scene);
-  const {eagle}=sky;
-  const enemies=horde(scene, structure,[],undefined,eagle);
+  const sky=single(scene);
+  const {eagles,eagle}=sky;
+  const enemies=horde(scene, structure,[],undefined,eagles);
   enemies.spawnSkitter();
   eagle.phase="dive";
   eagle.angry=true;
   enemies.setEnemies(false);
   assert.equal(enemies.spawnSkitter(),0);
-  assert.equal(enemies.spawnGroup(),0);
+  assert.equal(enemies.spawnKind("zombies"),0);
   for(let i=0;i<600;i++){
     enemies.step(.1,0);
     assert.equal(sky.step(.1,new V()),undefined);
   }
   assert.equal(enemies.voices.length,0);
-  assert.equal(eagle.hp,0);
-  assert.equal(eagle.angry,false);
-  assert.equal(eagle.flock.length,24);
+  assert.equal(eagles.members.length,0);
+  assert.equal(eagles.flock.length,24);
   enemies.setEnemies(true);
   assert.ok(enemies.voices.length);
-  assert.equal(eagle.phase,"circle");
-  assert.equal(eagle.hp,6);
+  assert.equal(eagles.members.length,1);
+  assert.equal(eagles.live[0].hp,20);
   assert.equal(enemies.spawnSkitter(),1);
+});
+
+test("a group of eagles circles apart, attacks in turn and returns together",()=>{
+  const setting={enabled:true,size:3}, group=new Eagles(setting);
+  group.setEnabled(false);
+  group.setEnabled(true);
+  group.members.length=0;
+  assert.equal(group.spawn(3),3);
+  const gap=()=>Math.min(...group.live.flatMap((a,i)=>group.live.slice(i+1).map(b=>a.p.distanceTo(b.p))));
+  for(let i=0;i<600;i++) {
+    group.step(1/60);
+    assert.ok(gap()>4);
+  }
+  const events=[];
+  for(let i=0;i<900;i++) {
+    const event=group.step(1/60,new V(0,7.13,0));
+    if(event) events.push(event);
+  }
+  assert.ok(events.filter(e=>e==="scratch").length>=3);
+  const [a,b,c]=group.members;
+  a.damage(20);
+  for(let i=0;i<3600;i++) group.step(1/60);
+  assert.deepEqual(group.members,[b,c]); // No replacement while the others live.
+  b.damage(20);
+  c.damage(20);
+  for(let i=0;i<3240;i++) group.step(1/60);
+  assert.equal(group.live.length,0);
+  for(let i=0;i<120;i++) group.step(1/60);
+  assert.ok(group.live.length>=2 && group.live.length<=4);
+  assert.equal(group.remains.length,3);
 });

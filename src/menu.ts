@@ -35,6 +35,7 @@ export function menu(
   apply: (plan: Layout) => void,
   pause: () => void,
   openWeather: () => void,
+  openEnemies: () => void,
   previewWorld: (plan?: Layout, d?: number) => void,
 ) {
   const el = (id: string) => document.getElementById(id)!;
@@ -156,11 +157,12 @@ export function menu(
     run(refresh);
   }
   el("menu").onclick = el("driverMenu").onclick = open;
-  el("openWeather").onclick = () => {
-    if (busy) return;
-    modal.close();
-    openWeather();
-  };
+  for (const [id, show] of [["openWeather", openWeather], ["openEnemies", openEnemies]] as const)
+    el(id).onclick = () => {
+      if (busy) return;
+      modal.close();
+      show();
+    };
   el("resume").onclick = () => {
     if (!busy) modal.close();
   };
