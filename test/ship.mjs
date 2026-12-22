@@ -11,6 +11,8 @@ import {
   links,
   tile,
   destinations,
+  stairsFor,
+  Structure,
 } from "../src/ship.ts";
 import { straight } from "../src/staircase.ts";
 
@@ -19,9 +21,9 @@ test("each perimeter flight climbs and descends in its own direction", () => {
     const { shaft, flights: [{ start, end, direction }] } = straight(link);
     assert.equal(shaft.length, link.to - link.from);
     for (let d = link.from; d <= link.to; d++)
-      for (const {x,z} of shaft) assert.equal(tile(d,x,z), "stairs");
+      for (const {x,z} of shaft) assert.equal(tile(d,x,z, structure.plan), "stairs");
     for (const [from,to,sign] of [[start,end,1],[end,start,-1]]) {
-      assert.equal(tile(from.deck,from.x,from.z), "landing");
+      assert.equal(tile(from.deck,from.x,from.z, structure.plan), "landing");
       const w = new Walker({...from});
       for (let i=0; i<90 && w.p.deck!==to.deck; i++)
         w.step(sign*direction.x, sign*direction.z, 1/60);
@@ -32,11 +34,11 @@ test("each perimeter flight climbs and descends in its own direction", () => {
 });
 test("shared stops have side exits and the middle is clear", () => {
   for (const [x,z] of [[4,-3],[-4,2]]) {
-    assert.deepEqual(destinations({deck:1,x,z}),[0,2]);
-    assert.equal(tile(1,x-Math.sign(x),z),"floor");
+    assert.deepEqual(destinations({deck:1,x,z},stairsFor(structure.plan)),[0,2]);
+    assert.equal(tile(1,x-Math.sign(x),z, structure.plan),"floor");
   }
   for (const [x,z] of [[-2,1],[2,-1],[1,-4],[1,-5]])
-    for (const d of [0,1,2]) assert.equal(tile(d,x,z),"floor");
+    for (const d of [0,1,2]) assert.equal(tile(d,x,z, structure.plan),"floor");
 });
 test("cab connects to both the inside aisle and the port gangway", () => {
   const interior = new Walker({ x: 0, z: 0, deck: 0 });
@@ -91,7 +93,7 @@ test("all floor cells and walkways reachable from spawn", () => {
     const p = todo.pop(),
       { deck, x, z } = p,
       key = [deck, x, z].join();
-    if (seen.has(key) || !open(deck, x, z)) continue;
+    if (seen.has(key) || !open(deck, x, z, structure.plan)) continue;
     seen.add(key);
     for (const [dx, dz] of [
       [1, 0],
@@ -101,13 +103,13 @@ test("all floor cells and walkways reachable from spawn", () => {
     ])
       todo.push({ deck, x: x + dx, z: z + dz });
     for (const r of [...rearPassages(p), ...frontPassages(p)]) todo.push(r.end);
-    const link = passage(p);
+    const link = passage(p, structure.plan);
     if (link) todo.push(link.end);
   }
   for (let d = -2; d <= 3; d++)
     for (let x = -7; x <= 7; x++)
       for (let z = -18; z <= 8; z++)
-        if (open(d, x, z))
+        if (open(d, x, z, structure.plan))
           assert.ok(seen.has([d, x, z].join()), [d, x, z].join());
 });
 test("Habitat walls and the shaft block movement", () => {
@@ -117,7 +119,7 @@ test("Habitat walls and the shaft block movement", () => {
     [3, -4, 3.3],
   ]) {
     const p = { deck: 1, x, z };
-    for (let i = 0; i < 150; i++) move(p, 0.05, 0);
+    for (let i = 0; i < 150; i++) move(p, 0.05, 0, structure.plan);
     assert.ok(Math.abs(p.x - max) < 0.051);
   }
 });
@@ -144,6 +146,8 @@ test("walk from Habitat spawn to the cab via the Cockpit landing", () => {
   assert.equal(stationAt(w.p), "map");
 });
 import { ladderTop, ladderFoot, midpoint, frontPassages } from "../src/ship.ts";
+
+const structure = new Structure();
 test("hold left from patio to road, reverse and return without remapping", () => {
   const w = new Walker({ deck: 0, x: 0, z: -8 });
   const hold = (x, z, n) => {
@@ -151,7 +155,7 @@ test("hold left from patio to road, reverse and return without remapping", () =>
   };
   hold(1, 0, 41);
   hold(0, -1, 72);
-  assert.deepEqual(passage(w.p).end, midpoint);
+  assert.deepEqual(passage(w.p, structure.plan).end, midpoint);
   hold(-1, 0, 21);
   assert.ok(w.route);
   hold(1, 0, 21);
@@ -166,7 +170,7 @@ test("hold left from patio to road, reverse and return without remapping", () =>
   assert.ok(w.p.x > 2);
   assert.equal(w.offboard, false);
   hold(0, 1, 60);
-  assert.equal(tile(0, Math.round(w.p.x), Math.round(w.p.z)), "patio");
+  assert.equal(tile(0, Math.round(w.p.x), Math.round(w.p.z), structure.plan), "patio");
 });
 
 test("service landing stays connected to patio and both rooms during travel", () => {
@@ -215,25 +219,25 @@ test("each front flight has one slope between level landing halves", () => {
 test("only the ridge and the two lower gangway levels remain", () => {
   for (let z = -7; z <= 7; z++) {
     for (const side of [-1, 1]) {
-      assert.equal(tile(-1, side * 7, z), "walk");
-      assert.equal(tile(0, side * 5, z), "walk");
+      assert.equal(tile(-1, side * 7, z, structure.plan), "walk");
+      assert.equal(tile(0, side * 5, z, structure.plan), "walk");
       for (const d of [1, 2]) {
-        assert.equal(tile(d, side * 5, z), "void");
-        assert.ok(["floor","stairs","landing"].includes(tile(d, side * 4, z)));
+        assert.equal(tile(d, side * 5, z, structure.plan), "void");
+        assert.ok(["floor","stairs","landing"].includes(tile(d, side * 4, z, structure.plan)));
       }
     }
-    for (let x = -5; x <= 5; x++) assert.equal(open(3, x, z), x === 0);
+    for (let x = -5; x <= 5; x++) assert.equal(open(3, x, z, structure.plan), x === 0);
   }
 });
 
 test("rear gangway spans the greenhouse and each flight has one tread between landings", () => {
-  for (let x = -4; x <= 4; x++) assert.ok(open(2, x, 8));
+  for (let x = -4; x <= 4; x++) assert.ok(open(2, x, 8, structure.plan));
   for (let i = 1; i <= 3; i++) {
     const a = switchback[i - 1], b = switchback[i];
     assert.equal(Math.hypot(a.x - b.x, a.z - b.z), 2);
     assert.ok(Math.abs(b.deck - a.deck - 1 / 3) < 1e-9);
     for (const d of [a.deck, b.deck])
-      assert.ok(!open(d, (a.x + b.x) / 2, (a.z + b.z) / 2));
+      assert.ok(!open(d, (a.x + b.x) / 2, (a.z + b.z) / 2, structure.plan));
     const w = new Walker({ ...a });
     const dx = (b.x - a.x) / 2, dz = (b.z - a.z) / 2;
     for (let n = 0; n < 20; n++) w.step(dx, dz, 1 / 60);
@@ -369,11 +373,11 @@ test("the sealed starboard wall blocks passage while Port Bow stays clear of the
   assert.ok(w.p.x <= 4.3);
   Object.assign(w.p,{x:-4,z:-8});
   walk(0,1,21);
-  assert.equal(tile(0,-4,-7),"floor");
+  assert.equal(tile(0,-4,-7, structure.plan),"floor");
   walk(0,1,21);
   walk(1,0,62);
   walk(0,-1,21);
-  assert.equal(tile(0,-1,-7),"landing");
+  assert.equal(tile(0,-1,-7, structure.plan),"landing");
   walk(-1,0,78);
   assert.ok(Math.abs(w.p.x+4)<0.3);
   assert.equal(w.p.deck,2);

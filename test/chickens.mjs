@@ -11,7 +11,9 @@ import {
 } from "../src/chickens.ts";
 import { pens } from "../src/pen.ts";
 import { validateLayout } from "../src/layout.ts";
-import { fitsFloor, setLayout } from "../src/ship.ts";
+import { fitsFloor, Structure } from "../src/ship.ts";
+
+const structure = new Structure();
 
 function run(f, seconds, night = false) {
   for (let i = 0; i < seconds * 30; i++) stepFlock(f, 1 / 30, night);
@@ -70,26 +72,26 @@ const cleared = Object.fromEntries(
 );
 
 test("Pen tiles merge across edges and clear individually", (t) => {
-  t.after(() => setLayout({}));
-  assert.equal(pens()[0].cells.length, 6);
-  setLayout({ "2,2,3": "floor" });
-  assert.equal(pens()[0].cells.length, 5);
-  setLayout(cleared);
-  assert.ok(!penIntact());
+  t.after(() => structure.install({}));
+  assert.equal(pens(structure.plan)[0].cells.length, 6);
+  structure.install({ "2,2,3": "floor" });
+  assert.equal(pens(structure.plan)[0].cells.length, 5);
+  structure.install(cleared);
+  assert.ok(!penIntact(structure.plan));
   const single = { ...cleared, "1,3,5": "pen" };
   validateLayout(single);
-  setLayout(single);
-  assert.equal(pens()[0].deck, 1);
-  assert.equal(pens()[0].cells.length, 1);
-  assert.equal(fitsFloor({ deck: 1, x: 3, z: 5 }), false);
-  setLayout({ ...single, "1,4,6": "pen" });
-  assert.equal(pens().length, 2);
-  setLayout({ ...single, "1,4,6": "pen", "1,4,5": "pen" });
-  assert.equal(pens()[0].cells.length, 3);
+  structure.install(single);
+  assert.equal(pens(structure.plan)[0].deck, 1);
+  assert.equal(pens(structure.plan)[0].cells.length, 1);
+  assert.equal(fitsFloor({ deck: 1, x: 3, z: 5 }, structure.plan), false);
+  structure.install({ ...single, "1,4,6": "pen" });
+  assert.equal(pens(structure.plan).length, 2);
+  structure.install({ ...single, "1,4,6": "pen", "1,4,5": "pen" });
+  assert.equal(pens(structure.plan)[0].cells.length, 3);
 });
 
 test("Flock follows a bent pen without crossing a fence, even after a resize", (t) => {
-  t.after(() => setLayout({}));
+  t.after(() => structure.install({}));
   const f = newFlock();
   for (const plan of [
     {
@@ -102,8 +104,8 @@ test("Flock follows a bent pen without crossing a fence, even after a resize", (
     { ...cleared, "1,4,6": "pen" },
   ]) {
     validateLayout(plan);
-    setLayout(plan);
-    const run = pens()[0];
+    structure.install(plan);
+    const run = pens(structure.plan)[0];
     settle(f, run);
     for (let i = 0; i < 9000; i++) {
       stepFlock(f, 1 / 30, false, run);
@@ -127,7 +129,7 @@ test("Shells crack once per hatch, awake chicks tweet and scuffles trigger squaw
 
 test("Nearby shots startle a bird while distant shots leave the pen quiet", () => {
   const f = newFlock(),
-    run = pens()[0],
+    run = pens(structure.plan)[0],
     events = [];
   const sound = (kind) => events.push(kind);
   startle(f, run, { x: -5, z: -7 }, sound);

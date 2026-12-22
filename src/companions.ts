@@ -315,7 +315,7 @@ export function companions(
     const target = t.target === "Player" ? "you" : t.target;
     const activity = {
       Rest: t.arrived
-        ? pillowAt(d)
+        ? pillowAt(d, pack.map.plan)
           ? "Napping on a pillow"
           : "Resting"
         : "Looking for a resting spot",
@@ -453,7 +453,7 @@ export function companions(
         rest = !dispute && t.action === "Rest" && t.arrived > 0;
       body.position.set(
         d.x,
-        elevation(pack.height(i)) + (pillowAt(d) ? 0.165 : 0.025),
+        elevation(pack.height(i)) + (pillowAt(d, pack.map.plan) ? 0.165 : 0.025),
         d.z,
       );
       body.rotation.y = baseYaw[i];

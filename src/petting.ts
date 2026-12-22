@@ -15,11 +15,12 @@ export function inReach(
   )
     return false;
   if (doors.blocksSkitter(player, animal, 0.15, player.deck)) return false;
+  const { plan } = doors.structure;
   // Reach over a low pen fence, but never through furniture or partitions.
   for (let i = 1; i < 8; i++) {
     const x = Math.round(player.x + ((animal.x - player.x) * i) / 8),
       z = Math.round(player.z + ((animal.z - player.z) * i) / 8);
-    if (!open(player.deck, x, z) && !(pen && tile(player.deck, x, z) === "pen"))
+    if (!open(player.deck, x, z, plan) && !(pen && tile(player.deck, x, z, plan) === "pen"))
       return false;
   }
   return true;

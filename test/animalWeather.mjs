@@ -7,12 +7,15 @@ import { drifts } from "../src/walkSnow.ts";
 import { exposed } from "../src/exposure.ts";
 import { coop } from "../src/coop.ts";
 import { Group } from "three";
-import { setLayout } from "../src/ship.ts";
+import { Structure } from "../src/ship.ts";
+import { CabDoors } from "../src/doors.ts";
+
+const structure = new Structure();
 const rain = { type: "Rain", mm: 2 };
 const flakes = { type: "Snow", mm: 6 };
 const player = { deck: 0, x: 0, z: 0 };
 function outside(i) {
-  const pack = new Pack(),
+  const pack = new Pack(new CabDoors(structure)),
     anchor = "3:0,0";
   Object.assign(pack.dogs[i], pack.map.cells.get(anchor), { anchor });
   return pack;
@@ -75,9 +78,9 @@ test("A sheltered flock ignores a storm but reacts to a pen drift", (t) => {
   globalThis.document = { getElementById: () => ({ closest: () => null }) };
   t.after(() => {
     delete globalThis.document;
-    setLayout({});
+    structure.install({});
   });
-  setLayout({
+  structure.install({
     ...Object.fromEntries(
       [2, 3].flatMap((x) =>
         [2, 3, 4].map((z) => ["2," + x + "," + z, "floor"]),
@@ -86,7 +89,7 @@ test("A sheltered flock ignores a storm but reacts to a pen drift", (t) => {
     "0,-4,1": "pen",
     "0,-4,2": "pen",
   });
-  const c = coop(new Group()),
+  const c = coop(new Group(), structure),
     snow = newSnow();
   for (let i = 0; i < 90; i++) c.step(1 / 30, false, snow, rain);
   assert.ok(!c.save().journal.recent.some((e) => e.other === "rain"));

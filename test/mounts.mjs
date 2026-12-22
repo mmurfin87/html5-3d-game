@@ -5,7 +5,9 @@ import assert from "node:assert/strict";
 import { deck, rise } from "../src/model.ts";
 import * as T from "three";
 import { mounts, placements, withinReach } from "../src/mounts.ts";
-import { Walker, open, switchback } from "../src/ship.ts";
+import { Walker, open, switchback, Structure } from "../src/ship.ts";
+
+const structure = new Structure();
 
 const access = [
   ...[-1, 1].flatMap((side) => [
@@ -22,7 +24,7 @@ const access = [
 test("Each station has a unique walkable access point on its deck", () => {
   assert.equal(placements.length, access.length);
   for (const p of access) {
-    assert.ok(open(p.deck, p.x, p.z));
+    assert.ok(open(p.deck, p.x, p.z, structure.plan));
     assert.equal(placements.filter((site) => withinReach(p, site)).length, 1);
   }
   for (const site of placements) {
@@ -58,7 +60,7 @@ function fixture(targets) {
 
 test("Both turret hatches are clear through the wall and rear glass, with solid frames", () => {
   const { vehicle } = fixture();
-  vehicle.add(deck(1));
+  vehicle.add(deck(1, structure.plan));
   vehicle.updateMatrixWorld(true);
   for (const side of [-1, 1]) {
     function blocked(z, height) {

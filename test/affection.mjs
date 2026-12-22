@@ -10,6 +10,9 @@ import {
   validFlock,
 } from "../src/chickens.ts";
 import { clucks, fade } from "../src/affection.ts";
+import { Structure } from "../src/ship.ts";
+
+const structure = new Structure();
 
 test("Pet reactions reflect temperament, prior trust and fear and expire independently of tasks", () => {
   const p = new Pack();
@@ -41,7 +44,7 @@ test("Shy birds warm up to petting and retain that trust after loading", () => {
 test("Petting in the pen raises the bird's head and logs one cluck phrase", (t) => {
   globalThis.document = { getElementById: () => ({ closest: () => null }) };
   t.after(() => delete globalThis.document);
-  const c = coop(new Group()),
+  const c = coop(new Group(), structure),
     levels = [new Group(), new Group(), new Group()];
   const walker = { p: { deck: 2, x: 1, z: 3 }, doors: new Pack().doors };
   const target = c.targets(walker, () => {}).find((a) => a.name === "Poppy");

@@ -1,7 +1,7 @@
 import * as T from "three";
 import { deck, rise } from "./model.ts";
 import { vanOffset, type camper } from "./camper.ts";
-import { isSemi, isVan, factoryBody, getLayout, setLayout, type Layout } from "./ship.ts";
+import { isSemi, isVan, factoryBody, Structure, type Layout } from "./ship.ts";
 
 export function disposeDeck(group: T.Group) {
   group.traverse(obj => {
@@ -97,13 +97,8 @@ export function buildView(renderer: T.WebGLRenderer, scene: T.Scene, vehicle: T.
       if (level !== d) { from = height; changed = performance.now(); }
       level = d;
       if (plan) {
-        const saved = getLayout();
-        try {
-          setLayout(plan);
-          for (let i=0;i<=d;i++) preview.push(deck(i));
-        } finally {
-          setLayout(saved);
-        }
+        const draft = new Structure(plan).plan;
+        for (let i=0;i<=d;i++) preview.push(deck(i,draft));
       }
     }
     render();

@@ -14,7 +14,7 @@ export function refuges(map: MapData) {
     const { deck, x, z } = entry;
     if (
       ![0, 1, 2].includes(deck) ||
-      !["floor", "room"].includes(tile(deck, x, z))
+      !["floor", "room"].includes(tile(deck, x, z, map.plan))
     )
       continue;
     for (const [dx, dz] of [
@@ -24,7 +24,7 @@ export function refuges(map: MapData) {
       [0, -1],
     ]) {
       const furniture = { deck, x: x + dx, z: z + dz };
-      const kind = tile(deck, furniture.x, furniture.z);
+      const kind = tile(deck, furniture.x, furniture.z, map.plan);
       if (kind === "tree" || kind === "table") {
         out.set(entry, { entry, furniture, kind });
         break;

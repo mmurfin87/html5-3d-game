@@ -5,7 +5,7 @@ import { touchLayout } from "./touch.ts";
 import { mixer } from "./audio.ts";
 import { roadHeight } from "./exterior.ts";
 import { elevation, rise, ridgeRise } from "./model.ts";
-import { open, type Walker } from "./ship.ts";
+import { open, Structure, type Walker } from "./ship.ts";
 import { Loadout, type Ammo, type Launcher } from "./weapons.ts";
 import type { horde } from "./horde.ts";
 import type { mounts } from "./mounts.ts";
@@ -17,6 +17,7 @@ export function combat(scene: T.Scene, camera: T.Camera, canvas: HTMLCanvasEleme
   guns: ReturnType<typeof mounts>, targets: ReturnType<typeof horde>,
   walking: () => boolean, mouseReady: () => boolean,
   overhead?: { active: () => boolean; walker: Walker; actor: T.Group }) {
+  const structure = overhead?.walker.structure ?? new Structure();
   const el = (id: string) => document.getElementById(id)!;
   let kit = new Loadout();
   let alternate = false;
@@ -193,7 +194,7 @@ export function combat(scene: T.Scene, camera: T.Camera, canvas: HTMLCanvasEleme
         p.addScaledVector(velocity,dt);
         if (p.y < 0) p.z += scroll;
         const landed = p.y <= roadHeight || floors.some((y,d) =>
-          oldY >= y && p.y <= y && open(d, Math.round(p.x), Math.round(p.z)));
+          oldY >= y && p.y <= y && open(d, Math.round(p.x), Math.round(p.z), structure.plan));
         if (!landed && r.age < 3 && !targets.voices.some(a =>
           !a.delay && a.centers.some(c => c.distanceToSquared(p) < .24))) continue;
         body.visible = false;

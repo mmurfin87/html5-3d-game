@@ -348,7 +348,7 @@ export function mounts(
   function nearby() {
     const p = walker.p;
     if (walker.route) return;
-    return stations.find((s) => factoryBody() && withinReach(p, s.site));
+    return stations.find((s) => factoryBody(walker.structure.plan) && withinReach(p, s.site));
   }
   function release() {
     trigger = false;
@@ -451,7 +451,7 @@ export function mounts(
     for (const s of stations) {
       const w = s.weapon;
       const firing = s === active ? trigger || keys.has(" ")
-        : !!s.gunner && factoryBody() && s.gunner.step(dt, s.post, s.aim.rotation, targets?.voices ?? [], targets?.eagle);
+        : !!s.gunner && factoryBody(walker.structure.plan) && s.gunner.step(dt, s.post, s.aim.rotation, targets?.voices ?? [], targets?.eagle);
       const hot = w.overheated, reload = w.reload;
       if (w.step(dt, firing)) {
         mixer?.shot(w.twin || !!w.aa, w.barrel%2);
@@ -479,7 +479,7 @@ export function mounts(
   }
   function render(camera: T.Camera, overview: boolean) {
     for (const s of stations)
-      s.root.visible = factoryBody() && levels[Math.floor(s.site.deck)].visible;
+      s.root.visible = factoryBody(walker.structure.plan) && levels[Math.floor(s.site.deck)].visible;
     const station = nearby();
     enter.hidden = !!active || overview || !station;
     if (station)
@@ -517,7 +517,7 @@ export function mounts(
   return {
     // Crew see every station except the one the player is using.
     posts(limit = 6, approaching: readonly Foe[] = []) {
-      if (!factoryBody()) return [];
+      if (!factoryBody(walker.structure.plan)) return [];
       return stations.flatMap((s, index) => s === active ? [] : [{
         index, site: s.site, name: stationName(s.site), aa: !!s.weapon.aa,
         gunner: s.gunner,

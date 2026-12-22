@@ -4,7 +4,7 @@ import type {Deposit} from "./snow.ts";
 import { spar } from "./animalDisplay.ts";
 import { fade, clucks } from "./affection.ts";
 import { inReach, type AnimalTarget } from "./petting.ts";
-import type { Position, Walker } from "./ship.ts";
+import type { Position, Structure, Walker } from "./ship.ts";
 import type { CabDoors } from "./doors.ts";
 import * as T from "three";
 import { Parts, elevation } from "./model.ts";
@@ -78,7 +78,7 @@ function chicken(color: number, rooster = false) {
   body.add(head);
   return { body, head };
 }
-export function coop(vehicle: T.Group, activity?:(title:string)=>void) {
+export function coop(vehicle: T.Group, structure: Structure, activity?:(title:string)=>void) {
   const root = new T.Group(),
     egg = new T.Mesh(
       new T.SphereGeometry(0.075, 12, 8),
@@ -106,7 +106,7 @@ export function coop(vehicle: T.Group, activity?:(title:string)=>void) {
   for (const { body } of models) root.add(body);
   const list = document.getElementById("flock")!;
   let flock = newFlock(),
-    active = pens()[0],
+    active = pens(structure.plan)[0],
     next = 0;
   let wasNight: boolean | undefined,
     crowUntil = 0,
@@ -340,7 +340,7 @@ export function coop(vehicle: T.Group, activity?:(title:string)=>void) {
       describe();
     },
     rebuild() {
-      active = pens()[0];
+      active = pens(structure.plan)[0];
       position();
       describe();
     },

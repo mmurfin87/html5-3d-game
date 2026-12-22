@@ -1,4 +1,4 @@
-import { tile, interiorStairs, type Position } from "./ship.ts";
+import { tile, interiorStairs, type Layout, type Position } from "./ship.ts";
 type Point = { x: number; z: number };
 export const sides = [
   [1, 0],
@@ -8,14 +8,14 @@ export const sides = [
 ];
 const key = (x: number, z: number) => Math.round(x) + "," + Math.round(z);
 const home = (p: Point) => key(p.x, p.z);
-export function pens() {
+export function pens(plan: Layout) {
   const result: Run[] = [];
-  const stairs = interiorStairs();
+  const stairs = interiorStairs(plan);
   for (const deck of [0, 1, 2]) {
     const left = new Map<string, Position>();
     for (let z = -7; z <= 7; z++)
       for (let x = -4; x <= 4; x++)
-        if (tile(deck, x, z, undefined, stairs) === "pen")
+        if (tile(deck, x, z, plan, stairs) === "pen")
           left.set(key(x, z), { x, z, deck });
     for (const first of left.values()) {
       const cells = [first];

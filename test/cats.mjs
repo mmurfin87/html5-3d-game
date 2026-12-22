@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Pack, validPack } from "../src/dogs.ts";
-import { tile, setLayout } from "../src/ship.ts";
+import { tile, Structure } from "../src/ship.ts";
+import { CabDoors } from "../src/doors.ts";
+
+const structure = new Structure();
 
 const player = { x: 0, z: 0, deck: 1 };
 function run(p, seconds, defense) {
@@ -11,7 +14,7 @@ function run(p, seconds, defense) {
   }
 }
 test("Three-dog saves gain cats once and retain learning through save and export", () => {
-  const p = new Pack(),
+  const p = new Pack(new CabDoors(structure)),
     legacy = p.save();
   legacy.dogs.length = 3;
   assert.ok(validPack(legacy));
@@ -31,17 +34,17 @@ test("Three-dog saves gain cats once and retain learning through save and export
   assert.equal(report.cats[0].state.journal.recent.at(-1).kind, "Pet");
 });
 test("Cats watch from outside the active pen and learn from it", (t) => {
-  t.after(() => setLayout({}));
-  const p = new Pack();
+  t.after(() => structure.install({}));
+  const p = new Pack(new CabDoors(structure));
   run(p, 38);
   const soot = p.dogs[4];
   assert.ok(p.stats[4].activitySeconds.Watch > 0);
   assert.ok(Object.keys(soot.values).some((k) => k.startsWith("Watch ")));
   for (const [cell, pen] of p.watch) {
-    assert.notEqual(tile(cell.deck, cell.x, cell.z), "pen");
-    assert.equal(tile(pen.deck, pen.x, pen.z), "pen");
+    assert.notEqual(tile(cell.deck, cell.x, cell.z, structure.plan), "pen");
+    assert.equal(tile(pen.deck, pen.x, pen.z, structure.plan), "pen");
   }
-  setLayout(
+  structure.install(
     Object.fromEntries(
       [2, 3].flatMap((x) =>
         [2, 3, 4].map((z) => ["2," + x + "," + z, "floor"]),
@@ -52,7 +55,7 @@ test("Cats watch from outside the active pen and learn from it", (t) => {
   assert.equal(p.watch.size, 0);
 });
 test("Cats meow when they arrive and take cover instead of attacking or barking", () => {
-  const p = new Pack(),
+  const p = new Pack(new CabDoors(structure)),
     meows = [],
     alerts = [];
   p.meow = (i) => meows.push(i);

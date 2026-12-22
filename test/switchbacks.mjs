@@ -2,11 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { addTurn, turnOptions, validateLayout } from "../src/layout.ts";
 import { guards, turns, straight, shaftGuards } from "../src/staircase.ts";
-import { frontStairs, rearStairs, links, setLayout, Walker, tile, open } from "../src/ship.ts";
+import { frontStairs, rearStairs, links, Structure, Walker, tile, open } from "../src/ship.ts";
 import { deck, elevation } from "../src/model.ts";
 import { capture, decode } from "../src/saves.ts";
 import { Journey } from "../src/power.ts";
 import { Weather } from "../src/weather.ts";
+
+const structure = new Structure();
 
 test("all staircase types share rise units and protect only unsupported edges", () => {
   assert.deepEqual(
@@ -23,8 +25,8 @@ test("all staircase types share rise units and protect only unsupported edges", 
   );
   for (const stairs of [frontStairs, rearStairs]) {
     for (const p of stairs.landings) {
-      const edges = guards(stairs, p, (x, z) => tile(p.deck, x, z) !== "void");
-      for (const edge of edges) assert.equal(open(p.deck, p.x + edge.x, p.z + edge.z), false);
+      const edges = guards(stairs, p, (x, z) => tile(p.deck, x, z, structure.plan) !== "void");
+      for (const edge of edges) assert.equal(open(p.deck, p.x + edge.x, p.z + edge.z, structure.plan), false);
       if (p === frontStairs.landings[1]) assert.deepEqual(edges, [{ x: 0, z: -1 }]);
       if (!Number.isInteger(p.deck)) assert.equal(edges.length, 2);
     }
@@ -43,7 +45,7 @@ const settings = {
   pitch: 0,
 };
 function roundTrip(w) {
-  const s = decode(JSON.stringify(capture(new Journey(), w, new Weather(), settings)));
+  const s = decode(JSON.stringify(capture(new Journey(structure), w, new Weather(), settings)));
   assert.deepEqual(s.player, w.p);
   assert.deepEqual(s.route, w.route ?? null);
 }
@@ -56,13 +58,13 @@ for (const [d, z, path] of [
     const plan = addTurn({}, { deck: d, x: -1, z }, path);
     validateLayout(plan);
     const [s] = turns(plan);
-    setLayout(plan);
+    structure.install(plan);
     try {
       for (const level of [d, d + 1]) {
-        assert.ok(deck(level).children.length);
-        for (const c of s.shaft) assert.equal(tile(level, c.x, c.z), "stairs");
+        assert.ok(deck(level, structure.plan).children.length);
+        for (const c of s.shaft) assert.equal(tile(level, c.x, c.z, structure.plan), "stairs");
       }
-      const w = new Walker({ ...s.landings[0] });
+      const w = new Walker({ ...s.landings[0] }, structure);
       for (const sign of [1, -1]) {
         for (const f of sign === 1 ? s.flights : [...s.flights].reverse()) {
           const { x, z } = f.direction;
@@ -83,7 +85,7 @@ for (const [d, z, path] of [
         }
       }
     } finally {
-      setLayout({});
+      structure.install({});
     }
   });
 }

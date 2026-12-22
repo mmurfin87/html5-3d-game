@@ -19,7 +19,9 @@ export function nearest(points: Position[], p: Position) {
   return points.reduce((a, b) => (distance(p, a) <= distance(p, b) ? a : b));
 }
 type Edge = { to: Position; door?: CabDoors["leaves"][number] };
+// The plan is fixed for the life of the graph. A layout change builds another.
 export function floor(doors: CabDoors) {
+  const { plan } = doors.structure;
   const cells = new Map<string, Position>(),
     edges = new Map<Position, Edge[]>();
   function add(p: Position) {
@@ -50,18 +52,18 @@ export function floor(doors: CabDoors) {
     for (let z = -11; z <= 10; z++)
       for (let x = -5; x <= 5; x++) {
         const p = { x, z, deck };
-        if (!fitsFloor(p)) continue;
+        if (!fitsFloor(p, plan)) continue;
         add(p);
         for (const [dx, dz] of [
           [-1, 0],
           [0, -1],
         ]) {
           const n = cells.get(key({ x: x + dx, z: z + dz, deck }));
-          if (n && fitsFloor({ x: x + dx / 2, z: z + dz / 2, deck }))
+          if (n && fitsFloor({ x: x + dx / 2, z: z + dz / 2, deck }, plan))
             link(p, n);
         }
       }
-  for (const stairs of [...interiorStairs(), frontStairs, rearStairs]) {
+  for (const stairs of [...interiorStairs(plan), frontStairs, rearStairs]) {
     for (const { start, end } of stairs.flights) {
       if (start.deck >= -1) link(add(start), add(end));
     }
@@ -88,7 +90,7 @@ export function floor(doors: CabDoors) {
       }
     return hops;
   }
-  const origin = cells.get(isVan() ? "0,-7" : "-5,-8")!;
+  const origin = cells.get(isVan(plan) ? "0,-7" : "-5,-8")!;
   const nodes = [...routes(origin, true).keys()];
   const spots: Position[] = [];
   function destinations(deck: number, coords: number[][]) {
@@ -140,10 +142,10 @@ export function floor(doors: CabDoors) {
   ]);
   const beds=new Set<Position>()
   for(const node of nodes){
-    if(pillowAt(node)){
+    if(pillowAt(node, plan)){
       beds.add(node)
       if(!spots.includes(node))spots.push(node)
     }
   }
-  return { nodes, spots, routes, edges, cells,beds };
+  return { plan, nodes, spots, routes, edges, cells,beds };
 }

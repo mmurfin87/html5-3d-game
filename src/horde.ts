@@ -2,7 +2,7 @@ import { clearFlight, type Eagle } from "./birds.ts";
 import { strikeDust } from "./strikeDust.ts";
 import type { Strike } from "./severe.ts";
 import { elevation } from "./model.ts";
-import { tile, interiorStairs, type Position } from "./ship.ts";
+import { tile, Structure, type Layout, type Position } from "./ship.ts";
 import { vulnerable } from "./struggle.ts";
 import type { Clasp } from "./holds.ts";
 import { climb, roofSlope, type Leap, type DeckTarget, type WallPoint, type Search } from "./skitter.ts";
@@ -31,7 +31,7 @@ const rand = () => Math.random();
 const vector = T.Vector3;
 
 const capacity = 420;
-function spawn(i: number, group: Encounter) {
+function spawn(i: number, group: Encounter, plan: Layout) {
   const skitter = !!group.skitter && i === 0;
   const angle = i * 2.399963;
   const radius = 0.85 * Math.sqrt(i);
@@ -50,7 +50,7 @@ function spawn(i: number, group: Encounter) {
     grounded: false,
     stun: 0,
     deck: 0,
-    layout: interiorStairs(),
+    layout: plan,
     transit: [] as WallPoint[],
     surface: 0,
     search: undefined as Search | undefined,
@@ -96,14 +96,15 @@ export function horde(
   ),
   onShot?: (source?: {x:number,z:number})=>void,
   eagle?: Eagle,
+  structure = new Structure(),
 ) {
-  const nav = navigation();
+  const nav = navigation(structure);
   const crowd: Zombie[] = [];
   let enemies = true;
   function spawnGroup(group = encounter(true)) {
     if (!enemies) return 0;
     const count = Math.min(group.count, capacity - crowd.length);
-    for (let i = 0; i < count; i++) crowd.push(spawn(i, group));
+    for (let i = 0; i < count; i++) crowd.push(spawn(i, group, structure.plan));
     return count;
   }
   for (const group of initial) spawnGroup(group);
@@ -666,7 +667,7 @@ export function horde(
         z = a.z + (a.aboard ? 0 : scroll);
       const oldY = a.y;
       const target = quarry(a);
-      const attached = a.skitter && climb(a,dt*speed*(1-0.45*a.tuck),scroll,player,range,target,nav.ceilingRoute,doors,dt);
+      const attached = a.skitter && climb(a,dt*speed*(1-0.45*a.tuck),scroll,player,range,target,nav.ceilingRoute,structure.plan,doors,dt);
       if (!attached) nav.advance(
         a,
         dt * speed,
@@ -914,7 +915,7 @@ export function horde(
           if (!victim || victim.delay) continue;
           return {x,y,z,name:victim.skitter ? "Skitter" : "Zombie",victim};
         }
-        let name = Math.abs(y)<.25 && tile(0,Math.round(x),Math.round(z))==="patio" ? "Patio" : "Homeship";
+        let name = Math.abs(y)<.25 && tile(0,Math.round(x),Math.round(z),structure.plan)==="patio" ? "Patio" : "Homeship";
         for (let part:T.Object3D|null=mesh; part; part=part.parent) {
           if (part.name==="Roof PTZ") name="PTZ camera";
           if (part.name==="radio.mast") name="Radio mast";

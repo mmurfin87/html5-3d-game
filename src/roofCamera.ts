@@ -1,5 +1,5 @@
 import * as T from "three";
-import { factoryBody, isVan } from "./ship.ts";
+import { factoryBody, isVan, type Structure } from "./ship.ts";
 import { funnelHeight, horizonScale, project } from "./weatherProjection.ts";
 
 // A located warning supplies a scene-space center and framing radius.
@@ -16,7 +16,7 @@ export function tornadoTarget(rotation:Point,road:number,funnel?:Point & {depth:
   return {title:"Tornado warning",center,radius:scale*funnelHeight*.62};
 }
 
-export function roofCamera(roof:T.Group){
+export function roofCamera(roof:T.Group, structure:Structure){
   const mast=new T.Group(), pan=new T.Group(), head=new T.Group();
   mast.name="Roof PTZ";
   mast.position.set(-.46,0,1);
@@ -52,7 +52,7 @@ export function roofCamera(roof:T.Group){
       head.rotation.x=pitch;
     }
   }
-  return {mast,point,available:()=>factoryBody()&&!isVan(),
+  return {mast,point,available:()=>factoryBody(structure.plan)&&!isVan(structure.plan),
     adjust(horizontal:number,vertical:number,magnify:number){
       yaw-=horizontal*T.MathUtils.degToRad(12/zoom);
       pitch=T.MathUtils.clamp(pitch+vertical*T.MathUtils.degToRad(8/zoom),-1.45,1.45);

@@ -122,10 +122,10 @@ export function bunks(map: FloorMap) {
   for (const deck of [0, 1, 2])
     for (let z = -7; z <= 7; z++)
       for (let x = -4; x <= 4; x++) {
-        if (tile(deck, x, z) !== "bed") continue;
+        if (tile(deck, x, z, map.plan) !== "bed") continue;
         const entry = [[1, 0], [-1, 0], [0, -1], [0, 1]]
           .map(([dx, dz]) => map.cells.get(key({ x: x + dx, z: z + dz, deck })))
-          .find((p) => p && map.nodes.includes(p) && tile(deck, p.x, p.z) !== "landing");
+          .find((p) => p && map.nodes.includes(p) && tile(deck, p.x, p.z, map.plan) !== "landing");
         if (entry) list.push({ id: key({ x, z, deck }), x, z, deck, entry });
       }
   return list;
@@ -404,7 +404,7 @@ export class Crew {
       });
     }
     for (const node of this.map.nodes) {
-      const seat = nearbySofa(node);
+      const seat = nearbySofa(node, this.map.plan);
       if (!seat || busy("sofa:" + key(node)) ||
         (w.player && w.player.deck === node.deck && flat(w.player, node) < 0.7)) continue;
       jobs.push({

@@ -1,9 +1,9 @@
 import * as T from "three";
 import type { Journey } from "./power.ts";
-import { tile } from "./ship.ts";
+import { tile, type Structure } from "./ship.ts";
 import { rise } from "./model.ts";
 
-export function habitatLights(j:Journey) {
+export function habitatLights(j:Journey, structure:Structure) {
   const root=new T.Group();
   root.position.y=rise;
   const ceiling=new T.Group();
@@ -118,10 +118,10 @@ export function habitatLights(j:Journey) {
   }
   const lamps:ReturnType<typeof bedside>[]=[];
   function rebuild() {
-    hall.plate.visible=tile(1,-1,-2)==="wall";
+    hall.plate.visible=tile(1,-1,-2,structure.plan)==="wall";
     beds.clear(); lamps.length=0;
     for(let x=-4;x<=4;x++)for(let z=-7;z<=7;z++)
-      if(tile(1,x,z)==="bed")lamps.push(bedside(x,z));
+      if(tile(1,x,z,structure.plan)==="bed")lamps.push(bedside(x,z));
     j.lights.bunks=j.lights.bunks.filter(id=>lamps.some(l=>l.key===id));
   }
   rebuild();

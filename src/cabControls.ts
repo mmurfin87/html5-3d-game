@@ -61,7 +61,7 @@ export function cabControls(
     if (!onRoad(j,beatty)) return "Return to the road first";
   }
   function stepsRefusal() {
-    if (isVan()) return "The van has no powered steps";
+    if (isVan(walker.structure.plan)) return "The van has no powered steps";
     if (!j.canToggleSteps) return "Stop before lowering the steps";
   }
   function current(direct?: Target) {
@@ -82,7 +82,7 @@ export function cabControls(
     show(button.id, j.stepsRequestedUp ? "Lower front steps" : "Raise front steps");
     button.disabled = !!stepsRefusal();
     button.classList.toggle("waiting",j.pilotWaiting);
-    if (isVan()) show(button.id, "Camper van");
+    if (isVan(walker.structure.plan)) show(button.id, "Camper van");
   }
   panelSteps.onclick = () => {
     if (active === "nav" && current("nav")) j.toggleSteps();
@@ -121,7 +121,7 @@ export function cabControls(
           "\nCruise speed applies while autopilot is on."
         );
       case "solar":
-        if (isVan()) {
+        if (isVan(walker.structure.plan)) {
           camperPanel.update();
           return "";
         }
@@ -179,7 +179,7 @@ export function cabControls(
       radioChannel.value=String(channel);
     }
     active = id;
-    const camper = id === "solar" && isVan();
+    const camper = id === "solar" && isVan(walker.structure.plan);
     if (id === "solar" && !camper) plan.open();
     el("locks").hidden = id !== "solar" || camper;
     el("vanPanel").hidden = !camper;
@@ -400,7 +400,7 @@ export function cabControls(
   }
   cockpit.survivor.status=()=>{
     const doors=walker.doors.physical;
-    return {camper:isVan(),total:doors.length, auto:walker.doors.auto, sealed:doors.some(d=>d.secured),
+    return {camper:isVan(walker.structure.plan),total:doors.length, auto:walker.doors.auto, sealed:doors.some(d=>d.secured),
       open:doors.filter(d=>d.open>0).length};
   };
   bank.panelControl(-.34,.179,"SOLAR",{station:"solar", label:() => "Solar panels",
@@ -951,7 +951,7 @@ export function cabControls(
       button.hidden = !id;
       if (id) {
         const label =
-          (compact ? "" : "E · ") + (panelFocus?.label() ?? (id==="solar" && isVan() ? "Survivor · Camper van" : targets[id].prompt));
+          (compact ? "" : "E · ") + (panelFocus?.label() ?? (id==="solar" && isVan(walker.structure.plan) ? "Survivor · Camper van" : targets[id].prompt));
         if (button.textContent !== label) button.textContent = label;
       }
       return panelFocus ? undefined : id;

@@ -2,10 +2,12 @@ import {security} from "../src/security.ts";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import * as T from "three";
-import {Walker} from "../src/ship.ts";
+import {Walker, Structure } from "../src/ship.ts";
 import {Journey} from "../src/power.ts";
 import {cabControls} from "../src/cabControls.ts";
 import {cab,elevation} from "../src/model.ts";
+
+const structure = new Structure();
 
 test("real cockpit geometry routes overhead, mouse-look and seated clicks", async t => {
   const ctx = new Proxy({}, {get:(_,name)=>name==="measureText" ? ()=>({width:20}) : ()=>{}});
@@ -31,7 +33,7 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   globalThis.Option = class {};
   t.after(()=>{ delete globalThis.document; delete globalThis.window; delete globalThis.Option; });
   const cockpit = cab();
-  const monitor=security(cockpit.overhead,()=>undefined);
+  const monitor=security(cockpit.overhead, structure,()=>undefined);
   let opened=0;
   controls.cameras={click:()=>opened++};
   const walker = new Walker({deck:0,x:-1,z:-8.2});
