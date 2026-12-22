@@ -88,8 +88,8 @@ export function capture(
     ...(crew ? { crew } : {}),
     player: { ...w.p },
     route: w.route ? structuredClone(w.route) : null,
-    manualDoors: w.doors.leaves.filter(d => d.mode === "Manual")
-      .map(d => ({name: d.name, open: d.manualOpen})),
+    manualDoors: w.doors.leaves.filter(d => d.mode === "Manual" && d.secured !== "Auto")
+      .map(d => ({name: d.name, open: d.secured === "Open" || d.manualOpen})),
     stamina: w.stamina,
     exhausted: w.exhausted,
     recoveryDelay: w.recoveryDelay,

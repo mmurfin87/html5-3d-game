@@ -28,7 +28,7 @@ export function bearing(post: Post, at: T.Vector3) {
   return { yaw, pitch, range };
 }
 // Zombies already aboard would put the ship in the line of fire.
-export function foes(post: Post, crowd: readonly Foe[], eagle?: Raider, limit = Infinity) {
+export function foes(post: Post, crowd: readonly Foe[], eagle?: Raider, limit = Infinity, reach = engageRange) {
   if (post.weapon.aa) {
     const attacking = eagle?.hp && (eagle.angry || ["lineup", "dive"].includes(eagle.phase));
     const b = attacking && bearing(post, eagle.p);
@@ -39,9 +39,9 @@ export function foes(post: Post, crowd: readonly Foe[], eagle?: Raider, limit = 
   for (const foe of crowd) {
     if (foe.delay > 0 || foe.aboard || foe.grabbed) continue;
     const at = foe.centers[0];
-    if (Math.abs(at.x - post.origin.x) > engageRange || Math.abs(at.z - post.origin.z) > engageRange) continue;
+    if (Math.abs(at.x - post.origin.x) > reach || Math.abs(at.z - post.origin.z) > reach) continue;
     const b = bearing(post, at);
-    if (b && b.range < engageRange) near.push({ foe: foe as object, at, range: b.range });
+    if (b && b.range < reach) near.push({ foe: foe as object, at, range: b.range });
   }
   near.sort((a, b) => a.range - b.range);
   const clear = [];

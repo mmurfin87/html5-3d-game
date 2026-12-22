@@ -26,7 +26,10 @@ export class CabDoors {
     return this.camper() ? this.cabLeaves : this.leaves;
   }
   readonly leaves = entrances.map((door) => ({ ...door, open: 0, hold: 0, mode: "Auto" as Mode, manualOpen: false,
+    // Set while the crew have locked this door, to the state it goes back to.
+    secured: undefined as "Auto" | "Open" | undefined,
     setMode(mode: Mode) {
+      this.secured = undefined;
       if (this.mode === mode) return;
       this.mode = mode;
       this.hold = 0;
@@ -34,6 +37,7 @@ export class CabDoors {
     },
     toggleManual() {
       if (this.mode !== "Manual") return;
+      this.secured = undefined;
       this.manualOpen = !this.manualOpen;
       this.hold = 0;
     },

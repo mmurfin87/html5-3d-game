@@ -5,6 +5,7 @@ import { adjust, journal, record, validJournal } from "./experiences.ts";
 import { exposed } from "./exposure.ts";
 import { Hold, seizable } from "./holds.ts";
 import type { Hunt } from "./hunt.ts";
+import { Lockdown } from "./lockdown.ts";
 import { nearbySofa } from "./lounge.ts";
 import { keepSleeping, restScore } from "./rest.ts";
 import { tile, type Position } from "./ship.ts";
@@ -47,7 +48,7 @@ export const roster = [
 export const traits = ["confidence", "curiosity", "sociability", "sensitivity", "activity", "diligence"] as const;
 
 type Kind =
-  | "Gun" | "Watch" | "Breaker" | "Play" | "Comfort" | "Tend"
+  | "Lockdown" | "Gun" | "Watch" | "Breaker" | "Play" | "Comfort" | "Tend"
   | "Defend" | "Shelter" | "Sleep" | "Relax" | "Stroll" | "Talk";
 // Ship systems offer jobs. The crew decide who does them, and when.
 export type Job = {
@@ -64,6 +65,7 @@ export type Job = {
   need?: Need;
   skill?: Skill;
   minSkill?: number;
+  suit?: (i: number) => number; // Extra reasons to pick one person over another.
   critical?: boolean; // Goes to the best available person, even off shift.
   start?: (i: number) => void;
   work?: (i: number, dt: number) => boolean | void; // True once finished.
@@ -145,6 +147,7 @@ export class Crew {
   time = 0;
   tick = 0;
   holdFire = false;
+  lockdown: Lockdown;
   say?: (i: number, line: string) => void;
   notice?: (message: string, i: number) => void;
   bitten?: (i: number) => void;
@@ -166,6 +169,7 @@ export class Crew {
 
   constructor(pack: Pack) {
     this.pack = pack;
+    this.lockdown = new Lockdown(pack.doors);
     this.reset();
   }
   get map() { return this.pack.map; }
@@ -175,6 +179,7 @@ export class Crew {
     this.holds.forEach((h) => h.release());
     this.holds = [];
     this.spared.clear();
+    this.lockdown.reset();
     this.tasks.forEach((_, i) => this.finish(i, false));
     this.time = save?.time ?? 0;
     this.tick = 0;
@@ -300,7 +305,7 @@ export class Crew {
     t.goal = null;
     if (t.arrived > 0) {
       job.end?.(i, done);
-      if (!["Sleep", "Shelter", "Defend"].includes(job.kind)) {
+      if (!["Sleep", "Shelter", "Defend", "Lockdown"].includes(job.kind)) {
         // Judge the activity by how it ended, as the pets do.
         const v = (m.values[job.kind] ??= { reward: 0.5, count: 0 });
         v.reward += 0.2 * ((done ? clamp(0.75 - m.fear) : 0.4) - v.reward);
@@ -339,6 +344,7 @@ export class Crew {
       id in t.last ? amount * Math.exp(-(this.time - t.last[id]) / over) : 0;
     return job.urgency +
       (job.need ? 0.9 * m[job.need] : 0) +
+      (job.suit?.(i) ?? 0) +
       0.8 * (skill - 0.5) +
       0.5 * ((m.values[job.kind]?.reward ?? 0.5) - 0.5) -
       0.02 * seconds -
@@ -348,10 +354,11 @@ export class Crew {
       (job.critical ? 0 : lately(job.id, 0.35, 90) + lately(job.kind, 0.3, 30));
   }
   private place(i: number, job: Job, hops: Map<Position, Position>) {
-    if (job.at) return hops.has(job.at) && snowPace(footing(this.snow, job.at)) ? job.at : undefined;
+    const from = this.map.cells.get(this.members[i].anchor)!;
+    if (job.at) return hops.has(job.at) && this.lockdown.permits(from, job.at, job.kind) && snowPace(footing(this.snow, job.at)) ? job.at : undefined;
     const target = job.near!;
     const end = nearest(this.map.nodes, target);
-    if (!hops.has(end) || end.deck !== target.deck) return;
+    if (!hops.has(end) || end.deck !== target.deck || !this.lockdown.permits(from, end, job.kind)) return;
     // An intruder is met head on. Everyone else gets some room.
     if (job.kind === "Defend" && !job.beside) return end;
     const options = beside(this.map, hops, target, end, distance)
@@ -541,6 +548,18 @@ export class Crew {
       const job = this.threat(i, routes[i], w);
       if (job) orders.set(i, job);
     });
+    // Nobody stays out on the catwalks with a skitter this close.
+    const { lockdown } = this;
+    const inside = (i: number): Job | undefined => {
+      const from = this.map.cells.get(this.members[i].anchor)!;
+      if (!lockdown.alarm || orders.has(i) || this.helpless(i) || !lockdown.outside(from)) return;
+      const at = [...seconds[i]].filter(([n]) => Number.isInteger(n.deck) && !lockdown.outside(n)).sort((a, b) => a[1] - b[1])[0]?.[0];
+      return at && { id: "inside", kind: "Shelter", critical: true, label: "Getting inside", at, urgency: 3, seconds: Infinity };
+    };
+    if (lockdown.danger) this.members.forEach((_, i) => {
+      const job = inside(i);
+      if (job) orders.set(i, job);
+    });
     // Call for help beyond the people who can see it happening.
     for (const { attacker } of this.grips) {
       let best = -1, high = 0.9;
@@ -571,6 +590,10 @@ export class Crew {
       });
       if (best >= 0) orders.set(best, job);
     }
+    this.members.forEach((_, i) => {
+      const job = inside(i);
+      if (job) orders.set(i, job);
+    });
     return orders;
   }
 
@@ -578,6 +601,7 @@ export class Crew {
     this.time += dt;
     this.tick += dt;
     this.grapple(dt, w);
+    this.lockdown.step(dt, this.map, w.defense?.voices ?? [], this.members.filter((_, i) => !this.helpless(i) && !this.asleep(i)));
     const sample = this.tick >= 0.25 - 1e-8;
     if (sample) {
       this.tick -= 0.25;
@@ -599,12 +623,14 @@ export class Crew {
       }
       const at = this.map.cells.get(m.anchor)!;
       if (!t.waypoint && t.goal && t.goal !== at) {
-        const next = this.map.routes(at).get(t.goal);
+        const next = this.map.routes(at, false, undefined, true).get(t.goal);
         if (next) depart(m, t, next);
         else t.moving = false;
       }
       if (t.waypoint) {
         const p = this.profile(i);
+        const door = this.map.edges.get(at)!.find((e) => e.to === t.waypoint)?.door;
+        if (door) this.lockdown.admit(door);
         const speed = (1.45 + 0.55 * p.activity) * (t.job?.critical ? 1.7 : 1) * (m.energy < 0.15 ? 0.7 : 1) * (0.45 + 0.55 * m.health);
         if (travel(this.map, this.pack.doors, m, t, speed, dt, w.snow)) t.stuck = 0;
         // Turn back from a drift or a door held shut, then pick something else.
@@ -634,7 +660,7 @@ export class Crew {
     const jobs = w.jobs();
     const seconds = this.members.map(() => new Map<Position, number>());
     const routes = this.members.map((m, i) =>
-      this.map.routes(this.map.cells.get(m.anchor)!, false, { speed: 1.45 + 0.55 * this.profile(i).activity, seconds: seconds[i] }));
+      this.map.routes(this.map.cells.get(m.anchor)!, false, { speed: 1.45 + 0.55 * this.profile(i).activity, seconds: seconds[i] }, true));
     this.members.forEach((m, i) => {
       const p = this.profile(i), t = this.tasks[i], asleep = this.asleep(i);
       const { needs } = this.rest(i, w.hour);
@@ -726,6 +752,7 @@ export class Crew {
     const friend = Object.entries(m.bonds).filter(([n]) => n !== "Player").sort((a, b) => b[1].affection - a[1].affection)[0];
     const now: string[] = [];
     if (t.job?.kind === "Gun") return p.confidence > 0.65 ? "Contacts out there. I've got this gun." : "They're close. Keep your head down.";
+    if (t.job?.kind === "Lockdown") return "Skitters! I'm sealing the doors!";
     if (t.job?.kind === "Defend") return "One got aboard! I'm on it!";
     if (t.job?.kind === "Shelter") return "It's inside! Stay back!";
     if (t.job?.kind === "Breaker") return "Lost a breaker. Give me a second.";

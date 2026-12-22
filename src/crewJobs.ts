@@ -15,19 +15,19 @@ export function gunJobs(crew: Crew, guns: Guns) {
   const lastSeen = new Map<number, number>();
   const manned = new Map<number, { gunner: Gunner; hits: number }>();
   return (): Job[] => {
-    return guns.posts().flatMap(({ index, site, name, aa, threats }) => {
+    return guns.posts(6, crew.lockdown.raiders).flatMap(({ index, site, name, aa, threats, incoming }) => {
       const at = crew.map.nodes.find((n) => withinReach(n, site));
       if (!at) return [];
-      if (crew.holdFire) threats = 0;
-      if (threats) lastSeen.set(index, crew.time);
+      if (crew.holdFire) threats = incoming = 0;
+      if (threats || incoming) lastSeen.set(index, crew.time);
       // Stay a few seconds for stragglers before standing down.
       const since = crew.time - (lastSeen.get(index) ?? -Infinity);
-      const hot = threats > 0 || (since >= 0 && since < 5 && manned.has(index));
+      const hot = threats + incoming > 0 || (since >= 0 && since < 5 && manned.has(index));
       return [{
         id: "gun:" + index, kind: hot ? "Gun" : "Watch",
-        label: (hot ? "Firing the " : "Keeping watch at the ") + name,
+        label: (threats ? "Firing the " : hot ? "Manning the " : "Keeping watch at the ") + name,
         at, critical: hot, skill: "gunnery", minSkill: 0.3, need: "duty",
-        urgency: hot ? (threats ? 1.45 + 0.1 * threats + (aa ? 0.2 : 0) : 0.9) : 0.2,
+        urgency: hot ? (threats || incoming ? 1.45 + 0.1 * Math.max(threats, incoming) + (aa ? 0.2 : 0) : 0.9) : 0.2,
         seconds: hot ? Infinity : 20,
         start(i) {
           const m = crew.members[i];
@@ -54,6 +54,25 @@ export function gunJobs(crew: Crew, guns: Guns) {
         },
       } satisfies Job];
     });
+  };
+}
+
+// Whoever is least use on a gun runs for the LOCKDOWN button.
+export function lockdownJobs(crew: Crew) {
+  return (): Job[] => {
+    const { lockdown } = crew, at = crew.map.cells.get("0,-8");
+    if (!lockdown.alarm || lockdown.sealed || !at) return [];
+    return [{
+      id: "lockdown", kind: "Lockdown", label: "Locking down the ship", at, face: { x: -1, z: -9, deck: 0 },
+      critical: true, urgency: 3, seconds: Infinity,
+      suit: (i) => 0.4 - 0.8 * crew.members[i].skills.gunnery,
+      work(i) {
+        if (crew.tasks[i].arrived < 0.4) return;
+        lockdown.seal();
+        crew.notice?.(crew.members[i].name + " locked down the ship", i);
+        return true;
+      },
+    }];
   };
 }
 

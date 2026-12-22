@@ -84,6 +84,8 @@ type Crawler = ReturnType<typeof approach> & {
   search?: Search;
   leap?: Leap;
   runTime?: number;
+  barred?: number; // Seconds spent circling a hull with no way in.
+  retreat?: number;
   wallTurn: number;
   prey?: Position;
 };
@@ -132,6 +134,16 @@ export function climb(a: Crawler, step: number, scroll: number, player: Point | 
   }
   if (!a.aboard) {
     const prey = nearbyTarget(a.x, a.z+scroll, player, range);
+    // Back off after giving up on the hull, then come in again.
+    if (a.retreat && !a.leap) {
+      a.retreat = Math.max(0,a.retreat-dt);
+      a.z += scroll;
+      a.runTime = 0;
+      a.attacking = false;
+      a.yaw = side*Math.PI/2;
+      toward(a.x+side*20,roadHeight,a.z);
+      return true;
+    }
     if (!a.leap && (!prey || prey === player)) {
       a.runTime = 0;
       return false;
@@ -200,6 +212,13 @@ export function climb(a: Crawler, step: number, scroll: number, player: Point | 
       toward(side*(edge-inset),0.72,a.z);
       a.surface = Math.min(1,(a.y-roadHeight)/0.6)*Math.PI/2;
       a.tuck = Math.max(0,Math.min(1,a.y+0.28));
+      return true;
+    }
+    const locked = doors && perimeter.every(p=>!p.door || doors.leaves.some(d=>d.name===p.door && shut(d)));
+    a.barred = locked ? (a.barred ?? 0)+dt : 0;
+    if (a.barred>45 && Math.abs(a.x)>=4.7) {
+      Object.assign(a,{barred:0,retreat:7,aboard:false,climbing:false,search:undefined,attacking:false,x:side*edge});
+      a.leap = {elapsed:0,startX:a.x,run:0,rolling:true};
       return true;
     }
     const nearestDoor = a.z < -2.5 ? -5 : a.z > 2.5 ? 5 : 0;

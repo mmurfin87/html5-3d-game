@@ -261,9 +261,12 @@ With time to spare, crew play fetch with dogs, fuss over cats, tend the chickens
 Urgent work goes to whoever suits it best:
 
 - **Zombies in range.** Mara, Dez and Imogen take the guns covering them. Skill affects reaction time, aim and overheating. The roof guns answer eagle attacks. Crew never fire at zombies already aboard. Use an occupied gun yourself to relieve its gunner.
+- **Skitters closing in.** The alarm goes up when one comes within about 25 meters, or 45 meters for three or more. Someone runs to the cab and presses **LOCKDOWN**, and anyone passing an outside door shuts it by hand. Everyone who can shoot mans the guns before the Skitters are in range. When they get close, crew leave the outside guns and come in. Crew carry keys, but never unlock a door with a Skitter beside it. Eight seconds after the last one has gone, every door returns to the way you left it. Change a door yourself and the crew leave it alone for the rest of the attack.
 - **Tripped breaker.** An electrician walks to Engineering and resets it. Main power is worth waking up for. Circuits you isolated stay isolated.
 - **Frightened pet.** Theo or Dez comes to comfort it.
 - **Boarder.** Confident crew fight it. Others get clear. A friend in trouble brings out courage.
+
+Lockdown takes about ten seconds, so Skitters that start very close can still get in. Those locked out circle the hull for about 45 seconds, then drop off and back away, where the guns can reach them. Gunfire draws them back.
 
 Boarders hunt whoever is closest to reach: you, the crew or the animals. A zombie grabs people face to face. A Skitter crouches on the ceiling, pounces from up to two cells away, wraps its legs around its victim and gnaws at their head. The victim struggles free eventually, but every bite costs health. To help:
 

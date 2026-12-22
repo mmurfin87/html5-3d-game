@@ -68,14 +68,14 @@ export function floor(doors: CabDoors) {
   }
   // Plan through automatic doors. Movement waits for the leaf to slide clear.
   function routes(from: Position, ignoreLocks = false,
-    travel?: { speed: number; seconds: Map<Position, number> }) {
+    travel?: { speed: number; seconds: Map<Position, number> }, keys = false) {
     travel?.seconds.set(from, 0);
     const hops = new Map([[from, from]]);
     for (const p of hops.keys())
       for (const { to, door } of edges.get(p)!) {
         if (
           hops.has(to) ||
-          (!ignoreLocks && door && door.mode !== "Auto" && !door.manualOpen)
+          (!ignoreLocks && door && door.mode !== "Auto" && !door.manualOpen && !(keys && door.secured))
         )
           continue;
         hops.set(to, p === from ? to : hops.get(p)!);

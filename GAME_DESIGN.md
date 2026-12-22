@@ -431,7 +431,7 @@ Let the player claim a bunk, set a wake time and sleep while parked or on autopi
 
 **Built so far.** Four crew claim beds, sleep in shifts and choose their own work and leisure. `src/crew.ts` holds needs, personality and coordination. It shares the floor graph, movement, rest scoring, weather and experience journals with the pets. Player sleep and wake times remain to be built.
 
-Boarders choose the nearest reachable person or animal. `src/hunt.ts` runs grabs on pets and birds, which unlike crew can be killed and eaten. `src/holds.ts` runs each grab on a crew member, including the Skitter's pounce. Injuries heal in bunks and never kill. Medical care can speed up recovery once there is a system for it.
+`src/lockdown.ts` runs the crew's own lockdown: the alarm, which doors they hold and who may go outside. Boarders choose the nearest reachable person or animal. `src/hunt.ts` runs grabs on pets and birds, which unlike crew can be killed and eaten. `src/holds.ts` runs each grab on a crew member, including the Skitter's pounce. Injuries heal in bunks and never kill. Medical care can speed up recovery once there is a system for it.
 
 Ship systems offer jobs in `src/crewJobs.ts`. A job names a place, an urgency, a skill and the work done there. Critical jobs go to the best available person. To add gardening or repair, add the skill to `skills`, give each crew member a starting value, default it in older saves and offer jobs from the new system.
 

@@ -3,7 +3,7 @@ import type { Sky } from "./animalWeather.ts";
 import { mixer } from "./audio.ts";
 import type { coop } from "./coop.ts";
 import { Crew, hurt, onShift, roster, skills, traits } from "./crew.ts";
-import { animalJobs, breakerJobs, gunJobs } from "./crewJobs.ts";
+import { animalJobs, breakerJobs, gunJobs, lockdownJobs } from "./crewJobs.ts";
 import type { Defense, Pack } from "./dogs.ts";
 import { Hunt, type Animal } from "./hunt.ts";
 import type { Hold } from "./holds.ts";
@@ -63,6 +63,7 @@ export function shipmates(
   const hunt = new Hunt(() => [...pack.prey, ...flock.prey]);
   crew.hunt = hunt;
   const providers = [
+    lockdownJobs(crew),
     gunJobs(crew, guns),
     breakerJobs(crew, journey),
     animalJobs(crew, pack, flock, () => !journey.daylight),
@@ -90,6 +91,8 @@ export function shipmates(
     return m.deck === walker.p.deck && Math.hypot(walker.p.x - m.x, walker.p.z - m.z) < 9;
   };
   crew.bitten = (i) => { if (near(i)) mixer?.bite(); };
+  crew.lockdown.onAlarm = () => tell(crew.lockdown.swarm ? "Skitters! All hands to the doors and guns!" : "Skitter closing in! Shut the doors!");
+  crew.lockdown.onClear = () => tell("All clear. Doors back to normal");
   const heard = new WeakSet<object>();
   const close = (a: Animal) => a.deck === walker.p.deck && Math.hypot(walker.p.x - a.x, walker.p.z - a.z) < 9;
   hunt.onSeize = (a, by) => tell("A " + by + " has " + a.name + "!");
@@ -316,7 +319,7 @@ export function shipmates(
     crew,
     get prey() { return [...crew.prey, ...hunt.prey]; },
     // Before the pack, flock or crew are rebuilt underneath a struggle.
-    release() { hunt.clear(); },
+    release() { hunt.clear(); crew.lockdown.reset(); },
     step(dt: number, defense: Defense, snow: Deposit[], sky: Sky, gust: number, firstPerson: boolean) {
       eyes = firstPerson;
       hunt.step(dt, walker.doors, defense);

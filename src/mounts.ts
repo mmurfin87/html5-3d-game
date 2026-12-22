@@ -511,12 +511,14 @@ export function mounts(
   const heading = new T.Vector3();
   return {
     // Crew see every station except the one the player is using.
-    posts(limit = 6) {
+    posts(limit = 6, approaching: readonly Foe[] = []) {
       if (!factoryBody()) return [];
       return stations.flatMap((s, index) => s === active ? [] : [{
         index, site: s.site, name: stationName(s.site), aa: !!s.weapon.aa,
         gunner: s.gunner,
         threats: foes(s.post, targets?.voices ?? [], targets?.eagle, limit).length,
+        // Still out of range, but headed this way.
+        incoming: s.weapon.aa ? 0 : foes(s.post, approaching, undefined, limit, 60).length,
       }]);
     },
     crew(index: number, gunner: Gunner) {
