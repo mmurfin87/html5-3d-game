@@ -79,9 +79,9 @@ export function combat(scene: T.Scene, structure: Structure, camera: T.Camera, c
     const {walker,actor} = overhead;
     origin.set(walker.p.x,elevation(walker.height)+.75,walker.p.z);
     let target = nearestTarget(origin,walker,targets.voices);
-    if (walker.exposed) for (const eagle of targets.eagles) if (eagle.hp && origin.distanceTo(eagle.p)<(target ? origin.distanceTo(target) : 32)
-        && clearFlight(origin,eagle.p) && clearRange(origin,eagle.p,walker)>=origin.distanceTo(eagle.p))
-      target = eagle.p;
+    if (walker.exposed) for (const raider of targets.raiders) if (raider.hp && origin.distanceTo(raider.p)<(target ? origin.distanceTo(target) : 32)
+        && clearFlight(origin,raider.p) && clearRange(origin,raider.p,walker)>=origin.distanceTo(raider.p))
+      target = raider.p;
     if (target) {
       const delta = direction.subVectors(target,origin);
       actor.rotation.y = Math.atan2(-delta.x,-delta.z);

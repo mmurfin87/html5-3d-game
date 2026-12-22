@@ -89,9 +89,9 @@ for (const skitter of [false,true]) {
   });
 }
 
-test("the eagle and flock are carried beyond their normal return range without attacking",()=>{
+test("the eagle and wild Crows are carried beyond their normal return range without attacking",()=>{
   const sky=birds(new Scene(),{enabled:true,size:1});
-  const {eagles}=sky, all=[...eagles.members,...eagles.flock];
+  const {eagles}=sky, all=[...eagles.members,...eagles.wild];
   const start=all.map(b=>b.p.clone());
   for(let i=0;i<120;i++)
     assert.equal(sky.step(1/60,new Vector3(),undefined,edge),undefined);
@@ -101,5 +101,5 @@ test("the eagle and flock are carried beyond their normal return range without a
   });
   for(let i=0;i<240;i++) sky.step(1/60);
   assert.ok(eagles.members.every(e=>e.grounded));
-  assert.ok(eagles.flock.every(b=>b.gone>0));
+  assert.ok(eagles.wild.every(b=>b.gone>0));
 });
