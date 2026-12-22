@@ -4,9 +4,10 @@ import { Scene, Vector3 } from "three";
 import { CabDoors } from "../src/doors.ts";
 import { enemyDefaults } from "../src/enemySettings.ts";
 import { ladderTop, roadHeight } from "../src/exterior.ts";
+import { elevation } from "../src/model.ts";
 import { bearing, down, foes } from "../src/gunner.ts";
 import { horde } from "../src/horde.ts";
-import { breach, layer, span } from "../src/pile.ts";
+import { bow, layer, span, stern } from "../src/pile.ts";
 import { Structure, camperVan, homeship } from "../src/ship.ts";
 import { Weapon } from "../src/weapons.ts";
 
@@ -22,9 +23,10 @@ function fixture(count, { x = 0, z = -17, plan = homeship() } = {}) {
   const h = horde(new Scene(), structure, [{ x, z, heading: 0, count }], undefined, undefined, settings);
   settings.zombies.enabled = settings.skitters.enabled = false;
   const doors = new CabDoors(structure), crowd = h.voices;
-  function run(seconds, { until, scroll = 0, lowered = false, player } = {}) {
+  function run(seconds, { until, scroll = 0, lowered = false, player, prey = { deck: 0, x: 0, z: -5 } } = {}) {
     for (let i = 0; i < seconds / dt; i++) {
-      h.step(dt, scroll, lowered, undefined, undefined, undefined, player, undefined, { deck: 0, x: 0, z: -5 }, doors);
+      h.step(dt, scroll, lowered, undefined, undefined, undefined, player, undefined, prey, doors);
+      doors.step({ deck: 2, x: 0, z: 0 }, 0, 0, dt);
       for (const a of crowd) assert.ok(Number.isFinite(a.x + a.y + a.z));
       if (until?.()) return true;
     }
@@ -105,6 +107,31 @@ test("the crippled hold others up but do not climb", () => {
   assert.ok(run(30, { until: () => perched(crowd).some((a) => a.under.missing) }));
 });
 
+test("the open motor catwalk is a way in at the stern, and from there to the cab", () => {
+  const { crowd, run } = fixture(15, { z: 13 });
+  assert.ok(run(45, { until: () => crowd.some((a) => a.aboard) }));
+  const a = crowd.find((a) => a.aboard);
+  assert.deepEqual([a.deck, a.x, a.z], [-1, 0, stern.landing.z]);
+  assert.ok(crowd.every((b) => !b.gather || b.gather === stern));
+  let last = a.y;
+  assert.ok(run(30, { until: () => {
+    assert.ok(Math.abs(a.y - last) < 0.1);
+    last = a.y;
+    return a.attacking;
+  } }));
+  assert.ok(a.deck === 0 && a.y === 0 && Math.hypot(a.x, a.z + 5) < 1);
+});
+
+test("boarders from the bow follow people down to the motor catwalk", () => {
+  const { crowd, run } = fixture(1), [a] = crowd, prey = { deck: -1, x: 0, z: 3 };
+  Object.assign(a, { x: ladderTop.x, z: ladderTop.z, y: 0, aboard: true, waypoint: ladderTop });
+  assert.ok(run(30, { prey, until: () => a.attacking }));
+  assert.ok(a.deck === -1 && Math.abs(a.y - elevation(-1)) < 1e-9 && Math.hypot(a.x, a.z - 3) < 1);
+  // Someone straight overhead is out of reach.
+  run(0.1, { prey: { deck: 0, x: a.x, z: a.z } });
+  assert.ok(!a.attacking);
+});
+
 test("the camper van has no landing to climb", () => {
   const { crowd, run } = fixture(12, { plan: camperVan() });
   run(20);
@@ -113,7 +140,7 @@ test("the camper van has no landing to climb", () => {
 
 test("the patio mount reaches the foot of the heap and takes the base first", () => {
   const post = { origin: new Vector3(4, 1.08, -10.46), yaw: 0, weapon: new Weapon(false, undefined, true), down: -1.05 };
-  const body = (y, riders) => ({ delay: 0, aboard: false, grabbed: false, riders, centers: [new Vector3(breach.x, y, breach.z)] });
+  const body = (y, riders) => ({ delay: 0, aboard: false, grabbed: false, riders, centers: [new Vector3(bow.x, y, bow.z)] });
   const base = body(-3.95, 1), top = body(-2.6, 0);
   assert.equal(foes(post, [top, base])[0].foe, base);
   assert.equal(bearing({ ...post, down }, base.centers[0]), undefined);

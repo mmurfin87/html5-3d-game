@@ -502,19 +502,24 @@ function serviceDeck(shell: Parts, plan: Layout) {
           if (z < -9) {
             b(edge, 0.4, z, 0.08, 0.85, 1, dark);
             b(edge, 0.84, z, 0.09, 0.05, 1, trim);
-          } else if (z >= -7 && z <= 2) {
-            // Open service gangway between Engineering and the motor bay.
+          } else if (z >= -7) {
+            // Open gangway from Engineering, and around the motors.
             b(edge, 0.38, z, 0.055, 0.76, 0.055, steel);
             b(edge, 0.76, z, 0.065, 0.055, 1, gold);
             b(edge, 0.46, z, 0.045, 0.04, 1, trim);
             if (z % 2 === 0) b(edge - s * 0.035, 0.64, z, 0.02, 0.08, 0.06, cyan);
-          } else if (z >= 3) {
-            shell.box(edge, -1.06, z, 0.08, 1.68, 1, steel);
-            b(edge - s * 0.045, 0.61, z, 0.02, 0.06, 0.8, cyan);
           }
         }
         // The radiator panels already enclose the bow on both sides of the door.
-        if (tile(-1, x, z + s, plan) === "void" && !(z === -9 && s < 0))
+        if (tile(-1, x, z + s, plan) !== "void" || (z === -9 && s < 0)) continue;
+        if (z >= 3) {
+          const edge = z + s * 0.54;
+          b(x, 0.38, edge, 0.055, 0.76, 0.055, steel);
+          b(x, 0.76, edge, 1, 0.055, 0.065, gold);
+          b(x, 0.46, edge, 1, 0.04, 0.045, trim);
+          // Hangers carry the deck where the walls used to.
+          if (Math.abs(x) === 2) b(x + Math.sign(x) * 0.54, 0.86, edge, 0.09, 1.72, 0.09, dark);
+        } else
           shell.box(x, -1.06, z + s * 0.54, 1, 1.68, 0.08, steel);
       }
     }

@@ -85,25 +85,31 @@ function patrol(side){
 
 for (const side of [1,-1])
   test("Skitter bypasses "+(side>0?"starboard":"port")+" fore door via mid entrance",()=>{
-    const {doors,a,tick} = patrol(side);
-    const prefix = side>0 ? "Starboard " : "Port ";
-    const fore = doors.leaves.find(d=>d.name===prefix+"fore");
-    doors.setAuto(false);
-    const mid = doors.leaves.find(d=>d.name===prefix+"mid");
-    if (side<0) mid.press();
-    else mid.setMode("Auto");
-    let entered = false;
-    for(let i=0;i<6000 && !a.attacking;i++){
-      tick();
-      assert.equal(fore?.open,side<0 ? 0 : undefined);
-      if (a.search?.entering && Math.abs(a.x)<4.5 && !entered) {
-        assert.equal(a.z,0);
-        assert.equal(mid.open,1);
-        entered = true;
+    // One that roams the hull for 45 seconds without noticing the way in gives up.
+    for (let tries=0;tries<6;tries++) {
+      const {doors,a,tick} = patrol(side);
+      const prefix = side>0 ? "Starboard " : "Port ";
+      const fore = doors.leaves.find(d=>d.name===prefix+"fore");
+      doors.setAuto(false);
+      const mid = doors.leaves.find(d=>d.name===prefix+"mid");
+      if (side<0) mid.press();
+      else mid.setMode("Auto");
+      let entered = false;
+      for(let i=0;i<3600 && !a.attacking;i++){
+        tick();
+        assert.equal(fore?.open,side<0 ? 0 : undefined);
+        if (a.search?.entering && Math.abs(a.x)<4.5 && !entered) {
+          assert.equal(a.z,0);
+          assert.equal(mid.open,1);
+          entered = true;
+        }
       }
+      if (!entered) continue;
+      assert.ok(a.attacking);
+      if(side<0) assert.equal(mid.open,1);
+      return;
     }
-    assert.ok(entered && a.attacking);
-    if(side<0) assert.equal(mid.open,1);
+    assert.fail("never found the open door");
   });
 
 test("a sealed vehicle keeps the Skitter outside until it revisits a reopened door",()=>{

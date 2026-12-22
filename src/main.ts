@@ -1413,7 +1413,7 @@ function render() {
     : onTrailer ? "Trailer" : frontFlight ? "Front stairs"
     : insideFlight && Number.isInteger(walker.route!.start.deck) && Number.isInteger(walker.route!.end.deck) ? "Stairs"
     : insideFlight || (!Number.isInteger(d) && d < 2) ? "Switchback"
-    : below ? (z < -9.5 ? "Service landing" : z < -7.5 ? "Engineering" : z < 2.5 ? "Service gangway" : "Motor bay")
+    : below ? (z < -9.5 ? "Service landing" : z < -7.5 ? "Engineering" : z < 2.5 ? "Service gangway" : "Motor catwalk")
     : flight || (d > 2 && d < roofDeck) ? "Rear stairs"
     : d === 2 && z >= 7.5 ? "Rear gangway"
     : d === -2

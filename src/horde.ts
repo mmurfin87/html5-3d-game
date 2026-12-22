@@ -24,11 +24,11 @@ import {
 import type { GroundTracks } from "./groundTracks.ts";
 import type { Deposit } from "./snow.ts";
 import { localSnow } from "./walkSnow.ts";
-import { ladderFoot, midpoint, roadHeight } from "./exterior.ts";
+import { ladderFoot, ladderTop, midpoint, roadHeight } from "./exterior.ts";
 import { approach, navigation } from "./zombieNavigation.ts";
 import { clubPose, ease, gaitOf, impact, pace as paces, posture, prone } from "./gait.ts";
 import { loose, pickUp, reach, seek, settle } from "./carry.ts";
-import { heap, topple } from "./pile.ts";
+import { heap, topple, type Breach } from "./pile.ts";
 import { notice, provoke, rally, sprintSpeed, step as stepSprint, type Runner, type Sprint } from "./sprint.ts";
 import * as T from "three";
 import type { Flares } from "./flares.ts";
@@ -102,7 +102,7 @@ function spawn(i: number, group: Encounter, plan: Layout) {
     patience: 0,
     swing: 0,
     hoist: 0,
-    gather: false,
+    gather: undefined as Breach | undefined,
     idle: 0,
     eager: 0,
     under: undefined as unknown,
@@ -158,7 +158,7 @@ export function horde(
 ) {
   const nav = navigation(structure);
   const crowd: Zombie[] = [];
-  const pile = heap<Zombie>({ claim: (a) => nav.claim(a as Zombie), land: (a) => nav.land(a as Zombie) });
+  const pile = heap<Zombie>({ claim: (a, at) => nav.claim(a as Zombie, at), land: (a, at) => nav.land(a as Zombie, at) });
   let enemies = true, figureScale = 1;
   const active = (kind: EnemyKind) => enemies && settings[kind].enabled;
   const kindOf = (a: { skitter?: boolean }) => a.skitter ? "skitters" : "zombies";
@@ -698,10 +698,12 @@ export function horde(
     const gust = storm?.gust;
     const windy = gust && Math.hypot(gust.east,gust.forward)>windThreshold;
     // Hunt whoever is closest to reach, with a little loyalty to the current chase.
+    // Zombies aboard keep to the cockpit deck and the open level below it.
+    const walks = (p?: { deck?: number }) => (p?.deck ?? 0) === 0 || p?.deck === -1;
     function quarry(a: Zombie): DeckTarget | undefined {
       const old = a.prey, fresh = !a.hunting;
       a.prey = undefined;
-      const walker = !a.skitter && deckPlayer?.deck ? undefined : deckPlayer;
+      const walker = !a.skitter && !walks(deckPlayer) ? undefined : deckPlayer;
       if (!crew.length || (!a.aboard && !a.climbing)) return walker;
       // Zombies want people first, then animals. The nearest comes first within each,
       // and anyone they cannot walk to comes last.
@@ -717,7 +719,7 @@ export function horde(
       }
       let best = walker ? cost(walker)-(old || fresh ? 0 : 2) : Infinity;
       for (const p of crew) {
-        if (!a.skitter && p.deck) continue;
+        if (!a.skitter && !walks(p)) continue;
         const c = cost(p)-(p===old ? 2 : 0);
         if (c<best) {
           best = c;
@@ -811,7 +813,7 @@ export function horde(
         if (!a.aboard && !a.climbing) a.z += scroll;
         a.stun = Math.max(0,a.stun-dt);
         if (a.shoved) {
-          const deck = a.skitter ? a.deck : 0;
+          const {deck} = a;
           nav.shove(a,a.shoved.x*dt,a.shoved.z*dt,deck,scroll,lowered,doors,obstructed);
           a.shoved.x *= Math.exp(-shoveDrag*dt);
           a.shoved.z *= Math.exp(-shoveDrag*dt);
@@ -866,10 +868,11 @@ export function horde(
         if (person && Math.hypot(person.x - a.x, person.z - a.z) < 2.5) a.fetch = undefined;
         else seek(a, crowd, lying, dt, (b) => !a.aboard || Number.isFinite(nav.deckRoute.steps(nearest(a), nearest(b))));
       }
-      if (a.sprint && !a.atFoot) a.sprint.found = !!a.fetch || finds(a, target);
+      const steps = a.atFoot || nav.onStairs(a);
+      if (a.sprint && !steps) a.sprint.found = !!a.fetch || finds(a, target);
       // Until it finds something, a sprinter runs blindly the way it was hurt from.
       // One already on the steps climbs them first.
-      const charging = !!a.sprint && !a.atFoot && !a.sprint.found;
+      const charging = !!a.sprint && !steps && !a.sprint.found;
       if (a.aboard && a.stray && !charging && !a.skitter) nav.rejoin(a);
       a.stray = charging;
       if (charging) {
@@ -879,7 +882,7 @@ export function horde(
         // Head for it as for a person on foot, ignoring the truck.
         nav.advance(a, dt * speed, scroll, false, true, dt, b, 0, b, doors);
         a.attacking = false;
-        if (Math.hypot(a.x - b.x, a.z - b.z) < reach) {
+        if (a.deck === b.deck && Math.hypot(a.x - b.x, a.z - b.z) < reach) {
           pickUp(a, b);
           lying.splice(lying.indexOf(b), 1);
           b.sprint = b.cue = undefined;
@@ -893,7 +896,7 @@ export function horde(
         dt,
         player,
         range,
-        target?.deck ? undefined : target,
+        walks(target) ? target : undefined,
         doors,
       );
       if (a.sprint?.found) a.sprint.heading = a.yaw;
@@ -938,7 +941,7 @@ export function horde(
       if (a.attacking || a.swing) a.swing += dt / 1.25;
       if (before < impact && a.swing >= impact && a.attacking) {
         const on = a.aboard ? target : nearbyTarget(a.x, a.z, player, range) === player ? player : undefined;
-        const close = on && Math.hypot(on.x - a.x, on.z - a.z) < 1.4;
+        const close = on && (!a.aboard || (on.deck ?? 0) === a.deck) && Math.hypot(on.x - a.x, on.z - a.z) < 1.4;
         blows.push({ attacker: a, victim: close ? a.prey ?? "player" : undefined });
         burst(a.club!.centers[1], downward, 5);
       }
@@ -958,7 +961,7 @@ export function horde(
         if (a.delay || a.carrier || (a.skitter && a.aboard) || (!dx && !dz)) continue;
         if (a.atFoot || a.aboard) {
           const deck = a.aboard
-            ? 0
+            ? a.deck
             : a.x < ladderFoot.x + 1
               ? -2
               : a.x < midpoint.x + 1
@@ -1147,13 +1150,17 @@ export function horde(
       const speed = 7.5 - 2.5 * Math.min(1, distance / reach);
       a.attacking = false;
       a.strike = a.swing = 0;
-      if (!a.skitter && (a.climbing || a.under)) {
-        // Off the steps or the heap, clear of the front of the truck.
+      if (!a.skitter && (a.climbing || a.under || nav.onStairs(a))) {
+        // Off the steps or the heap, clear of whichever end of the truck it is at.
         nav.release(a);
+        a.aboard = false;
+        a.deck = 0;
+        a.waypoint = ladderTop;
         a.haul = undefined;
         topple(a);
         a.vx = ux * speed / 2;
-        a.vz = Math.min(uz * speed / 2, -1.5);
+        const out = -(a.gather?.inward ?? 1);
+        a.vz = out * Math.max(out * uz * speed / 2, 1.5);
         continue;
       }
       if (a.skitter) knockDown(a);

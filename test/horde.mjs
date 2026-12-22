@@ -5,6 +5,7 @@ import { horde, zombieScale } from "../src/horde.ts";
 import { sprintSpeed } from "../src/sprint.ts";
 import { midpoint, roadHeight } from "../src/exterior.ts";
 import { elevation } from "../src/model.ts";
+import { stern } from "../src/pile.ts";
 import { fitsFloor, Structure, homeship } from "../src/ship.ts";
 
 const structure = new Structure(homeship());
@@ -298,4 +299,37 @@ test("a blast sends a climber tumbling off the front steps", () => {
   for (let i = 0; i < 60; i++) targets.step(1 / 60, 0);
   assert.equal(a.y, roadHeight);
   assert.ok(a.z < midpoint.z - .5);
+});
+
+test("a blast knocks a zombie off the stern heap away from the truck, and off the upper steps", () => {
+  const targets = horde(new Scene(), structure, [{ x: 0, z: 42, count: 1, heading: 0 }]);
+  const a = targets.voices[0];
+  Object.assign(a, { x: 0, z: 7.8, y: elevation(-1), climbing: true, gather: stern, haul: { t: .9, x: 0, y: -3, z: 8 } });
+  targets.step(0, 0);
+  targets.shove(new Vector3(0, a.y + 1, a.z - .8), new Vector3(0, 0, 1), 2 / 1.8);
+  assert.ok(!a.climbing && !a.haul && a.vz > 1);
+  for (let i = 0; i < 60; i++) targets.step(1 / 60, 0);
+  assert.equal(a.y, roadHeight);
+  assert.ok(a.z > 8);
+
+  Object.assign(a, { x: midpoint.x + 1, z: midpoint.z, y: elevation(-1) / 2, aboard: true, deck: -1, sprawl: 0, fall: 0,
+    gather: undefined, waypoint: { deck: 0, x: midpoint.x + 2, z: midpoint.z } });
+  targets.step(0, 0);
+  targets.shove(new Vector3(a.x + .8, a.y + 1, a.z), new Vector3(-1, 0, 0), 2 / 1.8);
+  assert.ok(!a.aboard && a.sprawl && a.vz < 0);
+});
+
+test("a blast on the motor catwalk keeps a zombie on its own deck", () => {
+  const targets = horde(new Scene(), structure, [{ x: 0, z: 42, count: 1, heading: 0 }]);
+  const a = targets.voices[0];
+  const cell = { deck: -1, x: 0, z: 5 };
+  Object.assign(a, { ...cell, y: elevation(-1), aboard: true, waypoint: { ...cell } });
+  targets.step(0, 0);
+  for (let i = 0; i < 6; i++) {
+    targets.shove(new Vector3(a.x, a.y + 1, a.z - .8), new Vector3(0, 0, 1), 2 / 1.8);
+    for (let j = 0; j < 20; j++) targets.step(1 / 60, 0);
+    assert.ok(fitsFloor({ deck: -1, x: a.x, z: a.z }, structure.plan));
+  }
+  assert.equal(a.y, elevation(-1));
+  assert.ok(a.aboard && a.z > 5.5);
 });
