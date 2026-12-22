@@ -19,13 +19,13 @@ test("breaker meters show delivered loads and individual shaded PV outputs", t=>
   j.lights.cab="Red";
   const board=switchboard(j);
   board.update(null,false);
-  assert.equal(readings.length,18);
+  assert.equal(readings.length,19);
   assert.equal(readings[2],"−6 W");
   assert.equal(readings[3],"+65.00 kW");
   assert.equal(readings[5],"−1.50 kW");
-  assert.deepEqual(readings.slice(10,13),["+5.00 kW","0 W","+10.00 kW"]);
+  assert.deepEqual(readings.slice(11,14),["+5.00 kW","0 W","+10.00 kW"]);
   readings.length=0;
   j.toggleBreaker("main");
   board.update(null,false);
-  assert.deepEqual(readings,Array(18).fill("0 W"));
+  assert.deepEqual(readings,Array(19).fill("0 W"));
 });

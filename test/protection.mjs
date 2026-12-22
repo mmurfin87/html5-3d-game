@@ -15,7 +15,7 @@ function hit(x, y, extension = 1) {
 }
 
 test("mast strikes disconnect only the attached branch and never repair device faults", () => {
-  for (const [x,y,branch,device] of [[2,6,"radar","scanner"],[-2,6,"weather","receiver"],[2,-8,"radio","radio"]]) {
+  for (const [x,y,branch,device] of [[2,6,"radar","scanner"],[-2,6,"weather","receiver"],[2,-8,"radio","radio"],[0,0,"cameras","cameraLeft"]]) {
     const j = new Journey(structure), online = instruments();
     j.lightning(hit(x,y));
     assert.equal(j.trips[branch], "surge");

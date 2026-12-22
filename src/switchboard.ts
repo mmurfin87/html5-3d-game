@@ -7,9 +7,9 @@ import type { Journey } from "./power.ts";
 // Pixel coordinates on the face, viewed looking aft. The centre aisle stays clear.
 const scale = 1.92 / 1024, height = .94, faceZ = -7.55;
 const labels = { main:"MAIN BUS", traction:"TRACTION", solar:"SOLAR", actuator:"MOTORS",
-  radar:"RADAR", weather:"WEATHER", radio:"RADIO", hvac:"HVAC", lamps:"LAMPS", dome:"CAB" };
+  radar:"RADAR", weather:"WEATHER", radio:"RADIO", cameras:"CAMERA", hvac:"HVAC", lamps:"LAMPS", dome:"CAB" };
 function layout(factory: boolean) {
-  const ids = factory ? ["main","traction","dome"] as const : ["solar","actuator","radar","weather","radio","hvac","lamps"] as const;
+  const ids = factory ? ["main","traction","dome"] as const : ["solar","actuator","radar","weather","radio","cameras","hvac","lamps"] as const;
   // Keep the factory switches left of the cabinet that obscures the right edge.
   const pitch = factory ? 232 : 960 / ids.length;
   const cells = ids.map((id,i) => ({
@@ -54,9 +54,9 @@ export function switchboard(j: Journey) {
     function rect(x:number,y:number,w:number,h:number,color:string) {
       c.fillStyle=color; c.fillRect(x,y,w,h);
     }
-    function text(value:string,x:number,y:number,size:number,color="#fff3ce") {
+    function text(value:string,x:number,y:number,size:number,color="#fff3ce",maxWidth?:number) {
       c.font="bold "+size+"px monospace";
-      c.textAlign="center"; c.fillStyle=color; c.fillText(value,x,y);
+      c.textAlign="center"; c.fillStyle=color; c.fillText(value,x,y,maxWidth);
     }
     const ink="#111b1d", accent=factory?"#83e6df":"#ffbf52";
     function base() {
@@ -82,7 +82,7 @@ export function switchboard(j: Journey) {
       rect(x-w/2,y-h/2,w,h,aimed?"#fffbd2":"#10191b");
       rect(x-w/2+5,y-h/2+5,w-10,h-10,"#273033");
       rect(x-w/2+10,y-h/2+11,w-20,mini?32:46,factory?"#c0d6d5":"#e5cda1");
-      text(label,x,y-h/2+(mini?36:45),factory?38:mini?26:22,ink);
+      text(label,x,y-h/2+(mini?36:45),factory?38:mini?26:22,ink,w-24);
       const meterY=y-h/2+(mini?46:64), meterH=mini?29:factory?53:40;
       rect(x-w/2+9,meterY,w-18,meterH,"#060f12");
       const digits=reading.startsWith("+")?"#80ffca":reading==="0 W"?"#99acaf":"#ffcc76";
@@ -95,7 +95,7 @@ export function switchboard(j: Journey) {
       c.shadowColor=color; c.shadowBlur=16;
       rect(x-w*.26,lampY,w*.52,11,color); c.shadowBlur=0;
       const short=state==="Connected"?"ON":state==="Tripped"?"TRIP":state==="Isolated"?"OFF":state.toUpperCase();
-      text(short,x,y+h/2-14,mini?19:factory?36:18,color);
+      text(short,x,y+h/2-14,mini?19:factory?36:18,color,w-14);
       const pos = j.trips[id] ? 0 : j.circuits[id] ? 1 : -1;
       const gripY=height+(384-pivot+pos*travel)*scale;
       const gripX=centre+(512-x)*scale;

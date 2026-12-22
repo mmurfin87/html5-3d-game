@@ -30,6 +30,7 @@ import { clubPose, ease, gaitOf, impact, pace as paces, posture, prone } from ".
 import { loose, pickUp, reach, seek, settle } from "./carry.ts";
 import { heap, topple, type Breach } from "./pile.ts";
 import { notice, provoke, rally, sprintSpeed, step as stepSprint, type Runner, type Sprint } from "./sprint.ts";
+import { struckPart } from "./protection.ts";
 import * as T from "three";
 import type { Flares } from "./flares.ts";
 
@@ -1232,8 +1233,8 @@ export function horde(
         }
         let name = Math.abs(y)<.25 && tile(0,Math.round(x),Math.round(z),structure.plan)==="patio" ? "Patio" : "Homeship";
         for (let part:T.Object3D|null=mesh; part; part=part.parent) {
-          if (part.name==="Roof PTZ") name="PTZ camera";
-          if (part.name==="radio.mast") name="Radio mast";
+          name=struckPart(part.name,part.userData.sections,hit.instanceId,
+            part instanceof T.InstancedMesh ? part.count : 1) ?? name;
         }
         return {x,y,z,name};
       }

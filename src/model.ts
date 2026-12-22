@@ -773,6 +773,7 @@ export function powerBoard(id:string,x:number,z:number) {
   return board;
 }
 
+export const radioBeacon=new T.MeshBasicMaterial({color:0xff482a});
 function radioMast() {
   const p=new Parts();
   p.box(0,.11,0,.19,.22,.24,dark);
@@ -780,9 +781,11 @@ function radioMast() {
   for(let i=0;i<6;i++)
     p.box(0,3.1,-.45+i*.18,.93-i*.08,.035,.035,dark);
   p.box(0,3.1,0,.04,.04,1.26,dark);
-  p.box(0,3.36,0,.09,.09,.09,0xff482a);
   const mast=p.finish();
   mast.name="radio.mast";
+  const beacon=new T.Mesh(new T.BoxGeometry(.09,.09,.09),radioBeacon);
+  beacon.position.y=3.36;
+  mast.add(beacon);
   mast.position.set(.46,0,6);
   const board=powerBoard("radio",mast.position.x,mast.position.z);
   board.position.sub(mast.position);

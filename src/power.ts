@@ -85,7 +85,7 @@ export class Journey {
     if (!this.circuits[id]) return "Isolated";
     if (!this.mainOnline) return "Bus open";
     if (id.includes(".pv.") && !this.circuits.solar) return "Feed open";
-    if (id === "lamps" || id === "dome" || id === "hvac" || id === "radar" || id === "weather" || id === "radio") {
+    if (id === "lamps" || id === "dome" || id === "hvac" || id === "radar" || id === "weather" || id === "radio" || id === "cameras") {
       if (!auxiliary || (this.shedding && this.firstShed === id)) return "Shed";
       if (devices.some(d => feed(d) === id && !this.healthy[d])) return "Device fault";
     }
