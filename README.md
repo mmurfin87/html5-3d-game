@@ -276,6 +276,8 @@ Boarders hunt whoever is closest to reach: you, the crew or the animals. A zombi
 
 No crew member dies. At zero health someone is knocked out and boarders lose interest in them. They come round after 14 seconds. Below 45% health crew stop working and limp to their bunk, where a full recovery takes about half a day. Lighter injuries slow them down until they heal. A bandage marks anyone hurt.
 
+The crew speak aloud, with captions. They shout warnings, call for help when something grabs them, chat with each other and answer you. What they say depends on what is happening, how they feel, how well they know you and what they remember. Pull a Skitter off someone and they will bring it up later. You hear ordinary talk when someone is near you on the same deck. Shouts carry through the ship. **Sound volume** in the menu controls the voices.
+
 Press **P** or tap **Crew** to see what everyone is doing, their health, skills, friendships and decision scores. **Fire at will / Holding fire** controls whether they shoot. Gunfire draws more zombies and scares the pets. Stand near someone and press **E** or tap **Talk**. Saves keep the crew. Older saves gain all four automatically.
 
 ### Homeship cats

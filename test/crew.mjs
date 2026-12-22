@@ -247,7 +247,7 @@ test("Brave crew fight a boarder while cautious crew get clear", () => {
 test("Talking builds a bond, and sleepers are left alone", () => {
   const { crew, who } = fixture();
   const lines = [];
-  crew.say = (i, line) => lines.push([crew.members[i].name, line]);
+  crew.onGreet = (i) => lines.push([crew.members[i].name]);
   const mara = who("Mara");
   crew.talk({ ...crew.members[mara] }, mara);
   crew.talk({ ...crew.members[who("Imogen")] }, who("Imogen"));

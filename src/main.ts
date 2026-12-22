@@ -1252,6 +1252,7 @@ function render() {
     rightX:camera.matrixWorld.elements[0], rightZ:camera.matrixWorld.elements[2],
   },cockpit.speaker,inCab,walker.doors.leaves);
   chickens.listen(listener);
+  crew.listen(listener);
   mixer?.update(journey, weather, walker, !shelter.indoors.value, inCab, listener, zombies.voices);
   breakers.hidden = !inEngineering();
   if (electrical.panel.open) electrical.update();

@@ -1,6 +1,6 @@
 import { conditionsAt, type Sky } from "./animalWeather.ts";
 import { distance, flat, key, nearest } from "./dogRoutes.ts";
-import type { Defense, Pack } from "./dogs.ts";
+import { isCat, type Defense, type Pack } from "./dogs.ts";
 import { adjust, journal, record, validJournal } from "./experiences.ts";
 import { exposed } from "./exposure.ts";
 import { Hold, seizable } from "./holds.ts";
@@ -66,6 +66,7 @@ export type Job = {
   skill?: Skill;
   minSkill?: number;
   suit?: (i: number) => number; // Extra reasons to pick one person over another.
+  cue?: string; // What they might say about it, with any tags after a space.
   critical?: boolean; // Goes to the best available person, even off shift.
   start?: (i: number) => void;
   work?: (i: number, dt: number) => boolean | void; // True once finished.
@@ -91,6 +92,7 @@ function create(i: number, p: Position) {
     bonds: {} as Record<string, Bond>,
     values: {} as Record<string, { reward: number; count: number }>,
     journal: journal(),
+    said: {} as Record<string, number> | undefined, // How much of their history they have brought up.
   };
 }
 type Member = ReturnType<typeof create>;
@@ -105,7 +107,6 @@ function task() {
     stuck: 0,
     paused: 0,
     facing: undefined as Position | undefined,
-    line: 0,
     last: {} as Record<string, number>,
     choices: [] as { label: string; score: number }[],
   };
@@ -148,7 +149,10 @@ export class Crew {
   tick = 0;
   holdFire = false;
   lockdown: Lockdown;
-  say?: (i: number, line: string) => void;
+  // Moments worth a word, spoken aloud by voices.ts.
+  cue?: (i: number, key: string, tags?: string[]) => void;
+  onGreet?: (i: number, away: number) => void;
+  onTalk?: (i: number, j: number) => void;
   notice?: (message: string, i: number) => void;
   bitten?: (i: number) => void;
   private pack: Pack;
@@ -330,6 +334,12 @@ export class Crew {
     }
     this.finish(i, false);
     this.tasks[i].job = job;
+    if (job.critical) this.remark(i, job);
+  }
+  private remark(i: number, job: Job) {
+    if (!job.cue) return;
+    const [key, ...tags] = job.cue.split(" ");
+    this.cue?.(i, key, tags);
   }
 
   private discomfort(p: Position, w: World) {
@@ -375,6 +385,7 @@ export class Crew {
       if (busy("stroll:" + key(spot))) continue;
       jobs.push({
         id: "stroll:" + key(spot), kind: "Stroll", label: exposed(spot) ? "Taking in the view" : "Wandering the ship",
+        cue: exposed(spot) ? "view" : undefined,
         at: spot, urgency: 0.18 + 0.2 * p.curiosity, need: "explore", seconds: 5,
       });
     }
@@ -383,7 +394,7 @@ export class Crew {
       if (!seat || busy("sofa:" + key(node)) ||
         (w.player && w.player.deck === node.deck && flat(w.player, node) < 0.7)) continue;
       jobs.push({
-        id: "sofa:" + key(node), kind: "Relax", label: "Relaxing on a sofa",
+        id: "sofa:" + key(node), kind: "Relax", label: "Relaxing on a sofa", cue: "relax",
         at: node, face: { x: node.x, z: node.z * 2 - seat.z, deck: node.deck },
         urgency: 0.4 + 0.5 * (1 - m.energy) - 0.2 * p.activity, seconds: 14,
       });
@@ -398,7 +409,7 @@ export class Crew {
         near: other, reach: 1.7, face: other,
         urgency: 0.1 + 0.25 * p.sociability + 0.5 * (this.bond(m, other.name).affection - 0.5),
         need: "social", seconds: 5,
-        start: () => { if (this.tasks[j].job?.critical || this.asleep(j) || this.helpless(j)) return; this.tasks[j].paused = this.time + 5; this.tasks[j].facing = m; },
+        start: () => { if (this.tasks[j].job?.critical || this.asleep(j) || this.helpless(j)) return; this.tasks[j].paused = this.time + 5; this.tasks[j].facing = m; this.onTalk?.(i, j); },
         end: (_, done) => { if (done) this.converse(i, j); },
       });
     });
@@ -415,9 +426,9 @@ export class Crew {
   }
   private greet(i: number) {
     const b = this.bond(this.members[i], "Player");
+    this.onGreet?.(i, b.nextVisit ? this.time - (b.nextVisit - 75) : 0);
     if (b.nextVisit <= this.time) this.experience(i, "Player", "Talked", 0.06);
     b.nextVisit = this.time + 75;
-    this.say?.(i, this.line(i));
   }
   private converse(i: number, j: number) {
     const a = this.members[i], b = this.members[j];
@@ -434,6 +445,7 @@ export class Crew {
   }
 
   // Let boarders seize people, then play out each struggle.
+  private freed: [number, string, string[]][] = [];
   private grapple(dt: number, w: World) {
     const voices = w.defense?.voices ?? [];
     for (const a of voices) {
@@ -449,6 +461,7 @@ export class Crew {
       this.holds.push(new Hold(a, m));
       m.fear = Math.max(m.fear, 0.8);
       this.notice?.("A " + (a.skitter ? "skitter" : "zombie") + " has " + m.name + "!", i);
+      this.cue?.(i, a.skitter ? "pounced" : "seized");
     }
     this.holds = this.holds.filter((h) => {
       const m = h.victim, a = h.attacker, i = this.members.indexOf(m), p = this.profile(i);
@@ -458,6 +471,7 @@ export class Crew {
         if (h.step(dt, effort)) {
           m.health = Math.max(0, m.health - (a.skitter ? 0.065 : 0.045));
           this.bitten?.(i);
+          if (a.skitter) this.cue?.(i, "bitten");
           if (a.skitter) w.defense!.gnaw(a);
         }
         if (h.grip > 0 && m.health > 0) return true;
@@ -478,8 +492,12 @@ export class Crew {
       } else record(m.journal, { time: this.time, actor: m.name, kind: "Escaped", other: "Escaped a " + kind, at: m.anchor, changes: {} });
       const hero = h.helper === "Player" ? "You" : h.helper;
       this.notice?.(hero ? hero + " got the " + kind + " off " + m.name : m.name + " is free of the " + kind, i);
+      const saves = m.journal.counts[m.name + " / Rescued by / Player"] ?? 0;
+      this.freed.push([i, h.helper === "Player" ? "freedByYou" : h.helper ? "freedBy:" + h.helper : "escaped", saves > 2 ? ["again"] : []]);
       return false;
     });
+    // Speak once the grip is really gone.
+    for (const c of this.freed.splice(0)) this.cue?.(...c);
   }
   // The player pulls at whatever is holding someone nearby.
   canRescue(player: Position, i: number) {
@@ -490,12 +508,17 @@ export class Crew {
   rescue(player: Position, i: number) {
     if (this.canRescue(player, i)) this.held(i)!.loosen(0.2, "Player");
   }
+  species(name: string) {
+    const k = this.pack.dogs.findIndex((d) => d.name === name);
+    return k < 0 ? "hen" : isCat(k) ? "cat" : "dog";
+  }
   private fight(i: number, enemy: Defense["voices"][number], w: World): Job {
     const m = this.members[i], hold = this.grips.find((h) => h.attacker === enemy);
     if (!this.boarders.has(enemy)) this.boarders.set(enemy, this.boarderCount++);
     const target: Position = hold?.victim ?? enemy, reach = hold ? 1.5 : 1.05;
     return {
       id: "boarder:" + this.boarders.get(enemy), kind: "Defend", critical: true,
+      cue: !hold ? "fight" : this.members.includes(hold.victim as Member) ? "rescue:" + hold.victim.name : "petGrabbed:" + this.species(hold.victim.name),
       label: hold ? "Pulling a " + (enemy.skitter ? "skitter" : "zombie") + " off " + hold.victim.name : "Fighting off a boarder",
       near: { x: target.x, z: target.z, deck: target.deck }, reach: hold ? reach : 0.95, face: target, beside: !!hold,
       urgency: hold ? 2.6 : 3, seconds: Infinity,
@@ -538,7 +561,7 @@ export class Crew {
       const first = hops.get(n)!;
       if (score > best && clearance(first) >= Math.min(1.2, clearance(at))) { best = score; at = n; }
     }
-    return { id: "shelter", kind: "Shelter", critical: true, label: "Getting clear of a boarder", at, urgency: 3, seconds: Infinity };
+    return { id: "shelter", kind: "Shelter", critical: true, cue: "flee", label: "Getting clear of a boarder", at, urgency: 3, seconds: Infinity };
   }
 
   // Offer each urgent job once, to the person who would do it best.
@@ -612,7 +635,10 @@ export class Crew {
       if (this.helpless(i)) {
         t.moving = false;
         // Come round slowly, then limp to a bunk.
-        if (m.down && !(m.down = Math.max(0, m.down - dt))) m.health = Math.max(m.health, 0.12);
+        if (m.down && !(m.down = Math.max(0, m.down - dt))) {
+          m.health = Math.max(m.health, 0.12);
+          this.cue?.(i, "wake");
+        }
         return;
       }
       t.age += dt;
@@ -647,7 +673,10 @@ export class Crew {
       t.moving = false;
       const job = t.job;
       if (!job || t.goal !== at) return;
-      if (!t.arrived) job.start?.(i);
+      if (!t.arrived) {
+        job.start?.(i);
+        if (!job.critical) this.remark(i, job);
+      }
       // Injuries slow down ordinary work, but not a nap.
       t.arrived += dt * (job.kind === "Sleep" ? 1 : 0.5 + 0.5 * m.health);
       if (job.work?.(i, dt) || t.arrived >= job.seconds) this.finish(i, true);
@@ -680,7 +709,12 @@ export class Crew {
       if (this.helpless(i)) return;
       const { off, needs } = this.rest(i, w.hour);
       const order = orders.get(i);
-      if (order) this.begin(i, order);
+      if (order) {
+        if (this.asleep(i)) {
+          this.begin(i, order);
+          this.cue?.(i, "roused");
+        } else this.begin(i, order);
+      }
       else if (t.job) {
         // Refresh offers from ship systems. One that has gone away is over.
         const own = ["Sleep", "Relax", "Stroll", "Talk"].includes(t.job.kind);
@@ -746,31 +780,6 @@ export class Crew {
     this.members[i].social *= 0.6;
     this.greet(i);
   }
-  // Prefer something true about right now over small talk.
-  line(i: number) {
-    const m = this.members[i], t = this.tasks[i], p = this.profile(i);
-    const friend = Object.entries(m.bonds).filter(([n]) => n !== "Player").sort((a, b) => b[1].affection - a[1].affection)[0];
-    const now: string[] = [];
-    if (t.job?.kind === "Gun") return p.confidence > 0.65 ? "Contacts out there. I've got this gun." : "They're close. Keep your head down.";
-    if (t.job?.kind === "Lockdown") return "Skitters! I'm sealing the doors!";
-    if (t.job?.kind === "Defend") return "One got aboard! I'm on it!";
-    if (t.job?.kind === "Shelter") return "It's inside! Stay back!";
-    if (t.job?.kind === "Breaker") return "Lost a breaker. Give me a second.";
-    if (m.health < hurt) return "It went for my head. I just need my bunk.";
-    if (m.health < 0.8) now.push("Still sore. It could have been worse.");
-    if (m.fear > 0.35) now.push("That one rattled me. I'll be all right.");
-    if (m.energy < 0.3) now.push("I'm running on fumes. My bunk's calling.");
-    if (t.job?.kind === "Watch") now.push(this.holdFire ? "Holding fire, like you asked. Still watching." : "All quiet from up here.");
-    if (friend && friend[1].affection > 0.62) now.push(friend[0] + " has really grown on me.");
-    const talk = {
-      Mara: ["Guns are clean. That's how I like them.", "I count exits. Old habit.", "Quiet road. Let's keep it that way."],
-      Theo: ["The hens tell you a storm's coming, if you listen.", "Biscuit only acts tough. Give it time.", "Miso picked my bunk again. I'm honored."],
-      Imogen: ["Hear that hum? That's a healthy main bus.", "I like the night shift. The panels are asleep, I'm not.", "If something trips, leave it. I want to see what did it."],
-      Dez: ["Bet I can beat Scout to the greenhouse.", "Anything need doing? I can't sit still.", "You ever just stand on the roof and watch the road?"],
-    }[m.name]!;
-    now.push(talk[t.line % talk.length]);
-    return now[t.line++ % now.length];
-  }
 }
 
 export function validCrew(s: ReturnType<Crew["save"]>) {
@@ -790,5 +799,6 @@ export function validCrew(s: ReturnType<Crew["save"]>) {
       skills.every((k) => unit(m.skills?.[k])) && Object.keys(m.skills).length === skills.length &&
       all(m.bonds, (b) => unit(b?.trust) && unit(b.affection) && count(b.nextVisit)) &&
       all(m.values, (v) => unit(v?.reward) && count(v.count)) &&
+      (m.said === undefined || all(m.said, count)) &&
       validJournal(m.journal));
 }

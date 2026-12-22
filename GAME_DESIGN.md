@@ -433,6 +433,8 @@ Let the player claim a bunk, set a wake time and sleep while parked or on autopi
 
 `src/lockdown.ts` runs the crew's own lockdown: the alarm, which doors they hold and who may go outside. Boarders choose the nearest reachable person or animal. `src/hunt.ts` runs grabs on pets and birds, which unlike crew can be killed and eaten. `src/holds.ts` runs each grab on a crew member, including the Skitter's pounce. Injuries heal in bunks and never kill. Medical care can speed up recovery once there is a system for it.
 
+`src/crewLines.ts` holds every line the crew can say, the recording it belongs to and what must be true first. `src/voices.ts` picks the speaker and the line. Danger interrupts small talk, a memory is raised once, and a line about a pet needs that pet alive. A new line needs an MP3 with the same name in `public/voices`. Mara, Imogen, Dez and Theo's shouts are recorded with Chatterbox. Theo's quiet lines use the Piper VCTK voice p274. A job's `cue` names what someone may say about it.
+
 Ship systems offer jobs in `src/crewJobs.ts`. A job names a place, an urgency, a skill and the work done there. Critical jobs go to the best available person. To add gardening or repair, add the skill to `skills`, give each crew member a starting value, default it in older saves and offer jobs from the new system.
 
 ### Stage 7I · Greenhouse gardening

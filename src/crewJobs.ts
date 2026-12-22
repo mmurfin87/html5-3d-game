@@ -26,7 +26,7 @@ export function gunJobs(crew: Crew, guns: Guns) {
       return [{
         id: "gun:" + index, kind: hot ? "Gun" : "Watch",
         label: (threats ? "Firing the " : hot ? "Manning the " : "Keeping watch at the ") + name,
-        at, critical: hot, skill: "gunnery", minSkill: 0.3, need: "duty",
+        at, critical: hot, cue: hot ? (aa ? "eagle" : "gun") : "watch", skill: "gunnery", minSkill: 0.3, need: "duty",
         urgency: hot ? (threats || incoming ? 1.45 + 0.1 * Math.max(threats, incoming) + (aa ? 0.2 : 0) : 0.9) : 0.2,
         seconds: hot ? Infinity : 20,
         start(i) {
@@ -43,7 +43,10 @@ export function gunJobs(crew: Crew, guns: Guns) {
           gunner.hold = crew.holdFire;
           if (gunner.hits > post.hits) {
             crew.practice(i, "gunnery", 0.002 * (gunner.hits - post.hits));
-            if (!post.hits) crew.notice?.(gunner.name + " opens fire · " + name, i);
+            if (!post.hits) {
+              crew.notice?.(gunner.name + " opens fire · " + name, i);
+              crew.cue?.(i, "hit");
+            }
             post.hits = gunner.hits;
           }
         },
@@ -63,13 +66,14 @@ export function lockdownJobs(crew: Crew) {
     const { lockdown } = crew, at = crew.map.cells.get("0,-8");
     if (!lockdown.alarm || lockdown.sealed || !at) return [];
     return [{
-      id: "lockdown", kind: "Lockdown", label: "Locking down the ship", at, face: { x: -1, z: -9, deck: 0 },
+      id: "lockdown", kind: "Lockdown", cue: "lockdown", label: "Locking down the ship", at, face: { x: -1, z: -9, deck: 0 },
       critical: true, urgency: 3, seconds: Infinity,
       suit: (i) => 0.4 - 0.8 * crew.members[i].skills.gunnery,
       work(i) {
         if (crew.tasks[i].arrived < 0.4) return;
         lockdown.seal();
         crew.notice?.(crew.members[i].name + " locked down the ship", i);
+        crew.cue?.(i, "sealed");
         return true;
       },
     }];
@@ -97,7 +101,7 @@ export function breakerJobs(crew: Crew, journey: Journey) {
     if (!at) return [];
     const name = circuitName(id);
     return [{
-      id: "breaker:" + id, kind: "Breaker", label: "Resetting " + name, at,
+      id: "breaker:" + id, kind: "Breaker", cue: id === "main" ? "breaker main" : "breaker", label: "Resetting " + name, at,
       face: { x: side, z: -7, deck: -1 }, critical: true, skill: "electrical", minSkill: 0.4, need: "duty",
       urgency: id === "main" ? 2 : 1.35, seconds: Infinity,
       work(i) {
@@ -105,6 +109,8 @@ export function breakerJobs(crew: Crew, journey: Journey) {
         tried.set(id, crew.time);
         journey.resetBreaker(id);
         crew.notice?.(crew.members[i].name + " reset " + name, i);
+        const before = crew.members.reduce((n, m) => n + (m.journal.counts[m.name + " / Breaker / Resetting " + name] ?? 0), 0);
+        crew.cue?.(i, "reset", before > 1 ? ["again"] : []);
         return true;
       },
     } satisfies Job];
@@ -123,6 +129,7 @@ export function animalJobs(crew: Crew, pack: Pack, flock: Flock, night: () => bo
         id: "pet:" + d.name, kind: scared ? "Comfort" : "Play",
         label: scared ? "Comforting " + d.name : cat ? "Fussing over " + d.name : "Playing fetch with " + d.name,
         near: { x: d.x, z: d.z, deck: d.deck }, reach: 2.1, face: d,
+        cue: scared ? "comfort" : cat ? "cat" : "dog",
         critical: scared && !mine, skill: "animals", minSkill: scared ? 0.5 : 0, need: "play",
         urgency: scared ? 0.95 : 0.25 + 0.15 * d.social, seconds: cat ? 5 : 7,
         start(i) { pack.invite(k, crew.members[i].name); },
@@ -139,7 +146,7 @@ export function animalJobs(crew: Crew, pack: Pack, flock: Flock, night: () => bo
       for (const [at, cell] of pack.watch) {
         if (at.deck !== pen.deck) continue;
         jobs.push({
-          id: "flock:" + at.x + "," + at.z, kind: "Tend", label: "Tending the chickens",
+          id: "flock:" + at.x + "," + at.z, kind: "Tend", cue: "tend", label: "Tending the chickens",
           at, face: cell, skill: "animals", need: "play", urgency: 0.2, seconds: 8,
           end(i, done) {
             const m = crew.members[i];

@@ -761,6 +761,11 @@
       }
       /* Keep a call for help readable when a dog barks at the same moment. */
       #crewNotice:not([hidden]) ~ #petNotice {bottom:calc(18% + 48px)}
+      /* Spoken lines sit below the notices, like subtitles. */
+      #crewSpeech {
+        position:fixed;z-index:11;bottom:calc(18% - 40px);left:50%;transform:translateX(-50%);width:max-content;max-width:86vw;
+        pointer-events:none;font:600 15px/1.35 system-ui;color:#fff;text-align:center;text-shadow:0 1px 3px #000,0 0 6px #000;
+      }
       #pets {display:none}
       #hudActions {display:flex;justify-content:flex-end;gap:5px;white-space:nowrap}
       #pets, #crew, #menu {position:static;padding:5px 10px;margin-top:6px;font-size:12px}
@@ -1078,6 +1083,7 @@
       <div id="crewActions"><button id="holdFire" aria-pressed="false"></button></div>
     </div>
     <div id="crewNotice" role="status" hidden></div>
+    <div id="crewSpeech" hidden></div>
     <div id="animalFight" role="status" hidden></div>
     <div id="petNotice" role="status" hidden></div>
     <dialog aria-labelledby="panel-title">

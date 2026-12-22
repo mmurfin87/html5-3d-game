@@ -2,6 +2,7 @@ import {clucks} from "./affection.ts";
 import { roomAt } from "./thermal.ts";
 import { wildlife } from "./wildlife.ts";
 import {radioAudio} from "./radioAudio.ts";
+import { speechAudio } from "./speechAudio.ts";
 import { roadRoughness, airLevels, locate, movingSkitter, nearbyVoice, type Listener, type Threat } from "./acoustics.ts";
 import { tires, axleHeight } from "./tires.ts";
 import type { Journey } from "./power.ts";
@@ -494,7 +495,7 @@ function createMixer() {
     hit(snow > 0.01 ? 2850 : metal ? 1600 : deck === -2 ? 2100 : 690, 0.19, snow > 0.01 ? 0.29 : 0.13, true);
     if (metal && snow < 0.01) hit(493, 0.026, 0.23, false, 0.015);
   }
-  return {storm,tornadoAlarm,radio:radioAudio(ctx,world,noise), ctx, output, noise, update, step, hit, bark, meow, purr, poultry, shriek, bite, shot, turn};
+  return {storm,tornadoAlarm,radio:radioAudio(ctx,world,noise), speech:speechAudio(ctx,output), ctx, output, noise, update, step, hit, bark, meow, purr, poultry, shriek, bite, shot, turn};
 }
 
 export let mixer: ReturnType<typeof createMixer> | undefined;

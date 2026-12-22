@@ -1,10 +1,11 @@
 import * as T from "three";
-import type { Sky } from "./animalWeather.ts";
+import { locate, type Listener } from "./acoustics.ts";
+import { conditionsAt, type Sky } from "./animalWeather.ts";
 import { mixer } from "./audio.ts";
 import type { coop } from "./coop.ts";
 import { Crew, hurt, onShift, roster, skills, traits } from "./crew.ts";
 import { animalJobs, breakerJobs, gunJobs, lockdownJobs } from "./crewJobs.ts";
-import type { Defense, Pack } from "./dogs.ts";
+import { isCat, type Defense, type Pack } from "./dogs.ts";
 import { Hunt, type Animal } from "./hunt.ts";
 import type { Hold } from "./holds.ts";
 import { fillRows, meter, pct } from "./inspector.ts";
@@ -12,8 +13,11 @@ import { nearbySofa } from "./lounge.ts";
 import { elevation, outfit, person } from "./model.ts";
 import type { mounts } from "./mounts.ts";
 import type { AnimalTarget } from "./petting.ts";
+import { record } from "./experiences.ts";
 import type { Journey } from "./power.ts";
 import { decks, type Walker } from "./ship.ts";
+import { exposed } from "./exposure.ts";
+import { Voices } from "./voices.ts";
 import type { Deposit } from "./snow.ts";
 
 const clothes: Record<string, Partial<typeof outfit>> = {
@@ -68,7 +72,6 @@ export function shipmates(
     breakerJobs(crew, journey),
     animalJobs(crew, pack, flock, () => !journey.daylight),
   ];
-  pack.heard = (s, intensity) => crew.sound(s, intensity);
   const models = new Map(roster.map((r) => [r.name, model(r.name)]));
   const root = new T.Group();
   vehicle.add(root);
@@ -83,7 +86,6 @@ export function shipmates(
     toast.hidden = false;
     until = crew.time + seconds;
   }
-  crew.say = (i, line) => tell(crew.members[i].name + ": “" + line + "”", 6);
   crew.notice = (message) => tell(message);
   // Struggles on other decks are muffled by the floors between.
   const near = (i: number) => {
@@ -91,8 +93,74 @@ export function shipmates(
     return m.deck === walker.p.deck && Math.hypot(walker.p.x - m.x, walker.p.z - m.z) < 9;
   };
   crew.bitten = (i) => { if (near(i)) mixer?.bite(); };
-  crew.lockdown.onAlarm = () => tell(crew.lockdown.swarm ? "Skitters! All hands to the doors and guns!" : "Skitter closing in! Shut the doors!");
-  crew.lockdown.onClear = () => tell("All clear. Doors back to normal");
+
+  // Everything the crew say aloud, with a caption for each line.
+  const caption = field("Speech");
+  let outside: { snow?: Deposit[]; sky?: Sky; gust: number } = { gust: 0 };
+  const voices = new Voices(crew, {
+    alive: (name) => name === "Rusty" ? flock.prey.some((a) => a.name === name && a.health > 0)
+      : pack.dogs.some((d, k) => !d.dead && (d.name === name || name === (isCat(k) ? "cat" : "dog"))),
+    hears: near,
+    night: () => !journey.daylight,
+    weather: (i) => {
+      const m = crew.members[i], kinds = conditionsAt(m, outside.snow, outside.sky).map((c) => c.kind);
+      return kinds.includes("rain") ? "rain" : kinds.includes("falling snow") ? "snow"
+        : exposed(m) && outside.gust > 45 ? "wind" : undefined;
+    },
+  });
+  voices.onSpeak = ({ name, text, clip }) => {
+    caption.textContent = name + ": “" + text + "”";
+    mixer?.speech.play(clip);
+  };
+  crew.cue = (i, key, tags) => { voices.say(i, key, tags); };
+  crew.onGreet = (i, away) => voices.greet(i, away);
+  crew.onTalk = (i, j) => voices.converse(i, j);
+  // For something the whole ship notices, whoever is awake nearest you.
+  const anyone = (key: string) => voices.say(voices.witness(walker.p), key);
+  pack.heard = (s, intensity) => {
+    crew.sound(s, intensity);
+    if (s === "Thunder" && intensity > 0.35) anyone("thunder");
+  };
+  const siege = { swarm: false, boarded: false, harm: false, over: false };
+  // Going to bed, getting up, and getting hurt or better.
+  const before = new Map<string, { asleep: boolean; bed: boolean; health: number; low: boolean }>();
+  function routines() {
+    crew.members.forEach((m, i) => {
+      const old = before.get(m.name), job = crew.tasks[i].job;
+      const asleep = crew.asleep(i), bed = job?.kind === "Sleep", low = m.health < hurt || !!old?.low && m.health < 0.85;
+      before.set(m.name, { asleep, bed, health: m.health, low });
+      if (!old) return;
+      if (old.asleep && !asleep) (m.said ??= {}).slept = crew.time;
+      if (crew.helpless(i) || job?.critical) return;
+      if (bed && !old.bed && !asleep) voices.say(i, m.health < hurt ? "hurt" : "bed");
+      if (old.low && !low) voices.say(i, "healed", [], { level: 1 });
+      else if (old.asleep && !asleep && m.health >= 0.8) voices.say(i, "up");
+    });
+  }
+  function besieged(defense: Defense) {
+    const { lockdown } = crew, struggling = crew.holds.length > 0 || hunt.holds.length > 0;
+    // The doors reopen once nothing is outside, but it is not over with one still loose aboard.
+    if (siege.over && !struggling && !defense.voices.some((a) => a.aboard && !a.delay)) {
+      siege.over = false;
+      anyone(siege.harm ? "clearHurt" : "clear");
+      if (siege.swarm && !siege.boarded) for (const m of crew.members)
+        record(m.journal, { time: crew.time, actor: m.name, kind: "Held off", other: "Held off a swarm", at: m.anchor, changes: {} });
+    }
+    if (!lockdown.alarm && !siege.over) return;
+    siege.swarm ||= lockdown.swarm;
+    siege.boarded ||= defense.voices.some((a) => a.aboard && a.skitter && !a.delay);
+    siege.harm ||= struggling;
+  }
+  crew.lockdown.onAlarm = () => {
+    Object.assign(siege, { swarm: crew.lockdown.swarm, boarded: false, harm: false, over: false });
+    const i = voices.witness(walker.p);
+    if (i >= 0) voices.say(i, !siege.swarm ? "skitter" : voices.times(i, "Knocked out", "By a skitter") ? "swarmAgain" : "swarm");
+    tell(crew.lockdown.swarm ? "Skitters! All hands to the doors and guns!" : "Skitter closing in! Shut the doors!");
+  };
+  crew.lockdown.onClear = () => {
+    tell("All clear. Doors back to normal");
+    siege.over = true;
+  };
   const heard = new WeakSet<object>();
   const close = (a: Animal) => a.deck === walker.p.deck && Math.hypot(walker.p.x - a.x, walker.p.z - a.z) < 9;
   hunt.onSeize = (a, by) => tell("A " + by + " has " + a.name + "!");
@@ -100,7 +168,12 @@ export function shipmates(
   hunt.onFree = (a, by, helper) => {
     tell(helper ? (helper === "Player" ? "You" : helper) + " saved " + a.name : a.name + " got away from the " + by);
     const k = crew.members.findIndex((m) => m.name === helper);
-    if (k >= 0) crew.experience(k, a.name, "Rescued", 0.12);
+    if (k >= 0) {
+      crew.experience(k, a.name, "Rescued", 0.12);
+      voices.say(k, "petSaved");
+    }
+    if (helper === "Player") for (const m of crew.members)
+      record(m.journal, { time: crew.time, actor: m.name, kind: "Saw you save", other: "You saved " + a.name, at: m.anchor, changes: {} });
   };
   hunt.onKill = (a, by) => {
     tell(a.name + " was killed by a " + by, 8);
@@ -186,6 +259,7 @@ export function shipmates(
   hold.onclick = () => {
     crew.holdFire = !crew.holdFire;
     tell(crew.holdFire ? "Crew holding fire" : "Crew free to fire", 3);
+    anyone(crew.holdFire ? "holdFire" : "fireAtWill");
     inspect();
   };
 
@@ -319,7 +393,7 @@ export function shipmates(
     crew,
     get prey() { return [...crew.prey, ...hunt.prey]; },
     // Before the pack, flock or crew are rebuilt underneath a struggle.
-    release() { hunt.clear(); crew.lockdown.reset(); },
+    release() { hunt.clear(); crew.lockdown.reset(); voices.reset(); before.clear(); siege.over = false; },
     step(dt: number, defense: Defense, snow: Deposit[], sky: Sky, gust: number, firstPerson: boolean) {
       eyes = firstPerson;
       hunt.step(dt, walker.doors, defense);
@@ -327,6 +401,11 @@ export function shipmates(
         player: walker.p.deck >= -1 ? walker.snowPosition : undefined,
         hour: journey.hour, jobs: () => providers.flatMap((p) => p()), defense, snow, sky, gust,
       });
+      outside = { snow, sky, gust };
+      besieged(defense);
+      routines();
+      voices.step(dt);
+      caption.hidden = !voices.now;
       crew.members.forEach((_, i) => pose(i));
       for (const h of [...crew.holds, ...hunt.holds]) {
         if (!h.attacker.skitter || heard.has(h)) continue;
@@ -384,6 +463,15 @@ export function shipmates(
         },
       }] : []);
     },
+    // Place the speaker's voice in the room. Floors muffle everything but a shout.
+    listen(ear: Listener) {
+      const { now } = voices;
+      if (!mixer) return;
+      if (!now) return mixer.speech.stop();
+      const m = crew.members[now.i], same = m.deck === walker.p.deck;
+      const { pan, gain } = locate(ear, { x: m.x, y: elevation(crew.height(now.i)) + 1.2, z: m.z }, now.loud ? 9 : 5);
+      mixer.speech.place(pan, now.loud ? Math.max(0.4, gain) : same ? Math.max(0.15, gain) : 0.3 * gain, same ? 16000 : 1700);
+    },
     visibility(levels: T.Group[], camera: T.Camera) {
       for (const [name, { actor, blanket, ball }] of models) {
         const i = crew.members.findIndex((m) => m.name === name);
@@ -401,7 +489,9 @@ export function shipmates(
     restore(save?: ReturnType<Crew["save"]>) {
       crew.reset(save, journey.hour);
       until = refresh = 0;
-      toast.hidden = true;
+      toast.hidden = caption.hidden = true;
+      voices.reset();
+      before.clear();
     },
   };
 }
