@@ -31,6 +31,7 @@ function snapshot(w = new Walker({ ...spawn }, structure)) {
   const j = new Journey(structure);
   j.toggleSteps();
   j.step(1);
+  Object.assign(j, {requested: false, extension: 0});
   j.command("nav");
   j.step(0.25);
   const weather = new Weather();

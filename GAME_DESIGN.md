@@ -53,7 +53,7 @@ Each target supplies a contextual verb and an action (Use, Open, Take, Place, Ha
 
 ### Energy and forced stops
 
-The cab opens onto the Cockpit center aisle, front patio and port gangway. The patio connects directly to the starboard gangway at X 5, Z −8. Its amber console operates the solar wings. The cyan console switches autopilot on or off. Neither station can be operated remotely. Autopilot follows the highway at the selected cruise speed with any positive battery charge. Solar panels deploy or retract independently at any speed. Fully extended panels produce daylight power. Motor draw combines rolling resistance and aerodynamic drag, so higher speeds reduce distance per unit of energy. The driver sees motor draw and solar generation separately.
+The cab opens onto the Cockpit center aisle, front patio and port gangway. The patio connects directly to the starboard gangway at X 5, Z −8. Its amber console operates the solar wings. The cyan console switches autopilot on or off. Neither station can be operated remotely. Autopilot follows the highway at the selected cruise speed with any positive battery charge. The homeship's autopilot holds still until the panels are fully retracted. The pilot and solar rockers both flash until either is flipped, and the solar rocker keeps flashing until retraction finishes. Under manual drive, solar panels deploy or retract independently at any speed. Fully extended panels produce daylight power. Motor draw combines rolling resistance and aerodynamic drag, so higher speeds reduce distance per unit of energy. The driver sees motor draw and solar generation separately.
 
 | Condition | Consequence | Recovery |
 | --- | --- | --- |

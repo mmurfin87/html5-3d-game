@@ -76,7 +76,7 @@ function accelerate(snow, isolate = false) {
   const j = new Journey(structure);
   j.toggleSteps();
   j.step(1);
-  j.command("nav");
+  j.manual(1);
   j.circuits.radar = !isolate;
   for (let i=0; i<200; i++) {
     if (i === 195) {

@@ -17,7 +17,7 @@ Stereo follows the camera orientation and your position on the truck. Listen for
 
 ## Cruising and charging
 
-Start cruising on autopilot at 32.4 km/h at 14:00 on a cleared stretch of interstate with the solar wings deployed and the battery at 52%. Check the upper corners for speed, distance, charge, time and operating state.
+Start cruising on autopilot at 32.4 km/h at 14:00 on a cleared stretch of interstate with the solar wings retracted and the battery at 52%. Check the upper corners for speed, distance, charge, time and operating state.
 
 | Button | Key | Action |
 | --- | --- | --- |
@@ -27,7 +27,7 @@ Start cruising on autopilot at 32.4 km/h at 14:00 on a cleared stretch of inters
 | Walk / Truck view | V | Switch between the full truck and the character. Moving also enters walking mode. |
 | Time ×1 / Time ×8 | T | Speed up the journey and charging cycle. Walking speed stays the same. |
 
-A day lasts four minutes at normal speed. Engage autopilot to drive at the selected cruise speed at any hour. Both cruise and solar settings persist when you leave the cab. Fully extended panels generate power in daylight even while moving. At zero charge the truck stops and disengages drive. Recharge in sunlight and engage drive again. Reloading starts a fresh journey until you load a save.
+A day lasts four minutes at normal speed. Engage autopilot to drive at the selected cruise speed at any hour. Both cruise and solar settings persist when you leave the cab. Fully extended panels generate power in daylight, parked or under manual drive. The homeship's autopilot needs them fully retracted. Engage it with the panels out and **PILOT** and **SOLAR** both flash while the truck holds still. Flip **PILOT** to cancel, or flip **SOLAR** to retract: it keeps flashing until the panels are in, then the truck sets off. Deploying the panels while cruising brings the truck to a stop the same way. The camper van and semi have no such restriction. At zero charge the truck stops and disengages drive. Recharge in sunlight and engage drive again. Reloading starts a fresh journey until you load a save.
 
 On a phone, use portrait or landscape. Touch the lower-left corner for a thumbstick that appears under your thumb. Push gently to walk slowly, farther for full pace, and past the ring to run. The amber button in the lower right does whatever is in reach: sit, pet, open a door, shovel or take a gun. A smaller button beside it offers the next choice, such as a door beside you. In first person, drag anywhere else to look, including from the buttons: tap to press, drag to turn.
 

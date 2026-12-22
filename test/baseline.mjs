@@ -51,6 +51,8 @@ function run({plan = {}, start, legs, edit, zombies = [], storm, parked = false,
     Object.assign(walker.p, start);
     Object.assign(journey, {stepsRequestedUp: !parked, stairLift: parked ? 0 : 1, autopilot: !parked,
       speed: parked ? 0 : journey.cruise});
+    // The homeship's autopilot only drives with its panels in.
+    if (!parked && !v.compact()) Object.assign(journey, {requested: false, extension: 0});
     const weather = new Weather();
     weather.seed = weather.stormSeed = 1234;
     weather.trigger(...(storm ?? ["Blizzard", 0, 60]));

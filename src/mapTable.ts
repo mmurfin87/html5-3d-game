@@ -99,6 +99,7 @@ function editor(canvas:HTMLCanvasElement,beatty:boolean,getSheet:()=>Sheet) {
         if(j.blocked) text+=" · Obstacle";
         else if(!onRoad(j,beatty)) text+=" · Return to pavement";
         else if(!j.driveOnline || !j.charge) text+=" · Drive unavailable";
+        else if(j.panelsWaiting) text+=" · "+j.state;
         else if(next) text+=" · "+next.symbol+" "+roads[next.road].name+" in "+distanceText(next.at-state.progress);
       }
     } else if(j.destinationRoad>=0) text="No connected route. Choose another road.";

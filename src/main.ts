@@ -128,9 +128,11 @@ if(departure){
   journey.street=departure.street;
   journey.distance=departure.distance;
 }
-// Fresh journeys are already underway. Loading replaces all four drive settings.
+// Fresh journeys are already underway. Loading replaces all of these settings.
 journey.stepsRequestedUp = true;
 journey.stairLift = 1;
+journey.requested = false;
+journey.extension = 0;
 journey.autopilot = true;
 journey.speed = journey.cruise;
 const weather=new Weather(), precipitation=storm(scene);

@@ -23,7 +23,7 @@ const {plan}=new Structure(homeship());
 assert.ok(factoryBody(plan));
 obstacles.configure(false,4.47+elevation(levelCount(plan)),true);
 const {street,distance,goal}=atlas.starts.northbound;
-const j=Object.assign(new Journey(structure),{street,distance,autopilot:true,stepsRequestedUp:true,stairLift:1,speed:5});
+const j=Object.assign(new Journey(structure),{street,distance,autopilot:true,requested:false,extension:0,stepsRequestedUp:true,stairLift:1,speed:5});
 const drive=beattyDrive(scene,obstacles,land);
 await drive.preload(j);
 const state=await r.requestDestination(j,true,goal);

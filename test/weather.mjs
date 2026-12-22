@@ -75,13 +75,16 @@ test("driver commands work with arrays deployed and emergency stop", () => {
   j.hour = 21;
   j.toggleSteps();
   j.step(1);
-  j.command("nav");
+  j.manual(1);
   j.step(1);
   assert.ok(j.speed>0);
   j.command("solar");
   for (let i = 0; i < 360; i++) j.step(1 / 60);
   assert.ok(j.speed > 0);
   assert.equal(j.extension, 0);
+  j.command("nav");
+  j.step(1);
+  assert.ok(j.autopilot && j.speed > 0);
   j.command("stop");
   assert.equal(j.autopilot, false);
   assert.equal(j.speed, 0);

@@ -35,7 +35,7 @@ RoadWindow.prototype.move=async function(...args){
 };
 const land=await loadLandscape("i4west"),obstacles=new Obstacles(),scene=new Scene();
 obstacles.configure(true,0,true);
-const j=Object.assign(new Journey(structure),{autopilot:true,infinitePower:true,stepsRequestedUp:true,stairLift:1});
+const j=Object.assign(new Journey(structure),{autopilot:true,requested:false,extension:0,infinitePower:true,stepsRequestedUp:true,stairLift:1});
 const drive=beattyDrive(scene,obstacles,land);
 await drive.preload(j);
 const {goal}=r.rampDrive("transfer");
