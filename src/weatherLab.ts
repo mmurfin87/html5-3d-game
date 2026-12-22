@@ -19,7 +19,7 @@ function layers(air: Conditions) {
     `Dew ${formatTemp(air.dew)} · Ground ${formatTemp(air.ground)} · Δ ${air.tendency.toFixed(1)} hPa/15s\nCharge ${Math.round(air.charge*100)}% · Shear ${formatSpeed(air.shear)}`;
 }
 
-export function weatherLab(w: Weather, j: Journey, spawnGroup: (single?: boolean) => number, online:Record<Device,boolean>) {
+export function weatherLab(w: Weather, j: Journey, online:Record<Device,boolean>) {
   const panel = document.createElement("dialog");
   panel.id = "weather-lab";
   panel.setAttribute("aria-label","Weather console");
@@ -51,10 +51,7 @@ export function weatherLab(w: Weather, j: Journey, spawnGroup: (single?: boolean
           <button>Reset storm defaults</button>
         </details>
         <div>
-          <button class="spawn">Spawn zombie group</button>
-          <button class="skitter">Spawn Skitter</button>
           <button class="strike">Enable click-to-strike lightning</button>
-          <span class="spawn-result" role="status"></span>
         </div>
         <details class="devices">
           <summary>Instruments · all online</summary>
@@ -94,15 +91,6 @@ export function weatherLab(w: Weather, j: Journey, spawnGroup: (single?: boolean
     for(const key of devices) online[key]=true;
     faults.querySelectorAll("input").forEach(input=>input.checked=true);
     status();
-  };
-  panel.querySelector<HTMLButtonElement>(".skitter")!.onclick = () => {
-    panel.querySelector(".spawn-result")!.textContent = spawnGroup(true)
-      ? "Skitter approaching" : "Enemy limit reached";
-  };
-  panel.querySelector<HTMLButtonElement>(".spawn")!.onclick = () => {
-    const count = spawnGroup();
-    panel.querySelector(".spawn-result")!.textContent = count
-      ? count + " zombies spawned nearby" : "Zombie limit reached";
   };
   const hud = document.createElement("div");
   hud.id = "weather-readout";
@@ -287,11 +275,6 @@ export function weatherLab(w: Weather, j: Journey, spawnGroup: (single?: boolean
     else clearInterval(timer);
   };
   return {
-    setEnemies(enabled: boolean) {
-      for (const button of panel.querySelectorAll<HTMLButtonElement>(".spawn, .skitter"))
-        button.disabled = !enabled;
-      panel.querySelector(".spawn-result")!.textContent = enabled ? "" : "Turn on Enemies in the game menu to spawn enemies.";
-    },
     panel,
     startStrike: panel.querySelector<HTMLButtonElement>(".strike")!,
     stopStrike,

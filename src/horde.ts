@@ -1,7 +1,8 @@
-import { clearFlight, type Eagle } from "./birds.ts";
+import { clearFlight, type Eagle, type Eagles } from "./birds.ts";
+import { enemyDefaults, groupSize, type EnemyKind } from "./enemySettings.ts";
 import { strikeDust } from "./strikeDust.ts";
 import type { Strike } from "./severe.ts";
-import { elevation } from "./model.ts";
+import { elevation, personHeight } from "./model.ts";
 import { tile, type Structure, type Layout, type Position } from "./ship.ts";
 import { vulnerable } from "./struggle.ts";
 import type { Clasp } from "./holds.ts";
@@ -30,9 +31,14 @@ const blood = 0x970d21;
 const rand = () => Math.random();
 const vector = T.Vector3;
 
+// The body below is drawn 1.93 units tall, then scaled to match people.
+export const zombieScale = personHeight / 1.93;
+// Skitters are flattened to clear people under the ceilings they cross.
+const skitterScale = new vector(0.42, 0.27, 0.47);
+const skitterHits = 0.4;
 const capacity = 420;
 function spawn(i: number, group: Encounter, plan: Layout) {
-  const skitter = !!group.skitter && i === 0;
+  const skitter = !!group.skitter;
   const angle = i * 2.399963;
   const radius = 0.85 * Math.sqrt(i);
   return {
@@ -42,6 +48,7 @@ function spawn(i: number, group: Encounter, plan: Layout) {
       group.heading,
     ),
     skitter,
+    size: skitter ? 1 : zombieScale, // Zombies only. Skitters have one fixed size.
     grabbed: false,
     // The crew member being hunted or held. Undefined means the player.
     prey: undefined as Position | undefined,
@@ -91,24 +98,50 @@ type Fragment = {
 export function horde(
   scene: T.Scene,
   structure: Structure,
-  initial: Encounter[] = Array.from(
-    { length: 1 + Math.floor(rand() * 3) },
-    () => encounter(),
-  ),
+  initial?: Encounter[],
   onShot?: (source?: {x:number,z:number})=>void,
-  eagle?: Eagle,
+  eagles?: Eagles,
+  settings = enemyDefaults(),
 ) {
   const nav = navigation(structure);
   const crowd: Zombie[] = [];
-  let enemies = true;
-  function spawnGroup(group = encounter(true)) {
-    if (!enemies) return 0;
+  let enemies = true, figureScale = 1;
+  const active = (kind: EnemyKind) => enemies && settings[kind].enabled;
+  const kindOf = (a: { skitter?: boolean }) => a.skitter ? "skitters" : "zombies";
+  function spawnGroup(group: Encounter) {
+    if (!active(kindOf(group))) return 0;
     const count = Math.min(group.count, capacity - crowd.length);
     for (let i = 0; i < count; i++) crowd.push(spawn(i, group, structure.plan));
     return count;
   }
-  for (const group of initial) spawnGroup(group);
-  let nextSpawn = 10 + rand() * 15;
+  function spawnKind(kind: EnemyKind, near = true, driving = false) {
+    if (kind === "eagles") return eagles?.spawn() ?? 0;
+    return spawnGroup(encounter(groupSize(settings[kind].size), near, driving, kind === "skitters"));
+  }
+  if (initial) for (const group of initial) spawnGroup(group);
+  else for (let i = 1 + Math.floor(rand() * 3); i > 0; i--) spawnKind("zombies", false);
+  // Skitters are the greater threat, so their groups arrive less often.
+  const interval = { zombies: () => 10 + rand() * 15, skitters: () => 40 + rand() * 40 };
+  const herds = ["zombies", "skitters"] as const;
+  const nextSpawn = { zombies: interval.zombies(), skitters: interval.skitters() };
+  const present = { zombies: active("zombies"), skitters: active("skitters") };
+  function refresh() {
+    for (const kind of herds) {
+      const on = active(kind);
+      if (on === present[kind]) continue;
+      present[kind] = on;
+      if (on) {
+        nextSpawn[kind] = 10 + rand() * 15;
+        if (kind === "zombies") spawnKind(kind, false);
+      } else for (let i = crowd.length - 1; i >= 0; i--)
+        if (kindOf(crowd[i]) === kind) {
+          nav.release(crowd[i]);
+          crowd.splice(i, 1);
+        }
+    }
+    eagles?.setEnabled(active("eagles"));
+    if (!enemies) debris.length = boxes.count = 0;
+  }
 
   const debris: Fragment[] = [];
   const boxes = new T.InstancedMesh(
@@ -233,7 +266,7 @@ export function horde(
     frame.multiply(new T.Matrix4().makeRotationX(corner-Math.min(angle,Math.PI/2)));
     frame.multiply(new T.Matrix4().makeRotationZ(2*corner*Math.sign(a.x || 1)));
     if (a.wallTurn) frame.multiply(new T.Matrix4().makeRotationY(a.wallTurn));
-    frame.scale(new vector(1-0.58*fold,1-0.73*fold,1-0.53*fold));
+    frame.scale(skitterScale);
     if (a.deck===2 && a.surface===Math.PI && !a.fall)
       frame.premultiply(new T.Matrix4().makeRotationZ(-Math.sign(a.x)*Math.atan(roofSlope)));
     if (a.leap?.rolling)
@@ -285,6 +318,8 @@ export function horde(
       scroll !== 0 &&
       Math.abs(a.x) < 7 &&
       Math.abs(a.z) < 10 + Math.abs(scroll);
+    if (!a.skitter) a.size = zombieScale * figureScale;
+    const size = a.size;
     const yaw = a.yaw,
       sin = Math.sin(yaw),
       cos = Math.cos(yaw);
@@ -296,7 +331,7 @@ export function horde(
     const lunge = a.strike * Math.max(0, stride) ** 3;
     const tilt = a.flight ? a.flight.age * 4 : (a.fall * Math.PI) / 2;
     const y =
-      a.y + (1 - a.fall) * (0.045 * Math.abs(stride) + 1.12) + a.fall * 0.33;
+      a.y + size * ((1 - a.fall) * (0.045 * Math.abs(stride) + 1.12) + a.fall * 0.33);
     function part(
       side: number,
       height: number,
@@ -318,14 +353,15 @@ export function horde(
         pitch -= tilt;
       }
       const up = height - 1.12;
-      height = up * Math.cos(tilt) - front * Math.sin(tilt);
-      front = up * Math.sin(tilt) + front * Math.cos(tilt) + lunge * 0.24;
+      height = size * (up * Math.cos(tilt) - front * Math.sin(tilt));
+      front = size * (up * Math.sin(tilt) + front * Math.cos(tilt) + lunge * 0.24);
+      side *= size;
       pitch += tilt;
       const x = a.x + side * cos + front * sin,
         z = a.z - side * sin + front * cos;
       if (index >= 0) a.centers[index].set(x, y + height, z);
       if (index >= 0 && a.crushed & (1 << index)) return;
-      box(x, y + height, z, w, h, d, color, yaw, pitch, roll);
+      box(x, y + height, z, w * size, h * size, d * size, color, yaw, pitch, roll);
       if (index >= 0 && checkTires && underTire(pose.matrix.elements, scroll)) {
         boxes.count--;
         a.crushed |= 1 << index;
@@ -385,9 +421,9 @@ export function horde(
           -s * stride * 0.4,
         );
     }
-    if (a.crushed & 1) box(a.x, a.y + 0.08, a.z, 0.59, 0.14, 0.73, blood, yaw);
+    if (a.crushed & 1) box(a.x, a.y + 0.045, a.z, 0.59 * size, 0.14 * size, 0.73 * size, blood, yaw);
     if (!a.flight && a.crushed !== 63)
-      box(a.x, a.y + 0.003, a.z, 0.88, 0.01, 0.53, 0x392e30, yaw);
+      box(a.x, a.y + 0.003, a.z, 0.88 * size, 0.01, 0.53 * size, 0x392e30, yaw);
   }
 
   function burst(
@@ -418,6 +454,7 @@ export function horde(
     if (debris.length > 1200) debris.splice(0, debris.length - 1200);
   }
 
+  const zombieLimb = (a: Zombie) => new vector(0.2, 0.82, 0.22).multiplyScalar(a.size);
   const missiles: (ReturnType<typeof projectile> & { rock?: boolean })[] = [];
   const dust = strikeDust(scene);
   function groundStrike(event: Strike, distance: number) {
@@ -456,7 +493,7 @@ export function horde(
       for (let n=r<2.5 ? 3 : r<4.5 ? 1 : 0; n && limbs.length; n--) {
         const [part] = limbs.splice(Math.floor(rand()*limbs.length),1);
         a.missing |= 1<<part;
-        burst(a.centers[part],dir,1,a.skitter ? new vector(.09,.45,.09) : new vector(.2,.82,.22),
+        burst(a.centers[part],dir,1,a.skitter ? new vector(.05,.2,.05) : zombieLimb(a),
           a.skitter ? 0x292332 : part>=4 ? 0x292833 : a.face);
       }
     }
@@ -491,7 +528,7 @@ export function horde(
         const victim = crowd.find(a => !a.delay && !a.aboard &&
           !(m.rock && a.flight?.lightning) &&
           Math.abs(a.x-p.x)<.55 && Math.abs(a.z-p.z)<.55 &&
-          p.y>a.y && p.y<a.y+(a.fall ? .72 : a.skitter ? .9 : 2.1));
+          p.y>a.y && p.y<a.y+(a.skitter ? .36 : a.size*(a.fall ? .72 : 2.1)));
         if (victim) {
           burst(p,v.normalize(),10);
           kill(victim,"FLYING DEBRIS");
@@ -560,10 +597,12 @@ export function horde(
     dust.step(dt,scroll,motion);
     shotAge += dt;
     const range = hearingRange(speedNow, shotAge);
-    if (enemies) nextSpawn -= dt + Math.abs(scroll) / 6;
-    if (nextSpawn <= 0) {
-      spawnGroup(encounter(false, scroll > 0));
-      nextSpawn = 10 + rand() * 15;
+    for (const kind of herds) {
+      if (!present[kind]) continue;
+      nextSpawn[kind] -= dt + Math.abs(scroll) / 6;
+      if (nextSpawn[kind] > 0) continue;
+      spawnKind(kind, false, scroll > 0);
+      nextSpawn[kind] = interval[kind]();
     }
     const core = touchdown(storm);
     const gust = storm?.gust;
@@ -703,9 +742,9 @@ export function horde(
       }
       a.strike += (Number(a.attacking) - a.strike) * (1 - Math.exp(-12 * dt));
       const pace = a.climbing || a.aboard ? 1 : Math.hypot(a.driftX, a.driftZ);
-      const gait = Math.max(1, pace * (crawling ? 3 : 4 * speed));
+      const gait = Math.max(1, pace * (crawling ? 3 : 4 * speed / a.size));
       a.phase += a.skitter
-        ? Math.hypot(a.dx, a.dz, a.y-oldY) * (6+6*a.tuck)
+        ? Math.hypot(a.dx, a.dz, a.y-oldY) * 12
         : dt * (a.attacking ? 5 : gait);
     }
 
@@ -753,7 +792,7 @@ export function horde(
         f.p.addScaledVector(f.v, dt);
         f.angle += dt * f.spin;
         if (f.p.y <= ground + f.size.x / 2) {
-          if (f.size.x < 0.15) f.size.set(f.size.x * 2, 0.012, f.size.z * 2);
+          if (!f.limb) f.size.set(f.size.x * 2, 0.012, f.size.z * 2);
           else f.size.set(f.size.y, f.size.x, f.size.z);
           f.p.y = ground + f.size.y / 2;
           f.spin = 0;
@@ -774,7 +813,7 @@ export function horde(
         boxes.count--;
         f.limb = false;
         f.spin = 0;
-        f.size.set(0.45, 0.015, 0.9);
+        f.size.set(0.25, 0.015, 0.5);
         f.p.y = ground + 0.01;
         f.color = blood;
       }
@@ -795,7 +834,7 @@ export function horde(
         if (a.missing & (1 << j)) continue;
         sphere.center.copy(a.centers[j]);
         sphere.radius = j === 0 ? 0.38 : j === 1 ? 0.28 : 0.235;
-        if (a.skitter) sphere.radius *= 1 - 0.6*a.tuck;
+        sphere.radius *= a.skitter ? skitterHits : a.size;
         if (!ray.intersectSphere(sphere, point)) continue;
         const d = point.distanceToSquared(ray.origin);
         if (d <= nearest) {
@@ -807,8 +846,7 @@ export function horde(
     }
     return {victim, part, nearest};
   }
-  function strikeEagle(amount:number) {
-    if (!eagle?.hp) return;
+  function strikeEagle(eagle:Eagle,amount:number) {
     const down = eagle.damage(amount);
     if (down) kills++;
     feedback = down ? "EAGLE DOWN" : "EAGLE HIT";
@@ -821,9 +859,9 @@ export function horde(
     const {victim, part, nearest} = trace(ray,start.distanceToSquared(end));
     let closest=nearest;
     let bird: {p:T.Vector3;gone:number} | undefined;
-    let giant=false;
-    if (eagle) {
-      for (const b of eagle.flock) {
+    let giant:Eagle | undefined;
+    if (eagles) {
+      for (const b of eagles.flock) {
         if (b.gone) continue;
         sphere.center.copy(b.p);
         sphere.radius=.31;
@@ -832,13 +870,17 @@ export function horde(
           bird=b;
         }
       }
-      sphere.center.copy(eagle.p);
-      sphere.radius=.73;
-      giant=!!eagle.hp && !!ray.intersectSphere(sphere,point) && start.distanceToSquared(point)<=closest &&
-        clearFlight(start,point);
+      for (const eagle of eagles.live) {
+        sphere.center.copy(eagle.p);
+        sphere.radius=.73;
+        if (ray.intersectSphere(sphere,point) && start.distanceToSquared(point)<=closest && clearFlight(start,point)) {
+          closest=start.distanceToSquared(point);
+          giant=eagle;
+        }
+      }
     }
     if (giant) {
-      strikeEagle(1);
+      strikeEagle(giant,1);
       return true;
     }
     if (bird) {
@@ -862,7 +904,7 @@ export function horde(
         a.centers[part],
         ray.direction,
         1,
-        new vector(0.2, 0.82, 0.22),
+        zombieLimb(a),
         part >= 4 ? 0x292833 : a.face,
       );
       feedback = part >= 4 ? "CRIPPLED" : "ARM OFF";
@@ -877,18 +919,16 @@ export function horde(
   return {
     step,
     setEnemies(enabled: boolean) {
-      if (enemies === enabled) return;
       enemies = enabled;
-      eagle?.setEnabled(enabled);
-      if (enabled) {
-        nextSpawn = 10 + rand() * 15;
-        spawnGroup(encounter());
-      } else {
-        crowd.length = debris.length = boxes.count = 0;
-      }
+      refresh();
     },
+    // People are drawn larger in first person, and zombies stay level with them.
+    setFigureScale(scale: number) { figureScale = scale; },
     spawnGroup,
-    eagle,
+    spawnKind: (kind: EnemyKind) => spawnKind(kind),
+    count: (kind: EnemyKind) => kind === "eagles" ? eagles?.live.length ?? 0
+      : crowd.filter((a) => !a.delay && kindOf(a) === kind).length,
+    get eagles() { return eagles?.members ?? []; },
     groundStrike,
     strikeTarget(picker: T.Raycaster, vehicle: T.Object3D) {
       const ray = picker.ray;
@@ -965,16 +1005,17 @@ export function horde(
     },
     hit,
     airburst(path:T.Line3,radius:number) {
-      return eagle?.proximity(path,radius) ?? false;
+      return eagles?.proximity(path,radius) ?? false;
     },
     blast(center: T.Vector3, radius: number) {
-      if (eagle) for (const b of eagle.flock) {
+      if (eagles) for (const b of eagles.flock) {
         if (!b.gone && b.p.distanceTo(center)<radius && clearFlight(center,b.p)) {
           b.gone=40;
           burst(b.p,ray.direction.subVectors(b.p,center).normalize(),4);
         }
       }
-      if (eagle?.hp && center.distanceTo(eagle.p)<radius && clearFlight(center,eagle.p)) strikeEagle(4);
+      if (eagles) for (const eagle of eagles.live)
+        if (center.distanceTo(eagle.p)<radius && clearFlight(center,eagle.p)) strikeEagle(eagle,4);
       for (const a of crowd) {
         if (a.delay > 0 || a.centers[0].distanceToSquared(center) > radius * radius) continue;
         burst(a.centers[0], ray.direction.subVectors(a.centers[0], center).normalize(), 12);

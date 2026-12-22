@@ -672,6 +672,10 @@ export function chassis(plan: Layout) {
   return { body, wheels, stairs, shell, service, engineering };
 }
 export const outfit = { shirt: 0xe76128, sleeve: 0xff8c37, trim: 0xffdf99, skin: 0xb87851, hair: 0x212e32, pack: 0x464836, legs: dark };
+// From the floor to the top of the hair, for the player and everyone aboard.
+export const personHeight = 1.08;
+// The player's eyes sit above their own model, so match them in first person.
+export const eyeScale = 1.38;
 export function person(wear = outfit) {
   const actor = new T.Group();
   function piece(

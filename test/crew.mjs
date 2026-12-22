@@ -145,8 +145,8 @@ test("Gunners respect the gun's arc, the ship and anyone already aboard", () => 
   assert.equal(foes(post, [{ ...zombie(20, 5), aboard: true }]).length, 0);
   const sky = { ...post, weapon: new Weapon(false, "quad") };
   const eagle = { hp: 6, angry: false, phase: "circle", p: new T.Vector3(18, 13, 5) };
-  assert.equal(foes(sky, [], eagle).length, 0);
-  assert.equal(foes(sky, [], { ...eagle, phase: "dive" }).length, 1);
+  assert.equal(foes(sky, [], [eagle]).length, 0);
+  assert.equal(foes(sky, [], [{ ...eagle, phase: "dive" }, eagle]).length, 1);
 });
 test("Skill makes a gunner quicker and steadier, and hold fire keeps the gun silent", () => {
   function trial(skill, hold = false) {

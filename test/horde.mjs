@@ -1,10 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Scene, Vector3 } from "three";
-import { horde } from "../src/horde.ts";
+import { horde, zombieScale } from "../src/horde.ts";
+import { roadHeight } from "../src/exterior.ts";
 import { Structure, homeship } from "../src/ship.ts";
 
 const structure = new Structure(homeship());
+// Heights of body parts above the road.
+const at = (height) => roadHeight + height * zombieScale;
+const head = at(1.68), leg = at(.41), shoulder = .405 * zombieScale, hip = .16 * zombieScale;
 
 function fixture(t) {
   const scene = new Scene();
@@ -19,10 +23,10 @@ function fixture(t) {
 test("headshots stop at tracer range, kill once and clear the body", (t) => {
   const { targets, fire, mesh } = fixture(t);
   const initial = mesh.count;
-  assert.equal(fire(0, -2.72, 41.5), false);
-  assert.ok(fire(0, -2.72));
+  assert.equal(fire(0, head, 41.5), false);
+  assert.ok(fire(0, head));
   assert.equal(targets.status, "KILLS 1 · HEADSHOT");
-  assert.equal(fire(0, -2.72), false);
+  assert.equal(fire(0, head), false);
   targets.step(1 / 60, 0);
   assert.ok(mesh.count > initial);
   for (let i = 0; i < 420; i++) targets.step(1 / 60, 0);
@@ -32,9 +36,9 @@ test("headshots stop at tracer range, kill once and clear the body", (t) => {
 
 test("leg loss forces a crawl and only headshots kill", (t) => {
   const { targets, fire } = fixture(t);
-  assert.ok(fire(0.16, -3.99));
+  assert.ok(fire(hip, leg));
   assert.match(targets.status, /CRIPPLED/);
-  assert.equal(fire(0.16, -3.99), false);
+  assert.equal(fire(hip, leg), false);
   targets.step(1 / 60, 0);
   for (let i = 0; i < 24; i++) targets.step(1 / 60, 0);
   for (let i = 0; i < 6; i++)
@@ -42,7 +46,7 @@ test("leg loss forces a crawl and only headshots kill", (t) => {
       targets.hit(new Vector3(0, -2, 42.17), new Vector3(0, -5, 42.17)),
     );
   assert.equal(targets.status, "KILLS 0 · HIT");
-  assert.ok(fire(0, -4.06));
+  assert.ok(fire(0, at(.34)));
   assert.equal(targets.status, "KILLS 1 · HEADSHOT");
 });
 
@@ -59,9 +63,9 @@ test("headshots leave intact bodies and only small blood sprays", (t) => {
   const initial = mesh.count;
   for (let i = 1; i <= 40; i++) {
     const angle = i * 2.399963;
-    const at = (r) =>
-      new Vector3(Math.sin(angle) * r, -2.72, Math.cos(angle) * r);
-    assert.ok(targets.hit(at(60), at(64)));
+    const point = (r) =>
+      new Vector3(Math.sin(angle) * r, head, Math.cos(angle) * r);
+    assert.ok(targets.hit(point(60), point(64)));
   }
   targets.step(1 / 60, 0);
   assert.equal(mesh.count, initial + 40 * 14);
@@ -69,7 +73,7 @@ test("headshots leave intact bodies and only small blood sprays", (t) => {
 
 test("arm loss does not change walking speed", (t) => {
   const { targets, mesh, fire } = fixture(t);
-  assert.ok(fire(0.405, -3.32));
+  assert.ok(fire(shoulder, at(1.08)));
   assert.match(targets.status, /ARM OFF/);
   targets.step(0.1, 0);
   const torsoZ = mesh.instanceMatrix.array[14];
@@ -85,11 +89,11 @@ test("random encounters, road scroll and manual spawns share a fixed limit", (t)
   const mesh = scene.children[0];
   assert.equal(mesh.count, 0);
   for (let i = 0; i < 1080; i++) targets.step(1 / 60, 0);
-  assert.equal(mesh.count, 60 * 13);
+  assert.equal(mesh.count, 15 * 13);
   targets.step(0.1, 220);
   assert.equal(mesh.count, 0);
-  for (let i = 0; i < 7; i++) assert.equal(targets.spawnGroup(), 60);
-  assert.equal(targets.spawnGroup(), 0);
+  for (let i = 0; i < 28; i++) assert.equal(targets.spawnKind("zombies"), 15);
+  assert.equal(targets.spawnKind("skitters"), 0);
   targets.step(0, 0);
   assert.equal(mesh.count, 420 * 13);
 });
@@ -125,16 +129,16 @@ test("both axles crush heads once, in either direction, without hitting the cent
 
 test("a parked tire does not crush and a glancing roll only takes the arm", () => {
   const targets = horde(new Scene(), structure, [
-    { x: 5.45, z: -12, count: 1, heading: 0 },
+    { x: 5.045 + shoulder, z: -12, count: 1, heading: 0 },
   ]);
   assert.equal(targets.status, "KILLS 0");
   targets.step(0.001, 6.64, false);
   const shoot = (x, y) =>
     targets.hit(new Vector3(x, y, -7), new Vector3(x, y, -4));
-  assert.equal(shoot(5.045, -3.3), false);
-  assert.ok(shoot(5.85, -3.3));
+  assert.equal(shoot(5.045, at(1.1)), false);
+  assert.ok(shoot(5.045 + 2 * shoulder, at(1.1)));
   assert.equal(targets.status, "KILLS 0 · ARM OFF");
-  assert.ok(shoot(5.49, -2.7));
+  assert.ok(shoot(5.045 + shoulder, head));
   assert.equal(targets.status, "KILLS 1 · HEADSHOT");
 });
 
@@ -224,7 +228,7 @@ test("occasional chase bounds lift the Skitter hitboxes then land",t=>{
   t.mock.method(Math,"random",()=>.1);
   a.cycle = 2.295;
   for (let i=0;i<12;i++) targets.step(1/60,0);
-  assert.ok(a.centers[0].y-a.y>1);
+  assert.ok(a.centers[0].y-a.y>.7);
   for (let i=0;i<14;i++) targets.step(1/60,0);
-  assert.ok(a.centers[0].y-a.y<.6 && !a.aboard);
+  assert.ok(a.centers[0].y-a.y<.2 && !a.aboard);
 });

@@ -41,6 +41,8 @@ import { snowCover } from "./snowCover.ts";
 import { shelterFog } from "./shelterFog.ts";
 import { reading } from "./atmosphere.ts";
 import { weatherLab } from "./weatherLab.ts";
+import { enemyLab } from "./enemyLab.ts";
+import { readEnemySettings } from "./enemySettings.ts";
 import { mounts } from "./mounts.ts";
 import {menu} from "./menu.ts";
 import {LocalStore,capture} from "./saves.ts";
@@ -77,6 +79,7 @@ import {
   rearGangway,
   elevation,
   person,
+  eyeScale,
   chassis,
   finishDeck,
   roof,
@@ -360,13 +363,16 @@ const walker = new Walker(player, structure);
 const keys = new Set<string>();
 const chickens=coop(vehicle,structure,title=>cctv.activity(title));
 const dogs = companions(vehicle, walker, chickens.save, (title,i,j)=>cctv.activity(title,i,j));
-const skyBirds = birds(scene);
+let savedEnemies: string | null = null;
+try { savedEnemies = localStorage.getItem("homeship-enemy-groups"); } catch {}
+const enemySettings = readEnemySettings(savedEnemies);
+const skyBirds = birds(scene,enemySettings.eagles);
 const talons = document.getElementById("talons")!;
 let scratched = 0;
 const zombies = horde(scene,structure,undefined,source=>{
   dogs.pack.sound("Gunfire",1,source);
   chickens.gunshot(source);
-},skyBirds.eagle);
+},skyBirds.eagles,enemySettings);
 const struggle = new Struggle();
 const drawGrab = grabView(struggle, captureMouse);
 const guns = mounts(vehicle, levels, walker, canvas, keys, zombies);
@@ -399,16 +405,26 @@ infinitePower.onchange=()=>{
 };
 const enemyMode = document.getElementById("enemies") as HTMLSelectElement;
 try { enemyMode.value = localStorage.getItem("homeship-enemies") === "on" ? "on" : "off"; } catch {}
-const lab = weatherLab(weather, journey, (single) => single ? zombies.spawnSkitter() : zombies.spawnGroup(),healthy);
+const lab = weatherLab(weather, journey,healthy);
+const enemyPanel = enemyLab(enemySettings,{
+  enabled: () => enemyMode.value === "on",
+  count: zombies.count,
+  spawn: zombies.spawnKind,
+  spawnSkitter: zombies.spawnSkitter,
+  changed() {
+    applyEnemyMode();
+    try { localStorage.setItem("homeship-enemy-groups",JSON.stringify(enemySettings)); } catch {}
+  },
+});
 function applyEnemyMode() {
   const enabled = enemyMode.value === "on";
-  if (!enabled) {
-    struggle.step(0,zombies.voices,false);
+  if (!enabled || !enemySettings.skitters.enabled) struggle.step(0,zombies.voices,false);
+  if (!enabled || !enemySettings.eagles.enabled) {
     scratched = 0;
     talons.style.opacity = "0";
   }
   zombies.setEnemies(enabled);
-  lab.setEnemies(enabled);
+  enemyPanel.refresh();
 }
 applyEnemyMode();
 enemyMode.onchange = () => {
@@ -689,7 +705,7 @@ addEventListener("keydown", (e) => {
     }
     return;
   }
-  if (lab.panel.open) return;
+  if (lab.panel.open || enemyPanel.panel.open) return;
   if (controlPanel.open) {
     if (e.code === "KeyE" && !e.repeat) cabUI.use();
     return;
@@ -892,6 +908,7 @@ function step(dt: number) {
     for (const delay of [0,.034,.072]) mixer?.hit(1890,.32,.26,true,delay);
   }
   talons.style.opacity=String(Math.min(1,scratched*2.5));
+  zombies.setFigureScale(walkingLook() ? eyeScale : 1);
   zombies.step(dt, cabTravel, journey.stairLift === 0 && journey.speed === 0,tracks,weather.snow,stats, player.deck === -2 ? player : undefined, journey.speed, indoorDeck ? player : undefined, walker.doors, {
     ...vortex, cars, gust: wind,
     impact(x) {
@@ -1556,7 +1573,7 @@ const management=menu(new LocalStore(),walker,
     guns.leave();
     cabUI.pause();
     describeJourney();
-  },()=>lab.open(),buildView(renderer,scene,vehicle,
+  },()=>lab.open(),()=>enemyPanel.open(),buildView(renderer,scene,vehicle,
     [body,cockpit.root,cockpit.walls.serviceDoor,details],shell,lampsGroup,cockpit.walls.sideDoors,van,semi,cockpit.root,cockpit.truckOnly));
 // The touch layout moves occasional controls and readings into the menu.
 function describeJourney() {

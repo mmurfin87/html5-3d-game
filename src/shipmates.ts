@@ -10,7 +10,7 @@ import { Hunt, type Animal } from "./hunt.ts";
 import type { Hold } from "./holds.ts";
 import { fillRows, meter, pct } from "./inspector.ts";
 import { nearbySofa } from "./lounge.ts";
-import { elevation, outfit, person } from "./model.ts";
+import { elevation, eyeScale, outfit, person } from "./model.ts";
 import type { mounts } from "./mounts.ts";
 import type { AnimalTarget } from "./petting.ts";
 import { record } from "./experiences.ts";
@@ -27,8 +27,6 @@ const clothes: Record<string, Partial<typeof outfit>> = {
   Imogen: { shirt: 0x2d6f9e, sleeve: 0x4793c4, trim: 0xffe08a, skin: 0xc98d62, hair: 0xe7e2d4, pack: 0xb9471f },
   Dez: { shirt: 0x8b4a9c, sleeve: 0xab69bb, trim: 0x7fe0c8, skin: 0x6b412b, hair: 0x1c1a22, pack: 0x23636b },
 };
-// The player's eyes sit above their own model, so match them in first person.
-const eyeScale = 1.38;
 
 function model(name: string) {
   const { actor, limbs } = person({ ...outfit, ...clothes[name] });

@@ -28,12 +28,14 @@ export function bearing(post: Post, at: T.Vector3) {
   return { yaw, pitch, range };
 }
 // Zombies already aboard would put the ship in the line of fire.
-export function foes(post: Post, crowd: readonly Foe[], eagle?: Raider, limit = Infinity, reach = engageRange) {
+export function foes(post: Post, crowd: readonly Foe[], eagles: readonly Raider[] = [], limit = Infinity, reach = engageRange) {
   if (post.weapon.aa) {
-    const attacking = eagle?.hp && (eagle.angry || ["lineup", "dive"].includes(eagle.phase));
-    const b = attacking && bearing(post, eagle.p);
-    return b && b.range < eagleRange && clearFlight(post.origin, eagle.p)
-      ? [{ foe: eagle as object, at: eagle.p, range: b.range }] : [];
+    return eagles.flatMap((eagle) => {
+      const attacking = eagle.hp && (eagle.angry || ["lineup", "dive"].includes(eagle.phase));
+      const b = attacking && bearing(post, eagle.p);
+      return b && b.range < eagleRange && clearFlight(post.origin, eagle.p)
+        ? [{ foe: eagle as object, at: eagle.p, range: b.range }] : [];
+    }).sort((a, b) => a.range - b.range).slice(0, limit);
   }
   const near = [];
   for (const foe of crowd) {
@@ -72,7 +74,7 @@ export class Gunner {
     this.skill = skill;
   }
   get engaged() { return !!this.foe; }
-  step(dt: number, post: Post, aim: T.Euler, crowd: readonly Foe[], eagle?: Raider) {
+  step(dt: number, post: Post, aim: T.Euler, crowd: readonly Foe[], eagles?: readonly Raider[]) {
     this.time += dt;
     const { weapon } = post, { skill } = this;
     if (!weapon.rounds) weapon.replaceCan();
@@ -80,7 +82,7 @@ export class Gunner {
     if (weapon.heat < 35) this.cooling = false;
     if ((this.look -= dt) <= 0) {
       this.look = 0.25;
-      const options = this.hold ? [] : foes(post, crowd, eagle, 3);
+      const options = this.hold ? [] : foes(post, crowd, eagles, 3);
       const same = options.find((o) => o.foe === this.foe);
       // Finish the current target unless another has come much closer.
       const pick = same && same.range < options[0].range + 6 ? same : options[0];

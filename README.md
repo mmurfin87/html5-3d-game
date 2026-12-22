@@ -13,7 +13,7 @@ Use Node.js 24. Run `npm ci`, then `npm run dev`. Run `npm test` for traversal c
 Press a key or tap to start audio. Adjust **Menu → Sound volume** or set it to zero to mute. The setting persists in this browser. The engine, road, ventilation, footsteps, weather and mechanisms use synthesized Web Audio. Try stepping through the port door into the cab in a downpour.
 When radar confirms rotation, a two-tone siren sounds throughout the vehicle every five seconds. Tap the red strip or use **Clear siren & light** (**G**) on the radar or seated dashboard. Radar tracking continues and the alarm rearms after the all-clear.
 
-Stereo follows the camera orientation and your position on the truck. Listen for individual tyres along the wheel gangways, doorways admitting wind, hail on glass, runoff and lingering drips. Nearby zombies groan, shuffle and strike. Mounted guns have powered aiming, distinct reports, casing sounds, reload and heat cues. Use F8 to spawn a group or seed a storm.
+Stereo follows the camera orientation and your position on the truck. Listen for individual tyres along the wheel gangways, doorways admitting wind, hail on glass, runoff and lingering drips. Nearby zombies groan, shuffle and strike. Mounted guns have powered aiming, distinct reports, casing sounds, reload and heat cues. Use **Menu → Enemies console** to spawn a group, or F8 to seed a storm.
 
 ## Cruising and charging
 
@@ -111,9 +111,13 @@ The **roof gangway** has a quad AA machine gun midway along the walkway and a tw
 
 A nearby live mutant eagle provokes the flock to dive at exposed players, including roof gunners. Shooting calm birds does not provoke them. Take shelter or shoot down the eagle to stop the attacks. Fallen eagles stay on the ground during the session.
 
+Eagles arrive in groups, three on average, and take turns to dive. Each has 20 health: a bullet takes 1 and an explosion 4. The next group comes about a minute after the last eagle falls.
+
 **Enemies** defaults to **Off** in the game menu. Switching it off clears zombies, Skitters and mutant eagles. The flock stays calm and weather continues normally. Your browser remembers this setting across journeys.
 
-With enemies on, zombie groups of 30–90 appear at random intervals along the highway, up to 420 zombies at once. Each zombie chases the nearest detectable target and resumes roaming when both leave range. A player on the road draws attention within 36 world units. A parked truck draws attention within 14 units, rising to 40–70 while driving depending on speed. Each shot reaches 115 units for 12 seconds, then fades over 8 seconds. Press **F8 → Spawn zombie group** to spawn a group nearby.
+**Menu → Enemies console** has a switch, an average group size and spawn buttons for each kind of enemy. The defaults are 15 zombies, 7 Skitters and 3 eagles, and each group varies by up to half either way. Turning a kind off removes it from the world. Your browser remembers these settings too.
+
+With enemies on, zombies and Skitters appear along the highway in separate groups, up to 420 at once. Zombie groups come every 10–25 seconds and Skitter groups every 40–80 seconds, sooner while driving. Each zombie chases the nearest detectable target and resumes roaming when both leave range. A player on the road draws attention within 36 world units. A parked truck draws attention within 14 units, rising to 40–70 while driving depending on speed. Each shot reaches 115 units for 12 seconds, then fades over 8 seconds. Zombies stand as tall as you and the crew.
 
 Aim down from a gun and lead moving targets. Headshots and crushed heads kill instantly. Moving tires stamp snow and crush individual body parts in either direction. A crushed torso forces a crawl. Arm loss leaves speed unchanged. Losing either leg forces a crawl. Zombies strike the truck and sometimes climb the lowered front steps while parked. Once aboard, they cross the patio and pursue you on the engineering deck, heading for the cab entrance when you leave that deck. The gun display tracks kills for the session. Attacks do not deal damage.
 
