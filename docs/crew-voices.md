@@ -78,7 +78,7 @@ Every line is a complete recording, so nobody ever sounds stitched together from
 - **Theo** *(only after learning enough to be trusted with one)*: "I'm on the gun. I don't love it, but I'm on it."
 
 ## First hit
-- **Mara:** "Hit." / "One."
+- **Mara:** "That's a hit." / "One."
 - **Imogen:** "Contact. Aim's true." / "Hit confirmed. Adjusting nothing."
 - **Dez:** "Got one! Did you see that? Got one!" / "Boom! Next!"
 - **Theo:** "I hit it. Oh, I actually hit it."
