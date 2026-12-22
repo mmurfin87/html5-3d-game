@@ -82,7 +82,8 @@ export function grabView(state: Struggle, onEscape: () => void) {
     if (e.code==="KeyE" && !e.repeat) resist();
   },true);
   let previous = -1;
-  return (renderer:T.WebGLRenderer,aspect:number,reduced:boolean) => {
+  const from = new T.Vector3(), way = new T.Vector3(), ahead = new T.Vector3(0,0,-1);
+  return (renderer:T.WebGLRenderer,aspect:number,reduced:boolean,camera:T.Camera) => {
     veil.hidden = !state.active;
     if (!state.active) { previous=-1; return; }
     const t = state.elapsed, thrown = state.thrown;
@@ -90,7 +91,14 @@ export function grabView(state: Struggle, onEscape: () => void) {
     const beat = Math.floor(phase/(2*Math.PI));
     const bite = Math.pow(Math.max(0,Math.cos(phase)),6);
     if (beat !== previous) {
-      if (previous < 0) mixer?.shriek();
+      if (previous < 0) {
+        mixer?.shriek();
+        // Carry on from where the skitter was in the world. This model is
+        // larger and further off, but fills the same part of the view.
+        from.copy(state.from as T.Vector3).sub(camera.getWorldPosition(way))
+          .applyQuaternion(camera.getWorldQuaternion(new T.Quaternion()).invert()).multiplyScalar(2.8);
+        if (from.lengthSq()<1e-4) from.copy(ahead);
+      }
       else if (!thrown) mixer?.bite();
       previous=beat;
     }
@@ -98,9 +106,14 @@ export function grabView(state: Struggle, onEscape: () => void) {
     eye.updateProjectionMatrix();
     const scale = Math.min(1,aspect*1.02);
     body.scale.setScalar(scale);
+    // Swing in around the head, so one from behind comes in from the side.
     const drop = 1-state.drop**2;
-    body.position.set(0,.085+drop*1.58-thrown*1.9,-1.27-thrown*2.8-state.impact*.09);
-    body.rotation.set(drop*.92-thrown*2,0,reduced ? 0 : .052*Math.sin(t*7)+thrown*.6);
+    const reach = T.MathUtils.lerp(1.27,Math.max(1.1,from.length()),drop);
+    const turn = new T.Quaternion().setFromUnitVectors(ahead,way.copy(from).normalize());
+    way.copy(ahead).applyQuaternion(new T.Quaternion().slerp(turn,drop));
+    body.position.set(way.x*reach,.085+way.y*reach-thrown*1.9,way.z*reach-thrown*2.8-state.impact*.09);
+    body.rotation.order = "YXZ";
+    body.rotation.set(Math.asin(T.MathUtils.clamp(way.y,-1,1))-thrown*2,Math.atan2(-way.x,-way.z),reduced ? 0 : .052*Math.sin(t*7)+thrown*.6);
     head.position.set(.023*Math.sin(t*13),.018*Math.sin(t*19),bite*(reduced ? .04 : .165));
     head.rotation.z=.055*Math.sin(t*5);
     jaws.forEach((jaw,i)=>{

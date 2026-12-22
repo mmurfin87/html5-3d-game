@@ -7,33 +7,20 @@ import { entrances, type CabDoors } from "./doors.ts";
 import { interiorStairs, tile, type Layout, type Position } from "./ship.ts";
 import { rise, elevation } from "./model.ts";
 import { roadHeight } from "./exterior.ts";
-import { clearFlight } from "./birds.ts";
+import { hullOf, type Hull, type Panel } from "./hull.ts";
 import { exposed } from "./exposure.ts";
 import { wallBlocked } from "./walls.ts";
-import { Matrix4, Vector3 } from "three";
+import { Matrix4, Quaternion, Vector3 } from "three";
 
 const ceiling = rise - 0.22;
 const edge = tires[1].maxX + 0.55;
-export type Leap = {elapsed:number; startX:number; run:number; rolling:boolean};
-type Stop = Point & { door?: string };
-// Follow the wall clockwise or counterclockwise, including the projecting cab.
-const perimeter: Stop[] = [
-  {x:4.72,z:-5},
-  {x:4.72,z:0,door:"Starboard mid"},
-  {x:4.72,z:5,door:"Starboard aft"},
-  {x:4.72,z:7.72}, {x:-4.72,z:7.72},
-  {x:-4.72,z:5,door:"Port aft"},
-  {x:-4.72,z:0,door:"Port mid"},
-  {x:-4.72,z:-5,door:"Port fore"},
-  {x:-4.72,z:-7.72}, {x:-4,z:-7.72,door:"Port bow"},
-  {x:-3.72,z:-7.72}, {x:-3.72,z:-8,door:"Port"},
-  {x:-3.72,z:-9.72}, {x:0,z:-9.72,door:"Engineering"}, {x:.72,z:-9.72},
-  {x:.72,z:-8,door:"Patio"}, {x:.72,z:-7.72},
-  {x:3,z:-7.72,door:"Main patio"}, {x:4.72,z:-7.72},
-];
-export type Search = { index: number; direction: number; entering: boolean; leaving?: boolean };
-const wallHeight = 1.24;
-const grille = entrances.find(d=>d.name==="Engineering")!;
+export type Leap = {elapsed:number; startX:number; startY?:number; run:number; rolling:boolean};
+// Where it is on the hull: the panel it is on or making for, and the way there.
+export type Search = {
+  hull: Hull; panel: Panel; path: { p: Vector3; n: Vector3 }[];
+  goal?: Panel; scouting?: boolean; checked: Set<string>;
+  entering?: boolean; leaving?: boolean;
+};
 // Someone guarded is out of reach for now, as when seated or at a gun.
 export type DeckTarget = Point & {deck?: number; guarded?: boolean};
 export type WallPoint = Point & { y: number; yaw: number; tilt: number; turn: number };
@@ -87,6 +74,7 @@ type Crawler = ReturnType<typeof approach> & {
   surface: number;
   tuck: number;
   search?: Search;
+  pose?: Quaternion; // Overrides the surface angles below, out on the hull.
   leap?: Leap;
   pounce?: Pounce;
   stun: number;
@@ -103,7 +91,7 @@ type Route = (cell: Position, target?: DeckTarget, anchor?: boolean) => Position
 
 // Skitters never know how a door is set, only whether it stands open. An
 // automatic one slides back as they come close, as it does for anyone.
-const notice = 3;
+const notice = 3.2;
 type Leaf = CabDoors["leaves"][number];
 // Up against a closed door that will not budge. Remember, and try elsewhere.
 function pushAt(a: Crawler, door: Leaf, dt: number) {
@@ -131,26 +119,42 @@ export function crawlTilt(angle: number, x: number, wallTurn: number) {
     .multiply(new Matrix4().makeRotationY(wallTurn));
 }
 
+type Clinging = { x: number; yaw: number; surface: number; wallTurn: number; pose?: Quaternion };
+export function crawlPose(a: Clinging) {
+  return a.pose?.clone() ?? new Quaternion().setFromRotationMatrix(
+    new Matrix4().makeRotationY(a.yaw).multiply(crawlTilt(a.surface,a.x,a.wallTurn)));
+}
+const upright = (yaw: number) => new Quaternion().setFromAxisAngle(new Vector3(0,1,0),yaw);
+// Belly to the panel, head toward wherever it is going.
+function facing(normal: Vector3, ahead: Vector3) {
+  const z = ahead.clone().addScaledVector(normal,-ahead.dot(normal));
+  if (z.lengthSq()<1e-6) return;
+  z.normalize();
+  return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(new Vector3().crossVectors(normal,z),normal,z));
+}
+
 // The deck a body is level with, wherever it clings.
 function levelOf(y: number) {
-  for (const deck of [2,1,0,-1]) if (y >= elevation(deck)-.15) return deck;
+  for (const deck of [3,2,1,0,-1]) if (y >= elevation(deck)-.15) return deck;
   return -2;
 }
+// A leap through the open air, to someone outside.
+function leaps(a: Point & {y:number}, victim: DeckTarget, plan: Layout) {
+  const floor = elevation(victim.deck ?? 0), rise = floor-a.y;
+  return rise<=2.7 && rise>=-3.6 &&
+    hullOf(plan).clear({x:a.x,y:a.y+.1,z:a.z},{x:victim.x,y:floor+.5,z:victim.z});
+}
 // Can it spring from here, on any surface, and land on this victim?
-export function canPounce(a: Pick<Crawler,"x"|"y"|"z">, victim: DeckTarget, plan: Layout, doors?: CabDoors) {
+export function canPounce(a: Pick<Crawler,"x"|"y"|"z"|"search">, victim: DeckTarget, plan: Layout, doors?: CabDoors) {
   const dx = victim.x-a.x, dz = victim.z-a.z, span = Math.hypot(dx,dz);
   if (span > pounceRange) return false;
   const deck = victim.deck ?? 0, level = levelOf(a.y);
-  const outside = exposed({deck:level,x:a.x,z:a.z});
-  if (level !== deck) {
-    // Only the open air joins one level to another.
-    const rise = elevation(deck)-a.y;
-    if (rise > 2.7 || rise < -3.6 || !outside || !exposed({deck,x:victim.x,z:victim.z})) return false;
-    const from = new Vector3(a.x,a.y+.1,a.z), to = new Vector3(victim.x,elevation(deck)+.5,victim.z);
-    if (!clearFlight(from,to)) return false;
-    const t = from.y/(from.y-to.y);
-    return t<=0 || t>=1 || tile(0,Math.round(a.x+dx*t),Math.round(a.z+dz*t),plan)==="void";
+  const outside = !!a.search || exposed({deck:level,x:a.x,z:a.z});
+  if (outside && exposed({deck,x:victim.x,z:victim.z})) {
+    return leaps(a,victim,plan);
   }
+  // Only the open air joins one level to another.
+  if (level!==deck) return false;
   if (doors?.blocksSkitter(a,victim,.12,deck)) return false;
   // Furniture is safely below the leap. Walls are only open at a doorway.
   const steps = Math.ceil(span/.1);
@@ -176,13 +180,14 @@ export function canPounce(a: Pick<Crawler,"x"|"y"|"z">, victim: DeckTarget, plan
 // Coil, then commit to where the target stands. Moving clear makes it miss.
 export type Pounce = {
   elapsed: number; from: {x:number;y:number;z:number}; to: {x:number;y:number;z:number;deck:number};
-  tilt: number; wallTurn: number; grab: boolean;
+  tilt: number; pose: Quaternion; grab: boolean;
 };
 const coil = .4, flight = .42, grabRange = .8;
+const face = .95, contact = .5; // It springs at someone's face, and has them as soon as it touches.
 function startPounce(a: Crawler, to: DeckTarget, grab: boolean) {
   const deck = to.deck ?? 0;
   a.pounce = { elapsed: grab ? 0 : coil, from: {x:a.x,y:a.y,z:a.z},
-    to: {x:to.x,y:elevation(deck),z:to.z,deck}, tilt:a.surface, wallTurn:a.wallTurn, grab };
+    to: {x:to.x,y:elevation(deck)+(grab ? face : 0),z:to.z,deck}, tilt:a.surface, pose:crawlPose(a), grab };
 }
 function stepPounce(a: Crawler, target: DeckTarget | undefined, scroll: number, dt: number, plan: Layout, route: Route, doors?: CabDoors) {
   const p = a.pounce!, loose = !a.aboard;
@@ -193,25 +198,33 @@ function stepPounce(a: Crawler, target: DeckTarget | undefined, scroll: number, 
     a.z = p.from.z;
     if (!target || target.guarded || (target.deck ?? 0)!==p.to.deck || !canPounce(a,target,plan,doors)) {
       a.pounce = undefined;
+      if (!a.search) a.pose = undefined;
       return;
     }
     p.to.x = target.x;
     p.to.z = target.z;
+    // Square up to them while it crouches.
+    const turn = facing(new Vector3(0,1,0).applyQuaternion(p.pose),new Vector3(p.to.x-a.x,p.to.y-a.y,p.to.z-a.z));
+    if (turn) p.pose.rotateTowards(turn,10*dt);
+    a.pose = p.pose.clone();
+    if (a.grounded) a.yaw = Math.atan2(p.to.x-a.x,p.to.z-a.z);
   } else a.yaw = Math.atan2(p.to.x-p.from.x,p.to.z-p.from.z);
   p.elapsed += dt;
   const t = Math.min(1,Math.max(0,p.elapsed-coil)/flight);
   a.x = p.from.x+(p.to.x-p.from.x)*t;
   a.z = p.from.z+(p.to.z-p.from.z)*t;
-  a.y = p.from.y+(p.to.y-p.from.y)*t+(p.from.y-p.to.y>1 ? .15 : .55)*4*t*(1-t);
+  a.y = p.from.y+(p.to.y-p.from.y)*t+(p.from.y-p.to.y>1 ? .15 : .4)*4*t*(1-t);
   a.surface = p.tilt*(1-t);
-  a.wallTurn = p.wallTurn*(1-t);
-  if (t<1) return;
+  if (t) a.pose = p.pose.clone().slerp(upright(a.yaw),t);
+  const caught = p.grab && t>0 && !!target && !target.guarded && (target.deck ?? 0)===p.to.deck &&
+    Math.hypot(target.x-a.x,target.z-a.z)<(t<1 ? contact : grabRange) && Math.abs(a.y-p.to.y)<contact &&
+    canPounce(a,target,plan,doors);
+  if (t<1 && !caught) return;
   const {deck} = p.to;
-  Object.assign(a,{pounce:undefined,deck,aboard:deck!==-2,climbing:false,search:undefined,transit:[],
-    grounded:true,surface:0,wallTurn:0,y:p.to.y});
+  Object.assign(a,{pounce:undefined,pose:undefined,deck,aboard:deck!==-2,climbing:false,search:undefined,transit:[],
+    grounded:true,surface:0,wallTurn:0});
   if (a.aboard) a.waypoint = route({deck,x:a.x,z:a.z},{deck,x:a.x,z:a.z},true) ?? a.waypoint;
-  if (p.grab && target && !target.guarded && (target.deck ?? 0)===deck && Math.hypot(target.x-a.x,target.z-a.z)<grabRange &&
-      canPounce(a,target,plan,doors)) a.attacking = true;
+  if (caught) a.attacking = true;
   else a.stun = .8;
 }
 // Returns true while busy attacking.
@@ -227,54 +240,21 @@ function strike(a: Crawler, target: DeckTarget | undefined, plan: Layout, doors?
   return true;
 }
 
-// Distances around the hull, so either way round can be compared.
-const marks = perimeter.map(()=>0);
-let around = 0;
-perimeter.forEach((p,i)=>{
-  marks[i] = around;
-  const q = perimeter[(i+1)%perimeter.length];
-  around += Math.hypot(q.x-p.x,q.z-p.z);
-});
-const wrap = (s: number) => (s%around+around)%around;
-function ringAt(p: Point) {
-  let s = 0, best = Infinity;
-  perimeter.forEach((from,i)=>{
-    const to = perimeter[(i+1)%perimeter.length], dx = to.x-from.x, dz = to.z-from.z, length = Math.hypot(dx,dz);
-    const t = Math.max(0,Math.min(1,((p.x-from.x)*dx+(p.z-from.z)*dz)/length**2));
-    const d = Math.hypot(from.x+dx*t-p.x,from.z+dz*t-p.z);
-    if (d < best-1e-9) {
-      best = d;
-      s = wrap(marks[i]+t*length);
-    }
-  });
-  return s;
-}
-function ringPoint(s: number) {
-  const i = marks.filter(m=>m<=s).length-1, from = perimeter[i], to = perimeter[(i+1)%perimeter.length];
-  const t = (s-marks[i])/Math.hypot(to.x-from.x,to.z-from.z);
-  return {x:from.x+(to.x-from.x)*t, z:from.z+(to.z-from.z)*t};
-}
-// The next corner that way, or the goal if it comes first.
-function ringNext(s: number, direction: number, goal = Infinity) {
-  let corner = 0, best = Infinity;
-  marks.forEach((m,i)=>{
-    const d = wrap((m-s)*direction);
-    if (d>1e-6 && d<around-1e-6 && d<best) {
-      best = d;
-      corner = i;
-    }
-  });
-  return goal<=best ? ringPoint(wrap(s+goal*direction)) : perimeter[corner];
-}
-const cabEntry = (p: Stop) => p.door==="Port" || p.door==="Patio";
-function landing(stop: Stop, axis: "x"|"z") {
-  const p = {x:stop.x,z:stop.z};
-  p[axis] = Math.trunc(p[axis]);
-  return p;
+const cabEntry = (p: Panel) => p.door==="Port" || p.door==="Patio";
+// The nearest spot on the same panel, short of its edges.
+function within(panel: Panel, p: Vector3) {
+  const [c,right,,up] = panel.corners, spot = panel.at.clone(), gap = p.clone().sub(panel.at);
+  for (const end of [right,up]) {
+    const along = end.clone().sub(c), half = along.length()/2;
+    along.normalize();
+    spot.addScaledVector(along,Math.max(-half,Math.min(half,gap.dot(along))));
+  }
+  return spot;
 }
 
 // Climb outside independently of the stairs, then roll through an open door.
 // Surface angle runs from zero on asphalt through pi/2 on steel to pi overhead.
+// Out on the hull itself, a pose takes over.
 export function climb(a: Crawler, step: number, scroll: number, player: DeckTarget | undefined,
   range: number, target: DeckTarget | undefined, route: Route, plan: Layout, doors?: CabDoors, dt = 1/60) {
   const side = Math.sign(a.x) || 1;
@@ -330,8 +310,8 @@ export function climb(a: Crawler, step: number, scroll: number, player: DeckTarg
       const t = Math.min(1,jump.elapsed/(jump.rolling ? .62 : .48));
       const arc = 4*t*(1-t);
       if (jump.rolling) {
-        a.x = x + side*1.8*t;
-        a.y = roadHeight + (1-t)*(3.4+arc);
+        a.x = jump.startX + (x+side*1.8-jump.startX)*t;
+        a.y = roadHeight + (1-t)*((jump.startY ?? roadHeight+3.4)-roadHeight+arc);
         a.wallTurn = 0;
         if (t===1) a.leap = undefined;
       } else {
@@ -345,6 +325,7 @@ export function climb(a: Crawler, step: number, scroll: number, player: DeckTarg
             a.leap = undefined;
           } else {
             jump.rolling = true;
+            jump.startX = a.x;
             jump.elapsed = 0;
           }
         }
@@ -375,8 +356,8 @@ export function climb(a: Crawler, step: number, scroll: number, player: DeckTarg
     return true;
   }
   const wanted = target?.deck ?? 0;
-  // Out on the gangways or patio, where the hull itself is the way to them.
-  const prowling = !!target && wanted<=0 && exposed({deck:wanted,x:target.x,z:target.z});
+  // Out on a gangway, the patio or the roof, where the hull is the way to them.
+  const prowling = !!target && exposed({deck:wanted,x:target.x,z:target.z});
   if (doors) recall(a,doors,dt);
   const separated = a.stuck.has("Cockpit");
   if (a.climbing) {
@@ -390,138 +371,169 @@ export function climb(a: Crawler, step: number, scroll: number, player: DeckTarg
       a.tuck = Math.max(0,Math.min(1,a.y+0.28));
       return true;
     }
-    if ((a.barred ?? 0)>45 && Math.abs(a.x)>=4.7) {
-      Object.assign(a,{barred:0,retreat:7,aboard:false,climbing:false,search:undefined,attacking:false,x:side*edge});
-      a.leap = {elapsed:0,startX:a.x,run:0,rolling:true};
-      return true;
+    const hull = hullOf(plan);
+    // Editor changes rebuild the hull under it.
+    if (a.search?.hull!==hull) a.search = undefined;
+    const at = () => new Vector3(a.x,a.y,a.z);
+    let search = a.search!;
+    if (!search) {
+      const panel = hull.nearest(a);
+      a.pose = crawlPose(a);
+      search = a.search = { hull, panel, path:[{p:panel.at,n:panel.normal}], checked:new Set() };
     }
-    // Set off the shorter way round toward the prey, then keep going.
-    const heading = () => {
-      const aim = wanted===-1 && !prowling ? perimeter.find(p=>p.door==="Engineering")! : target;
-      return aim ? (wrap(ringAt(aim)-ringAt(a))<=around/2 ? 1 : -1) : side;
-    };
-    const search: Search = a.search ??= { index: 0, direction: heading(), entering:false };
-    doors?.sense({deck:0,x:a.x,z:a.z},0,0,true);
-    if (wanted===-1 || a.y<wallHeight) doors?.sense({deck:-1,x:a.x,z:a.z},0,0,true);
-    const leaf = (stop: Stop): Leaf | undefined => doors?.leaves.find(d=>d.name===stop.door);
-    const denied = (stop: Stop) => {
-      const door = leaf(stop);
-      return !stop.door || (stop.door==="Engineering") !== (wanted===-1) ||
-        (stop.door!=="Engineering" && separated && target && cabEntry(stop)!==(wanted===0 && inCab(target))) ||
-        (door && !door.open);
-    };
-    if (!search.entering && !search.leaving) {
-      const grate = perimeter.find(p=>p.door==="Engineering")!;
-      if (a.x===grate.x && a.z===grate.z && a.y<wallHeight) {
-        // Back up the grille before moving on around the hull.
-        a.yaw = a.wallTurn = 0;
-        a.surface = Math.PI/2;
-        toward(grate.x,wallHeight,grate.z);
-        return true;
+    a.surface = Math.PI/2;
+    a.wallTurn = 0;
+    a.tuck = 1;
+    function crawl(p: Vector3, normal: Vector3, head = p.clone().sub(at())) {
+      const turn = facing(normal,head);
+      if (turn) {
+        a.pose!.rotateTowards(turn,10*dt);
+        const ahead = new Vector3(0,0,1).applyQuaternion(a.pose!);
+        if (Math.hypot(ahead.x,ahead.z)>.1) a.yaw = Math.atan2(ahead.x,ahead.z);
       }
-      // Keep pace with someone outside. Otherwise walk around the hull until
-      // an open door comes into view, ahead or behind.
-      const here = ringAt(a);
-      let goal = Infinity, gate = -1;
-      function consider(mark: number, index = -1) {
-        const apart = wrap(mark-here);
-        if (index>=0 && Math.min(apart,around-apart)>notice) return;
-        for (const direction of [search.direction,-search.direction]) {
-          const d = wrap((mark-here)*direction), length = around-d<1e-6 ? 0 : d;
-          if (length+(gate===index && index>=0 ? 0 : 1e-6)<goal) {
-            goal = length;
-            gate = index;
-            way = direction;
-          }
-        }
-      }
-      let way = search.direction;
-      if (target && prowling) consider(ringAt(target));
-      else perimeter.forEach((stop,i)=>{ if (!denied(stop)) consider(marks[i],i); });
-      search.direction = way;
-      a.barred = doors && !prowling && gate<0 ? (a.barred ?? 0)+dt : 0;
-      const next = ringNext(here,way,goal);
-      const dx = next.x-a.x, dz = next.z-a.z;
-      if (dx || dz || a.y!==wallHeight) {
-        const yaw = dx || dz ? Math.atan2(dx,dz) : a.yaw+a.wallTurn;
-        a.wallTurn = Math.abs(a.x)>5 || a.y<wallHeight ? 0 : way*Math.PI/2;
-        a.yaw = yaw-a.wallTurn;
-        a.surface = Math.PI/2;
-        toward(next.x,wallHeight,next.z);
-      }
-      if (gate<0 || a.x!==perimeter[gate].x || a.z!==perimeter[gate].z || a.y!==wallHeight) return true;
-      search.index = gate;
-      search.entering = true;
+      return toward(p.x,p.y,p.z);
     }
-    const stop = perimeter[search.index];
-    const door = leaf(stop);
-    const service = stop.door==="Engineering";
-    const entryDeck = service ? -1 : 0;
-    const wallY = service ? underside(-1,0)-.25 : wallHeight;
-    if (service && search.entering && a.x===stop.x && a.z===stop.z && a.y>wallY) {
-      // The engineering stair is outside. Descend the grille to the door
-      // instead of tunneling through the solid cockpit floor.
-      if (denied(stop) || prowling) {
-        search.entering = false;
-        return true;
-      }
-      a.yaw = 0;
-      a.surface = Math.PI/2;
-      a.wallTurn = Math.PI;
-      toward(stop.x,wallY,stop.z);
-      return true;
-    }
-    if (search.leaving && door) {
-      const dest = landing(stop,door.axis);
-      const inside = (a[door.axis]-door[door.axis])*(dest[door.axis]-door[door.axis])>0;
-      if (a.stuck.has(door.name) && inside) {
-        search.leaving = false;
-        search.entering = true;
-      } else {
-        a.yaw = Math.atan2(stop.x-dest.x,stop.z-dest.z);
-        doors?.sense({deck:entryDeck,x:a.x,z:a.z},stop.x-a.x,stop.z-a.z,true);
-        const leaf = doors?.leafBetween(a,stop,.18,entryDeck);
-        if (leaf) {
-          pushAt(a,leaf,dt);
+    a.deck = Math.max(-1,Math.min(2,levelOf(a.y)));
+    doors?.sense({deck:a.deck,x:a.x,z:a.z},0,0,true);
+    const leaf = (p: Panel): Leaf | undefined => doors?.leaves.find(d=>d.name===p.door);
+    // Whether a doorway leads to the prey at all. Its door may still be shut.
+    const useful = (p: Panel) => (p.deck===-1)===(wanted===-1) &&
+      (p.deck!==0 || !separated || !target || cabEntry(p)===(wanted===0 && inCab(target)));
+    const ajar = (p: Panel) => !doors || !!leaf(p)?.open;
+    const {panel} = search;
+
+    if (search.entering || search.leaving) {
+      const door = leaf(panel);
+      const roof = underside(panel.deck,panel.x), {x,z} = panel;
+      const heading = Math.atan2(-panel.normal.x,-panel.normal.z);
+      if (search.leaving) {
+        const inside = (a.x-panel.at.x)*panel.normal.x+(a.z-panel.at.z)*panel.normal.z<=-panel.offset;
+        if (door && a.stuck.has(door.name) && inside) {
+          search.leaving = false;
+          search.entering = true;
           return true;
         }
-        if (toward(stop.x,wallY,stop.z)) {
-          search.leaving = false;
-          search.direction = heading();
+        doors?.sense({deck:panel.deck,x:a.x,z:a.z},panel.at.x-a.x,panel.at.z-a.z,true);
+        const shut = doors?.leafBetween(a,panel.at,.18,panel.deck);
+        if (shut) {
+          pushAt(a,shut,dt);
+          return true;
         }
-        a.surface = Math.max(0,Math.PI/2 * (1+(a.y-wallY)/(underside(entryDeck,a.x)-wallY)));
+        if (crawl(panel.at,panel.normal,new Vector3(0,1,0))) {
+          search.leaving = false;
+          search.checked.add(panel.door!);
+        }
         return true;
       }
-    }
-    const axis = door?.axis ?? entrances.find(d=>d.name===stop.door)!.axis;
-    const sign = Math.sign((door?.[axis] ?? side*4.5)-stop[axis]);
-    const dest = landing(stop,axis);
-    const crossed = door && (a[axis]-door[axis])*sign >= 0;
-    if ((denied(stop) || prowling) && !crossed) {
-      search.entering = false;
+      const crossed = door && (a[door.axis]-door[door.axis])*panel.normal[door.axis]<=0;
+      if ((!ajar(panel) || !useful(panel) || prowling) && !crossed) {
+        search.entering = false;
+        search.path = [{p:panel.at,n:panel.normal}];
+        return true;
+      }
+      doors?.sense({deck:panel.deck,x:a.x,z:a.z},x-a.x,z-a.z,true);
+      if (doors?.blocksSkitter(a,{x,z},.18,panel.deck)) return true;
+      const gap = Math.hypot(x-a.x,roof-a.y,z-a.z);
+      a.pose!.slerp(crawlPose({x,yaw:heading,surface:Math.PI,wallTurn:0}),gap ? Math.min(1,step/gap) : 1);
+      a.yaw = heading;
+      if (toward(x,roof,z)) Object.assign(a,{climbing:false,search:undefined,pose:undefined,surface:Math.PI,
+        deck:panel.deck,waypoint:{deck:panel.deck,x,z}});
       return true;
     }
-    a.wallTurn = 0;
-    a.yaw = Math.atan2(dest.x-stop.x,dest.z-stop.z);
-    doors?.sense({deck:entryDeck,x:a.x,z:a.z},dest.x-a.x,dest.z-a.z,true);
-    if (doors?.blocksSkitter(a,dest,.18,entryDeck)) return true;
-    const arrived = toward(dest.x,underside(entryDeck,dest.x),dest.z);
-    a.surface = Math.max(0,Math.PI/2 * (1+(a.y-wallY)/(underside(entryDeck,a.x)-wallY)));
-    if (arrived) {
-      a.climbing = false;
-      a.search = undefined;
-      a.deck = entryDeck;
-      a.waypoint = {deck:a.deck,x:a.x,z:a.z};
+
+    a.barred = doors && !prowling ? (a.barred ?? 0)+dt : 0;
+    if (search.path.length) {
+      const {p,n} = search.path[0];
+      if (crawl(p,n)) search.path.shift();
+      return true;
     }
+    // At rest on a panel. Look around, and decide where to go next.
+    const reach = hull.distances(panel);
+    function follow(goal: Panel) {
+      const left = hull.distances(goal);
+      // Any panel nearer the goal will do, so a swarm spreads out.
+      const ways = panel.links.filter(l=>left[l.to.id]+l.length<left[panel.id]+.5 && left[l.to.id]<left[panel.id]);
+      const way = ways[Math.floor(Math.random()*ways.length)];
+      if (!way) return;
+      search.panel = way.to;
+      if (way.via) search.path.push({p:way.via,n:panel.normal});
+      search.path.push({p:way.to.at,n:way.to.normal});
+    }
+    if ((a.barred ?? 0)>45) {
+      // Nothing is open. Drop off the side, where it is a short way down.
+      const ledges = hull.panels.filter(p=>!p.deck && p.normal.x && p.at.y<.95 && Math.abs(p.z)<=6 && isFinite(reach[p.id]));
+      const ledge = ledges.reduce((best,p)=>reach[p.id]<reach[best.id] ? p : best,ledges[0]);
+      if (ledge && ledge!==panel) follow(ledge);
+      else {
+        const run = {elapsed:0,startX:a.x,startY:a.y,run:0,rolling:true};
+        Object.assign(a,{barred:0,retreat:7,aboard:false,climbing:false,search:undefined,pose:undefined,deck:0,leap:run});
+      }
+      return true;
+    }
+    if (prowling) {
+      // Keep pace with someone outside.
+      const spot = new Vector3(target!.x,elevation(wanted)+.5,target!.z);
+      // Make for the closest place to leap from, if there is one.
+      let goal: Panel | undefined, rest = spot;
+      for (const p of hull.panels) {
+        if (Math.hypot(p.at.x-spot.x,p.at.z-spot.z)>pounceRange+.7 || !(reach[p.id]<(goal ? reach[goal.id] : Infinity))) continue;
+        const from = within(p,spot);
+        if (Math.hypot(from.x-spot.x,from.z-spot.z)>=pounceRange || !leaps(from,target!,plan)) continue;
+        goal = p;
+        rest = from;
+      }
+      if (!goal) {
+        goal = hull.nearest(spot);
+        rest = within(goal,spot);
+      }
+      search.goal = undefined;
+      if (goal!==panel && isFinite(reach[goal.id])) follow(goal);
+      else if (goal===panel && rest.distanceTo(at())>.05) search.path.push({p:rest,n:panel.normal});
+      return true;
+    }
+    const doorways = hull.doors.filter(p=>useful(p) && isFinite(reach[p.id]));
+    const seen = doorways.filter(p=>ajar(p) && reach[p.id]<=notice)
+      .reduce<Panel | undefined>((best,p)=>best && reach[best.id]<=reach[p.id] ? best : p,undefined);
+    if (seen) {
+      a.barred = 0;
+      search.goal = seen;
+      search.scouting = false;
+      if (seen===panel) search.entering = true;
+      else follow(seen);
+      return true;
+    }
+    if (search.goal===panel) {
+      // No way in here. An automatic door would have opened by now.
+      if (panel.door) search.checked.add(panel.door);
+      search.goal = undefined;
+    }
+    if (!search.goal) {
+      let left = doorways.filter(p=>!search.checked.has(p.door!) && p!==panel);
+      if (!left.length) {
+        search.checked.clear();
+        left = doorways.filter(p=>p!==panel);
+      }
+      // Try the doorways nearest the prey, with a look around in between.
+      search.scouting = !left.length || !search.scouting && search.checked.size>0 && Math.random()<.5;
+      const cost = (p: Panel) => reach[p.id]+(target ? Math.hypot(p.x-target.x,3*(p.deck-wanted),p.z-target.z) : 0);
+      if (!search.scouting) search.goal = left.reduce((best,p)=>cost(p)<cost(best) ? p : best);
+      else {
+        const open = hull.panels.filter(p=>p!==panel && isFinite(reach[p.id]));
+        search.goal = open[Math.floor(Math.random()*open.length)];
+      }
+    }
+    if (search.goal) follow(search.goal);
     return true;
   }
 
   if (a.grounded && exposed(a)) {
     // Thrown off outside, with no ceiling to go back to.
-    if (a.deck===0) {
+    if (a.deck>=0) {
+      const hull = hullOf(plan), panel = hull.nearest(a);
       a.climbing = true;
-      a.search = {index:0,direction:side,entering:false};
-    } else startPounce(a,a.deck===-1 ? {deck:-2,x:a.x+side*1.5,z:a.z} : {deck:-2,x:a.x,z:a.z+2},false);
+      a.pose = crawlPose(a);
+      a.search = { hull, panel, path:[{p:panel.at,n:panel.normal}], checked:new Set() };
+    } else startPounce(a,{deck:-2,x:a.x+side*1.5,z:a.z},false);
     return true;
   }
   if (a.layout!==plan) {
@@ -556,41 +568,25 @@ export function climb(a: Crawler, step: number, scroll: number, player: DeckTarg
     }
     return true;
   }
-  // If a bulkhead shuts after boarding, leave through an accessible door
-  // on this side and resume the perimeter search from there.
+  // When the prey is outside, or shut off from here, leave through a door on
+  // this deck and carry on along the hull.
   let goal = target;
-  if ((wanted===-1 || prowling) && a.deck>0) goal = {deck:0,x:0,z:-7};
-  if (a.deck===-1 && target && wanted!==-1) {
-    goal = {deck:grille.deck,x:grille.x,z:Math.ceil(grille.z)};
-    const door = doors?.leaves.find(d=>d.deck===-1);
-    if (a.x===goal.x && a.z===goal.z && door && !a.stuck.has(door.name)) {
+  const inside = a.deck===0 && inCab(a);
+  if (doors && target && (prowling || (a.deck===-1)!==(wanted===-1) ||
+      (separated && a.deck===0 && inside!==(wanted===0 && inCab(target))))) {
+    if (a.deck===0 && inside!==inCab(a.waypoint)) a.waypoint = {deck:0,x:0,z:inside?-8:-7};
+    const exits = hullOf(plan).doors.filter(p=>p.deck===a.deck && (a.deck!==0 || cabEntry(p)===inside) && !a.stuck.has(p.door!));
+    const exit = a.deck>0 && !prowling ? undefined : exits.reduce<Panel | undefined>((best,p)=>
+      best && Math.hypot(best.x-a.x,best.z-a.z)<=Math.hypot(p.x-a.x,p.z-a.z) ? best : p,undefined);
+    if (exit && a.x===exit.x && a.z===exit.z) {
+      a.pose = crawlPose(a);
       a.climbing = true;
-      a.search = {index:perimeter.findIndex(p=>p.door==="Engineering"),direction:1,entering:false,leaving:true};
+      a.search = { hull:hullOf(plan), panel:exit, path:[], checked:new Set(), leaving:true };
       return true;
     }
-  }
-  if (doors && a.deck===0 && target && (wanted===-1 || prowling || (separated && inCab(a)!==(wanted===0 && inCab(target))))) {
-    if (inCab(a)!==inCab(a.waypoint)) {
-      a.waypoint = {deck:0,x:0,z:inCab(a)?-8:-7};
-    }
-    let best = Infinity;
-    for (const stop of perimeter) {
-      if (!stop.door || stop.door==="Engineering" || cabEntry(stop)!==inCab(a)) continue;
-      const door = doors.leaves.find(d=>d.name===stop.door);
-      if (!door || a.stuck.has(door.name)) continue;
-      const exit = landing(stop,door.axis);
-      const distance = Math.hypot(exit.x-a.x,exit.z-a.z);
-      if (distance < best) {
-        best = distance;
-        goal = exit;
-      }
-      if (distance===0) {
-        a.climbing = true;
-        a.search = {index:perimeter.indexOf(stop),direction:1,entering:false,leaving:true};
-        return true;
-      }
-    }
-    if (!isFinite(best)) {
+    if (exit) goal = {deck:a.deck,x:exit.x,z:exit.z};
+    else if (a.deck>0) goal = {deck:0,x:0,z:-7};
+    else {
       // Every way out was shut. Go round them again.
       for (const name of a.stuck.keys()) if (name!=="Cockpit") a.stuck.delete(name);
       if (!prowling) return true;

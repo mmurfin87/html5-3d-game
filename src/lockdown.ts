@@ -8,8 +8,8 @@ type Leaf = CabDoors["leaves"][number];
 type Raider = Defense["voices"][number];
 const swarmSize = 3;
 const calm = 8; // Seconds without a skitter outside before standing down.
-// These two never lead anywhere a skitter can climb to.
-const interior = (d: Leaf) => d.name === "Cockpit" || d.name === "Greenhouse";
+// Only leads from one room to another.
+const interior = (d: Leaf) => d.name === "Cockpit";
 // Distance from the hull, along the road.
 const gap = (a: Position) => Math.hypot(Math.max(0, Math.abs(a.x) - 5), Math.max(0, Math.abs(a.z) - 9));
 

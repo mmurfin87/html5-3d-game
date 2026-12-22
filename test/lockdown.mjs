@@ -49,7 +49,7 @@ test("Someone locks every way in, then the doors go back to how they were", () =
   assert.ok(f.run(20, () => f.crew.lockdown.sealed));
   f.run(1);
   for (const d of f.doors.leaves) {
-    if (["Cockpit", "Greenhouse"].includes(d.name)) assert.equal(d.mode, "Auto");
+    if (d.name === "Cockpit") assert.equal(d.mode, "Auto");
     else assert.ok(d.mode === "Manual" && !d.manualOpen && !d.open, d.name);
   }
   f.clear();
@@ -164,7 +164,7 @@ test("Skitters locked out give up on the hull, and back off, which ends the sieg
   f.crew.lockdown.seal();
   f.attack();
   assert.ok(f.run(12, () => a.climbing));
-  assert.ok(f.run(60, () => !a.aboard));
+  assert.ok(f.run(100, () => !a.aboard));
   assert.ok(f.run(8, () => Math.abs(a.x) > 11), "far enough for the guns to bear");
   assert.ok(!f.crew.holds.length);
   // Nothing draws it back to a quiet, parked ship. Leave out passing strangers.

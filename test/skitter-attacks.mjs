@@ -8,9 +8,18 @@ import {Crew} from "../src/crew.ts";
 import {Pack} from "../src/dogs.ts";
 import {Struggle, requiredPresses} from "../src/struggle.ts";
 import {roadHeight} from "../src/exterior.ts";
+import {elevation} from "../src/model.ts";
 import {Structure, homeship} from "../src/ship.ts";
 
 const structure = new Structure(homeship());
+
+// Crawling has some chance in it. Give each test the same luck every time.
+const random = Math.random;
+test.beforeEach(() => {
+  let seed = 7;
+  Math.random = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
+});
+test.after(() => { Math.random = random; });
 
 function fixture(pose, player, road = false) {
   const doors = new CabDoors(structure), grip = new Struggle();
@@ -42,13 +51,15 @@ for (const [name, pose, player, onRoad] of [
   ["the road", road(12, 0), {deck: -2, x: 13.8, z: 0}, true],
 ]) test("a Skitter leaps from " + name, () => {
   const f = fixture(pose, player, onRoad);
-  let leapt = false, high = -Infinity;
+  let leapt = false;
   assert.ok(f.run(3, () => {
     leapt ||= !!f.a.pounce;
-    if (f.a.pounce?.elapsed > .4) high = Math.max(high, f.a.y);
   }));
-  assert.ok(leapt && high > f.a.y + .3, "it leaves the ground");
-  assert.ok(f.a.deck === player.deck && Math.hypot(f.a.x - player.x, f.a.z - player.z) < .1);
+  const height = f.a.y - elevation(player.deck);
+  assert.ok(leapt && height > .5 && height < 1.5, "it catches hold at the face, not the feet: " + height);
+  assert.ok(f.a.deck === player.deck && Math.hypot(f.a.x - player.x, f.a.z - player.z) < .55);
+  // The view of the grab carries on from there.
+  assert.deepEqual(f.grip.from, {x: f.a.x, y: f.a.y, z: f.a.z});
 });
 
 test("stepping aside during the leap makes it miss", () => {
@@ -86,7 +97,6 @@ test("an open door is a way through, and walls and shut doors are not", () => {
 
 for (const from of [1.5, 3.5]) test("on the hull it takes the nearest open door, whichever way round - " + from, () => {
   const f = fixture(hull(4.72, from), {deck: 0, x: 0, z: 1, guarded: true});
-  f.a.search = {index: 0, direction: from < 2.5 ? 1 : -1, entering: false};
   f.doors.setAuto(false);
   for (const name of ["Starboard mid", "Starboard aft"]) f.door(name).press();
   f.doors.step({deck: -2, x: 0, z: -13}, 0, 0, 1);
@@ -99,14 +109,11 @@ for (const from of [1.5, 3.5]) test("on the hull it takes the nearest open door,
 });
 
 test("it walks up to an automatic door, which opens, and only then goes in", () => {
-  const f = fixture(hull(4.72, 1.5), {deck: 0, x: 0, z: 1, guarded: true});
-  // Nothing about the shut door behind it says that it would open.
-  f.a.search = {index: 0, direction: 1, entering: false};
-  const mid = f.door("Starboard mid"), aft = f.door("Starboard aft");
+  const f = fixture(hull(4.72, 2.4), {deck: 0, x: 0, z: 5, guarded: true}), aft = f.door("Starboard aft");
   let opened;
   assert.ok(f.run(8, () => {
-    assert.equal(mid.open, 0);
     if (!opened && aft.open) opened = f.a.z;
+    assert.ok(!f.a.search?.entering || aft.open);
     return !f.a.climbing;
   }));
   assert.ok(opened > 4.2 && f.a.z === 5, String(opened));
@@ -115,7 +122,6 @@ test("it walks up to an automatic door, which opens, and only then goes in", () 
 test("it passes a locked door, and takes one the crew locked while a press holds it open", () => {
   for (const pressed of [false, true]) {
     const f = fixture(hull(4.72, -2), {deck: 0, x: 0, z: 1, guarded: true});
-    f.a.search = {index: 0, direction: 1, entering: false};
     f.doors.setAuto(false);
     const mid = f.door("Starboard mid");
     mid.secured = "Auto";
@@ -124,7 +130,7 @@ test("it passes a locked door, and takes one the crew locked while a press holds
       return !f.a.climbing;
     });
     assert.equal(!!entered, pressed);
-    if (!pressed) assert.ok(f.a.z > 1);
+    if (!pressed) assert.ok(f.a.search.checked.has("Starboard mid"));
   }
 });
 

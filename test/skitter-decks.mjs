@@ -13,6 +13,14 @@ import { nearestTarget } from "../src/autoAim.ts";
 
 const structure = new Structure(homeship());
 
+// Crawling has some chance in it. Give each test the same luck every time.
+const random = Math.random;
+test.beforeEach(() => {
+  let seed = 7;
+  Math.random = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
+});
+test.after(() => { Math.random = random; });
+
 function hunt(start={deck:0,x:0,z:0}) {
   const enemies = horde(new Scene(), structure,[{x:0,z:0,count:1,heading:0,skitter:true}]);
   const a = enemies.voices[0];
@@ -28,8 +36,9 @@ function hunt(start={deck:0,x:0,z:0}) {
       if (player.guarded && !a.transit.length && a.deck===player.deck && a.x===player.x && a.z===player.z) return;
       if (a.attacking) {
         assert.equal(a.deck,player.deck);
-        // Either dropped from overhead or landed a leap.
-        assert.ok(Math.abs(a.y-(a.grounded ? elevation(a.deck) : underside(a.deck,a.x)))<1e-6);
+        // Either dropped from overhead or caught them in mid-leap, face high.
+        if (a.grounded) assert.ok(a.y>=elevation(a.deck) && a.y<elevation(a.deck)+1.5);
+        else assert.ok(Math.abs(a.y-underside(a.deck,a.x))<1e-6);
         assert.ok(Math.hypot(a.x-player.x,a.z-player.z)<.81);
         return;
       }
@@ -98,9 +107,9 @@ test("Engineering uses the exterior grille and respects its closed door",()=>{
   door.setMode("Manual");
   let reached=false;
   follow({deck:-1,x:0,z:-8},a=>{
-    if (a.z< -9.6 && Math.abs(a.x)<.1 && !reached) {
+    if (a.z< -9.6 && Math.abs(a.x)<.1 && a.y<0 && !reached) {
       assert.equal(door.open,0);
-      assert.equal(a.deck,0);
+      assert.ok(a.climbing);
       reached=true;
       door.setMode("Auto");
     }

@@ -888,7 +888,7 @@ function step(dt: number) {
   stats.snowPhysicsMs+=trackMs;
   const {surface,gust} = weather.local;
   const wind = {east:surface.east*gust,forward:surface.forward*gust};
-  const indoorDeck = player.deck>=-1 && player.deck<=2 && Number.isInteger(player.deck);
+  const aboard = player.deck>=-1 && Number.isInteger(player.deck);
   const motion = roadMotion(previousRoad,journey,beatty);
   if(motion){
     motion.elements[12]*=travelScale;
@@ -916,7 +916,7 @@ function step(dt: number) {
     !guns.active && !cabUI.seated && !document.querySelector("dialog[open]");
   const quarry = {...player,guarded:!catchable || struggle.active || struggle.cooldown>0};
   zombies.setFigureScale(walkingLook() ? eyeScale : 1);
-  zombies.step(dt, cabTravel, journey.stairLift === 0 && journey.speed === 0,tracks,weather.snow,stats, player.deck === -2 ? quarry : undefined, journey.speed, indoorDeck ? quarry : undefined, walker.doors, {
+  zombies.step(dt, cabTravel, journey.stairLift === 0 && journey.speed === 0,tracks,weather.snow,stats, player.deck === -2 ? quarry : undefined, journey.speed, aboard ? quarry : undefined, walker.doors, {
     ...vortex, cars, gust: wind,
     impact(x) {
       const pan = T.MathUtils.clamp(x/6,-1,1);
@@ -1341,7 +1341,7 @@ function render() {
       obj.updateMatrixWorld(true);
     }
   }
-  drawGrab(renderer,camera.aspect,reducedMotion.matches);
+  drawGrab(renderer,camera.aspect,reducedMotion.matches,camera);
   const patio = d === 0 && z <= -7.5 && x >= 0.5 && x < 4.5;
   const inCab = d === 0 && z <= -7.5 && x >= -3.5 && x < 0.5;
   mixer?.radio(radio.reception,radio.sound,{

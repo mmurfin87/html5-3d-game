@@ -3,7 +3,7 @@ import type { Defense } from "./dogs.ts";
 import type { CabDoors } from "./doors.ts";
 import { elevation } from "./model.ts";
 import type { Position } from "./ship.ts";
-import { crawlTilt, underside } from "./skitter.ts";
+import { crawlPose, underside } from "./skitter.ts";
 import { exposed } from "./exposure.ts";
 import { throwOff } from "./struggle.ts";
 
@@ -55,11 +55,10 @@ export class Hold<V extends Position = Position> {
     attacker.prey = victim;
     const { x, y, z, skitter } = attacker;
     // Spring from whichever surface it clings to: floor, wall or ceiling.
-    const crawl = new Matrix4().makeRotationY(attacker.yaw)
-      .multiply(crawlTilt(attacker.surface, x, attacker.wallTurn));
-    this.normal = new Vector3(0, 1, 0).transformDirection(crawl);
-    this.start = new Quaternion().setFromRotationMatrix(crawl).multiply(astride);
-    if (skitter) Object.assign(attacker, { deck: victim.deck, aboard: true, climbing: false, search: undefined });
+    const crawl = crawlPose(attacker);
+    this.normal = new Vector3(0, 1, 0).applyQuaternion(crawl);
+    this.start = crawl.multiply(astride);
+    if (skitter) Object.assign(attacker, { deck: victim.deck, aboard: true, climbing: false, search: undefined, pose: undefined });
     const dx = victim.x - x, dz = victim.z - z;
     if (Math.hypot(dx, dz) > 0.05) attacker.yaw = Math.atan2(dx, dz);
     // Skitters take people from behind. Zombies meet them face to face.

@@ -177,7 +177,7 @@ for (const side of [-1, 1]) test("Skitter climbs side " + side + ", lurks overhe
   let wall = false;
   for (let i=0; i<900 && !above(); i++) {
     tick();
-    if (a.surface === Math.PI/2 && a.y <= .72) {
+    if (a.surface === Math.PI/2 && a.y <= .72 && !a.search) {
       wall = true;
       assert.ok(a.centers[0].x*side > (a.y < -.27 ? 5.55 : 4.72));
       assert.ok(a.centers[1].y > a.centers[0].y);

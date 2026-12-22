@@ -6,7 +6,7 @@ import { elevation, personHeight } from "./model.ts";
 import { tile, type Structure, type Layout, type Position } from "./ship.ts";
 import { vulnerable } from "./struggle.ts";
 import type { Clasp } from "./holds.ts";
-import { climb, roofSlope, canPounce, crawlTilt, type Leap, type Pounce, type DeckTarget, type WallPoint, type Search } from "./skitter.ts";
+import { climb, roofSlope, canPounce, crawlPose, type Leap, type Pounce, type DeckTarget, type WallPoint, type Search } from "./skitter.ts";
 import { exposed, windStep, windThreshold } from "./exposure.ts";
 import { wind, touchdown, projectile, obstacle, type Flight, type Storm } from "./tornadoPhysics.ts";
 import type { CabDoors } from "./doors.ts";
@@ -65,6 +65,7 @@ function spawn(i: number, group: Encounter, plan: Layout) {
     tuck: 0,
     leap: undefined as Leap | undefined,
     pounce: undefined as Pounce | undefined,
+    pose: undefined as T.Quaternion | undefined,
     stuck: new Map<string, number>(),
     knock: 0,
     hop: 0,
@@ -260,11 +261,12 @@ export function horde(
 
   function drawSkitter(a: Zombie, scroll: number) {
     if (a.clasp) return drawClasp(a,a.clasp);
-    const frame = new T.Matrix4().makeRotationY(a.yaw);
-    const angle = a.surface * (1-a.fall);
-    if (a.flight) frame.multiply(new T.Matrix4().makeRotationX(a.flight.age*4));
     const fold = a.tuck * (1-a.fall);
-    frame.multiply(crawlTilt(angle,a.x,a.wallTurn));
+    const pose = crawlPose({...a,surface:a.surface*(1-a.fall)});
+    if (a.pose) pose.slerp(new T.Quaternion().setFromAxisAngle(new vector(0,1,0),a.yaw),a.fall);
+    const frame = new T.Matrix4().makeRotationFromQuaternion(pose);
+    if (a.flight) frame.premultiply(new T.Matrix4().makeRotationAxis(
+      new vector(Math.cos(a.yaw),0,-Math.sin(a.yaw)),a.flight.age*4));
     frame.scale(skitterScale);
     if (a.deck===2 && a.surface===Math.PI && !a.fall)
       frame.premultiply(new T.Matrix4().makeRotationZ(-Math.sign(a.x)*Math.atan(roofSlope)));
@@ -640,7 +642,7 @@ export function horde(
     function drawVisible(a: Zombie) {
       const count = boxes.count;
       draw(a, scroll);
-      if (a.skitter && a.aboard && !a.search && a.deck>visibleDeck) boxes.count = count;
+      if (a.skitter && a.aboard && a.deck>visibleDeck) boxes.count = count;
       for (let index=count; index<boxes.count; index++) owners[index]=a;
     }
     timer -= dt;
@@ -667,7 +669,7 @@ export function horde(
           a.aboard = false;
           a.search = undefined;
           a.stun = 0;
-          a.leap = a.pounce = undefined;
+          a.leap = a.pounce = a.pose = undefined;
           a.stuck.clear();
           a.knock = 0;
           a.hop = 0;

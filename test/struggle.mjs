@@ -63,6 +63,14 @@ import { Structure, homeship } from "../src/ship.ts";
 
 const structure = new Structure(homeship());
 
+// Crawling has some chance in it. Give each test the same luck every time.
+const random = Math.random;
+test.beforeEach(() => {
+  let seed = 7;
+  Math.random = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
+});
+test.after(() => { Math.random = random; });
+
 function patrol(side){
   const doors = new CabDoors(structure);
   const enemies = horde(new Scene(), structure,[{x:6*side,z:-5,count:1,heading:0,skitter:true}]);
@@ -85,10 +93,10 @@ for (const side of [1,-1])
     if (side<0) mid.press();
     else mid.setMode("Auto");
     let entered = false;
-    for(let i=0;i<1500 && !a.attacking;i++){
+    for(let i=0;i<6000 && !a.attacking;i++){
       tick();
       assert.equal(fore?.open,side<0 ? 0 : undefined);
-      if (a.aboard && Math.abs(a.x)<4.5 && !entered) {
+      if (a.search?.entering && Math.abs(a.x)<4.5 && !entered) {
         assert.equal(a.z,0);
         assert.equal(mid.open,1);
         entered = true;
@@ -101,17 +109,16 @@ for (const side of [1,-1])
 test("a sealed vehicle keeps the Skitter outside until it revisits a reopened door",()=>{
   const {doors,a,tick} = patrol(1);
   doors.setAuto(false);
-  let crossedRear = false, crossedCab = false;
-  for(let i=0;i<3600 && !crossedCab;i++){
+  const tried = new Set();
+  for(let i=0;i<1200;i++){
     tick();
-    if (a.z>7.5 && a.x<0) crossedRear=true;
-    if (crossedRear && a.z< -9.5) crossedCab=true;
+    for (const name of a.search?.checked ?? []) tried.add(name);
     assert.ok(!a.aboard || a.climbing);
     assert.ok(!a.attacking);
   }
-  assert.ok(crossedCab);
+  assert.ok(tried.size>=2,[...tried].join());
   doors.leaves.find(d=>d.name==="Starboard mid").setMode("Auto");
-  for(let i=0;i<1600 && !a.attacking;i++) tick();
+  for(let i=0;i<8000 && !a.attacking;i++) tick();
   assert.ok(a.attacking);
 });
 
@@ -121,7 +128,7 @@ test("a port cab entry leads across the seat to the cockpit doorway",()=>{
   for(const d of doors.leaves)
     if (d.name==="Port" || d.name==="Cockpit") d.setMode("Auto");
   let enteredCab = false;
-  for(let i=0;i<3800 && !a.attacking;i++){
+  for(let i=0;i<9000 && !a.attacking;i++){
     tick();
     if (a.aboard && !a.climbing && a.z===-8) enteredCab=true;
   }
@@ -136,7 +143,7 @@ test("a Skitter cut off by the cockpit bulkhead goes outside and enters the cab"
   Object.assign(player,{x:-1,z:-8});
   tick();
   let outside = false;
-  for(let i=0;i<3600;i++){
+  for(let i=0;i<7000;i++){
     tick();
     if(a.climbing && a.z<-7.5) outside=true;
     if(a.attacking) break;

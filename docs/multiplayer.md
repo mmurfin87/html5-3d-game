@@ -29,7 +29,7 @@ This page maps where the code assumes one player or one vehicle, then lists the 
 | `route.ts` · `roads`, `grades`, `nearby`, `installed`, `loadedCenter`, `planRoute` | One loaded map window per process. | On streamed maps, `driveStep` holds any vehicle more than 2.5 tiles from the single center. |
 | `obstacles.ts` · `configure` | Obstacles store the dimensions of the vehicle being tested, chosen by type. | Pass the vehicle's own dimensions to each query instead. |
 | `region.ts`, `elevationTiles.ts` | The map comes from the page URL. Streamed maps use relative `fetch` paths. | Node always gets `highway`. The server needs explicit configuration and a file loader. |
-| `snow.ts`, `walkSnow.ts`, `walls.ts`, `doors.ts`, `mounts.ts`, `exterior.ts`, `skitter.ts`, the front and rear stairs in `ship.ts` | Surfaces, walls, doors, guns, wheels, outside stairs and the path skitters climb are fixed homeship tables. | Fine for several homeships. New vehicle types need their own, in the vehicle definition. |
+| `snow.ts`, `walkSnow.ts`, `walls.ts`, `doors.ts`, `mounts.ts`, `exterior.ts`, the front and rear stairs in `ship.ts` | Surfaces, walls, doors, guns, wheels and outside stairs are fixed homeship tables. `skitter.ts` boards at the homeship's wheels. | Fine for several homeships. New vehicle types need their own, in the vehicle definition. |
 
 ## One-player assumptions
 
@@ -78,12 +78,12 @@ A definition is plain data that the server can load without a browser:
 
 - dimensions, wheels and how it drives, including any trailer
 - decks and which cells can be built on
-- doors, outer walls, outside stairs, snow surfaces and the skitters' climbing path
+- doors, outer walls, outside stairs and snow surfaces
 - stations, gun mounts, cameras and power devices
 
 There are four to start: the standard homeship, the homeship built from scratch, the camper van and the semi. `Structure` finds its definition from `layout.vehicle` and `layout.levels`, so saves keep their format. Systems then ask what the vehicle has instead of which type it is. The browser matches each definition to a 3D model separately. A custom vehicle is a new definition plus its model.
 
-Interior tiles, stairs, collision, animal and zombie routes, pens and beds already come from the layout.
+Interior tiles, stairs, collision, animal and zombie routes, pens and beds already come from the layout. So does the hull that skitters climb: `hull.ts` builds it from the cells that face open air. It still reads door positions, turrets, solar wings and the bounds in `exposure.ts` from the homeship tables, and should take them from the definition.
 
 Do not add new `isVan()`, `isSemi()` or `factoryBody()` checks. Each change below removes the ones it touches.
 
@@ -100,7 +100,7 @@ Each change keeps single-player behavior and passes `npm test` and `npm run buil
 3. Move the clock from `Journey` to `World`.
 4. Move snow from `Weather` to `Vehicle`.
 5. Put dimensions and wheels in the definitions, and pass them into obstacle queries.
-6. Move the rest into the definitions: guns, cameras, power devices, stations, outer walls, outside stairs, snow surfaces, climbing path and driving. Then delete `isVan()`, `isSemi()` and `factoryBody()`.
+6. Move the rest into the definitions: guns, cameras, power devices, stations, outer walls, outside stairs, snow surfaces, the hull's fittings and driving. Then delete `isVan()`, `isSemi()` and `factoryBody()`.
 
 ### B. Players become a list
 
