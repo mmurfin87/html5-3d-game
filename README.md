@@ -278,12 +278,6 @@ No crew member dies. At zero health someone is knocked out and boarders lose int
 
 Press **P** or tap **Crew** to see what everyone is doing, their health, skills, friendships and decision scores. **Fire at will / Holding fire** controls whether they shoot. Gunfire draws more zombies and scares the pets. Stand near someone and press **E** or tap **Talk**. Saves keep the crew. Older saves gain all four automatically.
 
-### Highlights
-
-When boarders attack the crew or animals, a camera films it for you. Press **P** for the crew panel and tap **Highlights** to watch the clips. The game pauses while the list is open. Each clip is up to 14 seconds long and starts just before a Skitter leaps. The camera follows one struggle to its end, picks an open spot side-on to the attack and cuts away only for something bigger. Three or more Skitters closing in get a view of the whole ship.
-
-A small **● Highlight** label shows while recording. The last ten clips stay in memory until you close the page, and the least important go first. Use **Download** to keep one. Clips are silent, 640 × 360, and MP4 or WebM depending on your browser. The camper van and semi have no highlights. Filming draws the scene a second time, so clear **Record highlights** if the game slows down during attacks.
-
 ### Homeship cats
 
 Miso, a friendly ginger tabby, starts in the Habitat. Soot, an independent charcoal cat, starts in the Greenhouse. Both roam, seek cozy naps, watch the flock from outside the pen and learn from their encounters with you, each other and the dogs. Cats retreat from nearby boarders. They meow on arrival when called and purr when petted.

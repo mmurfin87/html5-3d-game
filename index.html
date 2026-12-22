@@ -723,23 +723,6 @@
       #crewInspector #crewTabs button {padding:4px 6px;display:grid;line-height:1.2;overflow:hidden}
       #crewTabs button[aria-pressed=true] {border-color:#ffcb68;color:#ffcb68}
       #crewTabs small {font:400 11px system-ui;color:#accac9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      #clipLight:not([hidden]) {position:fixed;z-index:9;left:50%;transform:translateX(-50%);top:max(8px,env(safe-area-inset-top));
-        padding:3px 10px;border-radius:10px;background:#0c202acc;color:#ff8f7d;font:600 12px system-ui;pointer-events:none}
-      #highlights {width:min(680px,calc(100vw - 24px));max-height:92dvh;overflow:auto;padding:14px;box-sizing:border-box;
-        background:#0c202a;color:#fdf4dc;border:1px solid #527273;border-radius:16px;font:14px/1.45 system-ui}
-      #highlights::backdrop {background:#000a}
-      #highlights form, #clipActions {display:flex;align-items:center;justify-content:space-between;gap:10px}
-      #highlights form strong {font-size:19px}
-      #highlights button, #highlights a {position:static;min-height:44px;padding:6px 12px;box-sizing:border-box;background:#193943;color:#fdf4dc;
-        border:1px solid #456168;border-radius:10px;font:600 13px/30px system-ui;box-shadow:none;text-decoration:none}
-      #highlights form button {width:44px;border:0;background:transparent;font-size:23px}
-      #highlights video {width:100%;aspect-ratio:16/9;margin:8px 0;background:#000;border-radius:10px;display:block}
-      #highlights video[hidden] {display:none}
-      #clipList {display:grid;gap:6px;margin:8px 0;max-height:26dvh;overflow:auto}
-      #highlights #clipList button {text-align:left}
-      #highlights #clipList button[aria-pressed=true] {border-color:#ffcb68;color:#ffcb68}
-      #highlights label {display:flex;align-items:center;gap:8px;min-height:44px}
-      #clipNote {margin:4px 0 0;color:#accac9;font-size:12px}
       #crewActions #holdFire[aria-pressed=true] {background:#983b20}
       #petActions #petDog {background:#97ead3;color:#102d30}
       #petActions kbd {padding-right:5px;opacity:.75}
@@ -1092,10 +1075,9 @@
         <details><summary>Recent events</summary><div id="crewEvents"></div></details>
         <details><summary>Decision scores</summary><div id="crewScores"></div></details>
       </div>
-      <div id="crewActions"><button id="holdFire" aria-pressed="false"></button><button id="clipOpen"></button></div>
+      <div id="crewActions"><button id="holdFire" aria-pressed="false"></button></div>
     </div>
     <div id="crewNotice" role="status" hidden></div>
-    <div id="clipLight" aria-hidden="true" hidden>● Highlight</div>
     <div id="animalFight" role="status" hidden></div>
     <div id="petNotice" role="status" hidden></div>
     <dialog aria-labelledby="panel-title">
@@ -1277,17 +1259,6 @@
         <button type="button" id="selector" autofocus aria-label="Next camera" title="Tap, drag, scroll or use arrow keys"></button>
         <button>Close</button>
       </form>
-    </dialog>
-    <dialog id="highlights" aria-label="Highlights">
-      <form method="dialog"><strong>Highlights</strong><button aria-label="Close highlights">×</button></form>
-      <video id="clipVideo" controls playsinline muted hidden></video>
-      <p id="clipEmpty">No clips yet. Attacks on the crew and animals are filmed automatically.</p>
-      <div id="clipList"></div>
-      <div id="clipActions">
-        <label><input type="checkbox" id="clipToggle" checked> Record highlights</label>
-        <a id="clipSave" hidden>Download</a>
-      </div>
-      <p id="clipNote">The last ten clips stay here until you close the page. Download any you want to keep.</p>
     </dialog>
   </body>
 </html>

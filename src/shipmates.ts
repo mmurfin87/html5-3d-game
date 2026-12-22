@@ -10,7 +10,6 @@ import type { Hold } from "./holds.ts";
 import { fillRows, meter, pct } from "./inspector.ts";
 import { nearbySofa } from "./lounge.ts";
 import { elevation, outfit, person } from "./model.ts";
-import type { Moment } from "./highlights.ts";
 import type { mounts } from "./mounts.ts";
 import type { AnimalTarget } from "./petting.ts";
 import type { Journey } from "./power.ts";
@@ -59,7 +58,6 @@ export function shipmates(
   flock: ReturnType<typeof coop>,
   guns: ReturnType<typeof mounts>,
   journey: Journey,
-  film: (m: Moment) => void = () => {},
 ) {
   const crew = new Crew(pack);
   const hunt = new Hunt(() => [...pack.prey, ...flock.prey]);
@@ -93,37 +91,19 @@ export function shipmates(
     return m.deck === walker.p.deck && Math.hypot(walker.p.x - m.x, walker.p.z - m.z) < 9;
   };
   crew.bitten = (i) => { if (near(i)) mixer?.bite(); };
-  crew.moment = (title, rank, i) => {
-    const m = crew.members[i];
-    film({ title, rank, key: m.name, at: () => m, attacker: crew.held(i)?.attacker });
-  };
-  // Animals can be taken away mid-meal, so remember where they were.
-  const follow = (title: string, rank: Moment["rank"], a: Animal) => {
-    let last = { x: a.x, z: a.z, deck: a.deck };
-    film({ title, rank, key: a.name, attacker: hunt.holds.find((h) => h.victim === a)?.attacker, at: () => Number.isInteger(a.deck) ? last = { x: a.x, z: a.z, deck: a.deck } : last });
-  };
-  crew.lockdown.onAlarm = () => {
-    if (crew.lockdown.swarm) film({ title: "Skitters attack the ship", rank: 1, key: "ship" });
-    tell(crew.lockdown.swarm ? "Skitters! All hands to the doors and guns!" : "Skitter closing in! Shut the doors!");
-  };
+  crew.lockdown.onAlarm = () => tell(crew.lockdown.swarm ? "Skitters! All hands to the doors and guns!" : "Skitter closing in! Shut the doors!");
   crew.lockdown.onClear = () => tell("All clear. Doors back to normal");
   const heard = new WeakSet<object>();
   const close = (a: Animal) => a.deck === walker.p.deck && Math.hypot(walker.p.x - a.x, walker.p.z - a.z) < 9;
-  hunt.onSeize = (a, by) => {
-    tell("A " + by + " has " + a.name + "!");
-    follow("A " + by + " has " + a.name + "!", 2, a);
-  };
+  hunt.onSeize = (a, by) => tell("A " + by + " has " + a.name + "!");
   hunt.onBite = (a) => { if (close(a)) mixer?.bite(); };
   hunt.onFree = (a, by, helper) => {
-    const title = helper ? (helper === "Player" ? "You" : helper) + " saved " + a.name : a.name + " got away from the " + by;
-    tell(title);
-    follow(title, 2, a);
+    tell(helper ? (helper === "Player" ? "You" : helper) + " saved " + a.name : a.name + " got away from the " + by);
     const k = crew.members.findIndex((m) => m.name === helper);
     if (k >= 0) crew.experience(k, a.name, "Rescued", 0.12);
   };
   hunt.onKill = (a, by) => {
     tell(a.name + " was killed by a " + by, 8);
-    follow(a.name + " was killed by a " + by, 3, a);
     crew.members.forEach((m, i) => {
       const love = m.bonds[a.name]?.affection ?? 0.4;
       m.fear = Math.min(1, m.fear + 0.4 * love);
