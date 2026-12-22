@@ -16,8 +16,10 @@ import type { mounts } from "./mounts.ts";
 import type { AnimalTarget } from "./petting.ts";
 import { record } from "./experiences.ts";
 import type { Journey } from "./power.ts";
-import type { Struggle } from "./struggle.ts";
-import { decks, type Walker } from "./ship.ts";
+import { article, type Struggle } from "./struggle.ts";
+import type { Eagle, Quarry } from "./birds.ts";
+import type { Snatch } from "./snatch.ts";
+import { decks, type Position, type Walker } from "./ship.ts";
 import { exposed } from "./exposure.ts";
 import { captionOnly } from "./crewLines.ts";
 import { Voices } from "./voices.ts";
@@ -148,7 +150,7 @@ export function shipmates(
     const heaped = defense.voices.find((a) => a.under && !a.delay && a.y > roadHeight + 0.9);
     if (heaped && crew.time > heapSeen + 20) tell("Zombies are piling up at the " + (Math.abs(heaped.x) > 5 ? (heaped.x < 0 ? "port" : "starboard") + " catwalk!" : heaped.z < 0 ? "front steps!" : "motor catwalk!"));
     if (heaped) heapSeen = crew.time;
-    const { lockdown } = crew, struggling = crew.holds.length > 0 || hunt.holds.length > 0;
+    const { lockdown } = crew, struggling = crew.holds.length > 0 || hunt.holds.length > 0 || crew.snatches.length > 0 || hunt.snatches.length > 0;
     // The doors reopen once nothing is outside, but it is not over with one still loose aboard.
     if (siege.over && !struggling && !defense.voices.some((a) => a.aboard && !a.delay)) {
       siege.over = false;
@@ -173,7 +175,7 @@ export function shipmates(
   };
   const heard = new WeakSet<object>();
   const close = (a: Animal) => a.deck === walker.p.deck && Math.hypot(walker.p.x - a.x, walker.p.z - a.z) < 9;
-  hunt.onSeize = (a, by) => tell("A " + by + " has " + a.name + "!");
+  hunt.onSeize = (a, by) => tell((by === "eagle" ? "An " : "A ") + by + " has " + a.name + "!");
   hunt.onBite = (a) => { if (close(a)) mixer?.bite(); };
   hunt.onFree = (a, by, helper) => {
     tell(helper ? (helper === "Player" ? "You" : helper) + " saved " + a.name : a.name + " got away from the " + by);
@@ -185,6 +187,8 @@ export function shipmates(
     if (helper === "Player") for (const m of crew.members)
       record(m.journal, { time: crew.time, actor: m.name, kind: "Saw you save", other: "You saved " + a.name, at: m.anchor, changes: {} });
   };
+  hunt.onTaken = (a) => tell("An eagle carried " + a.name + " off!", 8);
+  hunt.onHome = (a) => tell(a.name + " is back aboard");
   hunt.onKill = (a, by) => {
     tell(a.name + " was killed by a " + by, 8);
     // Only those who saw it know. With no witness, the nearest person finds out first.
@@ -215,7 +219,8 @@ export function shipmates(
   const clock = (h: number) => String(h).padStart(2, "0") + ":00";
   function activity(i: number) {
     const t = crew.tasks[i], hold = crew.held(i);
-    if (hold) return "In a " + (hold.attacker.skitter ? "skitter" : "zombie") + "’s grip!";
+    if (hold?.kind === "eagle" && !hold.latched) return hold.phase === "gone" ? "Carried off by an eagle" : "Being carried off!";
+    if (hold) return "In " + article(hold.kind) + "’s grip!";
     if (crew.members[i].down) return "Knocked out";
     if (!t.job) return "Thinking it over";
     if (t.arrived || ["Shelter", "Defend"].includes(t.job.kind)) return t.job.label;
@@ -225,7 +230,7 @@ export function shipmates(
     for (const { name, button, status } of tabs) {
       const i = crew.members.findIndex((m) => m.name === name);
       button.setAttribute("aria-pressed", String(name === selected));
-      text(status, i < 0 ? "No bunk" : crew.held(i) ? "Grabbed!" : crew.members[i].down ? "Down" : crew.members[i].health < hurt ? "Injured" : crew.tasks[i].job?.kind === "Gun" ? "On a gun" : crew.asleep(i) ? "Asleep"
+      text(status, i < 0 ? "No bunk" : crew.snatched(i)?.phase === "gone" ? "Taken" : crew.held(i) ? "Grabbed!" : crew.members[i].down ? "Down" : crew.members[i].health < hurt ? "Injured" : crew.tasks[i].job?.kind === "Gun" ? "On a gun" : crew.asleep(i) ? "Asleep"
         : crew.tasks[i].job?.critical ? "Responding" : onShift(roster.findIndex((r) => r.name === name), journey.hour) ? "On shift" : "Off shift");
     }
     hold.setAttribute("aria-pressed", String(crew.holdFire));
@@ -300,12 +305,12 @@ export function shipmates(
     if (hold) {
       hold.scale = scale;
       hold.stance(actor);
-      const skitter = hold.attacker.skitter;
+      const above = hold.kind !== "zombie";
       // Look up and freeze, then claw at the jaws and stamp for balance.
       for (const l of limbs) {
-        if (!hold.latched) { raise(l, 0.5); continue; }
+        if (!hold.latched && hold.kind !== "eagle") { raise(l, 0.5); continue; }
         stepLeg(l, l.s * 0.38 * Math.sin(time * 9));
-        raise(l, (skitter ? 2.65 : 1.5) + 0.28 * Math.sin(time * 15 + l.s * 1.3), skitter ? 0.02 : 0.05);
+        raise(l, (above ? 2.65 : 1.5) + 0.28 * Math.sin(time * 15 + l.s * 1.3), above ? 0.02 : 0.05);
       }
       return;
     }
@@ -405,14 +410,19 @@ export function shipmates(
   return {
     crew,
     get prey() { return [...crew.prey, ...hunt.prey]; },
+    // Everyone an eagle could swoop on, out in the open.
+    get quarries(): Quarry[] {
+      const spot = (kind: Quarry["kind"]) => (p: Position): Quarry => ({ victim: p, kind, feet: new T.Vector3(p.x, elevation(p.deck), p.z) });
+      return [...crew.prey.filter(exposed).map(spot("person")), ...hunt.prey.filter(exposed).map(spot("animal"))];
+    },
     // Before the pack, flock or crew are rebuilt underneath a struggle.
     release() { hunt.clear(); crew.lockdown.reset(); voices.reset(); before.clear(); siege.over = false; },
-    step(dt: number, defense: Defense, snow: Deposit[], sky: Sky, gust: number, firstPerson: boolean) {
+    step(dt: number, defense: Defense, snow: Deposit[], sky: Sky, gust: number, firstPerson: boolean, eagles: readonly Eagle[] = []) {
       eyes = firstPerson;
-      hunt.step(dt, walker.doors, defense);
+      hunt.step(dt, walker.doors, defense, eagles);
       crew.step(dt, {
         player: walker.p.deck >= -1 ? walker.snowPosition : undefined,
-        hour: journey.hour, jobs: () => providers.flatMap((p) => p()), defense, snow, sky, gust,
+        hour: journey.hour, jobs: () => providers.flatMap((p) => p()), defense, snow, sky, gust, eagles,
       });
       outside = { snow, sky, gust };
       besieged(defense);
@@ -443,23 +453,23 @@ export function shipmates(
     },
     // Urgent targets only: someone nearby who needs pulling free.
     targets(urgent = false): AnimalTarget[] {
-      if (crew.holds.length || hunt.holds.length) {
-        const pull = (h: Hold) => {
+      if (crew.holds.length || hunt.holds.length || crew.snatches.length || hunt.snatches.length) {
+        const pull = (h: Hold | Snatch) => {
           h.loosen(0.2, "Player");
           mixer?.hit(170, 0.14, 0.12);
           mixer?.hit(900, 0.12, 0.09, true);
         };
-        const pets = hunt.holds.filter((h) => h.latched && !h.meal && h.victim.deck === walker.p.deck &&
+        const pets = [...hunt.holds, ...hunt.snatches].filter((h) => h.latched && !h.meal && h.victim.deck === walker.p.deck &&
           Math.hypot(walker.p.x - h.victim.x, walker.p.z - h.victim.z) < 1.8 &&
           !walker.doors.blocksSkitter(walker.p, h.victim, 0.15, walker.p.deck))
           .map((h) => ({
             name: h.victim.name, body: root, distance: 0,
-            prompt: "Pull the " + (h.attacker.skitter ? "skitter" : "zombie") + " off " + h.victim.name + " · " + pct(h.grip),
+            prompt: "Pull the " + h.kind + " off " + h.victim.name + " · " + pct(h.grip),
             pet: () => pull(h),
           }));
         const rescues = crew.members.flatMap((m, i) => crew.canRescue(walker.p, i) ? [{
           name: m.name, body: models.get(m.name)!.actor, distance: 0,
-          prompt: "Pull the " + (crew.held(i)!.attacker.skitter ? "skitter" : "zombie") + " off " + m.name + " · " + pct(crew.held(i)!.grip),
+          prompt: "Pull the " + crew.held(i)!.kind + " off " + m.name + " · " + pct(crew.held(i)!.grip),
           pet: () => {
             crew.rescue(walker.p, i);
             mixer?.hit(170, 0.14, 0.12);
@@ -490,7 +500,8 @@ export function shipmates(
       for (const [name, { actor, blanket, ball }] of models) {
         const i = crew.members.findIndex((m) => m.name === name);
         const height = i < 0 ? 0 : crew.height(i);
-        const shown = i >= 0 && (height < 0 || !!levels[Math.min(3, Math.floor(height))]?.visible);
+        const snatch = i < 0 ? undefined : crew.snatched(i);
+        const shown = snatch && !snatch.latched ? snatch.phase !== "gone" : i >= 0 && (height < 0 || !!levels[Math.min(3, Math.floor(height))]?.visible);
         // Never fill the view from inside someone standing on the same cell.
         actor.visible = shown && !(eyes && Math.hypot(camera.position.x - actor.position.x, camera.position.z - actor.position.z) < 0.4 &&
           Math.abs(camera.position.y - actor.position.y) < 1.6);

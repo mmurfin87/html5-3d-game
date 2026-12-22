@@ -64,6 +64,17 @@ function sweep(b:{p:T.Vector3;v:T.Vector3;flight?:Flight},core:ReturnType<typeof
 const standoff = {radius:48,height:27}, overhead = {radius:18,height:23};
 const rallyRange = 14, summonDelay = 4, joinDelay = 2, scare = 3.5;
 
+// Anyone out in the open. Eagles leave the guarded alone, but Crows do not.
+export type Quarry = { victim: object; kind: "player"|"person"|"animal"; feet: T.Vector3; guarded?: boolean };
+const swoop = 40.8, nestDelay = 25;
+// The eagle's own height above its victim's feet, and seconds before it can lift them.
+const clutch = {
+  player: { height: 2.35, lift: Infinity }, // Too heavy to carry off.
+  person: { height: 2.35, lift: 3.5 },
+  animal: { height: 1.8, lift: 1 },
+};
+const reachFor = (q:Quarry) => q.feet.clone().add(new V(0,clutch[q.kind].height,0));
+
 export class Eagle {
   flight?:Flight;
   grounded=false;
@@ -75,7 +86,7 @@ export class Eagle {
   v = new V();
   goal = new V();
   escape = new V();
-  phase: "standoff"|"circle"|"lineup"|"dive"|"climb"|"down" = "standoff";
+  phase: "standoff"|"circle"|"lineup"|"dive"|"grip"|"carry"|"nest"|"climb"|"down" = "standoff";
   time = 0;
   // Seconds spent at a safe distance since last under fire.
   calm = 0;
@@ -88,6 +99,9 @@ export class Eagle {
   private bearing = 0;
   private patience = 3;
   private fled = false;
+  // Who it is after, and then who it has in its talons.
+  private target?:object;
+  catch?:Quarry;
 
   constructor(index=0,count=1) {
     this.angle = -.6+index*Math.min(.3,2*Math.PI/count);
@@ -108,11 +122,23 @@ export class Eagle {
   // Any fire, even a near miss, drives the eagle back to a safe distance.
   flee() {
     this.calm=0;
-    if (!this.hp || this.phase==="standoff") return;
+    // It takes more than a near miss to make it give up a catch.
+    if (!this.hp || this.phase==="standoff" || this.catch || this.phase==="nest") return;
     this.fled=true;
     if (this.phase==="climb") return;
     // Clear the hull before turning away.
     this.change(this.p.y<12 ? "climb" : "standoff");
+  }
+
+  get liftDelay() { return clutch[this.catch?.kind ?? "player"].lift; }
+  get clutching() { return this.hp>0 && this.phase==="grip"; }
+  // Shaken off, or hurt enough to drop what it holds.
+  letGo() {
+    if (!this.catch) return;
+    this.catch=undefined;
+    if (!this.hp || this.phase==="nest") return;
+    this.fled=true;
+    this.change("climb");
   }
 
   private change(phase:Eagle["phase"]) {
@@ -146,9 +172,12 @@ export class Eagle {
     if (!this.hp) return false;
     this.hp = Math.max(0,this.hp-amount);
     if (this.hp) {
-      this.flee();
+      // One already on its way up holds on until it is shot down.
+      if (this.phase==="grip") this.letGo();
+      else this.flee();
       return false;
     }
+    this.catch=undefined;
     this.flight=undefined;
     this.phase = "down";
     // Start the spiral along the last flight heading, even after a steep dive.
@@ -158,7 +187,7 @@ export class Eagle {
     return true;
   }
 
-  step(dt:number, feet?:T.Vector3) {
+  step(dt:number, prey:readonly Quarry[]=[]) {
     this.time += dt;
     if (this.phase==="down") {
       if (!this.grounded) {
@@ -180,6 +209,32 @@ export class Eagle {
       }
       return;
     }
+    if (this.phase==="grip") {
+      // The goal is where it holds them, which stays put until it lifts.
+      this.p.lerp(this.goal,1-Math.exp(-14*dt));
+      if (this.time<this.liftDelay) return;
+      this.p.copy(this.goal);
+      this.change("carry");
+      this.escape.set(this.p.x,0,this.p.z*.62);
+      if (this.escape.lengthSq()<1) this.escape.set(1,0,0);
+      this.escape.setLength(20);
+      this.v.setLength(.1);
+    }
+    if (this.phase==="carry") {
+      // Labor straight up, clear of the rails, then away.
+      const away=this.escape.clone().multiplyScalar(T.MathUtils.smoothstep(this.time,.5,2.5)).setY(5);
+      this.v.lerp(away,1-Math.exp(-3*dt));
+      this.p.addScaledVector(this.v,dt);
+      if (Math.hypot(this.p.x,this.p.z)<90) return;
+      this.change("nest");
+    }
+    if (this.phase==="nest") {
+      // Far out of sight and range.
+      this.p.set(0,-1000,0);
+      if (this.time<nestDelay) return;
+      this.catch=undefined;
+      this.p.x=1000; // Return the way it would after being outpaced.
+    }
     // Re-enter ahead of a vehicle that has outpaced the bird.
     if (Math.hypot(this.p.x,this.p.z)>100) {
       this.p.set(22+12*this.lane,standoff.height,-60);
@@ -189,7 +244,11 @@ export class Eagle {
       this.time=0;
     }
     this.crows=this.crows.filter(c=>!c.gone);
-    const aim = feet?.clone().add(new V(0,2.05,0));
+    const open = prey.filter(q=>!q.guarded);
+    if (this.phase==="circle") this.target = open.length ? open.reduce((a,b)=>
+      b.feet.distanceToSquared(this.p)<a.feet.distanceToSquared(this.p) ? b : a).victim : undefined;
+    const quarry = open.find(q=>q.victim===this.target);
+    const aim = quarry && reachFor(quarry);
     if (!aim && (this.phase==="lineup" || this.phase==="dive")) this.change("climb");
     if (this.phase==="standoff") {
       this.angle += dt*10.6/standoff.radius;
@@ -234,6 +293,8 @@ export class Eagle {
         // The hull is in the way, so come straight in.
         this.bearing=0;
       }
+      // Give up on anyone the hull keeps covering.
+      if (this.phase==="lineup" && this.time>10) this.change("climb");
     }
     if (this.phase==="climb") {
       this.goal.copy(this.p).addScaledVector(this.escape,Math.max(0,1-this.time*.65));
@@ -242,15 +303,22 @@ export class Eagle {
     }
     const diving = this.phase==="dive";
     const retreating = this.fled || (this.phase==="standoff" && !this.calm);
-    const speed = diving ? 20.4 : retreating ? 18 : 13.2;
+    const speed = diving ? swoop : retreating ? 18 : 13.2;
     const distance = this.p.distanceTo(this.goal);
     const desired = new V().subVectors(this.goal,this.p).setLength(speed);
     if (diving || this.phase==="climb") this.v.copy(desired);
     else this.v.lerp(desired,1-Math.exp(-5*dt));
     this.p.addScaledVector(this.v,Math.min(dt,distance/speed));
     if (diving && distance<=speed*dt) {
+      if (quarry && aim && this.p.distanceTo(aim)<1.25 && clearFlight(this.p,aim)) {
+        this.catch=quarry;
+        this.change("grip");
+        this.goal.copy(aim);
+        this.v.setY(0);
+        if (this.v.lengthSq()<.01) this.v.set(0,0,1);
+        return "latch";
+      }
       this.change("climb");
-      if (aim && this.p.distanceTo(aim)<1.25 && clearFlight(this.p,aim)) return "scratch";
     }
   }
 }
@@ -280,6 +348,7 @@ export class Eagles {
   setEnabled(enabled:boolean) {
     if (enabled===this.enabled) return;
     this.enabled=enabled;
+    for (const e of this.members) e.catch=undefined;
     this.members.length=this.remains.length=0;
     this.spawn();
   }
@@ -298,12 +367,15 @@ export class Eagles {
       if (along>0 && point.distanceTo(e.p)<margin && clearFlight(segment.start,point)) e.flee();
     }
   }
-  step(dt:number, feet?:T.Vector3, core?:ReturnType<typeof touchdown>) {
+  step(dt:number, prey:readonly Quarry[]=[], core?:ReturnType<typeof touchdown>) {
     const events = new Set<string>();
     for (const eagle of this.members) {
       const swept=eagle.hp && sweep(eagle,core,dt);
       if (swept==="landed") eagle.damage(eagle.hp);
-      const event=swept ? undefined : eagle.step(dt,feet);
+      if (swept) eagle.letGo();
+      // One victim has room for one pair of talons.
+      const event=swept ? undefined : eagle.step(dt,prey.filter(q=>
+        !this.members.some(e=>e!==eagle && e.catch?.victim===q.victim)));
       if (event) events.add(event);
     }
     this.members=this.members.filter(e=>{
@@ -323,7 +395,7 @@ export class Eagles {
       a.p.add(offset);
       b.p.sub(offset);
     }
-    return events.has("scratch") ? "scratch" : events.has("call") ? "call" : undefined;
+    return events.has("latch") ? "latch" : events.has("call") ? "call" : undefined;
   }
 }
 
@@ -372,7 +444,7 @@ export function birds(scene:T.Scene, setting?:GroupSetting) {
       }
       part(0xb22218,side*.098,.11,.34,.05,.064,.14);
       part(0xffbb22,side*.117,.113,.37,.03,.032,.054);
-      const reach=dead ? .02 : eagle.phase==="dive" ? .19 : .05+.14*Math.max(0,1-eagle.time*4)*Number(eagle.phase==="climb");
+      const reach=dead ? .02 : ["dive","grip","carry"].includes(eagle.phase) ? .19 : .05+.14*Math.max(0,1-eagle.time*4)*Number(eagle.phase==="climb");
       part(0xbd7627,side*.09,-.1-reach/2,.04,.063,reach+.06,.08);
       for (let j=-1;j<=1;j++) {
         const toe=side*.09+j*.045;
@@ -421,13 +493,14 @@ export function birds(scene:T.Scene, setting?:GroupSetting) {
     }
     return peck;
   }
-  function step(dt:number,feet?:T.Vector3,motion?:T.Matrix4,storm?:Pick<Storm,"distance"|"funnel">) {
+  function step(dt:number,prey:readonly Quarry[]=[],motion?:T.Matrix4,storm?:Pick<Storm,"distance"|"funnel">) {
     t+=dt;
     goal.set(18*Math.cos(t*.32),11+2*Math.sin(t*.6),17*Math.sin(t*.42));
     if (motion) {
       const rotation=new T.Matrix3().setFromMatrix4(motion);
       const yaw=Math.atan2(motion.elements[8],motion.elements[0]);
-      for (const b of [...eagles.members,...wild,...eagles.members.flatMap(e=>e.crows)]) {
+      // One with a catch keeps pace with the truck, or the hull would run into it.
+      for (const b of [...eagles.members.filter(e=>!e.catch),...wild,...eagles.members.flatMap(e=>e.crows)]) {
         if (b.flight) {
           b.flight.velocity.applyMatrix3(rotation);
           b.flight.angle-=yaw;
@@ -439,10 +512,10 @@ export function birds(scene:T.Scene, setting?:GroupSetting) {
         body.p.applyMatrix4(motion);
         body.heading.applyMatrix3(rotation);
       }
-      for (const eagle of eagles.members) if (eagle.phase==="dive") eagle.goal.applyMatrix4(motion);
+      // A dive keeps its aim on the deck, which moves with the truck.
     }
     const core=touchdown(storm);
-    const event=eagles.step(dt,feet,core);
+    const event=eagles.step(dt,prey,core);
     const calm=wild.filter(b=>{
       if (!b.gone) {
         if (sweep(b,core,dt)==="landed") b.gone=40;
@@ -469,13 +542,16 @@ export function birds(scene:T.Scene, setting?:GroupSetting) {
     }
     mesh.count=0;
     let peck=fly(calm,dt,goal);
-    const hunted=feet?.clone().add(new V(0,1.42,0));
     for (const eagle of eagles.members) {
       for (const c of eagle.crows) if (sweep(c,core,dt)==="landed") c.gone=40;
       if (eagle.hp) {
-        const target=eagle.sent && !eagle.flight ? hunted : undefined;
+        // Crows mob the player if they can, or else whoever is nearest.
+        const mobbed=eagle.sent && !eagle.flight && eagle.phase!=="nest" ? prey.find(q=>q.kind==="player") ?? prey.reduce<Quarry|undefined>((a,b)=>
+          a && a.feet.distanceToSquared(eagle.p)<=b.feet.distanceToSquared(eagle.p) ? a : b,undefined) : undefined;
+        const target=mobbed?.feet.clone().add(new V(0,mobbed.kind==="animal" ? .5 : 1.42,0));
         for (const c of eagle.crows) c.phase=target ? "attack" : "escort";
-        peck=fly(eagle.crows.filter(c=>!c.gone),dt,target ?? eagle.p,target,15) || peck;
+        const struck=fly(eagle.crows.filter(c=>!c.gone),dt,target ?? eagle.p,target,15);
+        peck||=struck && mobbed?.kind==="player";
       } else {
         // Without their eagle the Crows scatter and are gone.
         for (const c of eagle.crows) {
@@ -487,8 +563,9 @@ export function birds(scene:T.Scene, setting?:GroupSetting) {
     }
     for (const body of visible) draw(body.p,body.heading,0,fallen,true);
     for (const eagle of eagles.members) {
-      eagle.wings+=dt*(eagle.phase==="climb" ? 9 : eagle.phase==="dive" ? 1.6 : 5);
-      if (eagle.p.y>-5) draw(eagle.p,eagle.v,eagle.wings,eagle,!eagle.hp,!eagle.hp && !eagle.grounded);
+      eagle.wings+=dt*(["climb","carry"].includes(eagle.phase) ? 9 : eagle.phase==="grip" ? 13 : eagle.phase==="dive" ? 1.6 : 5);
+      // The one on the player's own head has a close-up of its own.
+      if (eagle.p.y>-5 && !(eagle.clutching && eagle.catch?.kind==="player")) draw(eagle.p,eagle.v,eagle.wings,eagle,!eagle.hp,!eagle.hp && !eagle.grounded);
     }
     mesh.instanceMatrix.needsUpdate=true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate=true;

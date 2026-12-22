@@ -16,6 +16,10 @@ type Predator = {
   aboard: boolean; climbing: boolean; missing: number; size: number; face: number; maul: number;
   club?: unknown; fetch?: unknown; carrier?: unknown;
 };
+// An eagle is not one of the horde, and simply lets go.
+type Raptor = { readonly clutching: boolean; readonly p: { x: number; y: number; z: number }; letGo(): void };
+export const captor = (a: { skitter: boolean } | Raptor) => "letGo" in a ? "eagle" : a.skitter ? "skitter" : "zombie";
+export const article = (name: string) => (/^[aeiou]/.test(name) ? "an " : "a ") + name;
 // A zombie with its hands full swings what it is holding, and one with no limbs cannot hang on.
 export const canGrip = (a: Pick<Predator, "skitter" | "missing" | "club" | "fetch" | "carrier">) =>
   a.skitter || (!a.club && !a.fetch && !a.carrier && gaitOf(a.missing) !== "stump");
@@ -42,7 +46,7 @@ export function throwOff(a: Predator) {
 }
 
 export class Struggle {
-  attacker?: Predator;
+  attacker?: Predator | Raptor;
   elapsed = 0;
   remaining = escapeWindow;
   presses = 0;
@@ -78,6 +82,19 @@ export class Struggle {
     this.push();
   }
 
+  private begin(a: Predator | Raptor, from: { x: number; y: number; z: number }) {
+    this.attacker = a;
+    this.from = { x: from.x, y: from.y, z: from.z };
+    this.helper = undefined;
+    this.elapsed = this.pried = this.presses = this.retries = this.recoil = this.impact = 0;
+    this.remaining = escapeWindow;
+  }
+  // An eagle has landed on the player. Something else may have got there first.
+  seize(a: Raptor) {
+    if (this.attacker || this.cooldown) a.letGo();
+    else this.begin(a, a.p);
+  }
+
   // Skitters have already leapt. A zombie has to be close enough to lay hands on them.
   private caught(a: Predator, player?: Position, doors?: CabDoors) {
     if (!a.attacking || a.prey || a.grabbed || a.delay || a.stun || !canGrip(a)) return false;
@@ -95,18 +112,14 @@ export class Struggle {
       if (!available || this.cooldown) return;
       const a = crowd.find(a => this.caught(a, player, doors));
       if (!a) return;
-      this.attacker = a;
       a.grabbed = true;
-      this.from = { x: a.x, y: a.y + (a.skitter ? 0 : 1.6 * a.size), z: a.z };
-      this.helper = undefined;
-      this.elapsed = this.pried = this.presses = this.retries = this.recoil = this.impact = 0;
-      this.remaining = escapeWindow;
+      this.begin(a, { x: a.x, y: a.y + (a.skitter ? 0 : 1.6 * a.size), z: a.z });
     }
-    const a = this.attacker;
+    const a = this.attacker!, gone = "letGo" in a ? !a.clutching : a.delay;
     this.elapsed += dt;
     if (this.recoil) this.recoil = Math.max(0,this.recoil-dt);
-    if (a.delay || !available || (this.effort === requiredPresses && !this.recoil)) {
-      throwOff(a);
+    if (gone || !available || (this.effort === requiredPresses && !this.recoil)) {
+      if ("letGo" in a) a.letGo(); else throwOff(a);
       this.attacker = undefined;
       this.cooldown = 4;
       return;

@@ -66,6 +66,7 @@ export class Hold<V extends Position = Position> {
     this.wounds = this.injuries;
     this.pose();
   }
+  get kind(): "skitter" | "zombie" { return this.attacker.skitter ? "skitter" : "zombie"; }
   private get injuries() {
     let n = Number(this.attacker.wounded);
     for (let bits = this.attacker.missing; bits; bits &= bits - 1) n++;

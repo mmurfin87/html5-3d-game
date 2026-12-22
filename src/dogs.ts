@@ -22,6 +22,8 @@ import { distance, flat, key, nearest, floor } from "./dogRoutes.ts";
 import type { horde } from "./horde.ts";
 import type { Animal } from "./hunt.ts";
 import type { Hold } from "./holds.ts";
+import type { Snatch } from "./snatch.ts";
+import { exposed } from "./exposure.ts";
 import { vulnerable } from "./struggle.ts";
 type Horde = ReturnType<typeof horde>;
 export type Defense = Pick<Horde, "voices" | "bite" | "gnaw"> & Partial<Pick<Horde, "blows">>;
@@ -197,7 +199,7 @@ function task() {
     facing: 0,
     goal: null as Position | null,
     waypoint: null as Position | null,
-    held: undefined as Hold<Animal> | undefined,
+    held: undefined as Hold<Animal> | Snatch<Animal> | undefined,
     shot: null as Position | null,
     signal: "" as Sound | "",
     quiet: { Thunder: 0, Gunfire: 0, Call: 0 },
@@ -362,6 +364,12 @@ export class Pack {
       freed: (helper) => {
         pack.tasks[i].held = undefined;
         if (helper) pack.experience(i, helper, "Rescued by", 0.3, 0.5);
+      },
+      taken: () => {
+        const { spots } = pack.map, inside = spots.filter((p) => !exposed(p)), choices = inside.length ? inside : spots;
+        const at = cat ? nearest(choices, i === 3 ? { deck: 1, x: -3, z: 5 } : { deck: 2, x: 3, z: 5 }) : choices[i % choices.length];
+        Object.assign(pack.dogs[i], { x: at.x, z: at.z, deck: at.deck, anchor: key(at), transit: "" });
+        pack.tasks[i].waypoint = null;
       },
       killed: () => {
         const d = pack.dogs[i];

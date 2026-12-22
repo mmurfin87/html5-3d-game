@@ -7,7 +7,7 @@ import type { Position } from "./ship.ts";
 
 type Leaf = CabDoors["leaves"][number];
 type Raider = Defense["voices"][number];
-type Grip = { attacker: Raider; victim: Position & { name: string }; meal?: number };
+type Grip = { attacker: object; victim: Position & { name: string }; meal?: number };
 // How badly it turned out, and what that costs in trust and in affection.
 const costs = { close: [0.2, 0.04], boarded: [0.4, 0.08], hurt: [0.6, 0.12] } as const;
 export type Outcome = keyof typeof costs;
@@ -56,7 +56,7 @@ export class Breaches {
       if (ajar) for (const a of inside) if (!b.aboard.has(a)) b.entered.add(a);
       for (const g of grips) {
         if (g.victim.name === b.victim) b.died ||= !!g.meal;
-        else if (g.victim.name !== b.who && b.entered.has(g.attacker)) b.hurt = true;
+        else if (g.victim.name !== b.who && b.entered.has(g.attacker as Raider)) b.hurt = true;
       }
       const loose = inside.some((a) => b.entered.has(a));
       if (crew.time - b.since < patience && (ajar || loose || grips.some((g) => g.victim.name === b.victim))) return true;

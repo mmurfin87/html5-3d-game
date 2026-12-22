@@ -8,6 +8,7 @@ import { refugeSeconds } from "./refuges.ts";
 import { pillowAt } from "./lounge.ts";
 import * as T from "three";
 import { elevation, Parts } from "./model.ts";
+import { article } from "./struggle.ts";
 import { mixer } from "./audio.ts";
 import { isCat, Pack, type Defense } from "./dogs.ts";
 import type { Deposit } from "./snow.ts";
@@ -340,7 +341,7 @@ export function companions(
       Attack: "Defending against a zombie",
     }[t.action];
     field("Activity").textContent =
-      d.dead ? "Killed by a boarder" : t.held ? "Caught by a " + (t.held.attacker.skitter ? "skitter" : "zombie") + "!"
+      d.dead ? "Killed by a boarder" : t.held ? t.held.kind === "eagle" && !t.held.latched ? "Carried off by an eagle" : "Caught by " + article(t.held.kind) + "!"
         : pack.time < t.displayUntil
         ? t.display
         : pack.time-t.shakeStart<shakeSeconds ? "Shaking off "+(t.shakeSnow>t.shakeWater?"snow":"water")
@@ -651,7 +652,11 @@ export function companions(
         const dog = pack.dogs[i];
         body.visible = !!dog && (!dog.dead || !!pack.tasks[i].held);
         if (body.visible) {
-          const height = pack.height(i);
+          const { held } = pack.tasks[i], height = pack.height(i);
+          if (held?.kind === "eagle" && !held.latched) {
+            body.visible = held.phase !== "gone";
+            return;
+          }
           body.visible = height < 0 || levels[Math.floor(height)].visible;
         }
       });

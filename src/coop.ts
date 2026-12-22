@@ -25,6 +25,7 @@ import {
 } from "./chickens.ts";
 import { pens } from "./pen.ts";
 import type { Hold } from "./holds.ts";
+import type { Snatch } from "./snatch.ts";
 import type { Animal } from "./hunt.ts";
 import { decks } from "./ship.ts";
 import { mixer } from "./audio.ts";
@@ -148,13 +149,14 @@ export function coop(vehicle: T.Group, structure: Structure, activity?:(title:st
   }
   const reactions=names.map(()=>weatherState());
   // Birds face along X, and beat their wings in vain until there is nothing left.
-  function flap(hold: Hold<Animal>, body: T.Group, size: number) {
+  function flap(hold: Hold<Animal> | Snatch<Animal>, body: T.Group, size: number) {
     hold.brace(body);
     body.position.y -= root.position.y;
     body.rotateY(-Math.PI / 2);
     if (!hold.meal) body.rotation.x += 0.3 * Math.sin(hold.elapsed * 34);
     body.scale.setScalar(size * hold.remains);
   }
+  const gone = (hold?: Hold<Animal> | Snatch<Animal>) => hold?.kind === "eagle" && hold.phase === "gone";
   function current(id:number){
     const r=reactions[id].reaction;
     return r && flock.elapsed-r.start<reactionSeconds?r:undefined;
@@ -172,7 +174,7 @@ export function coop(vehicle: T.Group, structure: Structure, activity?:(title:st
   }
   position();
   // The rooster is bird -1 here, as he is for petting.
-  const held = new Map<number, Hold<Animal>>();
+  const held = new Map<number, Hold<Animal> | Snatch<Animal>>();
   function quarry(id: number): Animal {
     const self = () => id < 0 ? flock.rooster : flock.birds[id];
     const at = () => id < 0 ? rooster.body.position : flock.birds[id];
@@ -197,7 +199,7 @@ export function coop(vehicle: T.Group, structure: Structure, activity?:(title:st
       freed() { held.delete(id); },
       killed() {
         if (id < 0) flock.rooster.dead = true;
-        else loseBird(flock, id, held.get(id)?.attacker.skitter ? "Skitter" : "Zombie");
+        else loseBird(flock, id, held.get(id)?.kind === "skitter" ? "Skitter" : "Zombie");
         describe();
       },
       finished() { held.delete(id); },
@@ -410,7 +412,7 @@ export function coop(vehicle: T.Group, structure: Structure, activity?:(title:st
           : 0.1 * Math.sin(flock.elapsed * 1.5);
       bob(-1, rooster.head);
       const first = run.cells[0], lost = held.get(-1);
-      rooster.body.visible = !flock.rooster.dead || !!lost;
+      rooster.body.visible = (!flock.rooster.dead || !!lost) && !gone(lost);
       rooster.body.position.set(first.x + 0.18, 0.6, first.z - 0.47);
       rooster.body.rotation.set(0, Math.PI, 0);
       rooster.body.scale.setScalar(1.12);
@@ -419,7 +421,7 @@ export function coop(vehicle: T.Group, structure: Structure, activity?:(title:st
       models.forEach(({ body, head }, i) => {
         const b = flock.birds[i];
         const caught = held.get(i);
-        body.visible = !!b && (!b.dead || !!caught);
+        body.visible = !!b && (!b.dead || !!caught) && !gone(caught);
         if (!body.visible) return;
         const target = run.waypoint(b, b.goal);
         const dx = target.x - b.x,

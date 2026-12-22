@@ -13,7 +13,9 @@ import { nearbySofa } from "./lounge.ts";
 import { keepSleeping, restScore } from "./rest.ts";
 import { tile, type Position } from "./ship.ts";
 import { footing, snowPace, type Deposit } from "./snow.ts";
-import { vulnerable, type Struggle } from "./struggle.ts";
+import { article, captor, vulnerable, type Struggle } from "./struggle.ts";
+import type { Eagle } from "./birds.ts";
+import { Snatch } from "./snatch.ts";
 import { beside, depart, flightHeight, settleTraveler, travel, type FloorMap } from "./travel.ts";
 
 // Below this someone is in no state to work, and heads for their bunk.
@@ -77,7 +79,8 @@ export type Job = {
   end?: (i: number, done: boolean) => void;
 };
 type Boarder = Defense["voices"][number];
-type Grip = Pick<Hold<Position & { name: string }>, "attacker" | "victim" | "latched"> & { meal?: number; loosen: (amount: number, helper: string) => void };
+type Captor = Boarder | Eagle;
+type Grip = Pick<Hold<Position & { name: string }>, "victim" | "latched"> & { attacker: Captor } & { meal?: number; loosen: (amount: number, helper: string) => void };
 type Bond = { trust: number; affection: number; nextVisit: number };
 
 function create(i: number, p: Position) {
@@ -143,6 +146,7 @@ export type World = {
   hour: number;
   jobs: () => Job[];
   defense?: Defense;
+  eagles?: readonly Eagle[];
   snow?: Deposit[];
   sky?: Sky;
   gust?: number;
@@ -173,14 +177,16 @@ export class Crew {
   // Skitters let go of someone for a moment before trying again.
   private spared = new Map<string, number>();
   holds: Hold<Member>[] = [];
+  // Those in an eagle's talons, or already carried off.
+  snatches: Snatch<Member>[] = [];
   // Animals in trouble are worth helping too.
   hunt?: Hunt;
   // And so is the player, when something has them by the face.
   struggle?: Struggle;
   private player?: Position;
   private get grips(): Grip[] {
-    const { struggle: s, player } = this, attacker = s?.attacker as Boarder | undefined;
-    return [...this.holds, ...(this.hunt?.holds ?? []), ...(s && attacker && player ? [{
+    const { struggle: s, player } = this, attacker = s?.attacker as Captor | undefined;
+    return [...this.holds, ...(this.hunt?.holds ?? []), ...[...this.snatches, ...(this.hunt?.snatches ?? [])].filter((h) => h.latched), ...(s && attacker && player ? [{
       attacker, victim: { x: player.x, z: player.z, deck: player.deck, name: "Player" },
       latched: s.drop === 1, loosen: (_: number, helper: string) => s.pry(helper),
     }] : [])];
@@ -198,7 +204,9 @@ export class Crew {
 
   reset(save?: ReturnType<Crew["save"]>, hour = 14) {
     this.holds.forEach((h) => h.release());
+    this.snatches.forEach((h) => h.release());
     this.holds = [];
+    this.snatches = [];
     this.spared.clear();
     this.lockdown.reset();
     this.breaches.reset();
@@ -271,7 +279,8 @@ export class Crew {
     const t = this.tasks[i];
     return t.job?.kind === "Sleep" && t.arrived > 0;
   }
-  held(i: number) { return this.holds.find((h) => h.victim === this.members[i]); }
+  snatched(i: number) { return this.snatches.find((h) => h.victim === this.members[i]); }
+  held(i: number) { return this.holds.find((h) => h.victim === this.members[i]) ?? this.snatched(i); }
   // Incapable of doing anything until someone helps or they come round.
   helpless(i: number) { return !!this.held(i) || this.members[i].down > 0; }
   // Boarders go for whoever is on their feet and not already in another's grip.
@@ -483,22 +492,64 @@ export class Crew {
     this.practice(a.skills[topic] < b.skills[topic] ? i : j, topic, 0.01);
   }
 
+  // Stop whatever they were doing. They are going nowhere.
+  private pin(i: number) {
+    this.finish(i, false);
+    Object.assign(this.tasks[i], { goal: null, moving: false, paused: 0 });
+    this.members[i].fear = Math.max(this.members[i].fear, 0.8);
+  }
+  // Eagles that have hold of someone try to carry them off.
+  private raid(dt: number, eagles: readonly Eagle[]) {
+    for (const e of eagles) {
+      if (!e.clutching || e.catch!.kind !== "person" || this.snatches.some((h) => h.attacker === e && h.phase !== "gone")) continue;
+      const i = this.members.findIndex((m) => m === e.catch!.victim), m = this.members[i];
+      if (!m || !this.prey.includes(m)) { e.letGo(); continue; }
+      this.pin(i);
+      this.snatches.push(new Snatch(e, m, (0.15 + 0.5 * this.profile(i).confidence) * (0.5 + 0.5 * m.energy) * m.health));
+      this.notice?.("An eagle has " + m.name + "!", i);
+      // Imogen's other line is about the ceiling.
+      this.cue?.(i, m.name === "Imogen" ? "seized" : "pounced");
+    }
+    this.snatches = this.snatches.filter((h) => {
+      const m = h.victim, i = this.members.indexOf(m), t = this.tasks[i], turn = h.step(dt);
+      if (!turn) return true;
+      if (turn === "taken") {
+        // They are missed for a while, then turn up in their own bunk.
+        const { entry } = this.bed(i)!;
+        Object.assign(m, { x: entry.x, z: entry.z, deck: entry.deck, anchor: key(entry), transit: "" });
+        t.waypoint = null;
+        this.notice?.("An eagle carried " + m.name + " off!", i);
+        record(m.journal, { time: this.time, actor: m.name, kind: "Carried off", other: "Carried off by an eagle", at: m.anchor, changes: {} });
+        return true;
+      }
+      if (turn === "home") {
+        t.job = this.sleepJob(i, true);
+        t.goal = this.bed(i)!.entry;
+        t.arrived = 0.25;
+        t.age = t.stuck = 0;
+        this.notice?.(m.name + " is back in their bunk", i);
+        return false;
+      }
+      this.spared.set(m.name, this.time + 5);
+      if (turn === "fell") {
+        m.health = Math.max(0.1, m.health - 0.2);
+        this.knockOut(i, "eagle");
+      } else this.escape(i, "eagle", h.helper);
+      return false;
+    });
+  }
   // Let boarders seize people, then play out each struggle.
   private freed: [number, string, string[]][] = [];
   private grapple(dt: number, w: World) {
     const voices = w.defense?.voices ?? [];
+    this.raid(dt, w.eagles ?? []);
     for (const a of voices) {
       if (!a.prey || !a.attacking) continue;
       const i = this.members.findIndex((m) => m === a.prey);
       const m = this.members[i];
       if (!m || !this.prey.includes(m) || !seizable(a, m, this.pack.doors)) continue;
-      this.finish(i, false);
-      const t = this.tasks[i];
-      t.goal = null;
-      t.moving = false;
-      t.paused = 0;
+      this.pin(i);
       this.holds.push(new Hold(a, m));
-      m.fear = Math.max(m.fear, 0.8);
       this.notice?.("A " + (a.skitter ? "skitter" : "zombie") + " has " + m.name + "!", i);
       this.cue?.(i, a.skitter ? "pounced" : "seized");
     }
@@ -532,29 +583,33 @@ export class Crew {
         this.knockOut(i, kind);
         return false;
       }
-      const k = this.members.findIndex((o) => o.name === h.helper);
-      if (h.helper) {
-        this.experience(i, h.helper, "Rescued by", 0.25);
-        if (k >= 0) this.experience(k, m.name, "Rescued", 0.12);
-      } else record(m.journal, { time: this.time, actor: m.name, kind: "Escaped", other: "Escaped a " + kind, at: m.anchor, changes: {} });
-      const hero = h.helper === "Player" ? "You" : h.helper;
-      this.notice?.(hero ? hero + " got the " + kind + " off " + m.name : m.name + " is free of the " + kind, i);
-      const facts = (m.facts ??= {});
-      if (h.helper) facts["saved:" + m.name + ":" + h.helper] = this.time;
-      // Getting loose teaches the knack of it.
-      if (a.skitter) facts.tip ??= this.time;
-      const saves = m.journal.counts[m.name + " / Rescued by / Player"] ?? 0;
-      this.freed.push([i, h.helper === "Player" ? "freedByYou" : h.helper ? "freedBy:" + h.helper : "escaped", saves > 2 ? ["again"] : []]);
+      this.escape(i, kind, h.helper);
       return false;
     });
     // Speak once the grip is really gone.
     for (const c of this.freed.splice(0)) this.cue?.(...c);
   }
+  private escape(i: number, kind: string, helper?: string) {
+    const m = this.members[i];
+    const k = this.members.findIndex((o) => o.name === helper);
+    if (helper) {
+      this.experience(i, helper, "Rescued by", 0.25);
+      if (k >= 0) this.experience(k, m.name, "Rescued", 0.12);
+    } else record(m.journal, { time: this.time, actor: m.name, kind: "Escaped", other: "Escaped " + article(kind), at: m.anchor, changes: {} });
+    const hero = helper === "Player" ? "You" : helper;
+    this.notice?.(hero ? hero + " got the " + kind + " off " + m.name : m.name + " is free of the " + kind, i);
+    const facts = (m.facts ??= {});
+    if (helper) facts["saved:" + m.name + ":" + helper] = this.time;
+    // Getting loose teaches the knack of it.
+    if (kind === "skitter") facts.tip ??= this.time;
+    const saves = m.journal.counts[m.name + " / Rescued by / Player"] ?? 0;
+    this.freed.push([i, helper === "Player" ? "freedByYou" : helper ? "freedBy:" + helper : "escaped", saves > 2 ? ["again"] : []]);
+  }
   private knockOut(i: number, kind: string) {
     const m = this.members[i];
     m.down = 14;
     this.notice?.(m.name + " is down!", i);
-    record(m.journal, { time: this.time, actor: m.name, kind: "Knocked out", other: "By a " + kind, at: m.anchor, changes: {} });
+    record(m.journal, { time: this.time, actor: m.name, kind: "Knocked out", other: "By " + article(kind), at: m.anchor, changes: {} });
   }
   // Someone has just hauled an attacker off the player.
   private grabber = "";
@@ -563,7 +618,7 @@ export class Crew {
     const { struggle: s } = this;
     if (s?.active) {
       this.hero = s.helper ?? "";
-      this.grabber = s.attacker!.skitter ? "skitter" : "zombie";
+      this.grabber = captor(s.attacker!);
     }
     else if (this.hero) {
       const i = this.members.findIndex((m) => m.name === this.hero);
@@ -636,14 +691,14 @@ export class Crew {
     const k = this.pack.dogs.findIndex((d) => d.name === name);
     return k < 0 ? "hen" : isCat(k) ? "cat" : "dog";
   }
-  private fight(i: number, enemy: Defense["voices"][number], w: World): Job {
-    const m = this.members[i], hold = this.grips.find((h) => h.attacker === enemy);
+  private fight(i: number, enemy: Captor, w: World): Job {
+    const m = this.members[i], hold = this.grips.find((h) => h.attacker === enemy), eagle = "letGo" in enemy;
     if (!this.boarders.has(enemy)) this.boarders.set(enemy, this.boarderCount++);
-    const target: Position = hold?.victim ?? enemy, reach = hold ? 1.5 : 1.05;
+    const target = (hold?.victim ?? enemy) as Position, reach = hold ? 1.5 : 1.05;
     return {
       id: "boarder:" + this.boarders.get(enemy), kind: "Defend", critical: true,
       cue: !hold ? "fight" : hold.victim.name === "Player" ? "rescue:You" : this.members.includes(hold.victim as Member) ? "rescue:" + hold.victim.name : "petGrabbed:" + this.species(hold.victim.name),
-      label: hold ? "Pulling a " + (enemy.skitter ? "skitter" : "zombie") + " off " + (hold.victim.name === "Player" ? "you" : hold.victim.name) : "Fighting off a boarder",
+      label: hold ? "Pulling " + article(captor(enemy)) + " off " + (hold.victim.name === "Player" ? "you" : hold.victim.name) : "Fighting off a boarder",
       near: { x: target.x, z: target.z, deck: target.deck }, reach: hold ? reach : 0.95, face: target, beside: !!hold,
       urgency: hold ? 2.6 : 3, seconds: Infinity,
       work: () => {
@@ -652,7 +707,8 @@ export class Crew {
         this.strikes[i] = this.time;
         // Small animals have seconds to live, so go for the grip rather than the fight.
         const pet = hold && hold.victim.name !== "Player" && !this.members.includes(hold.victim as Member);
-        hold?.loosen(pet ? 0.3 : 0.06, m.name);
+        hold?.loosen(pet || eagle ? 0.3 : 0.06, m.name);
+        if (eagle) return;
         w.defense!.bite(enemy, "CREW", m);
         return enemy.delay > 0;
       },
@@ -816,7 +872,8 @@ export class Crew {
       t.arrived += dt * (job.kind === "Sleep" ? 1 : 0.5 + 0.5 * m.health);
       if (job.work?.(i, dt) || t.arrived >= job.seconds) this.finish(i, true);
     });
-    this.pack.people = this.members;
+    // Nobody notices someone who is not aboard.
+    this.pack.people = this.snatches.length ? this.members.filter((_, i) => this.snatched(i)?.phase !== "gone") : this.members;
   }
 
   private sample(w: World) {

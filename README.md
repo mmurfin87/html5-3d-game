@@ -114,11 +114,19 @@ The two twin turrets are at the front corners of Habitat, forward of the solar w
 
 The **roof gangway** has a quad AA machine gun midway along the walkway and a twin flak cannon at the bow. Press **E** to mount, aim with the mouse, touch drag or WASD, and hold **Space** or **Fire**. Both turn a full circle and point up to the zenith. Lead targets with the quad’s slightly scattered tracers. Flak shells explode near Crows and eagles or at maximum range. In darkness, fog or a storm, every flak and grenade explosion lights a patch of sky around it amber for about a second, so nearby birds stand out as silhouettes. Release the trigger to cool the barrels.
 
-The birds that wander overhead are **Crows**. Wild Crows never attack, even when shot at. Mutant eagles command Crows of their own. Each eagle stands off, high and distant, and calls in a group of 5–8 Crows once nobody has fired at it for a few seconds. When they have joined it, it circles high overhead and sends them to dive at exposed players, including roof gunners.
+The birds that wander overhead are **Crows**. Wild Crows never attack, even when shot at. Mutant eagles command Crows of their own. Each eagle stands off, high and distant, and calls in a group of 5–8 Crows once nobody has fired at it for a few seconds. When they have joined it, it circles high overhead and sends them to mob anyone in the open, including roof gunners. They go for you first.
 
-An eagle dives only once all of its own Crows are dead, then keeps swiping until driven off. Any hit or near miss sends it back to a safe distance, where it calls another group if it has none left. Firing at a distant eagle delays the call. Shooting an eagle down scatters its Crows, and taking shelter stops the attacks.
+An eagle attacks only once all of its own Crows are dead. It swoops at whoever is nearest in the open, you, the crew or an animal, and latches on with its talons. It aims at one spot, so a quick sidestep makes it miss.
 
-Eagles arrive in groups, three on average, and take turns to dive. Each has 20 health, which does not recover: a bullet takes 1 and an explosion 4. The next group comes about a minute after the last eagle falls. Fallen eagles stay on the ground during the session.
+- **You** are too heavy to carry off. It holds on and pecks until you press **E** or tap 8 times within 4 seconds, someone pulls it off, or it is shot. It plucks you from an open roof gun, too.
+- **Crew** have about three and a half seconds before it lifts them. Confident, rested and healthy people are more likely to wriggle free.
+- **Animals** have about one second.
+
+Until it lifts, anyone beside the victim can pull it off, and any hit makes it let go. Near misses do not. Once it is airborne only shooting it down helps. The victim falls back aboard, hurt but alive. Otherwise it flies away to its nest and returns alone about 25 seconds later. Whoever it took turns up aboard after a minute, crew in their own bunk.
+
+Any hit or near miss sends an eagle with empty talons back to a safe distance, where it calls another group if it has none left. Firing at a distant eagle delays the call. Shooting an eagle down scatters its Crows, and taking shelter stops the attacks.
+
+Eagles arrive in groups, three on average, and take turns to swoop. Each has 20 health, which does not recover: a bullet takes 1 and an explosion 4. The next group comes about a minute after the last eagle falls. Fallen eagles stay on the ground during the session.
 
 **Enemies** defaults to **Off** in the game menu. Switching it off clears zombies, Skitters, mutant eagles and their Crows. Wild Crows remain and weather continues normally. Your browser remembers this setting across journeys.
 

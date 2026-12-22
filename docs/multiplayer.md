@@ -41,7 +41,7 @@ This page maps where the code assumes one player or one vehicle, then lists the 
 | `Walker.step` | Input is relative to a camera that turns on the side walkways. | The server should receive directions in the vehicle's frame. |
 | `horde.ts` · `prey`, `player`, `deckPlayer` | No `prey` means "the player". Accepts one on the road and one aboard. | Needs a target ID and a list of people. |
 | `struggle.ts` | One struggle, claimed by the first skitter to land a leap. | One per player, started by the skitter that caught them. |
-| `birds.ts` · `step(feet)` | Eagles and their Crows hunt one exposed person. | Needs a list. |
+| `birds.ts` · `step(prey)` | Takes a list of everyone in the open, but only one entry is the player. | Add one entry per player, and give each their own `Struggle`. |
 | `dogs.ts`, `crew.ts`, `conversation.ts`, `chickens.ts`, `voices.ts`, `companions.ts`, `shipmates.ts` | The name `"Player"` identifies you in bonds, memories, rescues and speech. | Use stable player IDs, and convert existing saves. |
 | `dogs.ts` · `step(player)`, `crew.ts` · `World.player` | Following, visiting, blocking and hearing consider one person. | Needs a list and a nearest-person rule. |
 | `mounts.ts` · `active`, `combat.ts` · `kit`, `armed` | One gun is manned by the local player, and one person carries weapons. Projectiles live in meshes. | Guns need an occupant ID. Weapons belong to players and shots to the world. |

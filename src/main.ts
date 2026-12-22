@@ -21,7 +21,7 @@ import {Obstacles} from "./obstacles.ts";
 import {highwayTileLength} from "./exterior.ts";
 import { doorTitle, faces } from "./doors.ts";
 import {requestDestination,restoreDestination,laneCenter,driveStep,routeSpeed,clearRoute,roadFrame,roadMotion,alignedRoad,pavementLift} from "./route.ts";
-import { Struggle } from "./struggle.ts";
+import { Struggle, captor } from "./struggle.ts";
 import { grabView } from "./grabView.ts";
 import { beattyDrive } from "./beattyDrive.ts";
 import { combat } from "./combat.ts";
@@ -426,7 +426,7 @@ const enemyPanel = enemyLab(enemySettings,{
 });
 function applyEnemyMode() {
   const enabled = enemyMode.value === "on";
-  if (struggle.attacker && (!enabled || !enemySettings[struggle.attacker.skitter ? "skitters" : "zombies"].enabled))
+  if (struggle.attacker && (!enabled || !enemySettings[`${captor(struggle.attacker)}s`].enabled))
     struggle.step(0,zombies.voices,false);
   if (!enabled || !enemySettings.eagles.enabled) {
     scratched = 0;
@@ -906,7 +906,18 @@ function step(dt: number) {
   }
   const exposed = walker.exposed && !cabUI.seated && (!guns.active || guns.active.weapon.aa) && !struggle.active;
   const vortex = {funnel:weather.local.funnel,distance:journey.distance};
-  const strike = skyBirds.step(dt,exposed ? new T.Vector3(player.x,elevation(walker.height),player.z) : undefined,motion,vortex);
+  const strike = skyBirds.step(dt,[
+    ...(exposed ? [{victim:player, kind:"player" as const, feet:new T.Vector3(player.x,elevation(walker.height),player.z),
+      guarded:struggle.cooldown>0 || !Number.isInteger(player.deck) || !!walker.route || !!document.querySelector("dialog[open]")}] : []),
+    ...crew.quarries,
+  ],motion,vortex);
+  const heldBefore = struggle.active;
+  const captured = skyBirds.eagles.live.find(e=>e.clutching && e.catch!.kind==="player" && e!==struggle.attacker);
+  if (captured) {
+    // It plucks a gunner from an open mount.
+    guns.leave();
+    struggle.seize(captured);
+  }
   scratched = Math.max(0,scratched-dt);
   if (strike==="call") {
     mixer?.hit(1380,.085,.7,false,0,0,.07);
@@ -915,10 +926,11 @@ function step(dt: number) {
     scratched=Math.max(scratched,.24);
     mixer?.hit(2600,.18,.13,true);
     mixer?.hit(490,.14,.09,false,.04);
-  } else if (strike==="scratch") {
-    scratched=.58;
-    mixer?.hit(114,.22,.22);
-    for (const delay of [0,.034,.072]) mixer?.hit(1890,.32,.26,true,delay);
+  } else if (strike==="latch") {
+    if (captured) scratched=.58;
+    const loud=captured ? 1 : .5;
+    mixer?.hit(114,.22*loud,.22);
+    for (const delay of [0,.034,.072]) mixer?.hit(1890,.32*loud,.26,true,delay);
   }
   talons.style.opacity=String(Math.min(1,scratched*2.5));
   // Seated, on stairs, at a gun or in a menu, there is nobody to pounce on.
@@ -943,7 +955,6 @@ function step(dt: number) {
   },motion,
     overview || walkingLook() || guns.active || walker.side ? Infinity : Math.floor(walker.height),
     crew.prey, obstructed);
-  const heldBefore = struggle.active;
   struggle.step(dt,zombies.voices,catchable,player,walker.doors);
   pummelled = Math.max(0,pummelled-dt*2);
   for (const {attacker,victim} of zombies.blows) {
@@ -971,7 +982,7 @@ function step(dt: number) {
   guns.step(dt, horizontal, vertical);
   chickens.step(dt,!journey.daylight,weather.snow,weather.local);
   dogs.step(dt,journey.day,weather.strike,journey.distance*1.8,zombies,weather.snow,weather.local);
-  crew.step(dt,zombies,weather.snow,weather.local,Math.hypot(surface.east,surface.forward)*gust,walkingLook());
+  crew.step(dt,zombies,weather.snow,weather.local,Math.hypot(surface.east,surface.forward)*gust,walkingLook(),skyBirds.eagles.members);
   arsenal.step(dt, cabTravel);
   if (guns.active || struggle.active) {
     walker.doors.step(player, 0, 0, dt);
