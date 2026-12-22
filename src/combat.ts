@@ -1,6 +1,7 @@
 import { clearFlight } from "./birds.ts";
 import { nearestTarget, clearRange } from "./autoAim.ts";
 import * as T from "three";
+import { touchLayout } from "./touch.ts";
 import { mixer } from "./audio.ts";
 import { roadHeight } from "./exterior.ts";
 import { elevation, rise, ridgeRise } from "./model.ts";
@@ -153,15 +154,22 @@ export function combat(scene: T.Scene, camera: T.Camera, canvas: HTMLCanvasEleme
     if (source()==="hand" && overhead?.active()) e.stopImmediatePropagation();
   },true);
   canvas.addEventListener("contextmenu", e => { if (source()) e.preventDefault(); });
-  el("shoot").onclick = shoot;
+  // Fire on the press. A click without one comes from the keyboard.
+  el("shoot").onpointerdown = e => { if (e.button === 0) shoot(); };
+  el("shoot").onclick = e => { if (!e.detail) shoot(); };
   el("throw").onclick = launch;
   el("shells").onclick = reload;
   el("reload").addEventListener("click", reload);
+  function labelMode() {
+    const label = touchLayout() ? alternate ? "Use MG" : "Use grenades"
+      : alternate ? "Switch to MG" : "Switch to grenades";
+    if (mode.textContent !== label) mode.textContent = label;
+  }
   function select(value: boolean) {
     alternate = value;
     guns.setAlternate(value);
     mode.setAttribute("aria-pressed", String(value));
-    mode.textContent = value ? "Switch to MG" : "Switch to grenades";
+    labelMode();
     fire.textContent = value ? "Launch" : "Fire";
   }
   mode.onclick = () => select(!alternate);
@@ -209,7 +217,10 @@ export function combat(scene: T.Scene, camera: T.Camera, canvas: HTMLCanvasEleme
     const top = gun.visible && overhead?.active();
     document.body.classList.toggle("autoAim",!!top);
     hands.hidden = !!guns.active || !walking();
-    const label = armed ? "Holster" : "Draw shotgun";
+    const label = armed ? "Holster" : touchLayout() ? "Draw" : "Draw shotgun";
+    const trigger = touchLayout() ? "Fire" : "Shotgun";
+    if (el("shoot").textContent !== trigger) el("shoot").textContent = trigger;
+    labelMode();
     if (holster.textContent !== label) holster.textContent = label;
     document.body.classList.toggle("armed",gun.visible);
     if (!from) return;

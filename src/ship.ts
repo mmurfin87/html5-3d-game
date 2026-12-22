@@ -320,7 +320,10 @@ export class Walker {
   p: Position;
   route?: Passage;
   // Keep the direction of a held key through a camera cut until the next input.
-  private previous = "";
+  // A thumbstick never holds perfectly still, so only a real turn counts as new.
+  private previous?: { horizontal: number; vertical: number };
+  // Fraction of full walking speed, from how far a thumbstick is pushed.
+  effort = 1;
   private frame = 0;
   constructor(p: Position) {
     this.p = p;
@@ -369,7 +372,7 @@ export class Walker {
   resetInput(){
     this.snowBlocked=false;
     this.snowTarget=undefined;
-    this.previous="";
+    this.previous=undefined;
     this.frame=this.side;
     this.running=false;
     const local = this.doorPosition;
@@ -418,9 +421,13 @@ export class Walker {
       return {x:0,z:0,climbing:false,stride:false};
     };
     const p = this.p;
-    const input = horizontal + "," + vertical;
-    if (input !== this.previous) {
-      this.previous = input;
+    const last = this.previous;
+    if (!horizontal && !vertical) {
+      this.previous = undefined;
+      this.frame = this.side;
+    } else if (!last || horizontal*last.horizontal + vertical*last.vertical <
+        .76 * Math.hypot(horizontal,vertical) * Math.hypot(last.horizontal,last.vertical)) {
+      this.previous = { horizontal, vertical };
       this.frame = this.side;
     }
     const x = this.frame ? vertical * this.frame : horizontal;
@@ -431,7 +438,7 @@ export class Walker {
     // On flights, apply the destination pace after resolving wind so
     // reversing toward a clear landing remains possible during snowfall.
     const elapsed = this.route ? dt : dt*pace;
-    const scale = (elapsed * 2.9) / Math.max(1, Math.hypot(x, z));
+    const scale = (elapsed * 2.9 * this.effort) / Math.max(1, Math.hypot(x, z));
     const distance = run ? scale * 1.7 : scale;
     if (!isVan() && !this.route && this.frame === this.side) {
       const options = Math.round(p.z) === ladderTop.z ? frontPassages(p)

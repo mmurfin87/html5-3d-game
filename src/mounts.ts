@@ -1,3 +1,4 @@
+import { dragFrom, touchLayout, withoutKey } from "./touch.ts";
 import { mixer } from "./audio.ts";
 import { turretEntries } from "./walls.ts";
 import * as T from "three";
@@ -377,9 +378,11 @@ export function mounts(
     document.body.classList.add("mounted");
     const aa=!!active.weapon.aa;
     reload.hidden=element("mode").hidden=element("grenades").hidden=aa;
-    element("gunHint").textContent=aa ? "360° · Mouse, drag or WASD to aim · Hold to fire" :
+    element("dismount").textContent=touchLayout() ? "Exit" : "E · Exit";
+    element("gunHint").textContent=touchLayout() ? "Drag anywhere to aim · Hold Fire" : aa ? "360° · Mouse, drag or WASD to aim · Hold to fire" :
       "Mouse, drag or WASD to aim · Fire · Right click for grenade";
-    reload.textContent = active.weapon.twin ? "R · Load grenades" : "R · Reload";
+    const label = active.weapon.twin ? "R · Load grenades" : "R · Reload";
+    reload.textContent = touchLayout() ? withoutKey(label) : label;
     return true;
   }
   enter.onclick = use;
@@ -392,6 +395,7 @@ export function mounts(
     trigger = true;
   };
   fire.onlostpointercapture = () => (trigger = false);
+  dragFrom(fire, (dx, dy) => aim(dx * 0.006, dy * 0.006));
   let lastX = 0,
     lastY = 0;
   canvas.addEventListener("pointerdown", (e) => {

@@ -1,3 +1,4 @@
+import { drive, dragFrom, rest, thumbstick, touchLayout, withoutKey } from "./touch.ts";
 import {horizontalScale} from "./worldScale.ts";
 import {driveUrl} from "./driveUrl.ts";
 import {region,atlas} from "./region.ts";
@@ -725,15 +726,74 @@ addEventListener("blur", () => {
   stopShoveling();
   keys.clear();
 });
-document.querySelectorAll<HTMLButtonElement>("nav button").forEach((button) => {
-  button.onpointerdown = (e) => {
-    button.setPointerCapture(e.pointerId);
-    keys.add(button.dataset.key!);
-  };
-  button.onlostpointercapture = () => keys.delete(button.dataset.key!);
-});
 function held(key: string, arrow: string) {
   return Number(keys.has(key) || keys.has("arrow" + arrow));
+}
+let stickMode: "walk" | "drive" | "off" = "walk";
+const stick = thumbstick(el("stick"), p => {
+  if (stickMode !== "drive") return;
+  const {throttle,steering} = drive(p);
+  journey.manual(throttle,steering);
+});
+// A thumb still down from the last activity must not carry into the next one.
+function updateStick() {
+  const next = guns.active || struggle.active || document.querySelector("dialog[open]") ? "off"
+    : cabUI.seated ? "drive" : "walk";
+  if (next === stickMode) return;
+  stick.cancel();
+  stickMode = next;
+}
+dragFrom(el("shoot"), (dx, dy) => {
+  if (!walkingLook()) return;
+  const sensitivity = 2.7/Math.min(canvas.clientWidth,canvas.clientHeight);
+  cabUI.view.move(dx*sensitivity,dy*sensitivity);
+});
+// First person, top down, then the whole vehicle.
+el("camera").onclick = () => {
+  if (overview || firstPerson) togglePerspective(false);
+  else toggleOverview(false);
+};
+type Prompt = {label:string; run:()=>void; dig?:boolean};
+const act = el("act"), also = el("also");
+let prompts: (Prompt | undefined)[] = [];
+for (const [i,button] of [act,also].entries()) {
+  // The nearest target can change before the finger lifts. Use the one pressed.
+  let pressed: Prompt | undefined;
+  button.onpointerdown = e => {
+    pressed = prompts[i];
+    if (pressed?.dig && startShoveling()) button.setPointerCapture(e.pointerId);
+  };
+  button.onlostpointercapture = stopShoveling;
+  button.oncontextmenu = e => e.preventDefault();
+  button.onclick = () => {
+    const prompt = pressed ?? prompts[i];
+    pressed = undefined;
+    prompt?.run();
+  };
+}
+// Gather the prompts scattered around the desktop layout into fixed buttons.
+// A pet or crew member strolling past must not take the button from a seat or
+// gun just as the thumb comes down. Someone who needs rescuing still does.
+let leverWanders = false;
+function updatePrompts(door: ReturnType<typeof nearbyDoor>) {
+  const ready: Prompt[] = [];
+  if (!shovelButton.hidden) ready.push({label:shovelButton.textContent!,run(){},dig:true});
+  const fixed = [el("mount"),el("station"),breakers];
+  for (const button of leverWanders ? [...fixed,lever] : [lever,...fixed])
+    if (!button.hidden) ready.push({label:withoutKey(button.textContent!).replace(/ · E$/,""),run:()=>button.click()});
+  if (door?.mode === "Manual")
+    ready.push({label:door.manualOpen ? "Close door" : "Open door",run:()=>door.toggleManual()});
+  let second = ready[1];
+  if (!second && !bridgeView.hidden) second = {label:bridgeView.textContent!,run:()=>bridgeView.click()};
+  if (!second && door)
+    second = {label:door.name+" door · "+door.mode,run:()=>door.setMode(door.mode === "Auto" ? "Manual" : "Auto")};
+  prompts = [ready[0],second];
+  for (const [i,button] of [act,also].entries()) {
+    const prompt = prompts[i];
+    // Keep a held shovel in place until the finger lifts.
+    button.hidden = !prompt && !(shovelHeld && i === 0);
+    if (prompt) setText(button,prompt.label);
+  }
 }
 installAudio();
 let movedThisFrame=false;
@@ -776,7 +836,10 @@ function step(dt: number) {
     }
   }
   station.spin(dt,journey.speed);
+  updateStick();
+  const thumb = stickMode === "walk" ? stick.value : rest;
   if (
+    thumb.amount ||
     held("d", "right") ||
     held("a", "left") ||
     held("w", "up") ||
@@ -785,8 +848,9 @@ function step(dt: number) {
     introSeconds = null;
     overview = false;
   }
-  let horizontal = cabUI.seated ? 0 : held("d", "right") - held("a", "left");
-  let vertical = cabUI.seated ? 0 : held("s", "down") - held("w", "up");
+  let horizontal = cabUI.seated ? 0 : thumb.x || held("d", "right") - held("a", "left");
+  let vertical = cabUI.seated ? 0 : thumb.y || held("s", "down") - held("w", "up");
+  walker.effort = thumb.effort;
   if(horizontal||vertical)standUp();
   const trackStart=performance.now();
   tracks.update(weather.snow.at(-1)!,(journey.reversed ? -1 : 1)*travelScale*journey.distance);
@@ -886,7 +950,7 @@ function step(dt: number) {
     horizontal, vertical,
     dt,
     isVan() ? journey.canToggleSteps : journey.stairLift === 0 && journey.speed === 0,
-    runEnabled || keys.has("shift"),
+    thumb.amount ? thumb.run : runEnabled || keys.has("shift"),
     cabUI.seated || digging ? undefined : wind,
     weather.snow,
   );
@@ -936,7 +1000,6 @@ function step(dt: number) {
   sideTarget+=(walker.side-sideTarget)*follow;
   side+=(sideTarget-side)*follow;
 }
-const compactControls = matchMedia("(pointer: coarse), (max-width:760px)");
 function setText(node: Element, value: string) {
   if (node.textContent !== value) node.textContent = value;
 }
@@ -1162,7 +1225,7 @@ function render() {
   const focusDistance = overview ? camera.position.length() : guns.active || eyes ? 0 :
     camera.position.distanceTo(actor.position) + (walker.route ? 2 : 0);
   if(!cctv.panel.open) sky(journey.hour, camera, weather, T.MathUtils.lerp(focusDistance, 1.25, blendSeat), roadRotation);
-  setText(el("forecast"),weatherAlert() || (weather.strength || weather.local.sight.metres<100 ? weatherReport() : ""));
+  setText(el("forecast"),weatherAlert() || (!touchLayout() && (weather.strength || weather.local.sight.metres<100 ) ? weatherReport() : ""));
   cockpit.walls.update(walker.doors,details.visible);
   van.roof.visible = details.visible;
   van.walls.scale.y = details.visible ? 1 : .18;
@@ -1172,7 +1235,7 @@ function render() {
   // controls when approaching the cab or any of the forward thermostats.
   const distantControls=wideShot || (!overview && !eyes && !guns.active && !cabUI.seated &&
     !cctv.panel.open && z>-4 && (walker.side!==0 || walker.height>=1));
-  cockpit.update(journey, cabUI.update(compactControls.matches,distantControls));
+  cockpit.update(journey, cabUI.update(touchLayout(),distantControls));
   boards.root.visible = below || !!frontFlight;
   const aim = boards.root.visible ? boards.update(camera, walkingLook() && inEngineering()) : undefined;
   climate.update(levels,!eyes && !outside,distantControls);
@@ -1184,6 +1247,7 @@ function render() {
   lever.classList.toggle("sofa",!!animal || !!reclining || (!!sofa&&!rocker&&!zone&&!aim));
   if(sofa)setText(lever,sofa.deck===2?"E · Recline under the stars":"E · Recline on sofa");
   if(animal)setText(lever,"E · "+(animal.prompt ?? "Pet "+animal.name));
+  leverWanders = !!animal && !reclining && !crew.targets(true).length;
   if(rocker)setText(lever,"E · "+rocker.label+" · "+(rocker.selected()?"Off":"On"));
   if(zone)setText(lever,"E · "+zone);
   setText(breakers, aim || zone ? "Diagnostics" : "Electrical · E");
@@ -1198,7 +1262,7 @@ function render() {
   if(bank) {
     lever.hidden=true;
     setText(shovelButton,shovelHeld ? "Shoveling · "+Math.ceil(footing(weather.snow,bank)*100)+" cm"
-      : compactControls.matches ? "Hold · Shovel snow" : "Hold E · Shovel snow");
+      : touchLayout() ? "Hold · Shovel snow" : "Hold E · Shovel snow");
   }
   climate.root.visible = !compact;
   if (compact) {
@@ -1310,6 +1374,7 @@ function render() {
       : " · L Mode"+(nearby.mode === "Manual" ? " · O "+action : "");
     setText(localLock,(compact && nearby.name === "Patio" ? "Starboard" : nearby.name)+" · "+nearby.mode+hint);
   }
+  if (touchLayout()) updatePrompts(nearby);
   const help = overview || cabUI.seated
     ? ""
     : eyes ? mouseLocked() ? "Esc to release mouse · F for top down"
@@ -1345,7 +1410,7 @@ function render() {
   if (stamina.classList.contains("tired") !== walker.exhausted)
     stamina.classList.toggle("tired", walker.exhausted);
   setText(el("effort"), walker.exhausted ? "Restoring" : walker.running ? "Running" : "Stamina");
-  setText(runButton, runEnabled ? "Run on" : compactControls.matches ? "Run" : "Run · Shift");
+  setText(runButton, runEnabled ? "Run on" : touchLayout() ? "Run" : "Run · Shift");
   const minutes = Math.floor(journey.hour * 60);
   const pad = (n: number) => String(n).padStart(2, "0");
   setText(
@@ -1363,6 +1428,7 @@ function render() {
   setText(el("pilot"), journey.autopilot ? "Autopilot on" : "Autopilot off");
   setText(el("perspective"), eyes ? "Top down" : "First person");
   setText(el("view"), overview ? "Walk" : tractor ? "Semi view" : compact ? "Van view" : "Truck view");
+  setText(el("cameraLabel"), overview ? "Truck" : eyes ? "1st" : "Top");
   setText(el("time"), fast ? "Time ×8" : "Time ×1");
   if (el("time").getAttribute("aria-pressed") !== String(fast))
     el("time").setAttribute("aria-pressed", String(fast));
@@ -1474,10 +1540,20 @@ const management=menu(new LocalStore(),walker,
   },applyLayout,()=>{
     introSeconds = null;
     keys.clear();
+    stick.cancel();
     guns.leave();
     cabUI.pause();
+    describeJourney();
   },()=>lab.open(),buildView(renderer,scene,vehicle,
     [body,cockpit.root,cockpit.walls.serviceDoor,details],shell,lampsGroup,cockpit.walls.sideDoors,van,semi,cockpit.root,cockpit.truckOnly));
+// The touch layout moves occasional controls and readings into the menu.
+function describeJourney() {
+  setText(el("quickStatus"), [speed.textContent,el("pilot").textContent,el("hint").textContent,weatherReport()].join("\n"));
+  setText(el("quickTime"), fast ? "Time ×8" : "Time ×1");
+}
+el("quickTime").onclick = () => { fast = !fast; describeJourney(); };
+for (const [id,source] of [["quickPets","pets"],["quickCrew","crew"]])
+  el(id).onclick = () => { management.close(); el(source).click(); };
 management.onclose=()=>{keys.clear();viewportChanged=true;last=performance.now()};
 const stats=new FrameStats();
 Object.assign(window,{
