@@ -4,6 +4,9 @@ import { Journey } from "../src/power.ts";
 import { condition, thermostats } from "../src/hvac.ts";
 import { temperatures, zeros, advanceRooms, envelope } from "../src/thermal.ts";
 import { CabDoors } from "../src/doors.ts";
+import { Structure } from "../src/ship.ts";
+
+const structure = new Structure();
 
 test("shared compressor and resistance bank respect closed vents and total ratings",()=>{
   const controls=thermostats();
@@ -40,7 +43,7 @@ test("cold-start heat is metered and lost on isolation, trip or reserve",()=>{
   const output=j.step(1,Infinity,-5);
   assert.ok(j.bus.delivered.hvac>0);
   assert.ok(Math.abs(energy-j.storedKWh-j.bus.load/10)<1e-8);
-  advanceRooms(j.rooms,j.frost,envelope(),new CabDoors(),1,-5,0,0,0,output);
+  advanceRooms(j.rooms,j.frost,envelope(structure.plan),new CabDoors(),1,-5,0,0,0,output);
   assert.ok(j.rooms.Cab>0);
   j.toggleBreaker("hvac");
   assert.equal(j.step(1).Cab,0);

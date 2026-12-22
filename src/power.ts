@@ -1,4 +1,4 @@
-import {isVan} from "./ship.ts";
+import {isVan, Structure} from "./ship.ts";
 import { condition, thermostats } from "./hvac.ts";
 import { temperatures, zeros } from "./thermal.ts";
 import { mainRating, motorDemand, motorRating, newTrips, strikeCircuit, type Priority } from "./protection.ts";
@@ -9,6 +9,9 @@ import { select, type Target } from "./furniture.ts";
 import type { Walker } from "./ship.ts";
 // A game hour lasts ten seconds at normal simulation speed.
 export class Journey {
+  // Private, so copying a journey into a save leaves the layout out.
+  #structure: Structure;
+  constructor(structure = new Structure()) { this.#structure = structure; }
   rooms = temperatures();
   frost = zeros();
   controls = thermostats();
@@ -43,7 +46,7 @@ export class Journey {
   get enabled() {
     const enabled = { ...this.healthy };
     for (const id of devices) enabled[id] &&= this.switches[id];
-    if(isVan()) enabled.cameraLeft=enabled.cameraRight=false;
+    if(isVan(this.#structure.plan)) enabled.cameraLeft=enabled.cameraRight=false;
     return enabled;
   }
   circuits = connectedCircuits();

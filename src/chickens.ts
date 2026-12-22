@@ -3,9 +3,10 @@ import { response } from "./affection.ts";
 import { adjust, journal, record, validJournal } from "./experiences.ts";
 import { keepSleeping, restScore } from "./rest.ts";
 import { pens, type Run } from "./pen.ts";
+import type { Layout } from "./ship.ts";
 
-export function penIntact() {
-  return pens().length > 0;
+export function penIntact(plan: Layout) {
+  return pens(plan).length > 0;
 }
 export const names = [
   "Poppy",
@@ -19,7 +20,7 @@ export const names = [
 ];
 export type FlockSound = "crow" | "squawk" | "crack" | "tweet" | "cluck";
 type Sound = (kind: FlockSound, point: Point) => void;
-const defaultRun = pens()[0];
+const defaultRun = pens({})[0];
 const actions = [
   "Roaming",
   "Pecking",

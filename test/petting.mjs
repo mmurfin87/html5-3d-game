@@ -4,10 +4,13 @@ import * as T from "three";
 import { Pack } from "../src/dogs.ts";
 import { petBird, newFlock } from "../src/chickens.ts";
 import { inReach, pickedAnimal } from "../src/petting.ts";
-import { setLayout } from "../src/ship.ts";
+import { Structure } from "../src/ship.ts";
+import { CabDoors } from "../src/doors.ts";
+
+const structure = new Structure();
 
 test("A targeted pet reaches the selected companion and respects range and shelter", () => {
-  const p = new Pack(),
+  const p = new Pack(new CabDoors(structure)),
     player = { deck: 1, x: 0, z: 0 };
   Object.assign(p.dogs[0], player);
   Object.assign(p.dogs[3], player, { x: 1 });
@@ -20,13 +23,13 @@ test("A targeted pet reaches the selected companion and respects range and shelt
   assert.equal(p.pet(player, 0), undefined);
 });
 test("Reach allows a low pen fence but blocks partitions", (t) => {
-  t.after(() => setLayout({}));
-  const doors = new Pack().doors;
+  t.after(() => structure.install({}));
+  const doors = new Pack(new CabDoors(structure)).doors;
   const a = { deck: 2, x: 1, z: 3 },
     b = { ...a, x: 2 };
   assert.ok(inReach(a, b, doors, true));
   assert.ok(!inReach(a, b, doors));
-  setLayout({ "2,2,3": "wall" });
+  structure.install({ "2,2,3": "wall" });
   assert.ok(!inReach(a, b, doors, true));
   const f = newFlock();
   assert.equal(petBird(f, 0), "Poppy");

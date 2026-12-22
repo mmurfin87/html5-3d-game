@@ -9,7 +9,6 @@ import {
   stairsFor,
   passage,
   destinations,
-  getLayout,
   original,
   tile,
   type Layout,
@@ -166,7 +165,7 @@ export function menu(
     if (!busy) modal.close();
   };
   function canDiscard() {
-    return (!start && sameLayout(draft,getLayout())) ||
+    return (!start && sameLayout(draft,walker.structure.plan)) ||
       confirm("Discard unapplied layout changes and any unfinished switchback?");
   }
   modal.oncancel = (e) => {
@@ -325,7 +324,7 @@ export function menu(
     }));
   }
   function validateDraft() {
-    validateLayout(draft, walker.route || isVan() || draft.levels !== undefined ? undefined : walker.p);
+    validateLayout(draft, walker.route || isVan(walker.structure.plan) || draft.levels !== undefined ? undefined : walker.p);
     const r = walker.route;
     if (r && isVan(draft)) throw Error("Finish climbing before switching to the camper.");
     if (r && draft.levels !== undefined && (Math.max(r.start.deck,r.end.deck) > 2 ||
@@ -616,7 +615,7 @@ export function menu(
   function enterEditor(scratch: boolean, preset?: Layout) {
     if (busy) return;
     start = undefined;
-    draft = preset ?? (scratch ? bareChassis() : getLayout());
+    draft = preset ?? (scratch ? bareChassis() : { ...walker.structure.plan });
     facing = draft.levels === undefined ? "N" : "S";
     brush = "floor";
     history = new EditorHistory();
@@ -691,7 +690,7 @@ export function menu(
     try {
       if (start) throw Error("Finish the switchback or select another tool to cancel it.");
       validateDraft();
-      if ((draft.levels !== undefined || isVan()) && !walker.route && !fitsFloor(walker.p,draft,walker.trailerAngle)) {
+      if ((draft.levels !== undefined || isVan(walker.structure.plan)) && !walker.route && !fitsFloor(walker.p,draft,walker.trailerAngle)) {
         Object.assign(walker.p,{deck:0,x:0,z:-7});
         walker.resetInput();
       }

@@ -2,9 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Box3, Matrix4, Raycaster, Vector3 } from "three";
 import { chassis, deck, fittings } from "../src/model.ts";
+import { Structure } from "../src/ship.ts";
+
+const structure = new Structure();
 
 test("each axle batches both wheels and rotates them around their original centers", () => {
-  const { wheels } = chassis();
+  const { wheels } = chassis(structure.plan);
   assert.equal(wheels.length, 2);
   for (const [i, axle] of wheels.entries()) {
     assert.equal(axle.children.length, 2);
@@ -22,7 +25,7 @@ test("each axle batches both wheels and rotates them around their original cente
 });
 
 test("the hollow frame clears the grille entrance, service aisle and wheel wells", () => {
-  const { shell, wheels } = chassis();
+  const { shell, wheels } = chassis(structure.plan);
   shell.updateMatrixWorld();
   const ray = new Raycaster(new Vector3(0, -0.55, -11), new Vector3(0, 0, 1), 0, 18);
   assert.equal(ray.intersectObject(shell).length, 0);
@@ -45,7 +48,7 @@ test("the hollow frame clears the grille entrance, service aisle and wheel wells
 });
 
 test("service gangway has low rails and open sightlines on both sides", () => {
-  const { body } = chassis();
+  const { body } = chassis(structure.plan);
   body.updateMatrixWorld();
   for (let z = -7; z <= 2; z++) {
     for (const side of [-1, 1]) {
@@ -58,7 +61,7 @@ test("service gangway has low rails and open sightlines on both sides", () => {
 });
 
 test("patio opens onto a floored starboard corner with rails only on its exposed edges", () => {
-  const parts = [chassis().shell, fittings(), deck(0)];
+  const parts = [chassis(structure.plan).shell, fittings(), deck(0, structure.plan)];
   for (const part of parts) part.updateMatrixWorld();
   const ray = new Raycaster(new Vector3(), new Vector3(1, 0, 0), 0, 0.8);
   for (const x of [-4.45, 3.55]) {

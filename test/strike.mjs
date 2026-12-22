@@ -6,6 +6,9 @@ import {project} from "../src/weatherProjection.ts";
 import {Raycaster,Vector3,Scene,Group,Mesh,BoxGeometry} from "three";
 import {horde} from "../src/horde.ts";
 import {discharge} from "../src/severe.ts";
+import { Structure } from "../src/ship.ts";
+
+const structure = new Structure();
 
 const samples = [0,.9,0];
 const strike = discharge({x:54,y:180,radius:100,charge:1},1,180,0,()=>samples.shift());
@@ -90,7 +93,7 @@ test("a visible PTZ intercepts the strike above the ship and hidden decks are ig
   const group=horde(new Scene(),[]);
   const ship=new Group(),roof=new Group();
   ship.add(roof);
-  roofCamera(roof);
+  roofCamera(roof, structure);
   const patio=new Mesh(new BoxGeometry(10,.1,22));
   ship.add(patio);
   ship.updateMatrixWorld();

@@ -1,5 +1,5 @@
 import { modes, type CabDoors } from "./doors.ts";
-import { decks, tile } from "./ship.ts";
+import { decks, tile, type Layout } from "./ship.ts";
 
 type Door = CabDoors["leaves"][number];
 const ink = "#263c48";
@@ -24,7 +24,7 @@ export function positionText(d:Door) {
   return d.hold || d.manualOpen ? "Opening" : "Closing";
 }
 
-function sketch(canvas:HTMLCanvasElement, deck:number, doors:Door[]) {
+function sketch(canvas:HTMLCanvasElement, deck:number, doors:Door[], plan:Layout) {
   const c = canvas.getContext("2d")!;
   c.setTransform(2,0,0,2,0,0);
   c.clearRect(0,0,600,540);
@@ -52,7 +52,7 @@ function sketch(canvas:HTMLCanvasElement, deck:number, doors:Door[]) {
   }
   const outside = ["walk","patio","platform"];
   for(let z=-11;z<=9;z++) for(let x=-7;x<=7;x++) {
-    const kind=tile(deck,x,z);
+    const kind=tile(deck,x,z,plan);
     if(kind==="void") continue;
     const a=X(x), b=Y(z);
     const exposed=outside.includes(kind);
@@ -60,8 +60,8 @@ function sketch(canvas:HTMLCanvasElement, deck:number, doors:Door[]) {
     c.fillRect(a-11,b-11,22,22);
     for(const s of [-1,1]) {
       const edge=(k:string)=>k==="void" || (!exposed && outside.includes(k));
-      if(edge(tile(deck,x+s,z))) line(a+s*11,b-11,a+s*11,b+11,exposed?1:2.4);
-      if(edge(tile(deck,x,z+s))) line(a-11,b+s*11,a+11,b+s*11,exposed?1:2.4);
+      if(edge(tile(deck,x+s,z,plan))) line(a+s*11,b-11,a+s*11,b+11,exposed?1:2.4);
+      if(edge(tile(deck,x,z+s,plan))) line(a-11,b+s*11,a+11,b+s*11,exposed?1:2.4);
     }
     if(kind==="wall") line(a-11,b,a+11,b,4);
     else if(kind==="stairs" || kind==="landing") {
@@ -121,7 +121,7 @@ export function doorPlan(root:HTMLElement, system:CabDoors) {
     const doors=system.leaves.filter(d=>d.deck===deck);
     if(!current || current.deck!==deck) current=doors[0];
     paper.replaceChildren(canvas);
-    sketch(canvas,deck,doors);
+    sketch(canvas,deck,doors,system.structure.plan);
     pins=doors.map(door=>{
       const {x,y,left,top}=placement(door);
       function pin(a:number,b:number,kind:string) {

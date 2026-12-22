@@ -6,22 +6,24 @@ import { Struggle, requiredPresses } from "../src/struggle.ts";
 import { climb, underside } from "../src/skitter.ts";
 import { navigation } from "../src/zombieNavigation.ts";
 import { CabDoors } from "../src/doors.ts";
-import { interiorStairs, links, setLayout, tile } from "../src/ship.ts";
+import { interiorStairs, links, Structure, tile } from "../src/ship.ts";
 import { changeFlight, allLevels, validateLayout, addTurn } from "../src/layout.ts";
 import { elevation } from "../src/model.ts";
 import { nearestTarget } from "../src/autoAim.ts";
 
+const structure = new Structure();
+
 function hunt(start={deck:0,x:0,z:0}) {
-  const enemies = horde(new Scene(),[{x:0,z:0,count:1,heading:0,skitter:true}]);
+  const enemies = horde(new Scene(),[{x:0,z:0,count:1,heading:0,skitter:true}], undefined, undefined, structure);
   const a = enemies.voices[0];
-  const doors = new CabDoors();
-  const nav = navigation();
+  const doors = new CabDoors(structure);
+  const nav = navigation(structure);
   Object.assign(a,start,{aboard:true, waypoint:{...start},surface:Math.PI,
     y:underside(start.deck,start.x), tuck:1});
   function follow(player,check=()=>{}) {
     for(let i=0;i<3200;i++){
       doors.step(player,0,0,1/60);
-      climb(a,.05,0,undefined,14,player,nav.ceilingRoute,doors);
+      climb(a,.05,0,undefined,14,player,nav.ceilingRoute,structure.plan,doors);
       check(a);
       if (a.attacking) {
         assert.equal(a.deck,player.deck);
@@ -42,7 +44,7 @@ test("a Skitter follows the player up and down through the shaft walls",()=>{
     follow({deck,x:0,z:0},a=>{
       if (a.surface===Math.PI/2 && a.transit.length) {
         vertical=true;
-        assert.ok(interiorStairs().some(s=>s.shaft.some(c=>
+        assert.ok(interiorStairs(structure.plan).some(s=>s.shaft.some(c=>
           c.x===Math.round(a.x) && c.z===Math.round(a.z))));
       }
     });
@@ -51,7 +53,7 @@ test("a Skitter follows the player up and down through the shaft walls",()=>{
 });
 
 test("replacing all stairs during a climb invalidates the old shaft and uses both new flights",t=>{
-  t.after(()=>setLayout({}));
+  t.after(()=>structure.install({}));
   const {follow} = hunt();
   const empty = links.reduce((p,l)=>changeFlight(p,l,false),{});
   const plan = allLevels(empty,1,-1,0);
@@ -60,7 +62,7 @@ test("replacing all stairs during a climb invalidates the old shaft and uses bot
   let replaced = false;
   follow({deck:2,x:0,z:0},a=>{
     if(!replaced && a.surface===Math.PI/2){
-      setLayout(plan);
+      structure.install(plan);
       replaced = true;
     } else if(replaced && a.transit.length){
       assert.equal(a.waypoint.x,-1);
@@ -71,12 +73,12 @@ test("replacing all stairs during a climb invalidates the old shaft and uses bot
 });
 
 test("edited switchbacks work in both directions",t=>{
-  t.after(()=>setLayout({}));
+  t.after(()=>structure.install({}));
   const start = {deck:0,x:-1,z:-1};
   const plan = addTurn({},start,"SEN");
   validateLayout(plan);
-  setLayout(plan);
-  const stairs = interiorStairs().at(-1);
+  structure.install(plan);
+  const stairs = interiorStairs(structure.plan).at(-1);
   const {follow} = hunt(start);
   for(const p of [stairs.landings.at(-1),start]){
     const visited = new Set();
@@ -118,12 +120,12 @@ test("upper deck grabs, shots and stun stay on the player's floor",()=>{
   for(let i=0;i<60;i++) tick();
   assert.equal(a.y,elevation(2));
   const hand = new Vector3(0,elevation(2)+.75,0);
-  assert.equal(nearestTarget(hand,{p,doors},enemies.voices),a.centers[1]);
-  assert.equal(nearestTarget(hand,{p:{...p,deck:1},doors},enemies.voices),undefined);
+  assert.equal(nearestTarget(hand,{p,doors,structure},enemies.voices),a.centers[1]);
+  assert.equal(nearestTarget(hand,{p:{...p,deck:1},doors,structure},enemies.voices),undefined);
 });
 
 test("placing a partition on the next ceiling tile reroutes an active pursuit",t=>{
-  t.after(()=>setLayout({}));
+  t.after(()=>structure.install({}));
   const {follow} = hunt({deck:1,x:0,z:-1});
   const plan = {"1,-1,-1":"wall"};
   validateLayout(plan);
@@ -131,10 +133,10 @@ test("placing a partition on the next ceiling tile reroutes an active pursuit",t
   follow({deck:1,x:-2,z:-1},a=>{
     if (!edited) {
       assert.equal(a.waypoint.x,-1);
-      setLayout(plan);
+      structure.install(plan);
       edited = true;
     } else {
-      assert.notEqual(tile(1,Math.round(a.x),Math.round(a.z)),"wall");
+      assert.notEqual(tile(1,Math.round(a.x),Math.round(a.z), structure.plan),"wall");
     }
   });
   assert.ok(edited);

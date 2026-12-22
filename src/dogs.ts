@@ -287,7 +287,7 @@ export class Pack {
     this.chaseAfter = this.time + 10;
     this.refuges = refuges(this.map);
     this.watch.clear();
-    const pen = pens()[0];
+    const pen = pens(this.map.plan)[0];
     if (pen) {
       for (const n of nodes) {
         if (n.deck !== pen.deck) continue;
@@ -1094,7 +1094,7 @@ export class Pack {
         if (entering && Number.isInteger(d.deck) && (!t.waypoint || t.waypoint.deck===d.deck)
             && !t.defending && !t.shelter && this.time>=t.displayUntil
             && !["Chase","Escape","Retreat"].includes(t.action)
-            && ["floor","room","cab"].includes(tile(d.deck,Math.round(d.x),Math.round(d.z)))) {
+            && ["floor","room","cab"].includes(tile(d.deck,Math.round(d.x),Math.round(d.z),this.map.plan))) {
           t.shakeStart=this.time;
           t.shakeSnow=d.coat.snow;
           t.shakeWater=d.coat.water;
@@ -1217,7 +1217,7 @@ export class Pack {
       if (d.coat.paws>.05 && !flight && Number.isInteger(d.deck)) {
         const mark=pawStep(t.stride,dx,dz,isCat(i)?.76:1);
         if (mark && footing(snow,d)<.01 &&
-            ["floor","room","cab","walk","patio","door","platform"].includes(tile(d.deck,Math.round(d.x),Math.round(d.z)))) {
+            ["floor","room","cab","walk","patio","door","platform"].includes(tile(d.deck,Math.round(d.x),Math.round(d.z),this.map.plan))) {
           this.onPrint?.({deck:d.deck,x:d.x+mark.x,z:d.z+mark.z},mark.yaw,d.coat.paws,isCat(i));
           d.coat.paws*=.965;
         }
@@ -1314,7 +1314,7 @@ export class Pack {
           deck: d.deck,
           x: d.x + f * (enemy!.x - d.x),
           z: d.z + f * (enemy!.z - d.z),
-        }),
+        }, this.map.plan),
       )
     ) {
       t.facing = Math.atan2(enemy.x - d.x, enemy.z - d.z);

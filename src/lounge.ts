@@ -1,24 +1,24 @@
-import { pillows, tile, type Position } from "./ship.ts";
+import { pillows, tile, type Layout, type Position } from "./ship.ts";
 import type { Parts } from "./model.ts";
 
 export { pillows };
-export function pillowAt(p: Position) {
+export function pillowAt(p: Position, plan: Layout) {
   const { deck } = p, x = Math.round(p.x), z = Math.round(p.z);
   if (deck < 0 || deck > 2 || Math.abs(p.x - x) >= 0.47 ||
-      Math.abs(p.z - z) >= 0.47 || tile(deck, x, z) !== "pillow") return;
+      Math.abs(p.z - z) >= 0.47 || tile(deck, x, z, plan) !== "pillow") return;
   const pad = pillows[deck];
   return pad?.x === x && pad.z === z ? pad : { deck, x, z };
 }
-export function nearbySofa(p: Position) {
+export function nearbySofa(p: Position, plan: Layout) {
   if (!Number.isInteger(p.deck) || p.deck < 0 || p.deck > 2) return;
   const x = Math.round(p.x),
     z = Math.round(p.z);
   for (const side of [-1, 1]) {
     const back = z + side;
-    if ((back < 0 ? -1 : 1) !== side || tile(p.deck, x, back) !== "sofa")
+    if ((back < 0 ? -1 : 1) !== side || tile(p.deck, x, back, plan) !== "sofa")
       continue;
     const neighbor =
-      [-1, 1].find((dx) => tile(p.deck, x + dx, back) === "sofa") ?? 0;
+      [-1, 1].find((dx) => tile(p.deck, x + dx, back, plan) === "sofa") ?? 0;
     return {
       x: x + neighbor * 0.5,
       z: back,
@@ -34,7 +34,7 @@ const colors = [
   [0x205762, 0x439698, 0xffc35d],
   [0x5b496f, 0x9074a6, 0xffae78],
 ];
-export function upholstery(parts: Parts, p: Position, sofa: boolean) {
+export function upholstery(parts: Parts, p: Position, sofa: boolean, plan: Layout) {
   const { x, z, deck } = p,
     b = parts.box.bind(parts);
   const [base, fabric, accent] = colors[deck],
@@ -69,7 +69,7 @@ export function upholstery(parts: Parts, p: Position, sofa: boolean) {
   b(x, 0.68, z + 0.208 * side, 0.96, 0.5, 0.18, fabric);
   for (const s of [-1, 1]) {
     b(x + s * 0.22, 0.69, z + 0.113 * side, 0.05, 0.05, 0.02, base);
-    if (tile(deck, x + s, z) === "sofa") continue;
+    if (tile(deck, x + s, z, plan) === "sofa") continue;
     for (const end of [-1, 1])
       b(x + s * 0.38, 0.08, z + end * 0.32, 0.12, 0.15, 0.11, 0x503428);
     b(x + s * 0.41, 0.465, z, 0.16, 0.36, 0.91, base);

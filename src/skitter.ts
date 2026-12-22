@@ -4,7 +4,7 @@ import { nearbyTarget } from "./roaming.ts";
 import type { approach } from "./zombieNavigation.ts";
 import { shaftGuards } from "./staircase.ts";
 import { entrances, type CabDoors } from "./doors.ts";
-import { interiorStairs, tile, type Position } from "./ship.ts";
+import { interiorStairs, tile, type Layout, type Position } from "./ship.ts";
 import { rise, elevation } from "./model.ts";
 import { roadHeight } from "./exterior.ts";
 
@@ -39,11 +39,11 @@ export function underside(deck:number, x:number) {
 
 // Travel along the edge of the actual opening, with a vertical run on the
 // shaft wall. Reversing the same path keeps descending claws on that wall.
-function shaftPath(from: Position, to: Position): WallPoint[] {
+function shaftPath(from: Position, to: Position, plan: Layout): WallPoint[] {
   const down = from.deck > to.deck;
   const bottom = down ? to : from, top = down ? from : to;
   const matches = (a:Position,b:Position) => a.deck===b.deck && a.x===b.x && a.z===b.z;
-  const stairs = interiorStairs().find(s=>matches(s.landings[0],bottom) && matches(s.landings.at(-1)!,top));
+  const stairs = interiorStairs(plan).find(s=>matches(s.landings[0],bottom) && matches(s.landings.at(-1)!,top));
   if (!stairs) return [];
   const path: WallPoint[] = [];
   const turn = down ? Math.PI : 0;
@@ -75,7 +75,7 @@ function shaftPath(from: Position, to: Position): WallPoint[] {
 }
 
 type Crawler = ReturnType<typeof approach> & {
-  layout: ReturnType<typeof interiorStairs>;
+  layout: Layout;
   grounded: boolean;
   deck: number;
   transit: WallPoint[];
@@ -96,13 +96,13 @@ const shut = (d: CabDoors["leaves"][number]) =>
   d.mode==="Manual" && !d.manualOpen;
 const inCab = (p: Point) => p.z < -7.5 && p.x > -3.5 && p.x < .5;
 // Walls, bulkheads and shut doors spoil a leap. Furniture is safely below it.
-function clearLeap(a: Crawler, prey: Position, route: Route, doors?: CabDoors) {
+function clearLeap(a: Crawler, prey: Position, route: Route, plan: Layout, doors?: CabDoors) {
   if (a.grounded || a.surface!==Math.PI || inCab(a)!==inCab(prey) ||
       doors?.blocksSkitter(a,prey,.12,a.deck)) return false;
   const cell = route(a.waypoint,prey,true);
   if (cell?.x!==Math.round(prey.x) || cell.z!==Math.round(prey.z)) return false;
   for (let i=0;i<=8;i++) {
-    const type = tile(a.deck,Math.round(a.x+(prey.x-a.x)*i/8),Math.round(a.z+(prey.z-a.z)*i/8));
+    const type = tile(a.deck,Math.round(a.x+(prey.x-a.x)*i/8),Math.round(a.z+(prey.z-a.z)*i/8),plan);
     if (type==="void" || type==="wall" || type==="walk" || type==="patio") return false;
   }
   return true;
@@ -117,7 +117,7 @@ function landing(stop: Stop, axis: "x"|"z") {
 // Climb outside independently of the stairs, then roll through an open door.
 // Surface angle runs from zero on asphalt through pi/2 on steel to pi overhead.
 export function climb(a: Crawler, step: number, scroll: number, player: Point | undefined,
-  range: number, target: DeckTarget | undefined, route: Route, doors?: CabDoors, dt = 1/60) {
+  range: number, target: DeckTarget | undefined, route: Route, plan: Layout, doors?: CabDoors, dt = 1/60) {
   const side = Math.sign(a.x) || 1;
   const inward = -side * Math.PI / 2;
   function toward(x: number, y: number, z: number) {
@@ -301,10 +301,10 @@ export function climb(a: Crawler, step: number, scroll: number, player: Point | 
   }
 
   a.attacking = false;
-  if (a.layout!==interiorStairs()) {
+  if (a.layout!==plan) {
     // Editor changes invalidate both the next cell and any partial shaft.
     // Reattach to a valid tile on the current floor of the rebuilt graph.
-    a.layout = interiorStairs();
+    a.layout = plan;
     a.transit = [];
     const anchor = route(a,a,true);
     if (anchor) {
@@ -372,7 +372,7 @@ export function climb(a: Crawler, step: number, scroll: number, player: Point | 
   if (a.x === a.waypoint.x && a.z === a.waypoint.z) {
     const next = route(a.waypoint,goal);
     if (next && next.deck!==a.deck) {
-      a.transit = shaftPath(a.waypoint,next);
+      a.transit = shaftPath(a.waypoint,next,plan);
       if (a.transit.length) {
         a.grounded = false;
         a.tuck = 1;
@@ -385,7 +385,7 @@ export function climb(a: Crawler, step: number, scroll: number, player: Point | 
   const dx = a.waypoint.x-a.x, dz = a.waypoint.z-a.z;
   doors?.sense({deck:a.deck,x:a.x,z:a.z},dx,dz,true);
   if (target && a.deck===wanted && (a.prey
-    ? Math.hypot(target.x-a.x,target.z-a.z) < pounceRange && clearLeap(a,a.prey,route,doors)
+    ? Math.hypot(target.x-a.x,target.z-a.z) < pounceRange && clearLeap(a,a.prey,route,plan,doors)
     : Math.hypot(target.x-a.x,target.z-a.z) < 0.53 && !doors?.blocksSkitter(a,target,0.12,a.deck))) {
     a.attacking = true;
     a.yaw = Math.atan2(target.x-a.x,target.z-a.z);

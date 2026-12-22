@@ -9,13 +9,16 @@ import { underside } from "../src/skitter.ts";
 import { elevation } from "../src/model.ts";
 import { living, loseBird, newFlock, stepFlock, validFlock } from "../src/chickens.ts";
 import { validCrew } from "../src/crew.ts";
+import { Structure } from "../src/ship.ts";
+
+const structure = new Structure();
 
 globalThis.document ??= { getElementById: () => ({ closest: () => null }) };
 const { coop } = await import("../src/coop.ts");
 const away = { x: 0, z: -13, deck: -2 };
 
 function fixture({ birds = false } = {}) {
-  const pack = new Pack(), h = horde(new T.Scene(), []), flock = coop(new T.Group());
+  const pack = new Pack(), h = horde(new T.Scene(), []), flock = coop(new T.Group(), structure);
   const log = [];
   let only;
   const hunt = new Hunt(() => (birds ? flock.prey : pack.prey).filter((a) => !only || a.name === only));

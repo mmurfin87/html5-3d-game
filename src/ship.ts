@@ -3,7 +3,7 @@ import { vanDoorway, vanLocal, vanRoad, vanRoadFits } from "./vanSpace.ts";
 import {rearStairs,switchback,roadDeck,frontStairs,ladderFoot,ladderTop,wheelStops} from "./exterior.ts";
 import { footing, snowPace, snowLimit, type Deposit } from "./snow.ts";
 import { exposed, windStep, type Wind } from "./exposure.ts";
-import { type Heading, straight, connections, turns, occupies, type Landing } from "./staircase.ts";
+import { type Heading, type Staircase, straight, connections, turns, occupies, type Landing } from "./staircase.ts";
 import { wallBlocked } from "./walls.ts";
 import { CabDoors } from "./doors.ts";
 import { blocked, consoleEdge } from "./furniture.ts";
@@ -22,7 +22,7 @@ export type Position = Landing;
 export function upperZ(l: StairLink) {
   return straight(l).flights[0].end.z;
 }
-export function destinations({ x, z, deck }: Position, list = activeLinks) {
+export function destinations({ x, z, deck }: Position, list: StairLink[]) {
   const result: number[] = [];
   for (const l of list) {
     const { start, end } = straight(l).flights[0];
@@ -32,43 +32,45 @@ export function destinations({ x, z, deck }: Position, list = activeLinks) {
   }
   return result;
 }
-export function destination(p: Position, list = activeLinks) {
+export function destination(p: Position, list: StairLink[]) {
   return destinations(p, list)[0];
 }
 export type Layout = Record<string, string>;
-let layout: Layout = {};
-let activeLinks = links;
-let activeTurns = turns(layout);
-let activeInterior = [...links.map(straight), ...activeTurns];
-export function interiorStairs(plan = layout) {
-  return plan === layout ? activeInterior : [...stairsFor(plan).map(straight), ...turns(plan)];
+// Stairs derived from an installed layout. Editor drafts change in place, so
+// they are never kept here and always work from their current contents.
+const installed = new WeakMap<Layout, { links: StairLink[]; turns: ReturnType<typeof turns>; interior: Staircase[] }>();
+// One vehicle's layout. Everything aboard asks its own vehicle for the plan.
+export class Structure {
+  #plan!: Layout;
+  constructor(plan: Layout = {}) { this.install(plan); }
+  get plan() { return this.#plan; }
+  install(next: Layout) {
+    const plan = Object.freeze({ ...next });
+    const links = stairsFor(plan), switchbacks = turns(plan);
+    installed.set(plan, { links, turns: switchbacks, interior: [...links.map(straight), ...switchbacks] });
+    this.#plan = plan;
+  }
 }
-export function turnsFor(plan = layout) {
-  return plan === layout ? activeTurns : turns(plan);
+export function interiorStairs(plan: Layout) {
+  return installed.get(plan)?.interior ?? [...stairsFor(plan).map(straight), ...turns(plan)];
 }
-export function customPassages(p: Position, plan = layout) {
+export function turnsFor(plan: Layout) {
+  return installed.get(plan)?.turns ?? turns(plan);
+}
+export function customPassages(p: Position, plan: Layout) {
   const routes = interiorStairs(plan).flatMap((s) => connections(s, p));
   // At a shared landing both exits need the same directional controls.
   return routes.some(r => r.direction.z !== r.sign || !Number.isInteger(r.end.deck) ||
     !Number.isInteger(r.start.deck)) ? routes : [];
-}
-export function setLayout(next: Layout) {
-  const nextLinks = stairsFor(next);
-  activeTurns = turns(next);
-  layout = { ...next };
-  activeLinks = nextLinks;
-  activeInterior = [...activeLinks.map(straight), ...activeTurns];
-}
-export function getLayout() {
-  return { ...layout };
 }
 // Compact straight-link format retained for editor cycling and version 1 saves.
 export type StairLink = { from: number; to: number; x: number; z: number; heading?: Heading };
 export function stairKey(l: StairLink) {
   return ["stair", l.from, l.to, l.x, l.z].join(",") + (l.heading && l.heading !== "N" ? "," + l.heading : "");
 }
-export function stairsFor(plan: Layout = layout) {
-  if (plan === layout) return activeLinks;
+export function stairsFor(plan: Layout) {
+  const known = installed.get(plan);
+  if (known) return known.links;
   const list = links.filter((l) => plan[stairKey(l)] !== "remove");
   for (const [key, value] of Object.entries(plan)) {
     if (!key.startsWith("stair,") || value !== "add") continue;
@@ -81,7 +83,7 @@ export function stairsFor(plan: Layout = layout) {
 export function flightAt(d: number, x: number, z: number, list: StairLink[]) {
   return list.find(l => occupies(straight(l), d, x, z));
 }
-export function tile(d: number, x: number, z: number, plan = layout, paths = interiorStairs(plan)) {
+export function tile(d: number, x: number, z: number, plan: Layout, paths = interiorStairs(plan)) {
   if (!Number.isInteger(d) && d < 2)
     return customPassages({ deck: d, x, z }, plan).length ? "landing" : "void";
   const stairs = paths.find((s) => occupies(s, d, x, z));
@@ -102,20 +104,20 @@ export function camperVan(): Layout {
 export function semiLayout():Layout {
   return {...camperVan(),vehicle:"semi"};
 }
-export function isSemi(plan=layout){
+export function isSemi(plan: Layout){
   return plan.vehicle==="semi";
 }
 // Both vehicles use the same one-level cab and boarding controls.
-export function isVan(plan = layout) {
+export function isVan(plan: Layout) {
   return plan.vehicle === "van" || isSemi(plan);
 }
 export function vanCell(d:number,x:number,z:number) {
   return d === 0 && x >= -3 && x <= 0 && z >= -7 && z <= -2;
 }
-export function factoryBody(plan = layout) {
+export function factoryBody(plan: Layout) {
   return plan.levels === undefined;
 }
-export function levelCount(plan = layout) {
+export function levelCount(plan: Layout) {
   return Number(plan.levels ?? 3);
 }
 export function buildCell(d: number, x: number, z: number) {
@@ -221,7 +223,7 @@ export function original(d: number, x: number, z: number) {
   if (a === 3 && b === 1) return "plant";
   return "floor";
 }
-export function open(d: number, x: number, z: number, plan=layout, paths = interiorStairs(plan)) {
+export function open(d: number, x: number, z: number, plan: Layout, paths = interiorStairs(plan)) {
   return ["walk", "door", "landing", "platform", "floor", "pillow", "room", "cab", "patio", "road"].includes(
     tile(d, x, z,plan,paths),
   );
@@ -231,13 +233,13 @@ const radius = 0.2;
 const clearance = 0.5 - radius - 1e-6;
 const lip = consoleEdge(radius);
 // A partition follows adjacent panels. At a bend both runs meet in the cell.
-export function partition(d: number, x: number, z: number, plan = layout) {
+export function partition(d: number, x: number, z: number, plan: Layout) {
   const across = tile(d, x - 1, z, plan) === "wall" || tile(d, x + 1, z, plan) === "wall";
   const lengthwise = tile(d, x, z - 1, plan) === "wall" || tile(d, x, z + 1, plan) === "wall";
   return { across: across || !lengthwise, lengthwise };
 }
 
-export function fitsFloor(p: Position, plan = layout,bend=0) {
+export function fitsFloor(p: Position, plan: Layout, bend = 0) {
   if (isVan(plan)) {
     if (p.deck === roadDeck) return isSemi(plan) ? semiRoadFits(p,bend) : vanRoadFits(p);
     if (p.deck === 0 && p.x >= -3.5 && p.x <= .5 && vanDoorway(p.x,p.z)) return true;
@@ -254,11 +256,11 @@ export function fitsFloor(p: Position, plan = layout,bend=0) {
   return true;
 }
 
-export function move(p: Position, dx: number, dz: number, doors?: CabDoors) {
+export function move(p: Position, dx: number, dz: number, plan: Layout, doors?: CabDoors) {
   // Test the four corners separately on each axis so the player slides along walls.
   function fits(x: number, z: number) {
     if (doors?.blocks(x, z, radius, p.deck)) return false;
-    return fitsFloor({ x, z, deck: p.deck });
+    return fitsFloor({ x, z, deck: p.deck }, plan);
   }
   if (fits(p.x + dx, p.z)) p.x += dx;
   else if (dx && !dz && p.deck === 0 && p.z < lip.near && p.z >= lip.far - 1e-8) {
@@ -284,7 +286,7 @@ export function frontPassages(p: Position) {
 }
 export function passage(
   p: Position,
-  plan = layout,
+  plan: Layout,
   vertical?: number,
 ): Passage | undefined {
   if (isVan(plan)) return;
@@ -316,7 +318,8 @@ export function passage(
 }
 export class Walker {
   trailerAngle=0;
-  readonly doors = new CabDoors(isVan);
+  readonly structure: Structure;
+  readonly doors: CabDoors;
   p: Position;
   route?: Passage;
   // Keep the direction of a held key through a camera cut until the next input.
@@ -325,8 +328,10 @@ export class Walker {
   // Fraction of full walking speed, from how far a thumbstick is pushed.
   effort = 1;
   private frame = 0;
-  constructor(p: Position) {
+  constructor(p: Position, structure = new Structure()) {
     this.p = p;
+    this.structure = structure;
+    this.doors = new CabDoors(structure);
   }
   get onLadder() {
     return (
@@ -334,7 +339,7 @@ export class Walker {
     );
   }
   get doorPosition() {
-    return isVan() ? vanLocal(this.p) : this.p;
+    return isVan(this.structure.plan) ? vanLocal(this.p) : this.p;
   }
   get offboard() {
     return this.p.deck === roadDeck || this.onLadder;
@@ -411,6 +416,7 @@ export class Walker {
   }
 
   private travel(horizontal: number, vertical: number, dt: number, parked: boolean, run: boolean, wind?: Wind, snow?: Deposit[]) {
+    const { plan } = this.structure;
     const stop = (at: Position) => {
       this.snowBlocked = true;
       // Wind alone can press the player against a bank without them asking.
@@ -440,13 +446,13 @@ export class Walker {
     const elapsed = this.route ? dt : dt*pace;
     const scale = (elapsed * 2.9 * this.effort) / Math.max(1, Math.hypot(x, z));
     const distance = run ? scale * 1.7 : scale;
-    if (!isVan() && !this.route && this.frame === this.side) {
+    if (!isVan(plan) && !this.route && this.frame === this.side) {
       const options = Math.round(p.z) === ladderTop.z ? frontPassages(p)
-        : p.deck >= 2 && p.z >= 7.5 ? rearPassages(p) : customPassages(p);
+        : p.deck >= 2 && p.z >= 7.5 ? rearPassages(p) : customPassages(p, plan);
       const candidate = options.length
         ? options.find(({ direction: dir }) =>
             dir.x * horizontal + dir.z * vertical > 0.5)
-        : passage(p, layout, Math.sign(vertical));
+        : passage(p, plan, Math.sign(vertical));
       if (candidate && (candidate.direction || vertical * candidate.sign > 0.5)) {
         const { start, end } = candidate;
         const road = start.deck === roadDeck || end.deck === roadDeck;
@@ -532,7 +538,7 @@ export class Walker {
     }
     const before = { ...p };
     const motion = wind ? windStep(x*distance,z*distance,elapsed,wind) : {dx:x*distance,dz:z*distance};
-    if (isVan() && (p.deck === roadDeck || p.z < -7)) {
+    if (isVan(plan) && (p.deck === roadDeck || p.z < -7)) {
       const start = vanLocal(before);
       const local = {...start};
       let buried: Position | undefined;
@@ -542,8 +548,8 @@ export class Walker {
         if (outside !== (p.deck === roadDeck) && !parked) return false;
         if ((!outside || crossing) && this.doors.blocks(nx,nz,radius)) return false;
         const next = outside ? vanRoad(nx,nz) : {deck:0,x:nx,z:nz};
-        if (!fitsFloor(next,layout,this.trailerAngle)) return false;
-        if(isSemi() && outside && p.deck===roadDeck &&
+        if (!fitsFloor(next,plan,this.trailerAngle)) return false;
+        if(isSemi(plan) && outside && p.deck===roadDeck &&
           Math.abs(cargoHeight(p,this.trailerAngle)-cargoHeight(next,this.trailerAngle))>.35) return false;
         if (footing(snow,next)>=snowLimit) {
           buried = next;
@@ -574,7 +580,7 @@ export class Walker {
       motion.dx=this.side*outward;
       motion.dz=Math.sign(motion.dz)*(Math.abs(motion.dz)-outward);
     }
-    move(p, motion.dx, motion.dz, this.doors);
+    move(p, motion.dx, motion.dz, plan, this.doors);
     // Center a doorway crossing on the narrow gangway.
     if (p.deck === -1 && this.side) p.x = Math.sign(p.x) * 7;
     if (p.deck >= 0) {

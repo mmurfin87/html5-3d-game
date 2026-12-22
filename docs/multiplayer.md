@@ -18,9 +18,6 @@ This page maps where the code assumes one player or one vehicle, then lists the 
 
 | Where | Assumption | Consequence |
 |---|---|---|
-| `ship.ts` · `layout`, `activeLinks`, `activeTurns`, `activeInterior`, `setLayout` | One current layout for the whole process. Tile, stair and collision functions default to it. | Making a van current immediately makes the homeship's Habitat unwalkable. |
-| `isVan()`, `isSemi()`, `levelCount()`, `interiorStairs()`, `getLayout()` without arguments | Callers ask what "the" vehicle is. Affects `power`, `doors` via `Walker`, `dogRoutes`, `pen`, `horde`, `zombieNavigation`, `skitter`, `mounts`, `thermal`, `autoAim` and the views. | A homeship's `Journey` changes behavior when another vehicle is current. |
-| `buildView.ts` | Swaps the global layout temporarily while drawing the editor. | Unsafe once a simulation shares that state. |
 | `power.ts` · `Journey` | Mixes vehicle state with the world clock (`hour`, `day`, sunrise). | Two vehicles would keep two clocks. |
 | `weather.ts` · `Weather` | Mixes the sky with one vehicle's snow, wing load and lightning strikes. `local` is a single sample. | Snow must belong to each vehicle, while the storm is shared. |
 | `weather.ts` · `sample`, `evolve`, `strikeAt` | Position is distance along the current road, not a map position. | Vehicles on different roads cannot be placed under the same storm. |
@@ -76,9 +73,11 @@ The highway and Beatty's main road repeat, so a road distance and a map position
 
 Each change keeps single-player behavior and passes `npm test` and `npm run build`.
 
+`test/baseline.mjs` replays seeded runs of the homeship, camper van and semi, and compares the simulation with `test/fixtures/baseline.json` every two seconds. A mismatch names the subsystems that changed and when. Only when a gameplay change is intended, record it again with `RECORD=1 node --test test/baseline.mjs`.
+
 ### A. Vehicles own their state
 
-1. Put a layout and its derived stairs in an object. Pass it explicitly, then delete `setLayout` and the default arguments.
+1. **Done.** `Structure` in `ship.ts` holds one vehicle's layout and derived stairs. Geometry functions require a plan, and `Walker`, `CabDoors`, `Journey` and the horde each refer to their vehicle's `Structure`.
 2. Move doors from `Walker` to a new `Vehicle`. Separate sensing people from advancing the doors.
 3. Move the clock from `Journey` to `World`.
 4. Move snow from `Weather` to `Vehicle`.
@@ -109,6 +108,5 @@ Each change keeps single-player behavior and passes `npm test` and `npm run buil
 
 ## Main risks
 
-- **Item 1 touches the most files.** It is mechanical, and passing the layout explicitly lets the type checker find missed callers.
-- **Items 11 and 12 can change single-player subtly.** Before starting, record a fixed run of the current simulation and compare results after each change.
+- **Items 11 and 12 can change single-player subtly.** The baseline replay covers the simulation modules but not `main.ts`, so also compare the running game before and after.
 - **Item 13 changes the most behavior.** It follows the online milestone so that networking is proven first.

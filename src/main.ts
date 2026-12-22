@@ -49,7 +49,7 @@ import {vanFloorHeight,vanLocal} from "./vanSpace.ts";
 import {camper,vanOffset} from "./camper.ts";
 import {cargoHeight,pin} from "./trailer.ts";
 import {semiTruck} from "./semi.ts";
-import {isSemi,semiLayout,camperVan,setLayout,isVan,factoryBody,levelCount,type Layout} from "./ship.ts";
+import {isSemi,semiLayout,camperVan,Structure,isVan,factoryBody,levelCount,type Layout} from "./ship.ts";
 import {Weather} from "./weather.ts";
 import {storm, windshield} from "./storm.ts";
 import { cabControls } from "./cabControls.ts";
@@ -66,6 +66,7 @@ import {
   decks,
   Walker,
   passage,
+  stairsFor,
 
 } from "./ship.ts";
 import {
@@ -113,7 +114,9 @@ const sky = atmosphere(scene,!!land),
   road = mappedRoad ?? highway(scene,cars,footprints,obstacles);
 const tracks=new GroundTracks(footprints);
 const deposits=snowCover(scene,tracks,cars,land);
-const journey = new Journey();
+// The layout of the vehicle on screen, shared by everything aboard it.
+const structure = new Structure();
+const journey = new Journey(structure);
 const departure=atlas?.starts.northbound;
 if(departure){
   journey.street=departure.street;
@@ -128,11 +131,11 @@ const weather=new Weather(), precipitation=storm(scene);
 let seatBlend=0, frameSeconds=0;
 
 const arrays = solar();
-const truck = chassis();
+const truck = chassis(structure.plan);
 const boards = switchboard(journey);
 truck.service.add(boards.root);
 const { body, wheels, stairs, shell } = truck;
-const levels = decks.map((_, i) => deck(i));
+const levels = decks.map((_, i) => deck(i, structure.plan));
 const { actor, limbs, spade } = person();
 const canopy = roof(),
   details = fittings();
@@ -142,12 +145,12 @@ const semi=semiTruck();
 vehicle.add(van.root,semi.root);
 const climate=climatePlant(journey);
 journey.lights.ceiling=true;
-const habitat=habitatLights(journey);
+const habitat=habitatLights(journey,structure);
 // Keep the light count stable when the cutaway hides a deck. Three.js
 // otherwise needs a different shader program for every lit material.
 vehicle.add(habitat.root,habitat.task);
 vehicle.add(climate.root);
-const rear = rearGangway();
+const rear = rearGangway(structure.plan);
 const gangs = wheelGangs();
 const cockpit = cab(beatty);
 const station=weatherStation(levels[roofDeck],cockpit.barometer,cockpit.radarMap,weather,journey);
@@ -174,7 +177,7 @@ vehicle.traverse((obj) => {
 const ice = windowIce();
 const exhale = breath(scene);
 const shelter = shelterFog(ice);
-let hull = envelope();
+let hull = envelope(structure.plan);
 shelter.install(vehicle);
 scene.add(vehicle);
 const lamps = new Parts();
@@ -353,9 +356,9 @@ function toggleOverview(mouse: boolean) {
 el("view").onclick = (e) => toggleOverview(e.pointerType === "mouse");
 el("time").onclick = () => (fast = !fast);
 const player = { x: -5, z: -8, deck: 0 };
-const walker = new Walker(player);
+const walker = new Walker(player, structure);
 const keys = new Set<string>();
-const chickens=coop(vehicle,title=>cctv.activity(title));
+const chickens=coop(vehicle,structure,title=>cctv.activity(title));
 const dogs = companions(vehicle, walker, chickens.save, (title,i,j)=>cctv.activity(title,i,j));
 const skyBirds = birds(scene);
 const talons = document.getElementById("talons")!;
@@ -363,7 +366,7 @@ let scratched = 0;
 const zombies = horde(scene,undefined,source=>{
   dogs.pack.sound("Gunfire",1,source);
   chickens.gunshot(source);
-},skyBirds.eagle);
+},skyBirds.eagle,structure);
 const struggle = new Struggle();
 const drawGrab = grabView(struggle, captureMouse);
 const guns = mounts(vehicle, levels, walker, canvas, keys, zombies);
@@ -433,11 +436,11 @@ function weatherReport(detail = false) {
 }
 const radio=radioReceiver(weather);
 let broadcastTime=0;
-const cctv=security(cockpit.overhead,()=>chickens.pen,dogs.pack,dogs.position,roofCamera(levels[roofDeck]),journey,station.rx.online);
+const cctv=security(cockpit.overhead,structure,()=>chickens.pen,dogs.pack,dogs.position,roofCamera(levels[roofDeck],structure),journey,station.rx.online);
 for(const receiver of cctv.receivers)receiver.lens.far=camera.far;
 let penFights:string[]=[];
 el("cameras").onclick=()=>{
-  if(isVan() || overview || document.querySelector("dialog[open]"))return;
+  if(isVan(structure.plan) || overview || document.querySelector("dialog[open]"))return;
   keys.clear();
   cabUI.pause();
   releaseMouse();
@@ -562,7 +565,7 @@ function standUp(){
 }
 function loungeSeat(){
   if(!overview&&!walker.route&&!cabUI.seated&&!guns.active&&!struggle.active)
-    return nearbySofa(player);
+    return nearbySofa(player, structure.plan);
 }
 // A console, gun or breaker within reach keeps E for itself.
 function crewTargets(){
@@ -823,12 +826,12 @@ function step(dt: number) {
     stats.weatherMs+=performance.now()-weatherStart;
     journey.setSun(weather.local,sectionCover(weather.snow, panelSnow));
     const extension=journey.extension;
-    if(isSemi() && player.deck===-2) journey.command("stop");
+    if(isSemi(structure.plan) && player.deck===-2) journey.command("stop");
     const beforeStep = journey.distance;
     const conditioning=journey.step(dt,routeSpeed(journey,beatty),surface.temperature);
     advanceRooms(journey.rooms, journey.frost, hull, walker.doors, dt, surface.temperature,
       weather.local.irradiance, Math.hypot(surface.east,surface.forward)*gust, journey.driveKW, conditioning);
-    obstacles.configure(isVan(),4.47+elevation(levelCount()),beatty,isSemi());
+    obstacles.configure(isVan(structure.plan),4.47+elevation(levelCount(structure.plan)),beatty,isSemi(structure.plan));
     cabTravel+=travelScale*driveStep(journey,beforeStep,beatty,obstacles);
     if(journey.extension<extension){
       const start=performance.now();
@@ -936,7 +939,7 @@ function step(dt: number) {
     const start = performance.now();
     if (!shovel(weather.snow, digging, dt*.6)) walker.snowTarget = undefined;
     stats.snowPhysicsMs += performance.now()-start;
-    const from = walker.doorPosition, to = isVan() ? vanLocal(digging) : digging;
+    const from = walker.doorPosition, to = isVan(structure.plan) ? vanLocal(digging) : digging;
     const dx = to.x-from.x, dz = to.z-from.z;
     // Hold an automatic door open while working through it.
     walker.doors.sense(from, dx, dz);
@@ -950,7 +953,7 @@ function step(dt: number) {
   const { x, z, climbing } = walker.step(
     horizontal, vertical,
     dt,
-    isVan() ? journey.canToggleSteps : journey.stairLift === 0 && journey.speed === 0,
+    isVan(structure.plan) ? journey.canToggleSteps : journey.stairLift === 0 && journey.speed === 0,
     thumb.amount ? thumb.run : runEnabled || keys.has("shift"),
     cabUI.seated || digging ? undefined : wind,
     weather.snow,
@@ -964,7 +967,7 @@ function step(dt: number) {
   }
   if (walking) {
     const start=performance.now();
-    if(player.deck===-2 && !walker.route && (isVan() || player.z < -11.5)) tracks.step(player,x,z);
+    if(player.deck===-2 && !walker.route && (isVan(structure.plan) || player.z < -11.5)) tracks.step(player,x,z);
     else leaveTracks(weather.snow,walker.snowPosition,x,z);
     stats.snowPhysicsMs+=performance.now()-start;
   }
@@ -1005,7 +1008,7 @@ function setText(node: Element, value: string) {
   if (node.textContent !== value) node.textContent = value;
 }
 function render() {
-  const compact = isVan();
+  const compact = isVan(structure.plan);
   if(cctv.panel.open && (struggle.active || compact || overview))cctv.panel.close();
   const d = player.deck;
   const { x, z } = compact ? vanLocal(player) : player;
@@ -1017,7 +1020,7 @@ function render() {
   const cutaway = !compact && !eyes && !overview && (below || frontFlight || d === -2);
   shell.visible = cockpit.root.visible = !cutaway;
   stairs.scale.y = 1 - 0.42 * journey.stairLift;
-  const onTrailer=isSemi() && player.deck===-2 ? cargoHeight(player,journey.trailerAngle) : 0;
+  const onTrailer=isSemi(structure.plan) && player.deck===-2 ? cargoHeight(player,journey.trailerAngle) : 0;
   const y = compact ? vanFloorHeight(player)+onTrailer : elevation(walker.height);
   actor.position.set(x, y + 0.045, z);
   if (cabUI.seated) actor.position.set(cabUI.seat.x, 0.2, cabUI.seat.z - 0.09);
@@ -1029,7 +1032,7 @@ function render() {
     d === roofDeck ||
 
     (Math.abs(side) > 0.93 && walker.side !== 0);
-  const tractor=isSemi();
+  const tractor=isSemi(structure.plan);
   van.root.visible = compact && !tractor;
   semi.root.visible=tractor;
   semi.trailer.rotation.y=journey.trailerAngle;
@@ -1040,16 +1043,16 @@ function render() {
   semi.walls.visible=outside;
   if(tractor) for(const wheel of semi.wheels) wheel.rotation.x=(journey.reversed?1:-1)*travelScale*journey.distance/.91;
   body.visible = cockpit.truckOnly.visible = cockpit.walls.serviceDoor.visible = !compact;
-  gangs.visible = cockpit.walls.sideDoors.visible = factoryBody();
-  canopy.visible = factoryBody() && (eyes || outside);
+  gangs.visible = cockpit.walls.sideDoors.visible = factoryBody(structure.plan);
+  canopy.visible = factoryBody(structure.plan) && (eyes || outside);
   arrays.root.visible = canopy.visible;
   arrays.update(journey.extension);
   levels.forEach((g, i) => {
     // Deck zero also carries the permanent cab doorstep.
-    const present = i === 0 || i < levelCount() || (i === roofDeck && factoryBody());
+    const present = i === 0 || i < levelCount(structure.plan) || (i === roofDeck && factoryBody(structure.plan));
     g.visible = present && (eyes || outside || (!cutaway && (compact || i <= Math.floor(walker.height))));
   });
-  cockpit.walls.greenhouseDoor.visible = factoryBody() && levels[2].visible;
+  cockpit.walls.greenhouseDoor.visible = factoryBody(structure.plan) && levels[2].visible;
   rear.base.visible = cockpit.walls.greenhouseDoor.visible;
   const fightNotice=el("animalFight");
   const currentFights=chickens.fights();
@@ -1069,7 +1072,7 @@ function render() {
   stats.snowPrepMs=performance.now()-snowStart;
   wheels.forEach((w) => (w.rotation.x = (journey.reversed ? 1 : -1)*travelScale*journey.distance / tireRadius));
   const light = daylightFactor(journey.hour, weather.local.hours) * (1-.45*weather.local.cloud);
-  lampsGroup.visible = factoryBody() && light < 0.72 && outside;
+  lampsGroup.visible = factoryBody(structure.plan) && light < 0.72 && outside;
   const view=cabUI.view;
   const beams = view.headlights==="Auto" ? light<0.72 : view.headlights==="On";
   headlights.visible = !compact && beams;
@@ -1287,8 +1290,8 @@ function render() {
     const visible=levels.map(level=>level.visible);
     const upper=[canopy,arrays.root,cockpit.walls.greenhouseDoor,rear.base,rear.top];
     const state=upper.map(obj=>obj.visible);
-    levels.forEach((level,i)=>level.visible=i<levelCount() || (i===roofDeck && factoryBody()));
-    upper.forEach(obj=>obj.visible=factoryBody());
+    levels.forEach((level,i)=>level.visible=i<levelCount(structure.plan) || (i===roofDeck && factoryBody(structure.plan)));
+    upper.forEach(obj=>obj.visible=factoryBody(structure.plan));
     chickens.render(levels);
     dogs.visibility(levels);
     crew.visibility(levels,camera);
@@ -1322,9 +1325,9 @@ function render() {
   mixer?.update(journey, weather, walker, !shelter.indoors.value, inCab, listener, zombies.voices);
   breakers.hidden = !inEngineering();
   if (electrical.panel.open) electrical.update();
-  const link = walker.route ?? passage(player);
+  const link = walker.route ?? passage(player, structure.plan);
   if (action.hidden !== (overview || !link)) action.hidden = overview || !link;
-  const custom = customPassages(player);
+  const custom = customPassages(player, structure.plan);
   const choices = custom.length ? custom : z < 0 ? frontPassages(player) : rearPassages(player);
   const flight = walker.route?.direction;
   if (flight || choices.length) {
@@ -1336,7 +1339,7 @@ function render() {
           return arrow + (sign < 0 ? " Ascend" : " Descend");
         }).join(" · "));
   }
-  else if (link && !walker.route && destinations(player).length === 2)
+  else if (link && !walker.route && destinations(player, stairsFor(structure.plan)).length === 2)
     setText(action, "↑ Greenhouse · ↓ Cockpit");
   else if (link)
     setText(
@@ -1452,9 +1455,9 @@ let last = performance.now(),
   carry = 0;
 function applyLayout(plan:Layout){
   standUp();
-  if(!isSemi(plan) || !isSemi()) journey.trailerAngle=0;
-  setLayout(plan);
-  if (isVan()) {
+  if(!isSemi(plan) || !isSemi(structure.plan)) journey.trailerAngle=0;
+  structure.install(plan);
+  if (isVan(structure.plan)) {
     journey.stepsRequestedUp = true;
     journey.stairLift = 1;
   }
@@ -1471,7 +1474,7 @@ function applyLayout(plan:Layout){
     const parent = i === -1 ? shell : vehicle;
     parent.remove(old);
     disposeDeck(old);
-    const next = i === -1 ? finishDeck(-1) : deck(i);
+    const next = i === -1 ? finishDeck(-1, structure.plan) : deck(i, structure.plan);
     next.traverse(obj=>{
       if(obj instanceof T.Mesh)obj.castShadow=obj.receiveShadow=true;
     });

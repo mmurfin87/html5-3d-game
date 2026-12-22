@@ -5,6 +5,9 @@ import { deck, rearGangway, rise } from "../src/model.ts";
 import { discharge } from "../src/severe.ts";
 import { solar } from "../src/solar.ts";
 import { gangwayPitch } from "../src/solarGeometry.ts";
+import { Structure } from "../src/ship.ts";
+
+const structure = new Structure();
 
 test("batched panels slide symmetrically and return to their starting pose", () => {
   const { root, update } = solar();
@@ -86,12 +89,12 @@ test("lightning follows the actual solar cell surface through the slide and tilt
 });
 
 test("stern supports clear Habitat walls and the roof bow has just one guard", () => {
-  const rear = rearGangway().base.children[0];
+  const rear = rearGangway(structure.plan).base.children[0];
   for (let i = 0; i < rear.count; i++) {
     const box = boxAt(rear, i);
     if (box.min.z < 7.6) assert.ok(box.min.y >= -0.22);
   }
-  const roof = deck(3).children[0];
+  const roof = deck(3, structure.plan).children[0];
   let rails = 0;
   for (let i = 0; i < roof.count; i++) {
     const box = boxAt(roof, i);

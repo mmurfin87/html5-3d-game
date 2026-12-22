@@ -5,6 +5,9 @@ import * as T from "three";
 import { security } from "../src/security.ts";
 import { pens } from "../src/pen.ts";
 import { elevation } from "../src/model.ts";
+import { Structure } from "../src/ship.ts";
+
+const structure = new Structure();
 
 function setup(t,pack,ptz) {
   const nodes = new Map();
@@ -17,8 +20,8 @@ function setup(t,pack,ptz) {
     createElement: () => ({ getContext: () => ({fillRect(){}, fillText(){}}) })
   };
   t.after(() => {delete globalThis.document;});
-  let pen = pens()[0];
-  const monitor = security(new T.Group(), () => pen,pack,undefined,ptz);
+  let pen = pens(structure.plan)[0];
+  const monitor = security(new T.Group(), structure, () => pen,pack,undefined,ptz);
   const camera = new T.PerspectiveCamera();
   camera.position.set(-2,1.24,-8.02);
   camera.lookAt(-1.4,1.4,-9.29);
@@ -103,7 +106,7 @@ test("tour, motion and manual selection operate independently",t=>{
 test("weather takes priority on Motion and follows a moving center until the warning clears",t=>{
   const roof=new T.Group();
   roof.position.y=elevation(3);
-  const ptz=roofCamera(roof);
+  const ptz=roofCamera(roof, structure);
   const pack={dogs:[{name:"Scout",x:0,z:1,deck:1}],height:()=>1};
   const {monitor,element,left,right,refresh}=setup(t,pack,ptz);
   assert.ok(refresh(right));

@@ -1,4 +1,4 @@
-import type { Position } from "./ship.ts";
+import { isVan, Structure, type Position } from "./ship.ts";
 
 // Axis is the direction of travel. Each leaf slides one cell toward the
 // other axis, into the adjoining wall.
@@ -20,10 +20,10 @@ export const modes = ["Auto", "Manual"] as const;
 type Mode = typeof modes[number];
 
 export class CabDoors {
-  private readonly camper: () => boolean;
-  constructor(camper = () => false) { this.camper = camper; }
+  readonly structure: Structure;
+  constructor(structure = new Structure()) { this.structure = structure; }
   get physical() {
-    return this.camper() ? this.cabLeaves : this.leaves;
+    return isVan(this.structure.plan) ? this.cabLeaves : this.leaves;
   }
   readonly leaves = entrances.map((door) => ({ ...door, open: 0, hold: 0, mode: "Auto" as Mode, manualOpen: false,
     // Set while the crew have locked this door, to the state it goes back to.

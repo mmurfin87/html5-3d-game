@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { editable, validateLayout, validPosition } from "../src/layout.ts";
-import { move, setLayout } from "../src/ship.ts";
+import { move, Structure } from "../src/ship.ts";
 import { Matrix4 } from "three";
 import { deck, rise } from "../src/model.ts";
+
+const structure = new Structure();
 
 test("both Habitat aisles accept floor furniture and remain inside the hull", () => {
   for (const side of [-1, 1]) {
@@ -16,14 +18,14 @@ test("both Habitat aisles accept floor furniture and remain inside the hull", ()
 test("corner faces are independent and overhead storage clears the player", () => {
   const plan = { "wall,1,4,7,x": "desk,window,shelf", "wall,1,4,7,z": "window,window,bookcase" };
   validateLayout(plan);
-  setLayout(plan);
+  structure.install(plan);
   try {
     const p = { deck: 1, x: 4, z: 7 };
-    move(p, 0.1, 0);
+    move(p, 0.1, 0, structure.plan);
     assert.equal(p.x, 4);
-    move(p, 0, 0.25);
+    move(p, 0, 0.25, structure.plan);
     assert.equal(p.z, 7.25);
-    const panes = deck(1).children.find(g => g.children[0]?.material.transparent);
+    const panes = deck(1, structure.plan).children.find(g => g.children[0]?.material.transparent);
     // Nine glazed thirds form six openings. No frost seam between joined thirds.
     const glass = panes.children[0], matrix = new Matrix4();
     const heights = Array.from({length: glass.count}, (_,i) => {
@@ -32,7 +34,7 @@ test("corner faces are independent and overhead storage clears the player", () =
     });
     assert.deepEqual(heights.sort(), [1,1,1,2,2,2]);
   } finally {
-    setLayout({});
+    structure.install({});
   }
 });
 
@@ -71,7 +73,7 @@ test("a thin partition blocks crossing but allows walking close to either face",
   for (const side of [-1, 1]) {
     const p = { deck: 1, x: 1, z: 2 + side * 0.3 };
     assert.ok(validPosition(p, {}));
-    move(p, 0, -side * 0.1);
+    move(p, 0, -side * 0.1, structure.plan);
     assert.equal(p.z, 2 + side * 0.3);
   }
 });

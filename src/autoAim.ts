@@ -1,5 +1,5 @@
 import { Vector3 } from "three";
-import { getLayout, partition, tile, type Walker } from "./ship.ts";
+import { partition, tile, type Walker } from "./ship.ts";
 import { wallBlocked } from "./walls.ts";
 import type { horde } from "./horde.ts";
 
@@ -10,7 +10,7 @@ export function clearRange(start: Vector3, end: Vector3, walker: Walker) {
   const deck = walker.p.deck;
   const distance = start.distanceTo(end);
   const steps = Math.ceil(distance / .08);
-  const plan = getLayout();
+  const { plan } = walker.structure;
   const p = {deck,x:start.x,z:start.z};
   for (let i=1;i<=steps;i++) {
     p.x = start.x+(end.x-start.x)*i/steps;
@@ -20,8 +20,8 @@ export function clearRange(start: Vector3, end: Vector3, walker: Walker) {
       continue;
     }
     const x = Math.round(p.x), z = Math.round(p.z);
-    const cell = tile(deck,x,z);
-    const panel = cell==="wall" && partition(deck,x,z);
+    const cell = tile(deck,x,z,plan);
+    const panel = cell==="wall" && partition(deck,x,z,plan);
     const cabWall = deck===0 && (
       (Math.abs(p.z+7.5)<.055 && p.x<-.5 && p.x>-3.5) ||
       (Math.abs(p.z+9.5)<.055 && p.x> -3.5 && p.x<.5) ||

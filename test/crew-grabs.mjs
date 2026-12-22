@@ -7,7 +7,9 @@ import { horde } from "../src/horde.ts";
 import { Struggle } from "../src/struggle.ts";
 import { underside } from "../src/skitter.ts";
 import { elevation } from "../src/model.ts";
-import { fitsFloor } from "../src/ship.ts";
+import { fitsFloor, Structure } from "../src/ship.ts";
+
+const structure = new Structure();
 
 const away = { x: 0, z: -13, deck: -2 };
 // The crew, a horde and nobody else, stepped in the same order as the game.
@@ -178,7 +180,7 @@ test("Holds never strand anyone off the floor", () => {
     last = f.crew.holds.length;
     f.crew.members.forEach((m, k) => {
       const w = f.crew.tasks[k].waypoint;
-      if (!w || w.deck === m.deck) assert.ok(fitsFloor(m), m.name);
+      if (!w || w.deck === m.deck) assert.ok(fitsFloor(m, structure.plan), m.name);
       assert.ok(m.health >= 0 && m.health <= 1);
     });
     for (const a of f.h.voices) assert.equal(!!a.clasp, f.crew.holds.some((h) => h.attacker === a));

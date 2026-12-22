@@ -1,4 +1,4 @@
-import { tile, fitsFloor, interiorStairs, type Position } from "./ship.ts";
+import { tile, fitsFloor, interiorStairs, Structure, type Position } from "./ship.ts";
 import { directions } from "./staircase.ts";
 import { entrances, type CabDoors } from "./doors.ts";
 import { nearbyTarget, type Point } from "./roaming.ts";
@@ -52,13 +52,13 @@ function walk(a: Agent, x: number, z: number, step: number) {
 type Hop = { to: Position; steps: number };
 // Share one reverse breadth-first search across all boarders. Cell centers
 // alone miss bulkheads, so test the crossing between centers as well.
-function deckRoutes(overhead = false) {
-  let layout = interiorStairs();
+function deckRoutes(structure: Structure, overhead = false) {
+  let { plan } = structure;
   const edges = new Map<Position, Position[]>();
   const searches = new Map<Position, Map<Position, Hop>>();
   const goals = new Map<string, Position | undefined>();
   function rebuild() {
-    layout = interiorStairs();
+    ({ plan } = structure);
     edges.clear();
     searches.clear();
     goals.clear();
@@ -85,20 +85,20 @@ function deckRoutes(overhead = false) {
         if (overhead) {
           // Furniture and crops leave room overhead. Shafts interrupt the
           // slab above the lower landing, and the greenhouse has its own roof.
-          const type = tile(deck,x,z);
+          const type = tile(deck,x,z,plan);
           if (type==="void" || type==="wall" || type==="walk" || type==="patio") continue;
           if (deck===service.deck && (z<service.z || type==="engine")) continue;
-          if (deck===0 && (type==="cab") !== (tile(deck,cell.x,cell.z)==="cab") &&
+          if (deck===0 && (type==="cab") !== (tile(deck,cell.x,cell.z,plan)==="cab") &&
               (x!==cockpit.x || (z+cell.z)/2!==cockpit.z)) continue;
           if (deck===0 || deck===1) {
-            const above = tile(deck+1,x,z);
+            const above = tile(deck+1,x,z,plan);
             if (above==="stairs" || (above==="void" && type!=="cab")) continue;
           }
-        } else if (!fitsFloor(dest) ||
-          !fitsFloor({deck,x:x-dir.x/2,z:z-dir.z/2})) continue;
+        } else if (!fitsFloor(dest,plan) ||
+          !fitsFloor({deck,x:x-dir.x/2,z:z-dir.z/2},plan)) continue;
         connect(dest);
       }
-      if (overhead) for (const stairs of layout) {
+      if (overhead) for (const stairs of interiorStairs(plan)) {
         const bottom = stairs.landings[0], top = stairs.landings.at(-1)!;
         if (key(cell)===key(bottom)) connect(top);
         if (key(cell)===key(top)) connect(bottom);
@@ -117,7 +117,7 @@ function deckRoutes(overhead = false) {
     return found;
   }
   function goalFor(cell: Position, target?: Point & {deck?:number}) {
-    if (!edges.size || layout !== interiorStairs()) rebuild();
+    if (!edges.size || plan !== structure.plan) rebuild();
     const x = Math.round(target?.x ?? 0), z = Math.round(target?.z ?? -7);
     const deck = overhead ? target?.deck ?? cell.deck : 0;
     const id = deck + "," + x + "," + z;
@@ -158,9 +158,9 @@ function deckRoutes(overhead = false) {
 }
 
 // Local steering in truck coordinates. Resolve close neighbors once per pair.
-export function navigation() {
+export function navigation(structure = new Structure()) {
   const cells = new Map<number, Agent[]>();
-  const route = deckRoutes();
+  const route = deckRoutes(structure);
   const boarders: Agent[] = [];
   let climber: Agent | undefined;
   // Accumulate both sides of each pair before anyone moves.
@@ -397,5 +397,5 @@ export function navigation() {
     a.yaw +=
       Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-8 * dt));
   }
-  return { begin, advance, release, deckRoute: route, ceilingRoute: deckRoutes(true) };
+  return { begin, advance, release, deckRoute: route, ceilingRoute: deckRoutes(structure, true) };
 }

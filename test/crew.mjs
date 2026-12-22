@@ -10,11 +10,14 @@ import { horde } from "../src/horde.ts";
 import { mounts } from "../src/mounts.ts";
 import { Journey } from "../src/power.ts";
 import { newSnow } from "../src/snow.ts";
-import { Walker, camperVan, bareChassis, fitsFloor, setLayout, tile } from "../src/ship.ts";
+import { Walker, camperVan, bareChassis, fitsFloor, Structure, tile } from "../src/ship.ts";
+import { CabDoors } from "../src/doors.ts";
+
+const structure = new Structure();
 
 const away = { x: 0, z: -13, deck: -2 };
 function fixture({ hour = 14, jobs = () => [], ...world } = {}) {
-  const pack = new Pack(), crew = new Crew(pack);
+  const pack = new Pack(new CabDoors(structure)), crew = new Crew(pack);
   if (hour !== 14) crew.reset(undefined, hour);
   const clock = { hour };
   function advance(seconds, each) {
@@ -36,7 +39,7 @@ function gunnery(crowd) {
     body: { classList: { add() {}, remove() {} } },
   });
   globalThis.window = new EventTarget();
-  const vehicle = new T.Group(), walker = new Walker({ x: 4, z: -10, deck: 0 });
+  const vehicle = new T.Group(), walker = new Walker({ x: 4, z: -10, deck: 0 }, structure);
   return { walker, guns: mounts(vehicle, Array.from({ length: 4 }, () => new T.Group()), walker, new EventTarget(), new Set(), crowd) };
 }
 
@@ -46,8 +49,8 @@ test("Every crew member claims a separate reachable bunk", () => {
   assert.equal(new Set(crew.members.map((m) => m.bed)).size, 4);
   crew.members.forEach((m, i) => {
     const bed = crew.bed(i);
-    assert.equal(tile(bed.deck, bed.x, bed.z), "bed");
-    assert.ok(fitsFloor(bed.entry));
+    assert.equal(tile(bed.deck, bed.x, bed.z, structure.plan), "bed");
+    assert.ok(fitsFloor(bed.entry, structure.plan));
     assert.equal(Math.abs(bed.x - bed.entry.x) + Math.abs(bed.z - bed.entry.z), 1);
   });
 });
@@ -70,24 +73,24 @@ test("Bunks decide who is aboard, and removed crew return with their memories", 
   try {
     const { pack, crew, who } = fixture();
     crew.members[who("Dez")].skills.gunnery = 0.77;
-    setLayout(camperVan());
+    structure.install(camperVan());
     pack.reset(pack.save());
     crew.reset(crew.save());
     assert.equal(bunks(pack.map).length, 2);
     assert.equal(crew.members.length, 2);
     assert.deepEqual(crew.absent.map((r) => r.name), ["Imogen", "Dez"]);
-    setLayout(bareChassis());
+    structure.install(bareChassis());
     pack.reset(pack.save());
     crew.reset(crew.save());
     assert.equal(crew.members.length, 0);
     crew.step(0.25, { hour: 12, jobs: () => [] });
-    setLayout({});
+    structure.install({});
     pack.reset(pack.save());
     crew.reset(crew.save());
     assert.equal(crew.members.length, 4);
     assert.equal(crew.members[who("Dez")].skills.gunnery, 0.77);
   } finally {
-    setLayout({});
+    structure.install({});
   }
 });
 test("Crew stay on walkable floors and vary their day by personality", () => {
@@ -103,7 +106,7 @@ test("Crew stay on walkable floors and vary their day by personality", () => {
     pack.doors.step(away, 0, 0, 1 / 60);
     crew.members.forEach((m, k) => {
       const t = crew.tasks[k];
-      if (!t.waypoint || t.waypoint.deck === m.deck) assert.ok(fitsFloor(m), m.name);
+      if (!t.waypoint || t.waypoint.deck === m.deck) assert.ok(fitsFloor(m, structure.plan), m.name);
       if (t.arrived) seen[k][t.job.kind] = (seen[k][t.job.kind] ?? 0) + 1;
     });
   }
@@ -170,7 +173,7 @@ test("Crew man guns against a real horde, and the player can relieve them", () =
   const oldRandom = Math.random;
   Math.random = () => 0.5;
   try {
-    const h = horde(new T.Scene(), [{ x: 15, z: 4, count: 8, heading: 0 }]);
+    const h = horde(new T.Scene(), [{ x: 15, z: 4, count: 8, heading: 0 }], undefined, undefined, structure);
     const { guns, walker } = gunnery(h);
     const { crew, advance, who } = fixture({ hour: 12, jobs: () => jobs(), defense: h });
     const jobs = gunJobs(crew, guns);
@@ -202,7 +205,7 @@ test("Crew man guns against a real horde, and the player can relieve them", () =
   }
 });
 test("The electrician resets a trip but leaves an isolated circuit alone", () => {
-  const journey = new Journey();
+  const journey = new Journey(structure);
   const { crew, advance, who } = fixture({ hour: 18, jobs: () => jobs() });
   const jobs = breakerJobs(crew, journey);
   journey.toggleBreaker("radio");
@@ -219,7 +222,7 @@ test("The electrician resets a trip but leaves an isolated circuit alone", () =>
   assert.equal(jobs().length, 0);
 });
 test("Main power is worth waking the electrician", () => {
-  const journey = new Journey();
+  const journey = new Journey(structure);
   const { crew, advance, who } = fixture({ hour: 12, jobs: () => jobs() });
   const jobs = breakerJobs(crew, journey);
   assert.ok(crew.asleep(who("Imogen")));
@@ -228,7 +231,7 @@ test("Main power is worth waking the electrician", () => {
   assert.equal(journey.trips.main, "");
 });
 test("Brave crew fight a boarder while cautious crew get clear", () => {
-  const h = horde(new T.Scene(), [{ x: 0, z: 0, count: 1, heading: 0 }]);
+  const h = horde(new T.Scene(), [{ x: 0, z: 0, count: 1, heading: 0 }], undefined, undefined, structure);
   const { crew, pack, advance, who } = fixture({ hour: 12, defense: h });
   pack.dogs.length = 0; // Leave this one to the crew.
   const a = h.voices[0];
@@ -269,7 +272,7 @@ test("Crew skip snowed-in posts and turn back when a walkway closes", () => {
   bury(2);
   advance(6);
   assert.ok(crew.tasks.every((t) => t.job?.id !== "post"));
-  assert.ok(fitsFloor(crew.members[i]));
+  assert.ok(fitsFloor(crew.members[i], structure.plan));
   bury(0);
   for (let k = 0; k < 40 && !crew.tasks.some((t) => t.job?.id === "post" && t.arrived); k++) advance(1);
   assert.ok(crew.tasks.some((t) => t.job?.id === "post" && t.arrived));
@@ -280,7 +283,7 @@ test("Crew state survives a save and rejects damage", () => {
   crew.holdFire = true;
   const save = JSON.parse(JSON.stringify(crew.save()));
   assert.ok(validCrew(save));
-  const other = new Crew(new Pack());
+  const other = new Crew(new Pack(new CabDoors(structure)));
   other.reset(save);
   assert.deepEqual(other.save().members.map((m) => [m.name, m.bed, m.skills]), save.members.map((m) => [m.name, m.bed, m.skills]));
   assert.equal(other.holdFire, true);

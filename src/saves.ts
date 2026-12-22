@@ -20,7 +20,7 @@ import {stormBase, stormDefaults, stormKeys, minScale, maxScale} from "./stormSe
 import { cellModel } from "./fronts.ts";
 import { Weather } from "./weather.ts";
 import {
-  getLayout, links, stairKey, fitsFloor,
+  links, stairKey, fitsFloor,
   passage,
   frontPassages,
   rearPassages,
@@ -79,7 +79,7 @@ export function capture(
       street: roads[j.street]?.key,
       destination: roads[j.destinationRoad]?.key ?? "",
     },
-    layout: getLayout(),
+    layout: { ...w.structure.plan },
     journey: { ...j, switches:{...j.switches}, lights:structuredClone(j.lights), controls: structuredClone(j.controls), rooms: {...j.rooms}, frost: {...j.frost}, trips: {...j.trips}, circuits: {...j.circuits}, throttle: 0, steering: 0 },
     weather: { ...weather, tuning:{...weather.tuning}, snow: weather.snapshotSnow(), strike: {...weather.strike}, cells: structuredClone(weather.cells) },
     settings,

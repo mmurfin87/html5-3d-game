@@ -8,7 +8,9 @@ import {
   select,
   targets,
 } from "../src/furniture.ts";
-import { Walker, tile } from "../src/ship.ts";
+import { Walker, tile, Structure } from "../src/ship.ts";
+
+const structure = new Structure();
 
 const at = (x, z) => ({ x, z, deck: 0 });
 function walk(w, x, z, n, run = false) {
@@ -38,7 +40,7 @@ test("0.65 aisle admits continuous travel in both furnished rows, walking and ru
     for (const run of [false, true]) {
       const w = new Walker(at(-3, z));
       for (let x = -3; x <= 0; x++)
-        for (const row of [-8, -9]) assert.equal(tile(0, x, row), "cab");
+        for (const row of [-8, -9]) assert.equal(tile(0, x, row, structure.plan), "cab");
       walk(w, 1, 0, run ? 37 : 62, run);
       assert.ok(Math.abs(w.p.x) < 0.06);
       walk(w, -1, 0, run ? 37 : 62, run);

@@ -11,7 +11,7 @@ import * as T from "three";
 import {
   tile,
   partition,
-  getLayout, isVan,
+  type Layout, isVan,
   roofDeck,
   switchback,
   wheelStops,
@@ -64,12 +64,11 @@ export class Parts {
 }
 export const ridgeRise = 3.33;
 
-function perimeterWalls(d: number, parts: Parts, glass: Parts) {
-  const plan = getLayout();
+function perimeterWalls(d: number, plan: Layout, parts: Parts, glass: Parts) {
   const height = rise - 0.22;
   const third = height / 3;
   for (const face of faces) {
-    if (face.deck !== d || tile(d,face.x,face.z) === "void") continue;
+    if (face.deck !== d || tile(d,face.x,face.z,plan) === "void") continue;
     const { side, along, width } = mount(face);
     const lateral = face.axis === "x";
     const center = lateral ? face.z : face.x;
@@ -210,7 +209,7 @@ function drawFlight(
   }
 }
 
-function drawLanding(parts: Parts, s: Staircase, p: Landing, origin: number, striped = true) {
+function drawLanding(parts: Parts, s: Staircase, p: Landing, origin: number, plan: Layout, striped = true) {
   const { x, z, deck } = p,
     y = elevation(deck) - elevation(origin);
   const b = parts.box.bind(parts);
@@ -227,7 +226,7 @@ function drawLanding(parts: Parts, s: Staircase, p: Landing, origin: number, str
       striped ? gold : dark,
     );
   for (const edge of guards(s, p, (a, b) => {
-    const kind = tile(deck, a, b);
+    const kind = tile(deck, a, b, plan);
     return kind !== "void" && kind !== "stairs";
   })) {
     const rx = x + edge.x * 0.46,
@@ -238,7 +237,7 @@ function drawLanding(parts: Parts, s: Staircase, p: Landing, origin: number, str
   }
 }
 
-function interior(parts: Parts, s: Staircase, d: number, markers:Parts) {
+function interior(parts: Parts, s: Staircase, d: number, plan: Layout, markers:Parts) {
   if (d < s.landings[0].deck || d > s.landings.at(-1)!.deck) return;
   for (const f of s.flights) {
     for (let i = 0; i < f.run; i++)
@@ -246,7 +245,7 @@ function interior(parts: Parts, s: Staircase, d: number, markers:Parts) {
         drawFlight(parts, f, d, f.thirds === 1 ? "turn" : "inside", i,markers);
   }
   for (const p of s.landings)
-    if (!Number.isInteger(p.deck) && Math.floor(p.deck) === d) drawLanding(parts, s, p, d);
+    if (!Number.isInteger(p.deck) && Math.floor(p.deck) === d) drawLanding(parts, s, p, d, plan);
   // Protect the shaft perimeter except where a flight meets this deck.
   for (const { c, edge } of shaftGuards(s, d)) {
     // The cab bulkhead already guards this side. Leave the sliding pocket free.
@@ -281,15 +280,15 @@ function markLanding(parts: Parts, stairs: Staircase[], p: Landing) {
   else mark(0, -0.22, 0.054, 0.32, 0.1, gold);
 }
 
-export function deck(d: number) {
+export function deck(d: number, plan: Layout) {
   const parts = new Parts(),
     b = parts.box.bind(parts);
-  const stairs = interiorStairs();
+  const stairs = interiorStairs(plan);
   const markers=new Parts();
-  for (const s of stairs) interior(parts,s,d,markers);
+  for (const s of stairs) interior(parts,s,d,plan,markers);
   for (let x = -5; x <= 5; x++)
     for (let z = d === 0 && x === 5 ? -8 : -7; z <= 7; z++) {
-      const t = tile(d, x, z);
+      const t = tile(d, x, z, plan);
       if (t === "void") continue;
       if (t === "stairs") continue;
       const wood = d === 1;
@@ -323,7 +322,7 @@ export function deck(d: number) {
         for (const side of [-1,1]) {
           for (const axis of ["x","z"] as const) {
             const dx = axis === "x" ? side : 0, dz = axis === "z" ? side : 0;
-            if (tile(d,x+dx,z+dz) !== "void" ||
+            if (tile(d,x+dx,z+dz,plan) !== "void" ||
                 faces.some(f => f.deck === d && f.x === x && f.z === z &&
                   f.axis === axis && Math.sign(f[axis]) === side)) continue;
             for (const [y,h,color] of [[0.76,1.52,steel],[1.56,0.08,gold]]) {
@@ -353,7 +352,7 @@ export function deck(d: number) {
         b(x,.14,z,1,.05,1,0xdcb264);
         for(let i=0;i<10;i++)b(x-.4+i*31%81/100,.169,z-.4+i*23%79/100,.09,.01,.025,i%2?0xffdf87:0xb98244);
         for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
-          if(tile(d,x+dx,z+dz,undefined,stairs)==="pen")continue;
+          if(tile(d,x+dx,z+dz,plan,stairs)==="pen")continue;
           const u=x+dx*.47,v=z+dz*.47;
           for(const y of [.3,.56])b(u,y,v,dx?.055:1,.08,dz?.055:1,0xd28850);
           b(u+dz*.47,.35,v-dx*.47,.09,.7,.09,0x915134);
@@ -382,7 +381,7 @@ export function deck(d: number) {
         }
       }
       if (t === "wall") {
-        const panel = partition(d, x, z);
+        const panel = partition(d, x, z, plan);
         const paint = d === 1 ? 0x895635 : steel;
         if (panel.across) {
           b(x, 0.84, z, 1, 1.68, 0.08, paint);
@@ -405,7 +404,7 @@ export function deck(d: number) {
           b(x, 0.04, z + i * 0.17, 0.73, 0.02, 0.055, trim);
       }
       if (t === "landing") markLanding(parts,stairs,{deck:d,x,z});
-      if (t==="sofa" || t==="pillow") upholstery(parts,{deck:d,x,z},t==="sofa");
+      if (t==="sofa" || t==="pillow") upholstery(parts,{deck:d,x,z},t==="sofa",plan);
       if (t === "tree") {
         const sisal=0xdfae70, teal=0x287371, fleece=0xffe6b6;
         b(x,.05,z,.86,.1,.86,teal);
@@ -467,15 +466,15 @@ export function deck(d: number) {
         for (const y of [0.25, 0.62]) b(x, y, end, 1, 0.06, 0.06, gold);
       }
     }
-  const level=finishDeck(d, parts);
+  const level=finishDeck(d, plan, parts);
   if(markers.groups.size)level.add(markers.finish(new T.MeshBasicMaterial()));
   if(d===roofDeck) level.add(radioMast());
   return level;
 }
 
-export function finishDeck(d: number, parts = new Parts()) {
+export function finishDeck(d: number, plan: Layout, parts = new Parts()) {
   const panes = new Parts();
-  if (d <= 2 && !isVan()) perimeterWalls(d, parts, panes);
+  if (d <= 2 && !isVan(plan)) perimeterWalls(d, plan, parts, panes);
   const g = parts.finish();
   if (panes.groups.size) {
     const material = new T.MeshBasicMaterial({ transparent:true, opacity:.25, depthWrite:false });
@@ -485,7 +484,7 @@ export function finishDeck(d: number, parts = new Parts()) {
   g.position.y = d === roofDeck ? 2 * rise + ridgeRise : d * rise;
   return g;
 }
-function serviceDeck(shell: Parts) {
+function serviceDeck(shell: Parts, plan: Layout) {
   const p = new Parts(),
     b = p.box.bind(p);
   const copper = 0xdc7438,
@@ -493,12 +492,12 @@ function serviceDeck(shell: Parts) {
   // Build the cutaway directly from the walkable plan, including motor plinths.
   for (let z = -10; z <= 7; z++) {
     for (let x = -2; x <= 2; x++) {
-      if (tile(-1, x, z) === "void") continue;
+      if (tile(-1, x, z, plan) === "void") continue;
       b(x, -0.09, z, 1, 0.16, 1, dark);
       b(x, -0.01, z, 0.96, 0.025, 0.96, steel);
       for (const s of [-1, 1]) {
         if (!x) b(s * 0.39, 0.01, z, 0.035, 0.015, 0.86, gold);
-        if (tile(-1, x + s, z) === "void") {
+        if (tile(-1, x + s, z, plan) === "void") {
           const edge = x + s * 0.54;
           if (z < -9) {
             b(edge, 0.4, z, 0.08, 0.85, 1, dark);
@@ -515,7 +514,7 @@ function serviceDeck(shell: Parts) {
           }
         }
         // The radiator panels already enclose the bow on both sides of the door.
-        if (tile(-1, x, z + s) === "void" && !(z === -9 && s < 0))
+        if (tile(-1, x, z + s, plan) === "void" && !(z === -9 && s < 0))
           shell.box(x, -1.06, z + s * 0.54, 1, 1.68, 0.08, steel);
       }
     }
@@ -549,7 +548,7 @@ function serviceDeck(shell: Parts) {
   group.position.y = -rise;
   return group;
 }
-export function chassis() {
+export function chassis(plan: Layout) {
   const parts = new Parts(),
     b = parts.box.bind(parts);
   const yellow = 0xe69b18,
@@ -578,7 +577,7 @@ export function chassis() {
   for (const f of frontStairs.flights)
     drawFlight(f.start.deck === -2 ? lower : fixed,f,f.end.deck,"front");
   for (const p of frontStairs.landings)
-    drawLanding(p.deck === -2 ? lower : fixed,frontStairs,p,p.deck === -2 ? -1 : 0);
+    drawLanding(p.deck === -2 ? lower : fixed,frontStairs,p,p.deck === -2 ? -1 : 0,plan);
   b(3, -0.08, -10, 3, 0.16, 1, steel);
   fixed.box(3, -0.08, z, 1, 0.16, 1, steel);
   b(3, 0.61, z - 0.46, 1, 0.055, 0.06, gold);
@@ -615,9 +614,9 @@ export function chassis() {
       b(s * (4.5 + j * 0.11), -0.57, 0, 0.083, 0.09, 5.85, 0xd8651b);
   }
   const body = new T.Group(),
-    service = serviceDeck(parts),
+    service = serviceDeck(parts, plan),
     shell = parts.finish(),
-    engineering = finishDeck(-1),
+    engineering = finishDeck(-1, plan),
     wheels: T.Group[] = [];
   // Both wheels rotate about the same X axis, so batch them per axle.
   for (const z of axles) {
@@ -731,10 +730,10 @@ export function person(wear = outfit) {
   return { actor, limbs, spade };
 }
 
-export function rearGangway() {
+export function rearGangway(plan: Layout) {
   const lower = new Parts(), upper = new Parts();
   for (let x = -4; x <= 4; x++) {
-    drawLanding(lower,rearStairs,{x,z:8,deck:2},2,x === switchback[0].x);
+    drawLanding(lower,rearStairs,{x,z:8,deck:2},2,plan,x === switchback[0].x);
     // The Habitat wall ends 0.22 below the deck. Tie into the slab at
     // its edge, then deepen the supports outside the window frames.
     if (x % 2 === 0) {
@@ -745,7 +744,7 @@ export function rearGangway() {
   for (const f of rearStairs.flights) {
     const parts = f.end.deck === roofDeck ? upper : lower;
     drawFlight(parts,f,2,"turn");
-    drawLanding(parts,rearStairs,f.end,2);
+    drawLanding(parts,rearStairs,f.end,2,plan);
   }
   const base = lower.finish(), top = upper.finish();
   base.position.y = top.position.y = 2 * rise;

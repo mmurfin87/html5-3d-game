@@ -349,7 +349,7 @@ export function shipmates(
       blanket.position.set(bed.x, y + 0.59 + 0.012 * Math.sin(time * 1.6), bed.z + 0.1);
       blanket.scale.set(0.8, 0.3, 0.62);
     } else if (kind === "Relax") {
-      const seat = nearbySofa(m);
+      const seat = nearbySofa(m, crew.map.plan);
       if (seat) {
         // Settle on a cushion, facing back into the room.
         actor.position.set(Math.round(m.x), elevation(seat.deck) + 0.08, seat.z);

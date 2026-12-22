@@ -1,10 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bareChassis, levelCount, tile, open, stairsFor, Walker, setLayout } from "../src/ship.ts";
+import { bareChassis, levelCount, tile, open, stairsFor, Walker, Structure } from "../src/ship.ts";
 import { validateLayout, cycleStair, editable } from "../src/layout.ts";
 import { capture, decode } from "../src/saves.ts";
 import { Journey } from "../src/power.ts";
 import { Weather } from "../src/weather.ts";
+
+const structure = new Structure();
 
 test("the base keeps the cab and engineering without factory floors or flights", () => {
   const plan = bareChassis();
@@ -31,16 +33,16 @@ test("scratch decks connect through the cab and survive a journey save", () => {
   validateLayout(built);
   assert.ok(open(0,1,-6,built));
   assert.equal(tile(1,0,-5,built),"stairs");
-  const walker = new Walker({deck:0,x:0,z:-7});
+  const walker = new Walker({deck:0,x:0,z:-7}, structure);
   const settings = {overview:false,fast:false,run:false,seated:false,channel:1,
     headlights:"Auto",cabLight:false,yaw:0,pitch:-0.19};
   try {
-    setLayout(built);
-    const saved = JSON.stringify(capture(new Journey(),walker,new Weather(),settings));
-    setLayout({});
+    structure.install(built);
+    const saved = JSON.stringify(capture(new Journey(structure),walker,new Weather(),settings));
+    structure.install({});
     assert.deepEqual(decode(saved).layout,built);
   } finally {
-    setLayout({});
+    structure.install({});
   }
 });
 

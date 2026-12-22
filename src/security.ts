@@ -3,7 +3,7 @@ import {batSwitch} from "./batSwitch.ts";
 import * as T from "three";
 import { elevation } from "./model.ts";
 import type { Run } from "./pen.ts";
-import { levelCount } from "./ship.ts";
+import { levelCount, type Structure } from "./ship.ts";
 import type {roofCamera,WeatherTarget} from "./roofCamera.ts";
 import type { Pack } from "./dogs.ts";
 
@@ -70,7 +70,7 @@ function receiver(overhead:T.Group,side:number) {
 }
 type Receiver=ReturnType<typeof receiver>;
 
-export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, position?:(i:number)=>T.Vector3,ptz?:ReturnType<typeof roofCamera>,
+export function security(overhead:T.Group, structure:Structure, pen:()=>Run|undefined, pack?:Pack, position?:(i:number)=>T.Vector3,ptz?:ReturnType<typeof roofCamera>,
   power={switches:instruments()}, online=power.switches) {
   const panel=document.querySelector<HTMLDialogElement>("#cctv")!;
   const mode=document.querySelector<HTMLSelectElement>("#feedRate")!;
@@ -94,7 +94,7 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
     {name:"Greenhouse",source:"Retrofit",aim(lens:T.PerspectiveCamera){
       lens.position.set(-.7,elevation(2)+1.68,6.56);
       lens.lookAt(.1,elevation(2)+.48,.3);
-      return levelCount()>2;
+      return levelCount(structure.plan)>2;
     }},
     {name:"Chicken pen",source:"Retrofit",aim(lens:T.PerspectiveCamera){
       const run=pen();
@@ -304,7 +304,7 @@ export function security(overhead:T.Group, pen:()=>Run|undefined, pack?:Pack, po
   const point=new T.Vector3();
   function available(index:number){
     if(index===roofIndex)return !!ptz?.available();
-    if(index===2)return levelCount()>2;
+    if(index===2)return levelCount(structure.plan)>2;
     if(index===3)return !!pen();
     return index<4 || !!pack?.dogs[index-4];
   }

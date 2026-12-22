@@ -1,7 +1,7 @@
 import type { CabDoors } from "./doors.ts";
 import { secondsPerHour } from "./electrical.ts";
 import { exposed } from "./exposure.ts";
-import { getLayout, interiorStairs, type Position } from "./ship.ts";
+import { interiorStairs, type Layout, type Position } from "./ship.ts";
 import { faces, slots } from "./walls.ts";
 
 export const rooms = ["Cab", "Engineering", "Storage", "Habitat", "Greenhouse"] as const;
@@ -27,7 +27,7 @@ const shell = {
   Habitat:     {capacity:3.8, loss:.14, glass:0, sun:.09},
   Greenhouse:  {capacity:3.1, loss:.16, glass:455, sun:.065},
 };
-export function envelope(plan = getLayout()) {
+export function envelope(plan: Layout) {
   const glass = zeros();
   for (const room of rooms) glass[room] = shell[room].glass;
   for (const face of faces)
