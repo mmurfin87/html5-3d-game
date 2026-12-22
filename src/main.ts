@@ -85,6 +85,7 @@ import {
   finishDeck,
   roof,
   wheelGangs,
+  radioBeacon,
 } from "./model.ts";
 
 const canvas = document.querySelector("canvas")!;
@@ -128,9 +129,11 @@ if(departure){
   journey.street=departure.street;
   journey.distance=departure.distance;
 }
-// Fresh journeys are already underway. Loading replaces all four drive settings.
+// Fresh journeys are already underway. Loading replaces all of these settings.
 journey.stepsRequestedUp = true;
 journey.stairLift = 1;
+journey.requested = false;
+journey.extension = 0;
 journey.autopilot = true;
 journey.speed = journey.cruise;
 const weather=new Weather(), precipitation=storm(scene);
@@ -458,7 +461,8 @@ function weatherReport(detail = false) {
 }
 const radio=radioReceiver(weather);
 let broadcastTime=0;
-const cctv=security(cockpit.overhead,structure,()=>chickens.pen,dogs.pack,dogs.position,roofCamera(levels[roofDeck],structure),journey,station.rx.online);
+const ptz=roofCamera(levels[roofDeck],structure);
+const cctv=security(cockpit.overhead,structure,()=>chickens.pen,dogs.pack,dogs.position,ptz,journey,station.rx.online);
 for(const receiver of cctv.receivers)receiver.lens.far=camera.far;
 let penFights:string[]=[];
 el("cameras").onclick=()=>{
@@ -1652,6 +1656,8 @@ renderer.setAnimationLoop((now) => {
     carry -= tickSeconds;
   }
   supply(journey.effective, journey.enabled, station.rx.online, journey.bus.auxiliary);
+  ptz.setPower(journey.auxiliaryFeed("cameras"));
+  radioBeacon.color.setHex(journey.auxiliaryFeed("radio")?0xff482a:0x3a1610);
   station.update(journey.distance*1.8);
   if(radio.update(cabUI.channel,journey.distance*1.8,station.rx.online.radio,journey.hour,broadcastTime,journey.switches.radio)) cockpit.radioMap.needsUpdate=true;
   const rotation=station.rx.rotation;

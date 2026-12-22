@@ -81,6 +81,18 @@ for (const [side, x, at] of [["starboard", 12, starboard], ["port", -12, port]])
     assert.ok(climbed && a.deck === 0 && a.y === 0);
   });
 
+test("a shotgun blast knocks climbers off the wheel stairs, away from the hull", () => {
+  const { h, crowd: [a], run } = fixture(1);
+  Object.assign(a, { x: 5.2, z: 3, y: 0, aboard: true, waypoint: { deck: -1, x: 7, z: 3 } });
+  run(0.1, { prey: { deck: -1, x: 7, z: 0 } });
+  assert.ok(a.x > 5.2 && a.x < 7);
+  // Fired from outboard, which would drive it into the hull.
+  h.shove(a.centers[0].clone().add(new Vector3(1, 0, 0)), new Vector3(-1, 0, 0), 2);
+  assert.ok(!a.aboard && a.vx > 0);
+  run(1.5);
+  assert.ok(a.x > 6 && Math.abs(a.y - roadHeight) < 1e-6);
+});
+
 test("sprinters throw themselves over far faster than the rest climb", () => {
   function trial(sprinting) {
     const { crowd, run } = fixture(12, { x: 14, z: 0 });

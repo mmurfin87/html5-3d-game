@@ -106,7 +106,7 @@ export function cabinet(journey: Journey) {
     rows.push(bus => {
       const closed = journey.circuits[id];
       const trip = journey.trips[id];
-      const aux = id === "radar" || id === "weather" || id === "radio";
+      const aux = id === "radar" || id === "weather" || id === "radio" || id === "cameras";
       const state = journey.breakerState(id, bus.auxiliary);
       let text = label + " · " + state;
       if (id === "main") {

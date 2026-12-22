@@ -31,15 +31,17 @@ export function keyBank(root: T.Group, refused: (reason: string) => void = () =>
   const keys = new Map<T.Object3D, Key>();
   const draws: (() => void)[] = [];
   let focus: T.Object3D | undefined;
-  const interlocks: {pair: Key[]; waiting: () => boolean}[] = [];
+  const interlocks: {dependent: Key; required: Key; waiting: () => boolean; answered: () => boolean}[] = [];
   // An active control that needs another one first. Both lamps blink until the
-  // requirement is met, or the dependent control is switched off.
-  function interlock(dependent: Key, required: Key, met: () => boolean) {
-    interlocks.push({pair:[dependent,required],waiting:()=>!!dependent.active?.() && !met()});
+  // requirement is met, or the dependent control is switched off. Once answered,
+  // only the required control keeps blinking.
+  function interlock(dependent: Key, required: Key, met: () => boolean, answered = () => false) {
+    interlocks.push({dependent,required,waiting:()=>!!dependent.active?.() && !met(),answered});
   }
   function lampColor(key: Key, on: boolean, available: boolean) {
     const dark = performance.now()%blinkPeriod >= blinkPeriod/2 &&
-      interlocks.some(({pair,waiting}) => pair.includes(key) && waiting());
+      interlocks.some(({dependent,required,waiting,answered}) =>
+        (key===required || (key===dependent && !answered())) && waiting());
     return indicatorColor(on,available && !dark);
   }
   function panelControl(x:number, z:number, title:string, action:Key & {station:Console}, kind:"rocker"|"stop"|"go"|(()=>string)="rocker") {

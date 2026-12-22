@@ -6,12 +6,15 @@ import { mixer } from "./audio.ts";
 import { roadHeight } from "./exterior.ts";
 import { elevation, rise, ridgeRise } from "./model.ts";
 import { open, type Structure, type Walker } from "./ship.ts";
-import { Loadout, type Ammo, type Launcher } from "./weapons.ts";
+import { Loadout, type Ammo, type Handheld, type Source } from "./weapons.ts";
 import type { horde } from "./horde.ts";
 import type { mounts } from "./mounts.ts";
 
 const floors = [0, rise, 2 * rise, 2 * rise + ridgeRise];
 const radius = 4;
+const weapons: readonly (Handheld | undefined)[] = [undefined, "shotgun", "rifle"];
+const pellets = 20, pelletSpread = .036;
+const shoveReach = 2 / 1.8; // Two metres, in road units.
 
 export function combat(scene: T.Scene, structure: Structure, camera: T.Camera, canvas: HTMLCanvasElement,
   guns: ReturnType<typeof mounts>, targets: ReturnType<typeof horde>,
@@ -20,44 +23,68 @@ export function combat(scene: T.Scene, structure: Structure, camera: T.Camera, c
   const el = (id: string) => document.getElementById(id)!;
   let kit = new Loadout();
   let alternate = false;
-  let armed = false;
+  let drawn: Handheld | undefined;
+  let trigger = false; // Held down, for the rifle.
   const holster = el("holster");
-  function toggleWeapon() {
-    if (walking() && !guns.active) armed = !armed;
+  const next = (by: number) => weapons[(weapons.indexOf(drawn) + by + weapons.length) % weapons.length];
+  function toggleWeapon(by = 1) {
+    if (!walking() || guns.active) return;
+    drawn = next(by);
+    trigger = false;
   }
-  holster.onclick = toggleWeapon;
+  holster.onclick = () => toggleWeapon();
   // Group trackpad momentum events into a single switch.
   let lastScroll = -Infinity;
   canvas.addEventListener("wheel", e => {
     if (!walking() || guns.active || e.ctrlKey || e.metaKey || !e.deltaY) return;
     e.preventDefault();
-    if (e.timeStamp - lastScroll > 160) toggleWeapon();
+    if (e.timeStamp - lastScroll > 160) toggleWeapon(Math.sign(e.deltaY));
     lastScroll = e.timeStamp;
   }, { passive: false });
   const hands = el("hands"), mode = el("mode"), fire = el("fire");
-  function source(): Launcher | undefined {
+  function source(): Source | undefined {
     const station = guns.active;
     if (station?.weapon.aa) return;
     if (station) return station.weapon.twin ? station.site.x < 0 ? "port" : "starboard" : "rail";
-    if (armed && walking()) return "hand";
+    if (walking()) return drawn;
+  }
+  function handheld() {
+    const from = source();
+    return from === "shotgun" || from === "rifle" ? from : undefined;
   }
 
-  // Keep the pump and sight in camera space as the player looks around.
+  // Keep the weapon and its sight in camera space as the player looks around.
   const gun = new T.Group();
   scene.add(camera);
   camera.add(gun);
-  function part(color: number, w: number, h: number, d: number, y: number, z: number) {
+  const models = { shotgun: new T.Group(), rifle: new T.Group() };
+  gun.add(models.shotgun, models.rifle);
+  function part(model: T.Group, color: number, w: number, h: number, d: number, y: number, z: number, tilt = 0) {
     const mesh = new T.Mesh(new T.BoxGeometry(w,h,d), new T.MeshStandardMaterial({color}));
     mesh.position.set(0,y,z);
-    gun.add(mesh);
+    mesh.rotation.x = tilt;
+    model.add(mesh);
     return mesh;
   }
-  part(0x7c442a, .085,.11,.25,-.03,-.15);
-  part(0x344450,.08,.09,.19,0,-.34);
-  part(0x58676a,.041,.04,.38,.024,-.61);
-  part(0x243038,.035,.035,.32,-.02,-.57);
-  part(0xffb435,.012,.014,.015,.05,-.78);
-  const pump = part(0x995533,.066,.055,.17,-.021,-.57);
+  const { shotgun, rifle } = models;
+  part(shotgun, 0x7c442a, .085,.11,.25,-.03,-.15);
+  part(shotgun, 0x344450,.08,.09,.19,0,-.34);
+  part(shotgun, 0x58676a,.041,.04,.38,.024,-.61);
+  part(shotgun, 0x243038,.035,.035,.32,-.02,-.57);
+  part(shotgun, 0xffb435,.012,.014,.015,.05,-.78);
+  const pump = part(shotgun, 0x995533,.066,.055,.17,-.021,-.57);
+
+  part(rifle, 0x23282b,.05,.1,.2,-.02,-.12); // Stock
+  part(rifle, 0x30373b,.055,.075,.22,0,-.32); // Receiver
+  part(rifle, 0x23282b,.04,.1,.045,-.08,-.25,.35); // Grip
+  for (const z of [-.25,-.37]) part(rifle, 0x30373b,.018,.04,.025,.052,z);
+  part(rifle, 0x30373b,.022,.016,.16,.076,-.31); // Carrying handle
+  part(rifle, 0x23282b,.062,.06,.22,.008,-.54); // Handguard
+  part(rifle, 0x596368,.02,.02,.2,.012,-.74); // Barrel
+  part(rifle, 0x30373b,.014,.055,.02,.045,-.67); // Front sight
+  part(rifle, 0x596368,.042,.042,.26,-.046,-.57); // Grenade launcher
+  const magazine = part(rifle, 0x596368,.032,.15,.06,-.105,-.35,-.18);
+
   const flash = new T.Mesh(new T.OctahedronGeometry(.075),new T.MeshBasicMaterial({color:0xffcd65}));
   flash.position.set(0,.025,-.84);
   gun.add(flash);
@@ -102,23 +129,46 @@ export function combat(scene: T.Scene, structure: Structure, camera: T.Camera, c
     return {body,blast,velocity:new T.Vector3(),age:0};
   });
   const direction = new T.Vector3(), end = new T.Vector3();
+  // Fire one ray from the sight, turned aside by a small slope.
+  function bullet(x: number, y: number, range: number) {
+    direction.set(x,y,-1).applyQuaternion(aim).normalize();
+    end.copy(origin).addScaledVector(direction,range);
+    if (overhead?.active()) {
+      const limit = clearRange(origin,end,overhead.walker);
+      end.copy(origin).addScaledVector(direction,limit);
+    }
+    targets.hit(origin,end);
+  }
+  // Holding the trigger keeps the rifle firing until release().
   function shoot() {
-    if (source() !== "hand" || !kit.shoot()) return;
+    const weapon = handheld();
+    if (!weapon) return;
+    trigger = weapon === "rifle";
+    discharge(weapon);
+  }
+  function release() { trigger = false; }
+  function discharge(weapon: Handheld) {
+    if (!kit.shoot(weapon)) return;
+    sight();
+    targets.gunshot(origin);
+    if (weapon === "rifle") {
+      mixer?.hit(1750,.5,.1,true,0,0,.001);
+      mixer?.hit(4200,.3,.045,true,0,0,.001);
+      mixer?.hit(150,.34,.13,false,0,0,.002);
+      const angle = Math.random()*2*Math.PI, spread = .01*Math.sqrt(Math.random());
+      bullet(Math.cos(angle)*spread,Math.sin(angle)*spread,60);
+      return;
+    }
     mixer?.hit(95,.55,.36);
     mixer?.hit(950,.45,.24,true);
     mixer?.hit(470,.16,.13,true,.38);
-    sight();
-    targets.gunshot(origin);
-    for (let i=0; i<10; i++) {
-      const angle = i * 2.4, spread = .018 * Math.sqrt(i);
-      direction.set(Math.cos(angle)*spread,Math.sin(angle)*spread,-1).applyQuaternion(aim);
-      end.copy(origin).addScaledVector(direction,32);
-      if (overhead?.active()) {
-        const limit = clearRange(origin,end,overhead.walker);
-        end.copy(origin).addScaledVector(direction.normalize(),limit);
-      }
-      targets.hit(origin,end);
+    for (let i=0; i<pellets; i++) {
+      const angle = i * 2.4, spread = pelletSpread * Math.sqrt(i);
+      bullet(Math.cos(angle)*spread,Math.sin(angle)*spread,32);
     }
+    direction.copy(forward).applyQuaternion(aim);
+    // The blast does not carry through walls and closed doors.
+    targets.shove(origin,direction,shoveReach,p => !overhead || clearRange(origin,p,overhead.walker) >= origin.distanceTo(p));
   }
   function launch() {
     const from = source();
@@ -133,8 +183,8 @@ export function combat(scene: T.Scene, structure: Structure, camera: T.Camera, c
       round.velocity.subVectors(target,origin).divideScalar(time);
       round.velocity.y += 6*time;
     } else {
-      round.velocity.copy(forward).applyQuaternion(aim).multiplyScalar(from === "hand" ? 14 : 33);
-      round.velocity.y += from === "hand" ? 4 : 1;
+      round.velocity.copy(forward).applyQuaternion(aim).multiplyScalar(from === "rifle" ? 24 : 33);
+      round.velocity.y += from === "rifle" ? 2 : 1;
     }
     mixer?.hit(165,.24,.18);
     targets.gunshot(origin);
@@ -150,12 +200,16 @@ export function combat(scene: T.Scene, structure: Structure, camera: T.Camera, c
   });
   // An aimed shot should not also operate a console behind the target.
   canvas.addEventListener("click", e => {
-    if (source()==="hand" && overhead?.active()) e.stopImmediatePropagation();
+    if (handheld() && overhead?.active()) e.stopImmediatePropagation();
   },true);
   canvas.addEventListener("contextmenu", e => { if (source()) e.preventDefault(); });
   // Fire on the press. A click without one comes from the keyboard.
+  window.addEventListener("mouseup", e => { if (e.button === 0) release(); });
+  window.addEventListener("keyup", e => { if (e.code === "Space") release(); });
+  window.addEventListener("blur", release);
+  for (const event of ["pointerup","pointercancel","lostpointercapture"]) el("shoot").addEventListener(event, release);
   el("shoot").onpointerdown = e => { if (e.button === 0) shoot(); };
-  el("shoot").onclick = e => { if (!e.detail) shoot(); };
+  el("shoot").onclick = e => { if (!e.detail) { shoot(); release(); } };
   el("throw").onclick = launch;
   el("shells").onclick = reload;
   el("reload").addEventListener("click", reload);
@@ -178,6 +232,8 @@ export function combat(scene: T.Scene, structure: Structure, camera: T.Camera, c
     const from = source();
     if ((!guns.active || guns.active.weapon.aa) && alternate) select(false);
     kit.step(dt, from);
+    if (from !== "rifle") release();
+    if (trigger) discharge("rifle");
     for (const r of rounds) {
       const {body,blast,velocity} = r;
       if (blast.visible) {
@@ -211,20 +267,24 @@ export function combat(scene: T.Scene, structure: Structure, camera: T.Camera, c
 
   function render() {
     const from = source(), ammo = kit.ammo;
-    gun.visible = from === "hand";
+    const held = handheld();
+    gun.visible = !!held;
     marker.visible = false;
     const top = gun.visible && overhead?.active();
     document.body.classList.toggle("autoAim",!!top);
     hands.hidden = !!guns.active || !walking();
-    const label = armed ? "Holster" : touchLayout() ? "Draw" : "Draw shotgun";
-    const trigger = touchLayout() ? "Fire" : "Shotgun";
-    if (el("shoot").textContent !== trigger) el("shoot").textContent = trigger;
+    // The button names what it switches to.
+    const label = !drawn ? touchLayout() ? "Draw" : "Draw shotgun" : next(1) ? touchLayout() ? "M16" : "Switch to M16" : "Holster";
+    const action = touchLayout() ? "Fire" : drawn === "rifle" ? "M16" : "Shotgun";
+    if (el("shoot").textContent !== action) el("shoot").textContent = action;
     labelMode();
     if (holster.textContent !== label) holster.textContent = label;
     document.body.classList.toggle("armed",gun.visible);
     if (!from) return;
     const loading = kit.loading ? "Loading " + kit.loading.toFixed(1) + "s" : "";
-    if (from === "hand") {
+    if (held) {
+      shotgun.visible = held === "shotgun";
+      rifle.visible = held === "rifle";
       if (top) {
         const target = sight();
         if (gun.parent !== scene) scene.add(gun);
@@ -238,24 +298,27 @@ export function combat(scene: T.Scene, structure: Structure, camera: T.Camera, c
       } else {
         if (gun.parent !== camera) camera.add(gun);
         gun.rotation.set(0,.17,0);
-        gun.position.set(.15,-.17 - kit.loading*.05,Math.max(0,kit.pump-.6)*.42);
+        gun.position.set(.15,-.17 - kit.loading*.05,rifle.visible ? kit.bolt*.25 : Math.max(0,kit.pump-.6)*.42);
       }
-      flash.visible = kit.pump > .68;
+      flash.visible = rifle.visible ? kit.bolt > .045 : kit.pump > .68;
+      magazine.visible = !kit.loading;
       pump.position.z = -.57 + .09*Math.sin(Math.PI*kit.pump/.75);
-      el("shells").textContent = loading || "Reload · " + ammo.shells + "/6";
-      el("throw").textContent = "Throw · ∞";
+      el("shells").textContent = loading || "Reload · " + (rifle.visible ? ammo.rifle + "/30" : ammo.shells + "/6");
+      el("throw").hidden = !rifle.visible;
+      el("throw").textContent = "Grenade · ∞";
       el("personalKills").textContent = targets.status;
-    } else {
+    } else if (from !== "shotgun" && from !== "rifle") {
       const supply = from === "rail" ? "Pack ∞" : ammo[from]+"/5 · Reloads ∞";
       const state = loading || (from === "rail" ? (kit.cooldown ? kit.cooldown.toFixed(1)+"s" : "") : ammo[from] ? "Semi-auto" : "Reload");
       el("grenades").textContent = "Grenades · "+supply+(state ? " · "+state : "");
     }
   }
   return { step, render, shoot, launch, reload, toggleWeapon,
-    get armed() { return source() === "hand"; },
+    get armed() { return !!handheld(); },
     save: () => ({...kit.ammo}),
     restore(ammo?: Ammo) {
-      armed = false;
+      drawn = undefined;
+      trigger = false;
       kit = new Loadout();
       if (ammo) kit.ammo = {...ammo};
       for (const r of rounds) r.body.visible = r.blast.visible = false;

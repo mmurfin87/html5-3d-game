@@ -11,7 +11,7 @@ const structure = new Structure(homeship());
 
 function ready(distance=0) {
   const j=new Journey(structure);
-  Object.assign(j,{stepsRequestedUp:true,stairLift:1,distance});
+  Object.assign(j,{stepsRequestedUp:true,stairLift:1,requested:false,extension:0,distance});
   return j;
 }
 
@@ -57,7 +57,7 @@ test("autopilot turns onto Airport Road, slows and parks at the selected point",
 
 test("multiple street changes including route recovery from saved position",()=>{
   let j=ready(2950);
-  j.charge=100;
+  j.infinitePower=true;
   const goal={road:roads.find(r=>r.name==="Center Street").index,at:100};
   const state=selectDestination(j,true,goal);
   assert.ok(state.plan.turns.length>=3);
@@ -66,6 +66,7 @@ test("multiple street changes including route recovery from saved position",()=>
     tick(j);
     if(i===540){
       j=Object.assign(new Journey(structure),JSON.parse(JSON.stringify(j)));
+      j.infinitePower=true;
       assert.deepEqual(activeRoute(j,true).goal,goal);
     }
   }

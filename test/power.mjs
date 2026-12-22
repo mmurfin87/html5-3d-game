@@ -14,8 +14,74 @@ function readyTruck() {
   run(j, 1);
   return j;
 }
+function stow(j) {
+  Object.assign(j, {requested: false, extension: 0});
+  return j;
+}
+test("an engaged pilot waits for the panels, then drives off", () => {
+  const j = readyTruck();
+  j.command("nav");
+  run(j, 2);
+  assert.ok(j.autopilot && j.pilotAlert && j.panelsWaiting);
+  assert.equal(j.state, "Retract solar panels");
+  assert.equal(j.odometer, 0);
+  j.command("solar");
+  assert.ok(j.panelsWaiting && !j.pilotAlert);
+  assert.equal(j.state, "Retracting solar panels");
+  run(j, 2);
+  assert.ok(j.extension > 0 && j.panelsWaiting);
+  assert.equal(j.odometer, 0);
+  run(j, 2);
+  assert.equal(j.extension, 0);
+  assert.ok(j.autopilot && !j.pilotWaiting && j.speed > 0);
+  assert.equal(j.state, "Cruising");
+});
+test("switching off a pilot that waits for the panels leaves them out", () => {
+  const j = readyTruck();
+  j.command("nav");
+  run(j, 1);
+  j.command("nav");
+  run(j, 1);
+  assert.ok(!j.autopilot && !j.panelsWaiting && !j.pilotAlert);
+  assert.equal(j.extension, 1);
+  assert.equal(j.odometer, 0);
+});
+test("deploying panels while cruising brakes the truck until they are back in", () => {
+  const j = stow(readyTruck());
+  j.command("nav");
+  run(j, 4);
+  assert.equal(j.speed, 5);
+  j.command("solar");
+  j.step(1 / 60);
+  assert.ok(j.speed > 4.9 && j.speed < 5);
+  run(j, 3);
+  assert.ok(j.autopilot && j.pilotAlert);
+  assert.equal(j.speed, 0);
+  j.command("solar");
+  run(j, 7);
+  assert.equal(j.speed, 5);
+});
+test("a waiting pilot reports wing motors that cannot retract the panels", () => {
+  const j = readyTruck();
+  j.toggleBreaker("actuator");
+  j.command("nav");
+  j.command("solar");
+  run(j, 4);
+  assert.equal(j.state, "Wing drive offline");
+  assert.equal(j.odometer, 0);
+});
+test("the camper van and semi cruise with their panels out", () => {
+  for (const vehicle of ["van", "semi"]) {
+    const j = new Journey({plan: {vehicle}});
+    Object.assign(j, {stepsRequestedUp: true, stairLift: 1});
+    j.command("nav");
+    run(j, 1);
+    assert.equal(j.extension, 1);
+    assert.ok(!j.pilotWaiting && j.speed > 0);
+  }
+});
 test("an engaged pilot waits for the steps, then drives off", () => {
-  const j = new Journey(structure);
+  const j = stow(new Journey(structure));
   j.command("nav");
   run(j, 1);
   assert.ok(j.autopilot && j.pilotWaiting);
@@ -44,7 +110,7 @@ test("a waiting pilot can be stopped, switched off or lose power", () => {
   }
 });
 test("drive inputs cannot move the truck until steps are up", () => {
-  const j = new Journey(structure);
+  const j = stow(new Journey(structure));
   function tryDrive() {
     for (const value of [1, -1]) {
       j.manual(value);
@@ -75,8 +141,8 @@ test("drive inputs cannot move the truck until steps are up", () => {
   assert.equal(j.speed, 0);
   assert.equal(j.stairLift, 0);
 });
-test("cruise starts immediately and continues across sunset, midnight and dawn with panels out", () => {
-  const j = readyTruck();
+test("cruise starts immediately and continues across sunset, midnight and dawn", () => {
+  const j = stow(readyTruck());
   j.cruise = 2;
   j.command("nav");
   j.step(1 / 60);
@@ -85,11 +151,11 @@ test("cruise starts immediately and continues across sunset, midnight and dawn w
   assert.equal(j.day, 2);
   assert.equal(j.daylight, true);
   assert.equal(j.speed, 2);
-  assert.equal(j.extension, 1);
+  assert.equal(j.extension, 0);
 });
-test("panels can change direction while driving without braking", () => {
+test("panels can change direction while driving manually without braking", () => {
   const j = readyTruck();
-  j.command("nav");
+  j.manual(1);
   run(j, 4);
   assert.ok(j.solar > 0);
   j.command("solar");
@@ -126,7 +192,7 @@ test("higher speeds cost more energy per metre in either direction", () => {
   );
 });
 test("manual takes over, brakes on release and preserves cruise setting", () => {
-  const j = readyTruck();
+  const j = stow(readyTruck());
   j.cruise = 1;
   j.command("nav");
   run(j, 2);
@@ -149,7 +215,7 @@ for (const mode of ["auto", 1, -1]) {
     j.hour = 22;
     j.charge = 0.1;
     function start() {
-      if (mode === "auto") j.command("nav");
+      if (mode === "auto") stow(j).command("nav");
       else j.manual(mode);
     }
     start();
@@ -164,6 +230,7 @@ for (const mode of ["auto", 1, -1]) {
     assert.equal(j.distance, end);
     assert.equal(j.speed, 0);
     j.hour = 12;
+    Object.assign(j, {requested: true, extension: 1});
     run(j, 1);
     assert.ok(j.charge > 0);
     assert.equal(j.distance, end);
@@ -238,7 +305,7 @@ test("charging tracks the covered area of each section and recovers after cyclin
 });
 
 test("infinite power restores an empty pack, respects isolation and can be switched off",()=>{
-  const j=readyTruck();
+  const j=stow(readyTruck());
   assert.equal(j.infinitePower,false);
   j.charge=0;
   j.hour=0;

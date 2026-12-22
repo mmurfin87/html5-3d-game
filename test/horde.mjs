@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import { Scene, Vector3 } from "three";
 import { horde, zombieScale } from "../src/horde.ts";
 import { sprintSpeed } from "../src/sprint.ts";
-import { roadHeight } from "../src/exterior.ts";
-import { Structure, homeship } from "../src/ship.ts";
+import { midpoint, roadHeight } from "../src/exterior.ts";
+import { elevation } from "../src/model.ts";
+import { stern } from "../src/pile.ts";
+import { fitsFloor, Structure, homeship } from "../src/ship.ts";
 
 const structure = new Structure(homeship());
 // Heights of body parts above the road.
@@ -232,4 +234,102 @@ test("occasional chase bounds lift the Skitter hitboxes then land",t=>{
   assert.ok(a.centers[0].y-a.y>.7);
   for (let i=0;i<14;i++) targets.step(1/60,0);
   assert.ok(a.centers[0].y-a.y<.2 && !a.aboard);
+});
+
+test("a shotgun blast knocks back only those close in front, and they come on again", () => {
+  const spots = [[0, 41.4], [1.1, 42.6], [0, 40.3], [0, 43.6]];
+  const targets = horde(new Scene(), structure, spots.map(([x, z]) => ({ x, z, count: 1, heading: 0 })));
+  const at = (x, z) => targets.voices.reduce((best, a) => Math.hypot(a.x - x, a.z - z) < Math.hypot(best.x - x, best.z - z) ? a : best);
+  const [front, side, far, behind] = spots.map(([x, z]) => at(x, z));
+  targets.shove(new Vector3(0, roadHeight + .95, 42.4), new Vector3(0, 0, -1), 2 / 1.8);
+  assert.ok(front.stun);
+  for (const a of [side, far, behind]) assert.ok(!a.stun && !a.shoved);
+  for (let i = 0; i < 30; i++) targets.step(1 / 60, 0);
+  assert.ok(41.4 - front.z > .6 && 41.4 - front.z < 1.3, "pushed " + (41.4 - front.z));
+  for (let i = 0; i < 30; i++) targets.step(1 / 60, 0);
+  assert.ok(!front.stun && !front.shoved);
+  assert.equal(targets.status, "KILLS 0");
+});
+
+test("a knocked back boarder stops at the hull and nothing is shoved through a wall", () => {
+  const targets = horde(new Scene(), structure, [{ x: 0, z: 42, count: 1, heading: 0 }]);
+  const a = targets.voices[0];
+  const start = { deck: 0, x: 0, z: -5 };
+  Object.assign(a, { ...start, y: 0, aboard: true, waypoint: { ...start } });
+  targets.step(0, 0);
+  const origin = new Vector3(-.6, .95, -5), right = new Vector3(1, 0, 0);
+  targets.shove(origin, right, 2 / 1.8, () => false);
+  assert.ok(!a.shoved);
+  for (let i = 0; i < 12; i++) {
+    targets.shove(new Vector3(a.x - .6, .95, a.z), right, 2 / 1.8);
+    for (let j = 0; j < 20; j++) targets.step(1 / 60, 0);
+    assert.ok(fitsFloor({ deck: 0, x: a.x, z: a.z }, structure.plan));
+  }
+  assert.ok(a.x > .5 && a.x < 4.5);
+});
+
+test("a blast swats a skitter out of its leap and off the ceiling", () => {
+  const targets = horde(new Scene(), structure, []);
+  targets.spawnSkitter();
+  const a = targets.voices[0];
+  const cell = { deck: 0, x: 0, z: -5 };
+  const player = { ...cell, z: -4 };
+  Object.assign(a, { ...cell, y: 1.6, surface: Math.PI, aboard: true, climbing: false, waypoint: { ...cell } });
+  const step = () => targets.step(1 / 60, 0, true, undefined, undefined, undefined, undefined, 0, player);
+  for (let i = 0; i < 60 && !(a.pounce && a.z !== a.pounce.from.z); i++) step();
+  assert.ok(a.pounce, "leaping");
+  const from = new Vector3(player.x, .95, player.z);
+  const swat = () => targets.shove(from, a.centers[0].clone().sub(from).normalize(), 2 / 1.8);
+  swat();
+  assert.ok(a.grounded && !a.pounce && a.stun && !a.attacking);
+  for (let i = 0; i < 55; i++) step();
+  assert.equal(a.y, 0);
+  assert.ok(a.z < -5, "thrown back");
+  for (let i = 0; i < 120; i++) step();
+  assert.ok(!a.stun && !a.shoved);
+});
+
+test("a blast sends a climber tumbling off the front steps", () => {
+  const targets = horde(new Scene(), structure, [{ x: 0, z: 42, count: 1, heading: 0 }]);
+  const a = targets.voices[0];
+  Object.assign(a, { x: midpoint.x, z: midpoint.z, y: elevation(-1), climbing: true, atFoot: true });
+  targets.step(0, 0);
+  targets.shove(new Vector3(a.x + .8, a.y + 1, a.z), new Vector3(-1, 0, 0), 2 / 1.8);
+  assert.ok(!a.climbing && a.sprawl);
+  for (let i = 0; i < 60; i++) targets.step(1 / 60, 0);
+  assert.equal(a.y, roadHeight);
+  assert.ok(a.z < midpoint.z - .5);
+});
+
+test("a blast knocks a zombie off the stern heap away from the truck, and off the upper steps", () => {
+  const targets = horde(new Scene(), structure, [{ x: 0, z: 42, count: 1, heading: 0 }]);
+  const a = targets.voices[0];
+  Object.assign(a, { x: 0, z: 7.8, y: elevation(-1), climbing: true, gather: stern, haul: { t: .9, x: 0, y: -3, z: 8 } });
+  targets.step(0, 0);
+  targets.shove(new Vector3(0, a.y + 1, a.z - .8), new Vector3(0, 0, 1), 2 / 1.8);
+  assert.ok(!a.climbing && !a.haul && a.vz > 1);
+  for (let i = 0; i < 60; i++) targets.step(1 / 60, 0);
+  assert.equal(a.y, roadHeight);
+  assert.ok(a.z > 8);
+
+  Object.assign(a, { x: midpoint.x + 1, z: midpoint.z, y: elevation(-1) / 2, aboard: true, deck: -1, sprawl: 0, fall: 0,
+    gather: undefined, waypoint: { deck: 0, x: midpoint.x + 2, z: midpoint.z } });
+  targets.step(0, 0);
+  targets.shove(new Vector3(a.x + .8, a.y + 1, a.z), new Vector3(-1, 0, 0), 2 / 1.8);
+  assert.ok(!a.aboard && a.sprawl && a.vz < 0);
+});
+
+test("a blast on the motor catwalk keeps a zombie on its own deck", () => {
+  const targets = horde(new Scene(), structure, [{ x: 0, z: 42, count: 1, heading: 0 }]);
+  const a = targets.voices[0];
+  const cell = { deck: -1, x: 0, z: 5 };
+  Object.assign(a, { ...cell, y: elevation(-1), aboard: true, waypoint: { ...cell } });
+  targets.step(0, 0);
+  for (let i = 0; i < 6; i++) {
+    targets.shove(new Vector3(a.x, a.y + 1, a.z - .8), new Vector3(0, 0, 1), 2 / 1.8);
+    for (let j = 0; j < 20; j++) targets.step(1 / 60, 0);
+    assert.ok(fitsFloor({ deck: -1, x: a.x, z: a.z }, structure.plan));
+  }
+  assert.equal(a.y, elevation(-1));
+  assert.ok(a.aboard && a.z > 5.5);
 });

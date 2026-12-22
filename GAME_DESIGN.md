@@ -53,7 +53,7 @@ Each target supplies a contextual verb and an action (Use, Open, Take, Place, Ha
 
 ### Energy and forced stops
 
-The cab opens onto the Cockpit center aisle, front patio and port gangway. The patio connects directly to the starboard gangway at X 5, Z −8. Its amber console operates the solar wings. The cyan console switches autopilot on or off. Neither station can be operated remotely. Autopilot follows the highway at the selected cruise speed with any positive battery charge. Solar panels deploy or retract independently at any speed. Fully extended panels produce daylight power. Motor draw combines rolling resistance and aerodynamic drag, so higher speeds reduce distance per unit of energy. The driver sees motor draw and solar generation separately.
+The cab opens onto the Cockpit center aisle, front patio and port gangway. The patio connects directly to the starboard gangway at X 5, Z −8. Its amber console operates the solar wings. The cyan console switches autopilot on or off. Neither station can be operated remotely. Autopilot follows the highway at the selected cruise speed with any positive battery charge. The homeship's autopilot holds still until the panels are fully retracted. The pilot and solar rockers both flash until either is flipped, and the solar rocker keeps flashing until retraction finishes. Under manual drive, solar panels deploy or retract independently at any speed. Fully extended panels produce daylight power. Motor draw combines rolling resistance and aerodynamic drag, so higher speeds reduce distance per unit of energy. The driver sees motor draw and solar generation separately.
 
 | Condition | Consequence | Recovery |
 | --- | --- | --- |
@@ -355,7 +355,7 @@ The Cockpit occupies level 01. Engineering sits below the cab behind the grille.
 | Port · Factory | Battery management, traction motors, dashboard, navigation and autopilot, retractable front steps |
 | Starboard · Survivor retrofit | Solar charging and wing drives, radar, weather sensors, receiver and display, radio, Habitat and Greenhouse systems |
 
-The main bus uses a provisional 500 kWh bank and 80 kW peak solar output. Saves retain percentage charge. Ten simulation seconds represent an hour. Acceleration adds to rolling and aerodynamic demand. Healthy radar, weather instruments and radio draw 1.5, 0.25 and 0.25 kW respectively. Unloaded wing motion draws 2 kW. A low reserve disconnects auxiliary instruments below 0.5 kWh until the bank recovers to 2 kWh. Traction, charging, individual photovoltaic sections, radar, weather instruments and radio have saved switches. Habitat and Greenhouse loads will come with the thermal simulation. A section disconnect removes its share of generation without disabling the wing drive.
+The main bus uses a provisional 500 kWh bank and 80 kW peak solar output. Saves retain percentage charge. Ten simulation seconds represent an hour. Acceleration adds to rolling and aerodynamic demand. Healthy radar, weather instruments, radio and cameras draw 1.5, 0.25, 0.25 and 0.04 kW respectively. Unloaded wing motion draws 2 kW. A low reserve disconnects auxiliary instruments below 0.5 kWh until the bank recovers to 2 kWh. Traction, charging, individual photovoltaic sections, radar, weather instruments, radio and the camera system have saved switches. Habitat and Greenhouse loads will come with the thermal simulation. A section disconnect removes its share of generation without disabling the wing drive.
 
 ### Stage 7A · Component foundation
 
@@ -375,7 +375,7 @@ Connect solar arrays, a battery bank and a future backup generator to a main bus
 
 ### Stage 7C · Engineering controls
 
-The aft wall carries a factory switchboard and a salvaged retrofit bank. Read and operate their handles in first person or use the detailed cabinet. The factory controller records peak load and differentiates main overload F01 from downstream supply loss F02. Retrofit labels identify the affected circuit and broad fault class. Lightning opens the struck section or mast circuit independently of visual flash limits.
+The aft wall carries a factory switchboard and a salvaged retrofit bank. Read and operate their handles in first person or use the detailed cabinet. The factory controller records peak load and differentiates main overload F01 from downstream supply loss F02. Retrofit labels identify the affected circuit and broad fault class. Lightning opens the struck section or mast circuit independently of visual flash limits. The roof PTZ, all camera feeds and both monitors share one camera breaker.
 
 Prototype ratings use 55 kW of delivered load on the main bus and 6 kW for the shared wing motors. A moving wing adds 4 kW at 20 kg/m² of snow on the heavier wing or a 100 km/h gust at full extension. Wind pressure scales with speed squared and exposed area. Check the branch before the main. A normal full acceleration peaks near 50 kW of traction, leaving room for 2 kW of instruments and 2 kW of unloaded wing movement. A heavily loaded motor can exceed the remaining margin. Main trips cancel drive. Manual isolation and breaker latches persist separately.
 

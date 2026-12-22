@@ -81,7 +81,7 @@ export function cabControls(
   function updateSteps(button: HTMLButtonElement) {
     show(button.id, j.stepsRequestedUp ? "Lower front steps" : "Raise front steps");
     button.disabled = !!stepsRefusal();
-    button.classList.toggle("waiting",j.pilotWaiting);
+    button.classList.toggle("waiting",j.stepsWaiting);
     if (isVan(walker.structure.plan)) show(button.id, "Camper van");
   }
   panelSteps.onclick = () => {
@@ -91,7 +91,7 @@ export function cabControls(
     if (seated && !overview()) j.toggleSteps();
   };
   function refresh() {
-    command.classList.toggle("waiting",active === "nav" && j.pilotWaiting);
+    command.classList.toggle("waiting",active === "nav" ? j.pilotAlert : active === "solar" && j.panelsWaiting);
     switch (active) {
       case "dash":
         show("panelCabLight", "Cab lights · " + j.lights.cab);
@@ -403,7 +403,7 @@ export function cabControls(
     return {camper:isVan(walker.structure.plan),total:doors.length, locked:walker.doors.locked,
       open:doors.filter(d=>d.open>0).length};
   };
-  bank.panelControl(-.34,.179,"SOLAR",{station:"solar", label:() => "Solar panels",
+  const wings=bank.panelControl(-.34,.179,"SOLAR",{station:"solar", label:() => "Solar panels",
     powered:() => j.motorOnline && j.charge>0, active:() => j.requested, press:() => j.command("solar")});
   bank.panelControl(-.05,.179,"AUTO DOORS",{station:"solar",
     label:() => "Auto doors · Open as you approach", active:() => !walker.doors.locked,
@@ -430,6 +430,7 @@ export function cabControls(
   const frontSteps=bank.panelControl(.28,-.22,"STEPS",{station:"nav", label:() => "STEPS",
     refusal:stepsRefusal, powered:() => j.mainOnline && j.charge>0, active:() => j.stepsRequestedUp, press:() => j.toggleSteps()});
   bank.interlock(pilot.key,frontSteps.key,()=>j.stepsUp);
+  bank.interlock(pilot.key,wings.key,()=>!j.panelsWaiting,()=>!j.requested);
   let panelDrag: {rotary:Rotary, id:number, gesture:ReturnType<typeof knobGesture>, hit:T.Intersection} | undefined;
   let direction=1;
   function setSpeed(value:number) {
@@ -791,7 +792,8 @@ export function cabControls(
     );
     updateSteps(driverSteps);
     (el("auto") as HTMLButtonElement).disabled = !!pilotRefusal();
-    for (const id of ["auto","barAuto"]) el(id).classList.toggle("waiting",j.pilotWaiting);
+    for (const id of ["auto","barAuto"]) el(id).classList.toggle("waiting",j.pilotAlert);
+    el("arrays").classList.toggle("waiting",j.panelsWaiting);
     show("auto", "Autopilot " + (j.autopilot ? "on" : "off"));
     el("auto").setAttribute("aria-pressed", String(j.autopilot));
     show("barAuto", "Autopilot " + (j.autopilot ? "on" : "off"));
@@ -919,7 +921,7 @@ export function cabControls(
       const weapon = armed();
       const aiming = walkingLook() && (weapon || mouseAim());
       sight.hidden = !(ready && aiming && !weapon);
-      // The shotgun has its own center reticle, even with the cursor released.
+      // A drawn weapon has its own center reticle, even with the cursor released.
       // Overhead aiming uses the cursor. E operates the outlined object.
       const hit = ready && panelDrag ? panelDrag.hit : ready && !pan && drag === undefined && (aiming || cursor)
         ? pick(aiming ? undefined : cursor) : undefined;

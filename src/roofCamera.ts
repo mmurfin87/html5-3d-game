@@ -39,10 +39,18 @@ export function roofCamera(roof:T.Group, structure:Structure){
   part(head,new T.BoxGeometry(.29,.03,.47),gold,0,.118,-.035);
   part(head,new T.CylinderGeometry(.086,.086,.09,20),dark,0,0,-.225).rotation.x=Math.PI/2;
   part(head,new T.CircleGeometry(.06,20),0x32788b,0,0,-.272).rotation.y=Math.PI;
+  // Lit while the camera circuit is live.
+  const lamp=new T.MeshBasicMaterial({color:0x65f8a9});
+  const light=new T.Mesh(new T.BoxGeometry(.04,.04,.02),lamp);
+  light.name="Roof PTZ lamp";
+  light.position.set(.09,.07,-.195);
+  head.add(light);
+  let powered=true;
   let yaw=0,pitch=0,zoom=1;
   const origin=new T.Vector3(), delta=new T.Vector3();
   function point(target?:WeatherTarget){
     pan.getWorldPosition(origin);
+    if(!powered)return;
     if(target){
       delta.subVectors(target.center,origin);
       pan.rotation.y=Math.atan2(-delta.x,-delta.z);
@@ -53,7 +61,14 @@ export function roofCamera(roof:T.Group, structure:Structure){
     }
   }
   return {mast,point,available:()=>factoryBody(structure.plan)&&!isVan(structure.plan),
+    // The motors hold their last position without power.
+    setPower(on:boolean){
+      if(on===powered)return;
+      powered=on;
+      lamp.color.setHex(on?0x65f8a9:0x1b2a24);
+    },
     adjust(horizontal:number,vertical:number,magnify:number){
+      if(!powered)return;
       yaw-=horizontal*T.MathUtils.degToRad(12/zoom);
       pitch=T.MathUtils.clamp(pitch+vertical*T.MathUtils.degToRad(8/zoom),-1.45,1.45);
       zoom=T.MathUtils.clamp(zoom*2**magnify,1,16);

@@ -85,7 +85,7 @@ export class Journey {
     if (!this.circuits[id]) return "Isolated";
     if (!this.mainOnline) return "Bus open";
     if (id.includes(".pv.") && !this.circuits.solar) return "Feed open";
-    if (id === "lamps" || id === "dome" || id === "hvac" || id === "radar" || id === "weather" || id === "radio") {
+    if (id === "lamps" || id === "dome" || id === "hvac" || id === "radar" || id === "weather" || id === "radio" || id === "cameras") {
       if (!auxiliary || (this.shedding && this.firstShed === id)) return "Shed";
       if (devices.some(d => feed(d) === id && !this.healthy[d])) return "Device fault";
     }
@@ -138,9 +138,20 @@ export class Journey {
   get canToggleSteps() {
     return !this.speed && !this.throttle && (!this.autopilot || this.pilotWaiting);
   }
-  // Engaged, but holding still until the front steps are up.
-  get pilotWaiting() {
+  get stepsWaiting() {
     return this.autopilot && !this.stepsUp;
+  }
+  // Only the homeship has wings wide enough to hold the pilot back.
+  get panelsWaiting() {
+    return this.autopilot && (this.requested || this.extension > 0) && !isVan(this.#structure.plan);
+  }
+  // Engaged, but holding still until the front steps are up and the panels are in.
+  get pilotWaiting() {
+    return this.stepsWaiting || this.panelsWaiting;
+  }
+  // The pilot itself needs attention until the panels are told to retract.
+  get pilotAlert() {
+    return this.stepsWaiting || (this.panelsWaiting && this.requested);
   }
   toggleSteps() {
     if (this.canToggleSteps) this.stepsRequestedUp = !this.stepsRequestedUp;
@@ -229,6 +240,10 @@ export class Journey {
     if (!this.stepsUp) {
       if (this.stepsRequestedUp) return "Raising steps";
       return this.stairLift ? "Lowering steps" : "Raise steps to drive";
+    }
+    if (this.panelsWaiting) {
+      if (!this.motorOnline) return "Wing drive offline";
+      return this.requested ? "Retract solar panels" : "Retracting solar panels";
     }
     if (this.autopilot) return "Cruising";
     if (this.throttle) return this.throttle > 0 ? "Forward" : "Reverse";

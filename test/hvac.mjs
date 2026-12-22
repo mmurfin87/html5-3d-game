@@ -60,6 +60,7 @@ test("hard acceleration pauses HVAC and cruising restores it",()=>{
   j.rooms=zeros();
   j.toggleSteps();
   j.step(1);
+  Object.assign(j, {requested: false, extension: 0});
   j.command("nav");
   let paused=false;
   for(let i=0;i<220;i++){

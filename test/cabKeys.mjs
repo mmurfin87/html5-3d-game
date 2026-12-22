@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import * as T from "three";
 import {Walker, Structure, homeship } from "../src/ship.ts";
 import {Journey} from "../src/power.ts";
+import {cabItems} from "../src/furniture.ts";
 import {cabControls} from "../src/cabControls.ts";
 import {cab,elevation} from "../src/model.ts";
 
@@ -290,6 +291,7 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   ui.update(false);
   assert.equal(ui.useFocusedControl(),false);
   walker.p.x=-1.45;
+  Object.assign(j,{requested:false,extension:0});
   // Engaging PILOT with the steps down blinks both lamps until they are up.
   const lamps=()=>{
     const colors=[[-2.31,.204],[-1.72,-.22]].map(([x])=>{
@@ -353,6 +355,31 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   const [steady]=[0,350].map(ms=>{const m=t.mock.method(performance,"now",()=>ms);ui.update(false);m.mock.restore();return lamps();});
   assert.deepEqual(steady,[0x76ffbf,0x76ffbf]);
   assert.deepEqual(lamps(),steady);
+  // With the panels out, PILOT and SOLAR blink. Answering with SOLAR leaves only its lamp blinking.
+  const wingLamps=ms=>{
+    const m=t.mock.method(performance,"now",()=>ms);
+    ui.update(false);
+    m.mock.restore();
+    return [cabItems.nav.x-.31,cabItems.solar.x-.34].map(x=>{
+      const group=cockpit.root.children.find(g=>g.position?.y===.746 && Math.abs(g.position.x-x)<.01);
+      let color;
+      group.traverse(m=>{if(m.geometry?.parameters?.width===.074 && m.geometry.parameters.height===.003)color=m.material.emissive.getHex();});
+      return color;
+    });
+  };
+  Object.assign(j,{requested:true,extension:1});
+  assert.deepEqual(wingLamps(0),[0x76ffbf,0x76ffbf]);
+  assert.deepEqual(wingLamps(350),[0,0]);
+  j.command("solar");
+  assert.deepEqual(wingLamps(0),[0x76ffbf,0xffa359]);
+  assert.deepEqual(wingLamps(350),[0x76ffbf,0]);
+  j.extension=0;
+  assert.deepEqual(wingLamps(350),[0x76ffbf,0xffa359]);
+  Object.assign(j,{requested:true,extension:1});
+  j.command("nav");
+  assert.deepEqual(wingLamps(350),[0xffa359,0x76ffbf]);
+  Object.assign(j,{requested:false,extension:0});
+  j.command("nav");
   click(-1.69,-8.971);
   assert.equal(j.autopilot,false);
   click(-2.345,-9.378,.828);
@@ -526,8 +553,12 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   j.lightning("Radio mast");
   ui.update(false);
   assert.equal(radioLight.material.color.getHex(),0);
-  for(const r of monitor.receivers)
-    assert.equal(r.monitor.getObjectByName("indicator").material.color.getHex(),0);
+  const monitorLights=()=>monitor.receivers.map(r=>r.monitor.getObjectByName("indicator").material.color.getHex());
+  assert.ok(monitorLights().every(Boolean));
+  j.lightning("PTZ camera");
+  ui.update(false);
+  assert.deepEqual(monitorLights(),[0,0]);
+  j.resetBreaker("cameras");
   j.resetBreaker("radio");
   ui.update(false);
   assert.equal(radioLight.material.color.getHex(),0xffa359);
