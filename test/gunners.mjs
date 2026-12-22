@@ -11,7 +11,7 @@ import { mounts, placements, withinReach } from "../src/mounts.ts";
 import { elevation } from "../src/model.ts";
 import { hullOf } from "../src/hull.ts";
 import { homeship, Structure, Walker } from "../src/ship.ts";
-import { underside } from "../src/skitter.ts";
+import { canPounce, underside } from "../src/skitter.ts";
 import { Struggle } from "../src/struggle.ts";
 import { CabDoors } from "../src/doors.ts";
 
@@ -127,4 +127,55 @@ test("The player can be caught at any gun", () => {
     }
     assert.ok(struggle.active, names[index]);
   });
+});
+
+const turrets = placements.flatMap((p, index) => p.deck === 1 ? [index] : []);
+test("Nothing outside can leap through a turret's enclosure", () => {
+  const { plan } = structure, hull = hullOf(plan);
+  for (const index of turrets) {
+    const site = placements[index], side = Math.sign(site.x);
+    let near = 0;
+    // Everywhere a gunner can stand, and everywhere within a leap of it.
+    for (const x of [3.7, 4, 4.3]) for (const z of [-7.2, -7, -6.6]) {
+      const target = { deck: 1, x: side * x, z };
+      assert.ok(!exposed(target));
+      const spots = hull.panels.map((p) => ({ ...p.at, search: {} }));
+      for (let dx = -2.4; dx <= 2.4; dx += 0.2) for (let dz = -2.4; dz <= 2.4; dz += 0.2) for (let y = 0; y < 7; y += 0.4)
+        spots.push({ x: target.x + dx, y, z: z + dz });
+      for (const a of spots) {
+        if (!a.search && !exposed({ deck: 1, x: a.x, z: a.z })) continue;
+        if (Math.hypot(a.x - target.x, a.z - target.z) < 2.3) near++;
+        // With no doors given, every door counts as open.
+        assert.ok(!canPounce(a, target, plan), names[index] + JSON.stringify([a.x, a.y, a.z]));
+      }
+    }
+    assert.ok(near > 1000);
+  }
+});
+
+test("Skitters on the hull cannot take a turret gunner while the ship is shut", () => {
+  for (const index of turrets) for (const player of [false, true]) {
+    const f = fixture(index), struggle = new Struggle(), at = { ...f.at };
+    f.pack.doors.lockdown();
+    assert.ok(f.pack.doors.leaves.every((d) => !d.open));
+    if (player) f.mara.down = 1e9;
+    const hull = hullOf(structure.plan);
+    const close = hull.panels.filter((p) => Math.hypot(p.at.x - at.x, p.at.y - elevation(1) - 0.6, p.at.z - at.z) < 3);
+    assert.ok(close.length > 2, String(close.length));
+    const pack = close.slice(0, 8).map((p) => boarder(f, true,
+      { ...p.at, deck: 1, climbing: true, surface: Math.PI / 2, waypoint: { ...at } }));
+    let clinging = 0;
+    for (let n = 0; n < 1800; n++) {
+      f.h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, player ? at : undefined, f.pack.doors,
+        undefined, undefined, undefined, f.crew.prey);
+      f.crew.tick = -1;
+      f.crew.step(1 / 60, { hour: 14, jobs: () => [], defense: f.h });
+      if (player) struggle.step(1 / 60, f.h.voices, true, at, f.pack.doors);
+      clinging += pack.some((a) => a.climbing);
+      assert.ok(!f.crew.held(f.i) && !struggle.active, names[index]);
+      assert.ok(pack.every((a) => !a.pounce), names[index]);
+    }
+    assert.ok(clinging > 1000);
+    if (!player) assert.equal(f.gunner()?.name, "Mara");
+  }
 });
