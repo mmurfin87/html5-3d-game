@@ -14,6 +14,7 @@ import { Matrix4, Quaternion, Vector3 } from "three";
 
 const ceiling = rise - 0.22;
 const edge = tires[1].maxX + 0.55;
+export { edge as tireEdge };
 export type Leap = {elapsed:number; startX:number; startY?:number; run:number; rolling:boolean};
 // Where it is on the hull: the panel it is on or making for, and the way there.
 export type Search = {
@@ -22,7 +23,7 @@ export type Search = {
   entering?: boolean; leaving?: boolean;
 };
 // Someone guarded is out of reach for now, as when seated or at a gun.
-export type DeckTarget = Point & {deck?: number; guarded?: boolean};
+export type DeckTarget = Point & {deck?: number; guarded?: boolean; spine?: number};
 export type WallPoint = Point & { y: number; yaw: number; tilt: number; turn: number };
 export const roofSlope = 1.36 / 4.5;
 export function underside(deck:number, x:number) {
@@ -66,7 +67,7 @@ function shaftPath(from: Position, to: Position, plan: Layout): WallPoint[] {
   return path.slice(1);
 }
 
-type Crawler = ReturnType<typeof approach> & {
+export type Crawler = ReturnType<typeof approach> & {
   layout: Layout;
   grounded: boolean;
   deck: number;
@@ -77,6 +78,7 @@ type Crawler = ReturnType<typeof approach> & {
   pose?: Quaternion; // Overrides the surface angles below, out on the hull.
   leap?: Leap;
   pounce?: Pounce;
+  waiting?: boolean; // Others are already leaping at the same spot.
   stun: number;
   runTime?: number;
   barred?: number; // Seconds spent circling a hull with no way in.
@@ -108,7 +110,7 @@ function recall(a: Crawler, doors: CabDoors, dt: number) {
     else a.stuck.set(name,left-dt);
   }
 }
-const inCab = (p: Point) => p.z < -7.5 && p.x > -3.5 && p.x < .5;
+export const inCab = (p: Point) => p.z < -7.5 && p.x > -3.5 && p.x < .5;
 
 // Turn a crawling body to suit its surface, before its heading is applied.
 // Pitch into the climb, then roll underneath the overhead slab.
@@ -177,17 +179,18 @@ export function canPounce(a: Pick<Crawler,"x"|"y"|"z"|"search">, victim: DeckTar
   return true;
 }
 
-// Coil, then commit to where the target stands. Moving clear makes it miss.
+// Coil, then commit to where the target stands. It only catches someone it
+// meets on the way, so moving clear makes it miss, player, crew or animal.
 export type Pounce = {
   elapsed: number; from: {x:number;y:number;z:number}; to: {x:number;y:number;z:number;deck:number};
   tilt: number; pose: Quaternion; grab: boolean;
 };
-const coil = .4, flight = .42, grabRange = .8;
-const face = .95, contact = .5; // It springs at someone's face, and has them as soon as it touches.
+const coil = .4, flight = .42;
+const face = .95, contact = .5; // It springs at someone's face, and has them as soon as they overlap.
 function startPounce(a: Crawler, to: DeckTarget, grab: boolean) {
   const deck = to.deck ?? 0;
   a.pounce = { elapsed: grab ? 0 : coil, from: {x:a.x,y:a.y,z:a.z},
-    to: {x:to.x,y:elevation(deck)+(grab ? face : 0),z:to.z,deck}, tilt:a.surface, pose:crawlPose(a), grab };
+    to: {x:to.x,y:elevation(deck)+(grab ? to.spine ?? face : 0),z:to.z,deck}, tilt:a.surface, pose:crawlPose(a), grab };
 }
 function stepPounce(a: Crawler, target: DeckTarget | undefined, scroll: number, dt: number, plan: Layout, route: Route, doors?: CabDoors) {
   const p = a.pounce!, loose = !a.aboard;
@@ -217,7 +220,7 @@ function stepPounce(a: Crawler, target: DeckTarget | undefined, scroll: number, 
   a.surface = p.tilt*(1-t);
   if (t) a.pose = p.pose.clone().slerp(upright(a.yaw),t);
   const caught = p.grab && t>0 && !!target && !target.guarded && (target.deck ?? 0)===p.to.deck &&
-    Math.hypot(target.x-a.x,target.z-a.z)<(t<1 ? contact : grabRange) && Math.abs(a.y-p.to.y)<contact &&
+    Math.hypot(target.x-a.x,target.z-a.z)<contact && Math.abs(a.y-p.to.y)<contact &&
     canPounce(a,target,plan,doors);
   if (t<1 && !caught) return;
   const {deck} = p.to;
@@ -225,18 +228,15 @@ function stepPounce(a: Crawler, target: DeckTarget | undefined, scroll: number, 
     grounded:true,surface:0,wallTurn:0});
   if (a.aboard) a.waypoint = route({deck,x:a.x,z:a.z},{deck,x:a.x,z:a.z},true) ?? a.waypoint;
   if (caught) a.attacking = true;
-  else a.stun = .8;
+  else {
+    a.y = elevation(deck);
+    a.stun = .8;
+  }
 }
 // Returns true while busy attacking.
 function strike(a: Crawler, target: DeckTarget | undefined, plan: Layout, doors?: CabDoors) {
-  if (!target || target.guarded || !canPounce(a,target,plan,doors)) return false;
-  const near = Math.hypot(target.x-a.x,target.z-a.z);
-  // A hold on the crew or an animal plays out its own leap. So does a drop
-  // straight onto the player.
-  if (a.prey || (levelOf(a.y)===(target.deck ?? 0) && near<(a.grounded ? grabRange : .53) && (a.grounded || a.surface===Math.PI))) {
-    a.attacking = true;
-    if (!a.prey) a.yaw = Math.atan2(target.x-a.x,target.z-a.z);
-  } else startPounce(a,target,true);
+  if (!target || target.guarded || a.waiting || !canPounce(a,target,plan,doors)) return false;
+  startPounce(a,target,true);
   return true;
 }
 
@@ -250,6 +250,11 @@ function within(panel: Panel, p: Vector3) {
     spot.addScaledVector(along,Math.max(-half,Math.min(half,gap.dot(along))));
   }
   return spot;
+}
+
+// Whether a point lies on the panels around it.
+export function footholds(search: Search, p: Vector3) {
+  return [search.panel,...search.panel.links.map(l=>l.to)].some(q=>within(q,p).distanceTo(p)<.07);
 }
 
 // Climb outside independently of the stairs, then roll through an open door.

@@ -14,14 +14,17 @@ const structure = new Structure(homeship());
 
 const away = { x: 0, z: -13, deck: -2 };
 // The crew, a horde and nobody else, stepped in the same order as the game.
-function fixture({ keep = ["Theo"], player } = {}) {
+function fixture({ keep = ["Theo"], player, freeze = true } = {}) {
   const pack = new Pack(new CabDoors(structure)), crew = new Crew(pack), h = horde(new T.Scene(), structure, []);
   const who = (name) => crew.members.findIndex((m) => m.name === name);
+  // Too scared to run, unless told otherwise.
+  const frozen = new Map();
   function put(name, x, z, deck = 0) {
     const i = who(name), key = (deck ? deck + ":" : "") + x + "," + z;
     assert.ok(crew.map.cells.has(key), key);
     Object.assign(crew.members[i], { x, z, deck, anchor: key, transit: "" });
     Object.assign(crew.tasks[i], { job: undefined, goal: null, waypoint: null, arrived: 0, paused: 1e9 });
+    if (freeze) frozen.set(i, { x, z, deck, anchor: key, transit: "" });
     return crew.members[i];
   }
   // Everyone else starts out of the way, too battered to help or be hunted.
@@ -37,12 +40,16 @@ function fixture({ keep = ["Theo"], player } = {}) {
     for (let i = 0; i < seconds * 60; i++) {
       h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, player, pack.doors,
         undefined, undefined, undefined, crew.prey);
+      for (const [i, at] of frozen) {
+        if (crew.held(i) || crew.members[i].down) frozen.delete(i);
+        else Object.assign(crew.members[i], at);
+      }
       crew.step(1 / 60, { hour: 14, jobs: () => [], defense: h });
       pack.doors.step(player ?? away, 0, 0, 1 / 60);
       if (each?.()) return true;
     }
   }
-  return { pack, crew, h, who, put, boarder, run };
+  return { pack, crew, h, who, put, boarder, run, free: (name) => frozen.delete(who(name)) };
 }
 
 test("Boarders go for whoever is nearest, player or crew", () => {
@@ -65,10 +72,11 @@ test("A skitter pounces from the ceiling, wraps up its victim and gnaws at their
   assert.ok(f.run(6, () => f.crew.held(i)));
   const hold = f.crew.held(i), start = new T.Vector3().setFromMatrixPosition(a.clasp.frame);
   assert.ok(a.grabbed && !hold.latched);
-  assert.ok(Math.hypot(a.x - theo.x, a.z - theo.z) > 1, "it leaps rather than dropping straight down");
+  // It has them as soon as it touches, still in the air.
+  assert.ok(Math.hypot(a.x - theo.x, a.z - theo.z) < 0.5 && a.y > elevation(0) + 0.5);
   const heights = [];
   const body = () => new T.Vector3(0, 0.6, 0.36).applyMatrix4(a.clasp.frame);
-  assert.ok(body().y > elevation(0) + 1.4);
+  assert.ok(body().y > elevation(0) + 0.9);
   const at = { x: theo.x, z: theo.z };
   assert.ok(f.run(2, () => { heights.push(body().y); return hold.latched; }));
   assert.ok(heights.at(-1) < elevation(0) + 0.9 && start.y > 0);
@@ -81,6 +89,20 @@ test("A skitter pounces from the ceiling, wraps up its victim and gnaws at their
   assert.ok(theo.health < health && hold.bites >= 1);
   assert.deepEqual({ x: theo.x, z: theo.z }, at);
   assert.ok(!f.crew.canTalk(theo, i));
+});
+
+test("Someone running clear makes a skitter miss, and it tries again", () => {
+  const f = fixture(), theo = f.put("Theo", 0, 0), i = f.who("Theo");
+  const a = f.boarder(true, 0, -2);
+  assert.ok(f.run(2, () => a.pounce));
+  f.free("Theo");
+  assert.ok(f.run(2, () => a.stun > 0));
+  assert.ok(!f.crew.held(i) && theo.health === 1);
+  assert.equal(a.y, elevation(0));
+  f.run(1);
+  Object.assign(theo, { x: 0, z: 0, deck: 0, anchor: "0,0", transit: "" });
+  f.put("Theo", 0, 0);
+  assert.ok(f.run(6, () => f.crew.held(i)));
 });
 
 test("Someone alone can fight free, hurt, and leaves the skitter on the floor", () => {
@@ -109,6 +131,7 @@ test("The player and crewmates can both pull a skitter off", () => {
   g.boarder(true, 0, -2);
   g.run(6, () => g.crew.held(j)?.latched);
   g.put("Mara", 0, 5);
+  g.free("Mara");
   g.crew.tasks[g.who("Mara")].paused = 0;
   assert.ok(g.run(12, () => !g.crew.held(j)));
   assert.ok(g.crew.members[j].bonds.Mara.affection > 0.5);

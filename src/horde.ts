@@ -7,6 +7,7 @@ import { tile, type Structure, type Layout, type Position } from "./ship.ts";
 import { vulnerable } from "./struggle.ts";
 import type { Clasp } from "./holds.ts";
 import { climb, roofSlope, canPounce, crawlPose, type Leap, type Pounce, type DeckTarget, type WallPoint, type Search } from "./skitter.ts";
+import { queued, spread, stepOff, stepOn } from "./spacing.ts";
 import { exposed, windStep, windThreshold } from "./exposure.ts";
 import { wind, touchdown, projectile, obstacle, type Flight, type Storm } from "./tornadoPhysics.ts";
 import type { CabDoors } from "./doors.ts";
@@ -66,7 +67,9 @@ function spawn(i: number, group: Encounter, plan: Layout) {
     tuck: 0,
     leap: undefined as Leap | undefined,
     pounce: undefined as Pounce | undefined,
+    waiting: false,
     pose: undefined as T.Quaternion | undefined,
+    spread: undefined as T.Vector3 | undefined,
     stuck: new Map<string, number>(),
     knock: 0,
     hop: 0,
@@ -662,7 +665,10 @@ export function horde(
         }
         continue;
       }
-      if (a.grabbed) continue;
+      if (a.grabbed) {
+        a.spread = undefined;
+        continue;
+      }
       if ((core || a.flight) && (!a.aboard || a.search || exposed(a))) {
         const shift = a.aboard || a.climbing ? 0 : scroll;
         a.z += shift;
@@ -671,7 +677,7 @@ export function horde(
           a.aboard = false;
           a.search = undefined;
           a.stun = 0;
-          a.leap = a.pounce = a.pose = undefined;
+          a.leap = a.pounce = a.pose = a.spread = undefined;
           a.stuck.clear();
           a.knock = 0;
           a.hop = 0;
@@ -701,6 +707,7 @@ export function horde(
         continue;
       }
 
+      stepOff(a);
       const crawling = !a.skitter && !!(a.missing & 49);
       if (a.skitter) a.cycle = (a.cycle + dt) % 2.3;
       if (crawling) a.fall = Math.min(1, a.fall + dt * 3);
@@ -711,12 +718,14 @@ export function horde(
       const x = a.x,
         z = a.z + (a.aboard ? 0 : scroll);
       const oldY = a.y;
-      let target = quarry(a);
+      // Once it has picked someone to leap at, it sees it through.
+      let target: DeckTarget | undefined = !a.pounce ? quarry(a) : !a.prey ? deckPlayer : crew.includes(a.prey) ? a.prey : undefined;
       // Take anyone within reach before going after someone further away.
       if (a.skitter && !a.pounce && !a.leap && !(target && !target.guarded && canPounce(a,target,structure.plan,doors))) {
         const easy = crew.find(p => canPounce(a,p,structure.plan,doors));
         if (easy) target = a.prey = easy;
       }
+      a.waiting = a.skitter && !a.pounce && !!target && queued(crowd, a, target);
       const attached = a.skitter && climb(a,dt*speed*(1-0.45*a.tuck),scroll,player,range,target,nav.ceilingRoute,structure.plan,doors,dt);
       if (!attached) nav.advance(
         a,
@@ -745,6 +754,7 @@ export function horde(
       a.dy = a.y-oldY;
       a.dx = a.x - x;
       a.dz = a.z - z;
+      stepOn(a);
       if (
         Math.hypot(a.x, a.z) > 125 &&
         (!player || Math.hypot(a.x - player.x, a.z - player.z) > 125)
@@ -759,6 +769,8 @@ export function horde(
         ? Math.hypot(a.dx, a.dz, a.y-oldY) * 12
         : dt * (a.attacking ? 5 : gait);
     }
+
+    spread(crowd, dt, structure.plan, doors);
 
     if (
       tracks &&

@@ -1,7 +1,7 @@
 import { elevation } from "./model.ts";
 export const requiredPresses = 8;
 export const escapeWindow = 4;
-const dropTime = 0.36, seizeTime = 0.16; // Let go from the ceiling, or already in mid-leap.
+const seizeTime = 0.16; // It is already in mid-leap.
 const recoilTime = 0.32;
 
 type Predator = {
@@ -44,10 +44,9 @@ export class Struggle {
   impact = 0;
   // Where it was when it caught hold.
   from = { x: 0, y: 0, z: 0 };
-  private entry = dropTime;
 
   get active() { return !!this.attacker; }
-  get drop() { return Math.min(1, this.elapsed / this.entry); }
+  get drop() { return Math.min(1, this.elapsed / seizeTime); }
   get thrown() { return this.recoil / recoilTime; }
 
   get effort() { return Math.min(requiredPresses, this.presses + this.pried); }
@@ -79,7 +78,6 @@ export class Struggle {
       this.attacker = a;
       a.grabbed = true;
       this.from = { x: a.x, y: a.y, z: a.z };
-      this.entry = a.surface === Math.PI ? dropTime : seizeTime;
       this.helper = undefined;
       this.elapsed = this.pried = this.presses = this.retries = this.recoil = this.impact = 0;
       this.remaining = escapeWindow;
