@@ -10,7 +10,7 @@ import { nearbySofa } from "./lounge.ts";
 import { keepSleeping, restScore } from "./rest.ts";
 import { tile, type Position } from "./ship.ts";
 import { footing, snowPace, type Deposit } from "./snow.ts";
-import { vulnerable } from "./struggle.ts";
+import { vulnerable, type Struggle } from "./struggle.ts";
 import { beside, depart, flightHeight, settleTraveler, travel, type FloorMap } from "./travel.ts";
 
 // Below this someone is in no state to work, and heads for their bunk.
@@ -72,6 +72,8 @@ export type Job = {
   work?: (i: number, dt: number) => boolean | void; // True once finished.
   end?: (i: number, done: boolean) => void;
 };
+type Boarder = Defense["voices"][number];
+type Grip = Pick<Hold<Position & { name: string }>, "attacker" | "victim" | "latched"> & { loosen: (amount: number, helper: string) => void };
 type Bond = { trust: number; affection: number; nextVisit: number };
 
 function create(i: number, p: Position) {
@@ -165,8 +167,15 @@ export class Crew {
   holds: Hold<Member>[] = [];
   // Animals in trouble are worth helping too.
   hunt?: Hunt;
-  private get grips(): Hold<Position & { name: string }>[] {
-    return [...this.holds, ...(this.hunt?.holds ?? [])];
+  // And so is the player, when something has them by the face.
+  struggle?: Struggle;
+  private player?: Position;
+  private get grips(): Grip[] {
+    const { struggle: s, player } = this, attacker = s?.attacker as Boarder | undefined;
+    return [...this.holds, ...(this.hunt?.holds ?? []), ...(s && attacker && player ? [{
+      attacker, victim: { x: player.x, z: player.z, deck: player.deck, name: "Player" },
+      latched: s.drop === 1, loosen: (_: number, helper: string) => s.pry(helper),
+    }] : [])];
   }
   // Someone whose bunk was removed keeps their memories until there is room again.
   private waiting: Member[] = [];
@@ -499,6 +508,20 @@ export class Crew {
     // Speak once the grip is really gone.
     for (const c of this.freed.splice(0)) this.cue?.(...c);
   }
+  // Someone has just hauled a skitter off the player.
+  private hero = "";
+  private thank() {
+    const { struggle: s } = this;
+    if (s?.active) this.hero = s.helper ?? "";
+    else if (this.hero) {
+      const i = this.members.findIndex((m) => m.name === this.hero);
+      this.hero = "";
+      if (i < 0) return;
+      this.experience(i, "Player", "Rescued", 0.12);
+      this.notice?.(this.members[i].name + " got the skitter off you", i);
+      this.cue?.(i, "savedYou");
+    }
+  }
   // The player pulls at whatever is holding someone nearby.
   canRescue(player: Position, i: number) {
     const h = this.held(i), m = this.members[i];
@@ -507,6 +530,10 @@ export class Crew {
   }
   rescue(player: Position, i: number) {
     if (this.canRescue(player, i)) this.held(i)!.loosen(0.2, "Player");
+  }
+  // Animal people will face a great deal for an animal, and anyone will for the driver.
+  private mettle(i: number, friend: string) {
+    return friend === "Player" ? 0.2 : this.members.some((m) => m.name === friend) ? 0 : 0.35 * this.members[i].skills.animals;
   }
   species(name: string) {
     const k = this.pack.dogs.findIndex((d) => d.name === name);
@@ -518,15 +545,17 @@ export class Crew {
     const target: Position = hold?.victim ?? enemy, reach = hold ? 1.5 : 1.05;
     return {
       id: "boarder:" + this.boarders.get(enemy), kind: "Defend", critical: true,
-      cue: !hold ? "fight" : this.members.includes(hold.victim as Member) ? "rescue:" + hold.victim.name : "petGrabbed:" + this.species(hold.victim.name),
-      label: hold ? "Pulling a " + (enemy.skitter ? "skitter" : "zombie") + " off " + hold.victim.name : "Fighting off a boarder",
+      cue: !hold ? "fight" : hold.victim.name === "Player" ? "rescue:You" : this.members.includes(hold.victim as Member) ? "rescue:" + hold.victim.name : "petGrabbed:" + this.species(hold.victim.name),
+      label: hold ? "Pulling a " + (enemy.skitter ? "skitter" : "zombie") + " off " + (hold.victim.name === "Player" ? "you" : hold.victim.name) : "Fighting off a boarder",
       near: { x: target.x, z: target.z, deck: target.deck }, reach: hold ? reach : 0.95, face: target, beside: !!hold,
       urgency: hold ? 2.6 : 3, seconds: Infinity,
       work: () => {
         if (this.time - this.strikes[i] < 1.2 || flat(m, target) > reach || (hold && !hold.latched) ||
           this.pack.doors.blocksSkitter(m, target, 0.14, m.deck)) return;
         this.strikes[i] = this.time;
-        hold?.loosen(0.06, m.name);
+        // Small animals have seconds to live, so go for the grip rather than the fight.
+        const pet = hold && hold.victim.name !== "Player" && !this.members.includes(hold.victim as Member);
+        hold?.loosen(pet ? 0.3 : 0.06, m.name);
         w.defense!.bite(enemy, "CREW");
         return enemy.delay > 0;
       },
@@ -541,13 +570,14 @@ export class Crew {
     const defending = t.job?.kind === "Defend" || t.job?.kind === "Shelter";
     const local = live.filter((a) => a.deck === m.deck && flat(a, m) < (defending ? 6.5 : 5));
     if (!local.length) return;
-    const enemy = local.filter(vulnerable)
+    const { grips } = this;
+    const enemy = local.filter((a) => vulnerable(a) || grips.some((h) => h.attacker === a))
       // Help a friend before picking a new fight.
       .sort((a, b) => flat(a, m) - flat(b, m) - 6 * (Number(a.grabbed) - Number(b.grabbed))).find((a) => hops.has(nearest(this.map.nodes, a)));
     // Seeing a friend in trouble brings out courage. An injury saps it.
-    const friend = this.grips.find((h) => h.attacker === enemy)?.victim.name;
+    const friend = grips.find((h) => h.attacker === enemy)?.victim.name;
     const nerve = p.confidence + 0.15 * p.diligence - 0.4 * m.fear - 0.5 * (1 - m.health) +
-      (friend ? 0.15 + 0.4 * (m.bonds[friend]?.affection ?? 0.5) : 0);
+      (friend ? 0.15 + 0.4 * (m.bonds[friend]?.affection ?? 0.5) + this.mettle(i, friend) : 0);
     const caution = 0.45 + 0.4 * p.sensitivity + 0.12 * (local.length - 1);
     if (enemy && m.health >= hurt && nerve > caution) return this.fight(i, enemy, w);
     m.fear = Math.max(m.fear, 0.3 + 0.4 * p.sensitivity);
@@ -623,6 +653,8 @@ export class Crew {
   step(dt: number, w: World) {
     this.time += dt;
     this.tick += dt;
+    this.player = w.player;
+    this.thank();
     this.grapple(dt, w);
     this.lockdown.step(dt, this.map, w.defense?.voices ?? [], this.members.filter((_, i) => !this.helpless(i) && !this.asleep(i)));
     const sample = this.tick >= 0.25 - 1e-8;

@@ -274,6 +274,8 @@ Boarders hunt whoever is closest to reach: you, the crew or the animals. A zombi
 - Shoot it. A wound or a lost leg loosens its grip and a kill ends it.
 - Leave it to nearby crew and dogs, who pry it off a leg at a time.
 
+The crew come for you too. While a Skitter has you, anyone fit runs over and hauls at it. Each pull counts for three of your eight presses and is not lost if you run out of time, so three pulls free you even if you do nothing. Badly hurt or terrified crew stay away.
+
 No crew member dies. At zero health someone is knocked out and boarders lose interest in them. They come round after 14 seconds. Below 45% health crew stop working and limp to their bunk, where a full recovery takes about half a day. Lighter injuries slow them down until they heal. A bandage marks anyone hurt.
 
 The crew speak aloud, with captions. They shout warnings, call for help when something grabs them, chat with each other and answer you. What they say depends on what is happening, how they feel, how well they know you and what they remember. Pull a Skitter off someone and they will bring it up later. You hear ordinary talk when someone is near you on the same deck. Shouts carry through the ship. **Sound volume** in the menu controls the voices.
@@ -310,7 +312,7 @@ Tap **Pets** beside **Menu** on mobile to toggle the inspector. Use **Next** to 
 
 When a zombie boards, the nearest dog gives a double bark and a HUD alert names the deck. A five-second cooldown groups arrivals. Check **Pets** to see who is attacking or retreating. Confidence and activity favor pursuit. Sensitivity, fear and nearby crowds favor retreat. A bite wounds a zombie and a second bite can finish it. Dogs can warn you about ceiling Skitters but can only bite them on the floor.
 
-**Boarders can kill the animals.** Zombies seize dogs, cats and chickens they can reach. Skitters pounce on them from the ceiling, wrap their legs around them and bite until they are dead, then spend about five seconds eating. A Skitter that finishes its meal springs back to the ceiling. Dogs and cats survive several bites and chickens only a few. To save one, press **E** beside it to pull the attacker off, or shoot the attacker. Crew and dogs come to help as well. Confident animals break free more easily. A cat in a tree or under a table is out of reach.
+**Boarders can kill the animals.** Zombies seize dogs, cats and chickens they can reach. Skitters pounce on them from the ceiling, wrap their legs around them and bite until they are dead, then spend about five seconds eating. A Skitter that finishes its meal springs back to the ceiling. Dogs and cats survive several bites and chickens only a few. To save one, press **E** beside it to pull the attacker off, or shoot the attacker. Crew and dogs come to help as well. Crew on the same deck usually get there in time. From another deck they can save a dog or cat, but rarely a chicken. Confident animals break free more easily. A cat in a tree or under a table is out of reach.
 
 A dead dog or cat is gone for good on that journey and stays in the **Pets** panel. Friends among the pets and crew take the loss hard. While one hen survives, new chicks can take the place and name of lost birds. Rusty the rooster is not replaced. Loading an earlier save brings everyone back. Set **Enemies** to **Off** to keep the animals safe.
 

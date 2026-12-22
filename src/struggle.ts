@@ -36,6 +36,8 @@ export class Struggle {
   elapsed = 0;
   remaining = escapeWindow;
   presses = 0;
+  pried = 0; // Help from others, which lasts through a missed escape.
+  helper?: string;
   retries = 0;
   recoil = 0;
   cooldown = 0;
@@ -45,10 +47,23 @@ export class Struggle {
   get drop() { return Math.min(1, this.elapsed / dropTime); }
   get thrown() { return this.recoil / recoilTime; }
 
+  get effort() { return Math.min(requiredPresses, this.presses + this.pried); }
+  private push() {
+    this.impact = 1;
+    if (this.effort === requiredPresses) this.recoil = recoilTime;
+  }
+
   press() {
     if (!this.active || this.recoil) return;
-    this.impact = 1;
-    if (++this.presses === requiredPresses) this.recoil = recoilTime;
+    this.presses++;
+    this.push();
+  }
+  // Someone else hauls at it. Three good pulls free even a player who does nothing.
+  pry(helper: string) {
+    if (!this.active || this.recoil || this.drop < 1) return;
+    this.pried += 3;
+    this.helper = helper;
+    this.push();
   }
 
   step(dt: number, crowd: readonly Predator[], available: boolean) {
@@ -61,13 +76,14 @@ export class Struggle {
       if (!a) return;
       this.attacker = a;
       a.grabbed = true;
-      this.elapsed = this.presses = this.retries = this.recoil = this.impact = 0;
+      this.helper = undefined;
+      this.elapsed = this.pried = this.presses = this.retries = this.recoil = this.impact = 0;
       this.remaining = escapeWindow;
     }
     const a = this.attacker;
     this.elapsed += dt;
     if (this.recoil) this.recoil = Math.max(0,this.recoil-dt);
-    if (a.delay || !available || (this.presses === requiredPresses && !this.recoil)) {
+    if (a.delay || !available || (this.effort === requiredPresses && !this.recoil)) {
       throwOff(a);
       this.attacker = undefined;
       this.cooldown = 4;

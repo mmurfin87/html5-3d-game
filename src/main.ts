@@ -366,7 +366,7 @@ const zombies = horde(scene,undefined,source=>{
 const struggle = new Struggle();
 const drawGrab = grabView(struggle, captureMouse);
 const guns = mounts(vehicle, levels, walker, canvas, keys, zombies);
-const crew = shipmates(vehicle,walker,dogs.pack,chickens,guns,journey);
+const crew = shipmates(vehicle,walker,dogs.pack,chickens,guns,journey,struggle);
 let firstPerson = false;
 const walkingLook = () => !struggle.active && firstPerson && !overview && !guns.active;
 function togglePerspective(mouse: boolean) {

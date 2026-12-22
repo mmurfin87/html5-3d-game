@@ -218,3 +218,24 @@ test("An animal on the stairs is off the menu and never breaks the chase", async
     f.h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, undefined, f.pack.doors, undefined, undefined, undefined, [d]);
   assert.ok(!a.delay);
 });
+
+for (const [who, name] of [["Theo", "Willow"], ["Imogen", "Soot"], ["Mara", "Poppy"]])
+  test(who + " saves " + name + " from a skitter", () => {
+    const birds = name === "Poppy", f = fixture({ birds }), crew = new Crew(f.pack), i = crew.members.findIndex((m) => m.name === who);
+    crew.hunt = f.hunt;
+    const cues = [];
+    crew.cue = (k, key) => cues.push(crew.members[k].name + " " + key);
+    if (!birds) f.put(name, 0, 0);
+    f.target(name);
+    const pet = birds ? f.flock.prey.find((a) => a.name === name) : f.pack.dogs.find((d) => d.name === name);
+    const at = { x: Math.round(pet.x), z: Math.round(pet.z), deck: pet.deck };
+    const from = f.pack.map.nodes.filter((n) => n.deck === at.deck)
+      .sort((a, b) => Math.abs(Math.hypot(a.x - at.x, a.z - at.z) - 4) - Math.abs(Math.hypot(b.x - at.x, b.z - at.z) - 4))[0];
+    crew.members.forEach((m, k) => { if (k !== i) m.down = 1e9; });
+    Object.assign(crew.members[i], { ...from, anchor: (from.deck ? from.deck + ":" : "") + from.x + "," + from.z, transit: "" });
+    Object.assign(crew.tasks[i], { job: undefined, goal: null, waypoint: null, arrived: 0, paused: 0 });
+    f.skitter(at.x, at.z + 0.5, at.deck);
+    f.run(12, () => { crew.step(1 / 60, { hour: 14, jobs: () => [], defense: f.h }); return f.log.length; });
+    assert.deepEqual(f.log, ["freed " + name + " " + who]);
+    assert.ok(cues.includes(who + " petGrabbed:" + { Willow: "dog", Soot: "cat", Poppy: "hen" }[name]));
+  });

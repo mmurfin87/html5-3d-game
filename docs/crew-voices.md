@@ -122,7 +122,7 @@ Every line is a complete recording, so nobody ever sounds stitched together from
 - **Imogen:** "Mara, brace. I'm nearly there." / "Theo, keep breathing. I'm here." / "Dez, protect your head!"
 - **Dez:** "Mara! I'm coming!" / "Hang on, Theo! I got you!" / "Imogen! Leave Imogen alone!"
 
-*Said for you ◇, if you are grabbed:*
+*Said for you, if you are grabbed:*
 - **Mara:** "Driver's caught. Moving."
 - **Theo:** "It's got our friend! Help me!"
 - **Imogen:** "It has the driver. That's unacceptable."
@@ -139,6 +139,12 @@ Every line is a complete recording, so nobody ever sounds stitched together from
 - **Theo:** "You came. Thank you, friend. Thank you." / *third or later:* "You always come. I don't know how to say what that means."
 - **Imogen:** "Thank you. I was running out of ideas." / *third or later:* "I've started including you in my survival estimates."
 - **Dez:** "Boss! Perfect timing!" / *third or later:* "I'm gonna run out of favors to owe you, boss."
+
+## They got it off you
+- **Mara:** "You're clear, driver. Stay close to me."
+- **Theo:** "I've got you, friend. It's off. It's off."
+- **Imogen:** "There. Do keep your head where I can see it."
+- **Dez:** "Boss! You still got a face? You still got a face!"
 
 ## Broke free alone
 - **Mara:** "Not today."

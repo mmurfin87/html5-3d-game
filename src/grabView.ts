@@ -119,9 +119,9 @@ export function grabView(state: Struggle, onEscape: () => void) {
     renderer.render(scene,eye);
     renderer.autoClear=clear;
     label.textContent = thrown ? "Free!" : state.retries && state.remaining>escapeWindow-.85
-      ? "Try again · E or tap" : "Break free · E or tap";
-    time.textContent = state.presses+" / "+requiredPresses+"   "+state.remaining.toFixed(1)+"s";
+      ? "Try again · E or tap" : state.helper ? state.helper + " is pulling it off! · E or tap" : "Break free · E or tap";
+    time.textContent = state.effort+" / "+requiredPresses+"   "+state.remaining.toFixed(1)+"s";
     button.style.setProperty("--left",100*state.remaining/escapeWindow+"%");
-    for(let i=0;i<ticks.children.length;i++) ticks.children[i].classList.toggle("lit",i<state.presses);
+    for(let i=0;i<ticks.children.length;i++) ticks.children[i].classList.toggle("lit",i<state.effort);
   };
 }

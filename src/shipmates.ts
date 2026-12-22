@@ -15,6 +15,7 @@ import type { mounts } from "./mounts.ts";
 import type { AnimalTarget } from "./petting.ts";
 import { record } from "./experiences.ts";
 import type { Journey } from "./power.ts";
+import type { Struggle } from "./struggle.ts";
 import { decks, type Walker } from "./ship.ts";
 import { exposed } from "./exposure.ts";
 import { Voices } from "./voices.ts";
@@ -62,10 +63,12 @@ export function shipmates(
   flock: ReturnType<typeof coop>,
   guns: ReturnType<typeof mounts>,
   journey: Journey,
+  struggle: Struggle,
 ) {
   const crew = new Crew(pack);
   const hunt = new Hunt(() => [...pack.prey, ...flock.prey]);
   crew.hunt = hunt;
+  crew.struggle = struggle;
   const providers = [
     lockdownJobs(crew),
     gunJobs(crew, guns),
@@ -149,7 +152,7 @@ export function shipmates(
     if (!lockdown.alarm && !siege.over) return;
     siege.swarm ||= lockdown.swarm;
     siege.boarded ||= defense.voices.some((a) => a.aboard && a.skitter && !a.delay);
-    siege.harm ||= struggling;
+    siege.harm ||= struggling || struggle.active;
   }
   crew.lockdown.onAlarm = () => {
     Object.assign(siege, { swarm: crew.lockdown.swarm, boarded: false, harm: false, over: false });

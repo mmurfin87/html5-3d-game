@@ -2,13 +2,13 @@ import { hurt, roster, skills, type Crew } from "./crew.ts";
 import { crewLines, type Line } from "./crewLines.ts";
 
 // How far each kind of line cuts through whatever else is being said.
-const victim = 3, urgent = 2, direct = 1, ambient = 0;
+const victim = 3, helping = 2.5, urgent = 2, direct = 1, ambient = 0;
 const levels: Record<string, number> = {
   pounced: victim, seized: victim, bitten: victim,
   skitter: urgent, swarm: urgent, swarmAgain: urgent, lockdown: urgent, gun: urgent, eagle: urgent,
-  fight: urgent, flee: urgent, rescue: urgent, petGrabbed: urgent, roused: urgent, breaker: urgent,
+  fight: urgent, flee: urgent, rescue: helping, petGrabbed: helping, roused: urgent, breaker: urgent,
   hit: direct, sealed: direct, clear: direct, clearHurt: direct, freedBy: direct, freedByYou: direct,
-  escaped: direct, wake: direct, petSaved: direct, reset: direct, holdFire: direct, fireAtWill: direct,
+  escaped: direct, savedYou: direct, wake: direct, petSaved: direct, reset: direct, holdFire: direct, fireAtWill: direct,
 };
 // Seconds to wait for a gap before a line has missed its moment.
 const patience = [0.1, 7, 2.5, 0.8];
@@ -215,10 +215,10 @@ export class Voices {
       this.now = this.follow = undefined;
       if (this.clock >= now.until) follow?.();
     }
-    this.queue = this.queue.filter((c) => this.clock - c.at <= patience[c.level] + 1e-6 && this.able(c.i, c.level) && this.options(c.i, c.key, c.tags).length);
+    this.queue = this.queue.filter((c) => this.clock - c.at <= patience[Math.floor(c.level)] + 1e-6 && this.able(c.i, c.level) && this.options(c.i, c.key, c.tags).length);
     const next = this.queue.reduce<Cue | undefined>((a, b) => !a || b.level > a.level ? b : a, undefined);
     if (next && (!this.now || (next.level >= urgent && next.level > this.now.level))) {
-      this.queue = this.queue.filter((c) => c !== next && c.level >= next.level);
+      this.queue = this.queue.filter((c) => c !== next && c.level > ambient);
       this.start(next);
     }
     if ((this.tick += dt) < 1) return;

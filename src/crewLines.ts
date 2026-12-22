@@ -4,15 +4,15 @@ export type Line = readonly [clip: string, text: string, seconds: number, need?:
 export const crewLines: Readonly<Record<string, Readonly<Record<string, readonly Line[]>>>> = {
   Mara: {
     skitter: [
-      ["mara-skitter-1", "Skitter. Doors.", 1.2],
+      ["mara-skitter-1", "Skitter. Doors.", 1.4],
       ["mara-skitter-2", "Skitter, coming in fast.", 1.4],
     ],
     swarm: [
-      ["mara-swarm-1", "Swarm. Everyone inside. Now.", 1.8],
-      ["mara-swarm-2", "I stopped counting. Get to a gun.", 2.7],
+      ["mara-swarm-1", "Swarm. Everyone inside. Now.", 3.0],
+      ["mara-swarm-2", "I stopped counting. Get to a gun.", 3.8],
     ],
-    swarmAgain: [["mara-swarmagain-1", "Not again. Doors. Now.", 1.8]],
-    lockdown: [["mara-lockdown-1", "Going for the lockdown.", 1.8]],
+    swarmAgain: [["mara-swarmagain-1", "Not again. Doors. Now.", 2.1]],
+    lockdown: [["mara-lockdown-1", "Going for the lockdown.", 1.9]],
     sealed: [
       ["mara-sealed-1", "Sealed.", 0.9],
       ["mara-sealed-2", "Doors are shut. Stay off them.", 2.4],
@@ -24,7 +24,7 @@ export const crewLines: Readonly<Record<string, Readonly<Record<string, readonly
     clearHurt: [["mara-clearhurt-1", "It's over. See to the wounded.", 2.4]],
     gun: [
       ["mara-gun-1", "On the gun.", 1.5],
-      ["mara-gun-2", "I have this side.", 1.8],
+      ["mara-gun-2", "I have this side.", 1.4],
       ["mara-gun-3", "Let them come.", 1.5],
     ],
     hit: [
@@ -39,7 +39,7 @@ export const crewLines: Readonly<Record<string, Readonly<Record<string, readonly
     flee: [["mara-flee-1", "I can't take it like this. Falling back.", 3.0]],
     pounced: [["mara-pounced-1", "Above me!", 1.0]],
     bitten: [["mara-bitten-1", "Get it off. Get it off!", 1.8]],
-    seized: [["mara-seized-1", "It's got my arm!", 1.8]],
+    seized: [["mara-seized-1", "It's got my arm!", 1.9]],
     "rescue:Theo": [["mara-rescue-theo-1", "Theo, hold still. I'm coming.", 2.1]],
     "rescue:Imogen": [["mara-rescue-imogen-1", "Imogen! Cover your eyes!", 1.8]],
     "rescue:Dez": [["mara-rescue-dez-1", "Dez, stop thrashing. I've got it.", 2.4]],
@@ -51,6 +51,7 @@ export const crewLines: Readonly<Record<string, Readonly<Record<string, readonly
       ["mara-freedbyyou-1", "Good hands, driver.", 1.5],
       ["mara-freedbyyou-2", "That's a habit now. I'll allow it.", 2.7, "again"],
     ],
+    savedYou: [["mara-savedyou-1", "You're clear, driver. Stay close to me.", 2.7]],
     escaped: [["mara-escaped-1", "Not today.", 1.2]],
     wake: [
       ["mara-wake-1", "How long was I out?", 2.1],
@@ -140,14 +141,14 @@ export const crewLines: Readonly<Record<string, Readonly<Record<string, readonly
   },
   Theo: {
     skitter: [
-      ["theo-skitter-1", "Skitter! There's a skitter! Doors, please, somebody, the doors!", 3.3],
+      ["theo-skitter-1", "Skitter! There's a skitter! Doors, please, somebody, the doors!", 3.8],
       ["theo-skitter-2", "Oh no. Oh no, it's one of those. Shut everything!", 4.2],
     ],
     swarm: [
-      ["theo-swarm-1", "There's so many. Get the animals in. Get everyone in!", 3.6],
-      ["theo-swarm-2", "That's a swarm. That's a whole swarm!", 2.7],
+      ["theo-swarm-1", "There's so many. Get the animals in. Get everyone in!", 3.2],
+      ["theo-swarm-2", "That's a swarm. That's a whole swarm!", 2.0],
     ],
-    swarmAgain: [["theo-swarmagain-1", "Please, not my head again. Please.", 2.4]],
+    swarmAgain: [["theo-swarmagain-1", "Please, not my head again. Please.", 2.9]],
     lockdown: [["theo-lockdown-1", "I've got the button! I'm going, I'm going!", 3.0]],
     sealed: [["theo-sealed-1", "It's locked. We're locked in. That's good, that's the good kind.", 4.5]],
     clear: [["theo-clear-1", "Are they gone? They're gone. Okay. I'll go check on the animals.", 5.1]],
@@ -174,6 +175,7 @@ export const crewLines: Readonly<Record<string, Readonly<Record<string, readonly
       ["theo-freedbyyou-1", "You came. Thank you, friend. Thank you.", 3.6],
       ["theo-freedbyyou-2", "You always come. I don't know how to say what that means.", 3.8, "again"],
     ],
+    savedYou: [["theo-savedyou-1", "I've got you, friend. It's off. It's off.", 3.0]],
     escaped: [["theo-escaped-1", "I got loose. I got loose! How did I get loose?", 4.1]],
     wake: [
       ["theo-wake-1", "Is it gone? Is everyone all right?", 2.4],
@@ -258,15 +260,15 @@ export const crewLines: Readonly<Record<string, Readonly<Record<string, readonly
   },
   Imogen: {
     skitter: [
-      ["imogen-skitter-1", "Skitter inbound. I'd like those doors shut.", 2.7],
-      ["imogen-skitter-2", "Eight legs, closing. That's a skitter.", 2.4],
+      ["imogen-skitter-1", "Skitter inbound. I'd like those doors shut.", 2.6],
+      ["imogen-skitter-2", "Eight legs, closing. That's a skitter.", 2.2],
     ],
     swarm: [
-      ["imogen-swarm-1", "Multiple skitters. No, more than that. Lock it all down.", 3.6],
-      ["imogen-swarm-2", "They're hunting as a group. Fascinating. Terrible. Doors!", 3.0],
+      ["imogen-swarm-1", "Multiple skitters. No, more than that. Lock it all down.", 3.1],
+      ["imogen-swarm-2", "They're hunting as a group. Fascinating. Terrible. Doors!", 4.0],
     ],
-    swarmAgain: [["imogen-swarmagain-1", "I know exactly how this feels, and I decline.", 3.3]],
-    lockdown: [["imogen-lockdown-1", "Lockdown's mine. Don't stand in a doorway.", 2.7]],
+    swarmAgain: [["imogen-swarmagain-1", "I know exactly how this feels, and I decline.", 2.6]],
+    lockdown: [["imogen-lockdown-1", "Lockdown's mine. Don't stand in a doorway.", 2.8]],
     sealed: [
       ["imogen-sealed-1", "Every door reads shut. Lovely.", 2.1],
       ["imogen-sealed-2", "Sealed. That's a very satisfying button.", 2.4],
@@ -274,7 +276,7 @@ export const crewLines: Readonly<Record<string, Readonly<Record<string, readonly
     clear: [["imogen-clear-1", "All clear. Doors are going back how you had them.", 3.6]],
     clearHurt: [["imogen-clearhurt-1", "Clear. We took damage, and I don't mean the ship.", 3.6]],
     gun: [
-      ["imogen-gun-1", "Gun's live. Bear with me, I'm calculating.", 2.7],
+      ["imogen-gun-1", "Gun's live. Bear with me, I'm calculating.", 2.6],
       ["imogen-gun-2", "Manning the gun. It's only geometry.", 2.4],
     ],
     hit: [
@@ -292,7 +294,7 @@ export const crewLines: Readonly<Record<string, Readonly<Record<string, readonly
     ],
     pounced: [["imogen-pounced-1", "Ceiling! It was on the ceiling!", 1.7]],
     bitten: [["imogen-bitten-1", "Teeth! Those are teeth! Help!", 1.8]],
-    seized: [["imogen-seized-1", "Unhand me! Somebody, a little help!", 2.4]],
+    seized: [["imogen-seized-1", "Unhand me! Somebody, a little help!", 2.3]],
     "rescue:Mara": [["imogen-rescue-mara-1", "Mara, brace. I'm nearly there.", 2.1]],
     "rescue:Theo": [["imogen-rescue-theo-1", "Theo, keep breathing. I'm here.", 2.1]],
     "rescue:Dez": [["imogen-rescue-dez-1", "Dez, protect your head!", 1.8]],
@@ -304,6 +306,7 @@ export const crewLines: Readonly<Record<string, Readonly<Record<string, readonly
       ["imogen-freedbyyou-1", "Thank you. I was running out of ideas.", 3.0],
       ["imogen-freedbyyou-2", "I've started including you in my survival estimates.", 3.0, "again"],
     ],
+    savedYou: [["imogen-savedyou-1", "There. Do keep your head where I can see it.", 3.6]],
     escaped: [["imogen-escaped-1", "They dislike elbows. Noted.", 1.8]],
     wake: [
       ["imogen-wake-1", "Ow. Still thinking. Good sign.", 2.1],
@@ -397,15 +400,15 @@ export const crewLines: Readonly<Record<string, Readonly<Record<string, readonly
   },
   Dez: {
     skitter: [
-      ["dez-skitter-1", "Skitter! Shut it, shut it, shut it!", 2.7],
-      ["dez-skitter-2", "Heads up! Creepy-crawly on the way!", 2.4],
+      ["dez-skitter-1", "Skitter! Shut it, shut it, shut it!", 1.6],
+      ["dez-skitter-2", "Heads up! Creepy-crawly on the way!", 1.9],
     ],
     swarm: [
-      ["dez-swarm-1", "Swarm! All hands! This is not a drill!", 3.0],
-      ["dez-swarm-2", "That is way too many legs!", 2.4],
+      ["dez-swarm-1", "Swarm! All hands! This is not a drill!", 2.8],
+      ["dez-swarm-2", "That is way too many legs!", 1.5],
     ],
-    swarmAgain: [["dez-swarmagain-1", "Oh, I owe these things one.", 2.4]],
-    lockdown: [["dez-lockdown-1", "Lockdown! Bet I make it in five!", 2.7]],
+    swarmAgain: [["dez-swarmagain-1", "Oh, I owe these things one.", 1.8]],
+    lockdown: [["dez-lockdown-1", "Lockdown! Bet I make it in five!", 2.3]],
     sealed: [["dez-sealed-1", "Locked up tight! Knock all you want, uglies!", 3.0]],
     clear: [
       ["dez-clear-1", "Ha! And stay out!", 1.8],
@@ -426,7 +429,7 @@ export const crewLines: Readonly<Record<string, Readonly<Record<string, readonly
       ["dez-fight-2", "One got in! I'm on it!", 2.4],
     ],
     flee: [["dez-flee-1", "Nope! Nope, nope, nope!", 1.8]],
-    pounced: [["dez-pounced-1", "Whoa, hey, get OFF!", 1.8]],
+    pounced: [["dez-pounced-1", "Whoa, hey, get OFF!", 2.1]],
     bitten: [["dez-bitten-1", "It's biting my head! It's BITING my HEAD!", 2.6]],
     seized: [["dez-seized-1", "Get your dead hands off me!", 1.4]],
     "rescue:Mara": [["dez-rescue-mara-1", "Mara! I'm coming!", 1.5]],
@@ -440,6 +443,7 @@ export const crewLines: Readonly<Record<string, Readonly<Record<string, readonly
       ["dez-freedbyyou-1", "Boss! Perfect timing!", 1.5],
       ["dez-freedbyyou-2", "I'm gonna run out of favors to owe you, boss.", 3.6, "again"],
     ],
+    savedYou: [["dez-savedyou-1", "Boss! You still got a face? You still got a face!", 3.9]],
     escaped: [["dez-escaped-1", "Ha! Too slippery for you!", 2.1]],
     wake: [
       ["dez-wake-1", "Did we win? Tell me we won.", 2.7],
