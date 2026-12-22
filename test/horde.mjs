@@ -168,13 +168,14 @@ test("Skitter rushes, freezes, then dies to a shot at its low head", () => {
   assert.match(targets.status, /KILLS 1/);
 });
 
-for (const side of [-1, 1]) test("Skitter climbs side " + side + ", hunts overhead and falls when shot", () => {
+for (const side of [-1, 1]) test("Skitter climbs side " + side + ", lurks overhead while its target is guarded and falls when shot", () => {
   const targets = horde(new Scene(), structure, [{x:side*7,z:-5,count:1,heading:0,skitter:true}]);
   const a = targets.voices[0];
-  const player = {x:0,z:0};
+  const player = {x:0,z:0,guarded:true};
+  const above = () => a.surface===Math.PI && Math.hypot(a.x-player.x,a.z-player.z)<.01;
   const tick = (scroll=0) => targets.step(1/60,scroll,false,undefined,undefined,undefined,undefined,0,player);
   let wall = false;
-  for (let i=0; i<900 && !a.attacking; i++) {
+  for (let i=0; i<900 && !above(); i++) {
     tick();
     if (a.surface === Math.PI/2 && a.y <= .72) {
       wall = true;
@@ -182,12 +183,12 @@ for (const side of [-1, 1]) test("Skitter climbs side " + side + ", hunts overhe
       assert.ok(a.centers[1].y > a.centers[0].y);
     }
   }
-  assert.ok(wall && a.aboard && a.attacking);
+  assert.ok(wall && a.aboard && above());
   assert.equal(a.surface,Math.PI);
   assert.ok(a.centers[0].y < a.y && a.centers[0].y > 1.35);
   player.z = 2;
   for (let i=0; i<240; i++) tick(0.1);
-  assert.ok(a.attacking && Math.hypot(a.x,a.z-2)<0.54);
+  assert.ok(above() && !a.attacking);
   const {x,z} = a.centers[1];
   assert.ok(targets.hit(new Vector3(x,1.35,z),new Vector3(x,1.68,z)));
   assert.match(targets.status,/HEADSHOT/);

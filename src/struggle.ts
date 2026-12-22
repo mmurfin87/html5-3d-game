@@ -5,7 +5,7 @@ const dropTime = 0.36;
 const recoilTime = 0.32;
 
 type Predator = {
-  skitter: boolean; aboard: boolean; attacking: boolean; surface: number;
+  skitter: boolean; attacking: boolean; surface: number;
   delay: number; grabbed: boolean; grounded: boolean; stun: number;
   deck: number; y: number; tuck: number; strike: number;
   prey?: unknown;
@@ -71,8 +71,7 @@ export class Struggle {
     this.impact = Math.max(0, this.impact-dt*7);
     if (!this.attacker) {
       if (!available || this.cooldown) return;
-      const a = crowd.find(a => a.skitter && !a.prey && a.aboard && a.attacking &&
-        !a.delay && !a.grounded && a.surface === Math.PI);
+      const a = crowd.find(a => a.skitter && !a.prey && a.attacking && !a.grabbed && !a.delay && !a.stun);
       if (!a) return;
       this.attacker = a;
       a.grabbed = true;

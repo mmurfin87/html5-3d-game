@@ -3,7 +3,8 @@ import type { Defense } from "./dogs.ts";
 import type { CabDoors } from "./doors.ts";
 import { elevation } from "./model.ts";
 import type { Position } from "./ship.ts";
-import { underside } from "./skitter.ts";
+import { crawlTilt, underside } from "./skitter.ts";
+import { exposed } from "./exposure.ts";
 import { throwOff } from "./struggle.ts";
 
 type Boarder = Defense["voices"][number];
@@ -15,17 +16,16 @@ const landing = coil + leap;
 const reach = 0.55;
 // The middle of the skitter's body once it is on someone's back.
 const chest = new Vector3(0, 0.6, 0.36);
-// Belly to the ceiling and head toward the victim, from upright on their back.
-const inverted = new Quaternion().setFromAxisAngle(new Vector3(0, 1, -1).normalize(), Math.PI);
 // A skitter lies along an animal's spine with its head toward theirs.
 const astride = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 1).normalize(), Math.PI);
 export type Mount = { size: number; spine: number }; // Skitter scale, and height of the back.
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 
 export function seizable(a: Boarder, victim: Position, doors: CabDoors) {
-  if (!a.attacking || a.grabbed || a.delay || a.stun || !a.aboard || a.climbing || a.deck !== victim.deck) return false;
-  return a.skitter ? a.surface === Math.PI
-    : Math.hypot(a.x - victim.x, a.z - victim.z) <= 1 && !doors.blocksSkitter(a, victim, 0.14, a.deck);
+  if (!a.attacking || a.grabbed || a.delay || a.stun) return false;
+  // A skitter only attacks once its leap is clear, whatever it is clinging to.
+  return a.skitter || a.aboard && !a.climbing && a.deck === victim.deck &&
+    Math.hypot(a.x - victim.x, a.z - victim.z) <= 1 && !doors.blocksSkitter(a, victim, 0.14, a.deck);
 }
 
 // One attacker holding one victim, who cannot walk until it lets go.
@@ -44,6 +44,8 @@ export class Hold<V extends Position = Position> {
   private mount?: Mount;
   private from: Vector3;
   private wounds: number;
+  private start: Quaternion;
+  private normal: Vector3;
 
   constructor(attacker: Boarder, victim: V, mount?: Mount) {
     this.mount = mount;
@@ -52,11 +54,17 @@ export class Hold<V extends Position = Position> {
     attacker.grabbed = true;
     attacker.prey = victim;
     const { x, y, z, skitter } = attacker;
+    // Spring from whichever surface it clings to: floor, wall or ceiling.
+    const crawl = new Matrix4().makeRotationY(attacker.yaw)
+      .multiply(crawlTilt(attacker.surface, x, attacker.wallTurn));
+    this.normal = new Vector3(0, 1, 0).transformDirection(crawl);
+    this.start = new Quaternion().setFromRotationMatrix(crawl).multiply(astride);
+    if (skitter) Object.assign(attacker, { deck: victim.deck, aboard: true, climbing: false, search: undefined });
     const dx = victim.x - x, dz = victim.z - z;
     if (Math.hypot(dx, dz) > 0.05) attacker.yaw = Math.atan2(dx, dz);
     // Skitters take people from behind. Zombies meet them face to face.
     this.yaw = attacker.yaw + (skitter ? Math.PI : 0);
-    this.from = new Vector3(x, y - 0.1, z);
+    this.from = new Vector3(x, y, z).addScaledVector(this.normal, 0.1);
     this.wounds = this.injuries;
     this.pose();
   }
@@ -158,9 +166,9 @@ export class Hold<V extends Position = Position> {
     const at = this.from.clone().lerp(end, t);
     // Shudder and sink on bent legs, then spring.
     const ready = t ? 0 : clamp(this.elapsed / coil);
-    at.y += 0.1 * arc - 0.09 * ready + 0.012 * ready * Math.sin(this.elapsed * 70);
-    const start = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), this.yaw).multiply(inverted);
-    const spin = start.slerp(turn, t * t * (3 - 2 * t));
+    at.y += 0.1 * arc;
+    at.addScaledVector(this.normal, 0.09 * ready - 0.012 * ready * Math.sin(this.elapsed * 70));
+    const spin = this.start.clone().slerp(turn, t * t * (3 - 2 * t));
     const size = this.mount ? 0.85 + (full - 0.85) * t : full;
     const frame = new Matrix4().compose(at, spin, new Vector3(size, size, size))
       .multiply(new Matrix4().makeTranslation(-chest.x, -chest.y, -chest.z));
@@ -174,6 +182,9 @@ export class Hold<V extends Position = Position> {
     const a = this.attacker;
     a.clasp = undefined;
     if (a.skitter && !a.delay) {
+      a.x = this.victim.x;
+      a.z = this.victim.z;
+      a.wallTurn = 0;
       // Rejoin the ship's floor graph from the cell where it fell.
       a.waypoint = { deck: this.victim.deck, x: Math.round(this.victim.x), z: Math.round(this.victim.z) };
       a.transit = [];
@@ -183,7 +194,8 @@ export class Hold<V extends Position = Position> {
       a.y = elevation(a.deck) + 0.5;
     }
     throwOff(a);
-    if (fed && a.skitter && !a.delay) {
+    if (fed && a.skitter && !a.delay && exposed(a)) a.stun = 0;
+    else if (fed && a.skitter && !a.delay) {
       a.grounded = false;
       a.stun = 0;
       a.tuck = 1;

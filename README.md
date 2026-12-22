@@ -272,9 +272,9 @@ Urgent work goes to whoever suits it best:
 - **Frightened pet.** Theo or Dez comes to comfort it.
 - **Boarder.** Confident crew fight it. Others get clear. A friend in trouble brings out courage.
 
-Lockdown takes about ten seconds, so Skitters that start very close can still get in. Those locked out circle the hull for about 45 seconds, then drop off and back away, where the guns can reach them. Gunfire draws them back.
+Lockdown takes about ten seconds, so Skitters that start very close can still get in. Skitters on the hull head for the nearest door they can get through, and leap at anyone out on the gangways or patio. An open door is a way to leap through as well. Step aside during the leap and it misses. Those locked out circle the hull for about 45 seconds, then drop off and back away, where the guns can reach them. Gunfire draws them back.
 
-Boarders hunt whoever is closest to reach: you, the crew or the animals. A zombie grabs people face to face. A Skitter crouches on the ceiling, pounces from up to two cells away, wraps its legs around its victim and gnaws at their head. The victim struggles free eventually, but every bite costs health. To help:
+Boarders hunt whoever is closest to reach: you, the crew or the animals. A zombie grabs people face to face. A Skitter crouches wherever it is, on the floor, the ceiling, the outside of the hull or the road, pounces from up to two cells away, wraps its legs around its victim and gnaws at their head. The victim struggles free eventually, but every bite costs health. To help:
 
 - Stand beside them and press **E** or tap the prompt five times to pull the attacker off.
 - Shoot it. A wound or a lost leg loosens its grip and a kill ends it.

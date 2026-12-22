@@ -908,8 +908,12 @@ function step(dt: number) {
     for (const delay of [0,.034,.072]) mixer?.hit(1890,.32,.26,true,delay);
   }
   talons.style.opacity=String(Math.min(1,scratched*2.5));
+  // Seated, on stairs, at a gun or in a menu, there is nobody to pounce on.
+  const catchable = Number.isInteger(player.deck) && !walker.route &&
+    !guns.active && !cabUI.seated && !document.querySelector("dialog[open]");
+  const quarry = {...player,guarded:!catchable || struggle.active || struggle.cooldown>0};
   zombies.setFigureScale(walkingLook() ? eyeScale : 1);
-  zombies.step(dt, cabTravel, journey.stairLift === 0 && journey.speed === 0,tracks,weather.snow,stats, player.deck === -2 ? player : undefined, journey.speed, indoorDeck ? player : undefined, walker.doors, {
+  zombies.step(dt, cabTravel, journey.stairLift === 0 && journey.speed === 0,tracks,weather.snow,stats, player.deck === -2 ? quarry : undefined, journey.speed, indoorDeck ? quarry : undefined, walker.doors, {
     ...vortex, cars, gust: wind,
     impact(x) {
       const pan = T.MathUtils.clamp(x/6,-1,1);
@@ -920,8 +924,7 @@ function step(dt: number) {
     overview || walkingLook() || guns.active || walker.side ? Infinity : Math.floor(walker.height),
     crew.prey);
   const heldBefore = struggle.active;
-  struggle.step(dt,zombies.voices,indoorDeck && !walker.route && !walker.side &&
-    !guns.active && !cabUI.seated && !document.querySelector("dialog[open]"));
+  struggle.step(dt,zombies.voices,catchable);
   if(struggle.active)standUp();
   if (heldBefore !== struggle.active) {
     keys.clear();

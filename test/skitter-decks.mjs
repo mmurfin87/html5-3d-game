@@ -25,10 +25,12 @@ function hunt(start={deck:0,x:0,z:0}) {
       doors.step(player,0,0,1/60);
       climb(a,.05,0,undefined,14,player,nav.ceilingRoute,structure.plan,doors);
       check(a);
+      if (player.guarded && !a.transit.length && a.deck===player.deck && a.x===player.x && a.z===player.z) return;
       if (a.attacking) {
         assert.equal(a.deck,player.deck);
-        assert.equal(a.surface,Math.PI);
-        assert.ok(Math.abs(a.y-underside(a.deck,a.x))<1e-6);
+        // Either dropped from overhead or landed a leap.
+        assert.ok(Math.abs(a.y-(a.grounded ? elevation(a.deck) : underside(a.deck,a.x)))<1e-6);
+        assert.ok(Math.hypot(a.x-player.x,a.z-player.z)<.81);
         return;
       }
     }
@@ -82,7 +84,8 @@ test("edited switchbacks work in both directions",t=>{
   const {follow} = hunt(start);
   for(const p of [stairs.landings.at(-1),start]){
     const visited = new Set();
-    follow(p,a=>{
+    // Guarded, so it never leaps the last stretch.
+    follow({...p,guarded:true},a=>{
       if (a.transit.length) visited.add([Math.round(a.x),Math.round(a.z)].join());
     });
     for (const c of stairs.shaft) assert.ok(visited.has([c.x,c.z].join()));
@@ -130,7 +133,7 @@ test("placing a partition on the next ceiling tile reroutes an active pursuit",t
   const plan = {"1,-1,-1":"wall"};
   validateLayout(plan);
   let edited = false;
-  follow({deck:1,x:-2,z:-1},a=>{
+  follow({deck:1,x:-3,z:-1},a=>{
     if (!edited) {
       assert.equal(a.waypoint.x,-1);
       structure.install(plan);

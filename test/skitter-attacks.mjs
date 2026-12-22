@@ -1,0 +1,147 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {Scene} from "three";
+import {horde} from "../src/horde.ts";
+import {canPounce, underside} from "../src/skitter.ts";
+import {CabDoors} from "../src/doors.ts";
+import {Crew} from "../src/crew.ts";
+import {Pack} from "../src/dogs.ts";
+import {Struggle, requiredPresses} from "../src/struggle.ts";
+import {roadHeight} from "../src/exterior.ts";
+import {Structure, homeship} from "../src/ship.ts";
+
+const structure = new Structure(homeship());
+
+function fixture(pose, player, road = false) {
+  const doors = new CabDoors(structure), grip = new Struggle();
+  const h = horde(new Scene(), structure, [{x: 6, z: -5, heading: 0, count: 1, skitter: true}]);
+  const a = h.voices[0];
+  Object.assign(a, pose);
+  // Someone keeps hold of the other end of every door.
+  function run(seconds, each) {
+    for (let i = 0; i < seconds * 60; i++) {
+      doors.step({deck: -2, x: 0, z: -13}, 0, 0, 1 / 60);
+      h.step(1 / 60, 0, false, undefined, undefined, undefined, road ? player : undefined, 0, road ? undefined : player, doors);
+      grip.step(1 / 60, h.voices, !player.guarded);
+      if (each?.(i) || grip.active) return true;
+    }
+  }
+  return {a, h, doors, grip, run, door: name => doors.leaves.find(d => d.name === name)};
+}
+const floor = (x, z) => ({x, z, y: 0, deck: 0, aboard: true, grounded: true, surface: 0, waypoint: {deck: 0, x, z}});
+const ceiling = (x, z) => ({x, z, y: underside(0, x), deck: 0, aboard: true, surface: Math.PI, tuck: 1, waypoint: {deck: 0, x, z}});
+const hull = (x, z) => ({x, z, y: 1.24, aboard: true, climbing: true, surface: Math.PI / 2, tuck: 1, yaw: -Math.PI / 2});
+const road = (x, z) => ({x, z, y: roadHeight});
+
+for (const [name, pose, player, onRoad] of [
+  ["the floor", floor(0, 0), {deck: 0, x: 0, z: 2}],
+  ["the ceiling", ceiling(0, 0), {deck: 0, x: 0, z: 2}],
+  ["the hull, at the gangway", hull(4.72, 1), {deck: 0, x: 5, z: 2.5}],
+  ["the hull, at the lower gangway", hull(4.72, 1), {deck: -1, x: 7, z: 1}],
+  ["the hull, at the patio", hull(3.4, -7.72), {deck: 0, x: 2, z: -9}],
+  ["the road", road(12, 0), {deck: -2, x: 13.8, z: 0}, true],
+]) test("a Skitter leaps from " + name, () => {
+  const f = fixture(pose, player, onRoad);
+  let leapt = false, high = -Infinity;
+  assert.ok(f.run(3, () => {
+    leapt ||= !!f.a.pounce;
+    if (f.a.pounce?.elapsed > .4) high = Math.max(high, f.a.y);
+  }));
+  assert.ok(leapt && high > f.a.y + .3, "it leaves the ground");
+  assert.ok(f.a.deck === player.deck && Math.hypot(f.a.x - player.x, f.a.z - player.z) < .1);
+});
+
+test("stepping aside during the leap makes it miss", () => {
+  const player = {deck: 0, x: 0, z: 1}, f = fixture(floor(0, -1), player);
+  f.run(1, () => {
+    if (f.a.pounce?.elapsed > .45) player.x = 1.5;
+    return f.a.stun > 0;
+  });
+  assert.ok(f.a.stun > 0 && !f.grip.active);
+  assert.ok(f.run(4), "and it tries again");
+});
+
+test("it leaves a guarded player alone", () => {
+  const f = fixture(floor(0, 0), {deck: 0, x: 0, z: 2, guarded: true});
+  assert.ok(!f.run(5, () => f.a.pounce || f.a.attacking));
+});
+
+test("an open door is a way through, and walls and shut doors are not", () => {
+  const f = fixture(hull(4.72, 0), {deck: 0, x: 3, z: 0});
+  const mid = f.door("Starboard mid"), inside = {deck: 0, x: 3, z: 0};
+  mid.setMode("Manual");
+  assert.ok(!canPounce(f.a, inside, structure.plan, f.doors));
+  mid.toggleManual();
+  mid.open = 1;
+  assert.ok(canPounce(f.a, inside, structure.plan, f.doors));
+  f.a.z = 1.2;
+  assert.ok(!canPounce(f.a, inside, structure.plan, f.doors));
+  // And back out again.
+  assert.ok(canPounce({x: 4, y: 1.68, z: 0}, {deck: 0, x: 5, z: .3}, structure.plan, f.doors));
+  assert.ok(!canPounce({x: 4, y: 1.68, z: 2}, {deck: 0, x: 5, z: 2}, structure.plan, f.doors));
+  // Never through a floor.
+  assert.ok(!canPounce({x: 0, y: 1.68, z: 0}, {deck: 1, x: 0, z: 0}, structure.plan, f.doors));
+  assert.ok(!canPounce({x: 5, y: -3, z: 0}, {deck: 0, x: 5, z: 0}, structure.plan, f.doors));
+});
+
+for (const from of [1.5, 3.5]) test("on the hull it takes the nearest open door, whichever way round - " + from, () => {
+  const f = fixture(hull(4.72, from), {deck: 0, x: 0, z: 1, guarded: true});
+  f.a.search = {index: 0, direction: from < 2.5 ? 1 : -1, entering: false};
+  let far = 0;
+  assert.ok(f.run(8, () => {
+    if (f.a.climbing) far = Math.max(far, Math.abs(f.a.z - from));
+    return !f.a.climbing;
+  }));
+  assert.ok(far <= 1.6, String(far));
+});
+
+test("it doubles back when a door opens behind it", () => {
+  const f = fixture(hull(4.72, .2), {deck: 0, x: 0, z: 1, guarded: true});
+  f.doors.setAll("Manual");
+  f.run(1.5, () => f.a.z > 2);
+  assert.ok(f.a.climbing && f.a.z > .5);
+  f.door("Starboard mid").toggleManual();
+  assert.ok(f.run(6, () => !f.a.climbing));
+  assert.ok(Math.abs(f.a.z) < .01);
+});
+
+test("it goes out through a door after someone on the gangway", () => {
+  const f = fixture(ceiling(2, 0), {deck: 0, x: 5, z: 2.5});
+  assert.ok(f.run(12));
+  assert.ok(f.a.x > 4.5);
+  for (let i = 0; i < requiredPresses; i++) f.grip.press();
+  // Thrown off outside, it goes back to the hull.
+  f.grip.cooldown = 0;
+  let clung = false;
+  for (let i = 0; i < 400 && !clung; i++) {
+    f.h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, {deck: 0, x: 0, z: 0, guarded: true}, f.doors);
+    f.grip.step(1 / 60, f.h.voices, true);
+    clung = f.a.climbing && f.a.y > .5;
+  }
+  assert.ok(clung && !f.a.grounded && f.a.x < 5);
+});
+
+test("crew are grabbed from the floor and from the hull", () => {
+  for (const [pose, x, z] of [[floor(0, -2), 0, 0], [hull(4.72, 1), 5, 2]]) {
+    const pack = new Pack(new CabDoors(structure)), crew = new Crew(pack);
+    const h = horde(new Scene(), structure, [{x: 6, z: -5, heading: 0, count: 1, skitter: true}]), a = h.voices[0];
+    Object.assign(a, pose);
+    crew.members.forEach((m, i) => {
+      if (m.name !== "Theo") return void (m.down = 1e9);
+      const anchor = x + "," + z;
+      assert.ok(crew.map.cells.has(anchor));
+      Object.assign(m, {x, z, deck: 0, anchor, transit: ""});
+      Object.assign(crew.tasks[i], {job: undefined, goal: null, waypoint: null, paused: 1e9});
+    });
+    let start;
+    for (let i = 0; i < 180 && !crew.holds[0]?.latched; i++) {
+      h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, undefined, pack.doors, undefined, undefined, undefined, crew.prey);
+      crew.step(1 / 60, {hour: 14, jobs: () => [], defense: h});
+      if (crew.holds[0]) start ??= a.clasp.frame.clone();
+    }
+    assert.ok(crew.holds[0]?.latched);
+    // The clasp begins on the surface it sprang from: belly down, or against the hull.
+    const belly = [-start.elements[8], -start.elements[9], -start.elements[10]].map(n => Math.round(n) || 0);
+    assert.deepEqual(belly, pose.climbing ? [-1, 0, 0] : [0, -1, 0]);
+  }
+});

@@ -40,7 +40,7 @@ This page maps where the code assumes one player or one vehicle, then lists the 
 | `doors.ts` · `CabDoors.step` | Senses one player and advances the doors in the same call. | Two calls per tick opened a door in 6 ticks instead of 11. |
 | `Walker.step` | Input is relative to a camera that turns on the side walkways. | The server should receive directions in the vehicle's frame. |
 | `horde.ts` · `prey`, `player`, `deckPlayer` | No `prey` means "the player". Accepts one on the road and one aboard. | Needs a target ID and a list of people. |
-| `struggle.ts` | One struggle, claimed by the first eligible skitter. | One per player, started by the skitter that caught them. |
+| `struggle.ts` | One struggle, claimed by the first skitter to land a leap. | One per player, started by the skitter that caught them. |
 | `birds.ts` · `step(feet)` | Eagles hunt one exposed person. | Needs a list. |
 | `dogs.ts`, `crew.ts`, `conversation.ts`, `chickens.ts`, `voices.ts`, `companions.ts`, `shipmates.ts` | The name `"Player"` identifies you in bonds, memories, rescues and speech. | Use stable player IDs, and convert existing saves. |
 | `dogs.ts` · `step(player)`, `crew.ts` · `World.player` | Following, visiting, blocking and hearing consider one person. | Needs a list and a nearest-person rule. |

@@ -6,7 +6,7 @@ import { elevation, personHeight } from "./model.ts";
 import { tile, type Structure, type Layout, type Position } from "./ship.ts";
 import { vulnerable } from "./struggle.ts";
 import type { Clasp } from "./holds.ts";
-import { climb, roofSlope, type Leap, type DeckTarget, type WallPoint, type Search } from "./skitter.ts";
+import { climb, roofSlope, canPounce, crawlTilt, type Leap, type Pounce, type DeckTarget, type WallPoint, type Search } from "./skitter.ts";
 import { exposed, windStep, windThreshold } from "./exposure.ts";
 import { wind, touchdown, projectile, obstacle, type Flight, type Storm } from "./tornadoPhysics.ts";
 import type { CabDoors } from "./doors.ts";
@@ -64,6 +64,7 @@ function spawn(i: number, group: Encounter, plan: Layout) {
     wallTurn: 0,
     tuck: 0,
     leap: undefined as Leap | undefined,
+    pounce: undefined as Pounce | undefined,
     hop: 0,
     cycle: 0,
     speed: 1.2 * (0.65 + rand() * 1.55),
@@ -261,11 +262,7 @@ export function horde(
     const angle = a.surface * (1-a.fall);
     if (a.flight) frame.multiply(new T.Matrix4().makeRotationX(a.flight.age*4));
     const fold = a.tuck * (1-a.fall);
-    // Pitch into the climb, then roll underneath the overhead slab.
-    const corner = Math.max(0,angle-Math.PI/2);
-    frame.multiply(new T.Matrix4().makeRotationX(corner-Math.min(angle,Math.PI/2)));
-    frame.multiply(new T.Matrix4().makeRotationZ(2*corner*Math.sign(a.x || 1)));
-    if (a.wallTurn) frame.multiply(new T.Matrix4().makeRotationY(a.wallTurn));
+    frame.multiply(crawlTilt(angle,a.x,a.wallTurn));
     frame.scale(skitterScale);
     if (a.deck===2 && a.surface===Math.PI && !a.fall)
       frame.premultiply(new T.Matrix4().makeRotationZ(-Math.sign(a.x)*Math.atan(roofSlope)));
@@ -484,6 +481,7 @@ export function horde(
       const dir = new vector(Math.cos(angle),.8,Math.sin(angle));
       nav.release(a);
       a.stun = 0;
+      a.pounce = undefined;
       a.attacking = false;
       a.flight = {lightning:r<2.5 ? "fatal" : "survive", age:0, angle, radius:r,
         velocity:dir.clone().multiplyScalar(12-1.35*r)};
@@ -584,7 +582,7 @@ export function horde(
     tracks?: GroundTracks,
     snow?: Deposit[],
     stats?: { snowPhysicsMs: number },
-    player?: Point,
+    player?: DeckTarget,
     speedNow = dt ? scroll / dt : 0,
     deckPlayer?: DeckTarget,
     doors?: CabDoors,
@@ -667,7 +665,7 @@ export function horde(
           a.aboard = false;
           a.search = undefined;
           a.stun = 0;
-          a.leap = undefined;
+          a.leap = a.pounce = undefined;
           a.hop = 0;
           nav.release(a);
           a.attacking = false;
@@ -705,7 +703,12 @@ export function horde(
       const x = a.x,
         z = a.z + (a.aboard ? 0 : scroll);
       const oldY = a.y;
-      const target = quarry(a);
+      let target = quarry(a);
+      // Take anyone within reach before going after someone further away.
+      if (a.skitter && !a.pounce && !a.leap && !(target && !target.guarded && canPounce(a,target,structure.plan,doors))) {
+        const easy = crew.find(p => canPounce(a,p,structure.plan,doors));
+        if (easy) target = a.prey = easy;
+      }
       const attached = a.skitter && climb(a,dt*speed*(1-0.45*a.tuck),scroll,player,range,target,nav.ceilingRoute,structure.plan,doors,dt);
       if (!attached) nav.advance(
         a,
@@ -720,8 +723,9 @@ export function horde(
         doors,
       );
       if (a.skitter) {
+        if (!attached) a.attacking = false; // Only a pounce can catch anyone.
         // Occasionally bound during a long rush, keeping the ground navigation intact.
-        if (a.aboard || a.leap || a.attacking) a.hop = 0;
+        if (a.aboard || a.leap || a.pounce || a.attacking) a.hop = 0;
         else if (a.cycle<dt && speed && Math.hypot(a.x-x,a.z-z)>0 && rand()<.32) a.hop = .38;
         else a.hop = Math.max(0,a.hop-dt);
       }

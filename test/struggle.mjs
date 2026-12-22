@@ -37,18 +37,21 @@ test("missed escapes reset indefinitely, then knock the living attacker to the f
   assert.ok(!grip.active && !a.grabbed && a.grounded && a.stun>0);
   assert.equal(a.y,0);
   assert.equal(a.delay,0);
-  tick(250);
+  tick(120);
   assert.ok(!grip.active);
+  tick(150);
+  assert.ok(grip.active,"it attacks again from the floor");
 });
 
-test("only a live overhead attacker can hold the player",()=>{
+test("a living attacker can hold the player from any surface, but not while stunned",()=>{
   const {a,grip,tick,enemies} = fixture();
   a.attacking = true;
   a.surface = 0;
+  a.stun = 1;
   grip.step(1/60,enemies.voices,true);
   assert.equal(grip.active,false);
-  a.surface = Math.PI;
-  tick(2);
+  a.stun = 0;
+  grip.step(1/60,enemies.voices,true);
   assert.ok(grip.active);
   enemies.blast(a.centers[0],1);
   tick();
@@ -77,14 +80,12 @@ for (const side of [1,-1])
     const {doors,a,tick} = patrol(side);
     const prefix = side>0 ? "Starboard " : "Port ";
     const fore = doors.leaves.find(d=>d.name===prefix+"fore");
-    fore?.setMode("Manual");
+    doors.setAll("Manual");
     const mid = doors.leaves.find(d=>d.name===prefix+"mid");
-    if (side<0) {
-      mid.setMode("Manual");
-      mid.toggleManual();
-    }
+    if (side<0) mid.toggleManual();
+    else mid.setMode("Auto");
     let entered = false;
-    for(let i=0;i<950 && !a.attacking;i++){
+    for(let i=0;i<1500 && !a.attacking;i++){
       tick();
       assert.equal(fore?.open,side<0 ? 0 : undefined);
       if (a.aboard && !a.climbing && !entered) {
@@ -111,7 +112,7 @@ test("a sealed vehicle keeps the Skitter outside until it revisits a reopened do
   assert.ok(crossedCab);
   doors.leaves.find(d=>d.name==="Starboard mid").setMode("Auto");
   for(let i=0;i<1600 && !a.attacking;i++) tick();
-  assert.ok(a.attacking && a.surface===Math.PI);
+  assert.ok(a.attacking);
 });
 
 test("a port cab entry leads across the seat to the cockpit doorway",()=>{
@@ -133,10 +134,11 @@ test("a Skitter cut off by the cockpit bulkhead goes outside and enters the cab"
   assert.ok(a.attacking);
   doors.leaves.find(d=>d.name==="Cockpit").setMode("Manual");
   Object.assign(player,{x:-1,z:-8});
+  tick();
   let outside = false;
   for(let i=0;i<3600;i++){
     tick();
-    if(a.climbing && a.x>4.5) outside=true;
+    if(a.climbing && a.z<-7.5) outside=true;
     if(a.attacking) break;
   }
   assert.ok(outside && a.attacking && a.z< -7.5);
