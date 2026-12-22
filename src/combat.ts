@@ -314,6 +314,7 @@ export function combat(scene: T.Scene, structure: Structure, camera: T.Camera, c
     }
   }
   return { step, render, shoot, launch, reload, toggleWeapon,
+    objects: [gun, marker, ...rounds.flatMap(({body,blast}) => [body,blast])],
     get armed() { return !!handheld(); },
     save: () => ({...kit.ammo}),
     restore(ammo?: Ammo) {

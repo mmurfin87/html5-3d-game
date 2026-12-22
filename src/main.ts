@@ -518,6 +518,8 @@ const arsenal = combat(scene, structure, camera, canvas, guns, zombies,
   () => !overview && !struggle.active && !cabUI.seated && !document.querySelector("dialog[open]"),
   () => !firstPerson || mouseLocked() || hoverLook,
   {active: () => !firstPerson, walker, actor});
+// Animals, crew, boarders and handheld weapons join after the truck is built.
+for (const object of [vehicle, zombies.mesh, ...arsenal.objects]) shelter.install(object);
 function captureMouse() {
   if (!canLook() || mouseLocked()) return;
   // Embedded browsers may deny pointer lock. Keep mouse look within the canvas.

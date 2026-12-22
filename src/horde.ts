@@ -1196,6 +1196,7 @@ export function horde(
   step(0, 0);
   return {
     step,
+    mesh: boxes,
     setEnemies(enabled: boolean) {
       enemies = enabled;
       refresh();

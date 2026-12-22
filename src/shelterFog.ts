@@ -17,7 +17,11 @@ export function shelterFog(ice?:ReturnType<typeof windowIce>) {
       const material:T.Material=object.material;
       if (!("fog" in material) || !material.fog || patched.has(material)) return;
       patched.add(material);
-      material.onBeforeCompile = shader=>{
+      // Keep effects such as fading paw prints, and give each its own program.
+      const effect = material.onBeforeCompile;
+      material.customProgramCacheKey = () => "shelter-fog "+effect.toString();
+      material.onBeforeCompile = (shader,renderer)=>{
+        effect.call(material,shader,renderer);
         shader.uniforms.indoors=indoors;
         shader.vertexShader = "varying vec3 vHullPoint;\n"+shader.vertexShader.replace(
           "#include <fog_vertex>",`#include <fog_vertex>
