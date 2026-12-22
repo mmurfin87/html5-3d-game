@@ -87,12 +87,45 @@ test("an open door is a way through, and walls and shut doors are not", () => {
 for (const from of [1.5, 3.5]) test("on the hull it takes the nearest open door, whichever way round - " + from, () => {
   const f = fixture(hull(4.72, from), {deck: 0, x: 0, z: 1, guarded: true});
   f.a.search = {index: 0, direction: from < 2.5 ? 1 : -1, entering: false};
+  f.doors.setAuto(false);
+  for (const name of ["Starboard mid", "Starboard aft"]) f.door(name).press();
+  f.doors.step({deck: -2, x: 0, z: -13}, 0, 0, 1);
   let far = 0;
   assert.ok(f.run(8, () => {
     if (f.a.climbing) far = Math.max(far, Math.abs(f.a.z - from));
     return !f.a.climbing;
   }));
   assert.ok(far <= 1.6, String(far));
+});
+
+test("it walks up to an automatic door, which opens, and only then goes in", () => {
+  const f = fixture(hull(4.72, 1.5), {deck: 0, x: 0, z: 1, guarded: true});
+  // Nothing about the shut door behind it says that it would open.
+  f.a.search = {index: 0, direction: 1, entering: false};
+  const mid = f.door("Starboard mid"), aft = f.door("Starboard aft");
+  let opened;
+  assert.ok(f.run(8, () => {
+    assert.equal(mid.open, 0);
+    if (!opened && aft.open) opened = f.a.z;
+    return !f.a.climbing;
+  }));
+  assert.ok(opened > 4.2 && f.a.z === 5, String(opened));
+});
+
+test("it passes a locked door, and takes one the crew locked while a press holds it open", () => {
+  for (const pressed of [false, true]) {
+    const f = fixture(hull(4.72, -2), {deck: 0, x: 0, z: 1, guarded: true});
+    f.a.search = {index: 0, direction: 1, entering: false};
+    f.doors.setAuto(false);
+    const mid = f.door("Starboard mid");
+    mid.secured = "Auto";
+    const entered = f.run(5, () => {
+      if (pressed && f.a.z > -1.2 && !mid.open) mid.press();
+      return !f.a.climbing;
+    });
+    assert.equal(!!entered, pressed);
+    if (!pressed) assert.ok(f.a.z > 1);
+  }
 });
 
 test("it doubles back when a door opens behind it", () => {

@@ -88,7 +88,7 @@ for (const side of [1,-1])
     for(let i=0;i<1500 && !a.attacking;i++){
       tick();
       assert.equal(fore?.open,side<0 ? 0 : undefined);
-      if (a.aboard && !a.climbing && !entered) {
+      if (a.aboard && Math.abs(a.x)<4.5 && !entered) {
         assert.equal(a.z,0);
         assert.equal(mid.open,1);
         entered = true;

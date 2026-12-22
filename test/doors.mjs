@@ -85,7 +85,7 @@ test("Skitter proximity cannot reverse a manual close", () => {
   }
 });
 
-test("a closing cockpit door immediately prevents a Skitter strike from either side",()=>{
+test("a cockpit door stops a Skitter strike from either side once it slides across",()=>{
   const doors = new CabDoors(structure);
   const door = doors.leaves.find(d=>d.name==="Cockpit");
   const a = {x:0,z:-7.31}, b = {x:0,z:-7.77};
@@ -94,9 +94,9 @@ test("a closing cockpit door immediately prevents a Skitter strike from either s
   doors.step({deck:1,x:0,z:0},0,0,1);
   assert.ok(!doors.blocksSkitter(a,b,.12));
   door.press();
-  assert.ok(doors.blocksSkitter(a,b,.12));
-  doors.lockdown();
-  assert.ok(doors.blocksSkitter(b,a,.12));
+  assert.ok(!doors.blocksSkitter(a,b,.12));
+  doors.step({deck:1,x:0,z:0},0,0,.15);
+  assert.ok(door.open>0 && doors.blocksSkitter(a,b,.12) && doors.blocksSkitter(b,a,.12));
 });
 
 test("lockdown clears open commands and proximity holds, then closes as thresholds clear",()=>{
@@ -129,14 +129,17 @@ test("a press always opens a shut door", () => {
     doors.step(away,0,0,2.5);
     doors.step(away,0,0,1);
     assert.equal(door.open,0,door.name);
-    // Locked by the crew: the same, without lifting the lock.
+    // Locked by the crew: the same, without lifting the lock. Anything can
+    // follow while it stands open.
     Object.assign(door,{mode:"Manual",secured:"Auto"});
     door.press();
     doors.step(away,0,0,1);
     assert.equal(door.open,1);
-    assert.ok(doors.blocksSkitter({x:door.x-.5,z:door.z-.5},{x:door.x+.5,z:door.z+.5},.1,door.deck));
+    const through = () => doors.blocksSkitter({x:door.x-.5,z:door.z-.5},{x:door.x+.5,z:door.z+.5},.1,door.deck);
+    assert.ok(!through());
     doors.step(away,0,0,2.5);
     doors.step(away,0,0,1);
+    assert.ok(through());
     assert.equal(door.open,0);
     assert.equal(door.secured,"Auto");
   }

@@ -65,6 +65,8 @@ function spawn(i: number, group: Encounter, plan: Layout) {
     tuck: 0,
     leap: undefined as Leap | undefined,
     pounce: undefined as Pounce | undefined,
+    stuck: new Map<string, number>(),
+    knock: 0,
     hop: 0,
     cycle: 0,
     speed: 1.2 * (0.65 + rand() * 1.55),
@@ -666,6 +668,8 @@ export function horde(
           a.search = undefined;
           a.stun = 0;
           a.leap = a.pounce = undefined;
+          a.stuck.clear();
+          a.knock = 0;
           a.hop = 0;
           nav.release(a);
           a.attacking = false;

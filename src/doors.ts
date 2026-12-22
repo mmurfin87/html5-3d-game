@@ -139,7 +139,11 @@ export class CabDoors {
   // Test the full movement or bite, including commands issued while a leaf
   // is still sliding. A creature already past the plane can move away.
   blocksSkitter(from: Pick<Position,"x"|"z">, to: Pick<Position,"x"|"z">, radius: number, deck = 0) {
-    return this.leaves.some(d => {
+    return !!this.leafBetween(from, to, radius, deck);
+  }
+
+  leafBetween(from: Pick<Position,"x"|"z">, to: Pick<Position,"x"|"z">, radius: number, deck = 0) {
+    return this.leaves.find(d => {
       if (d.deck !== deck) return false;
       const axis = d.axis, cross = axis === "x" ? "z" : "x";
       const start = from[axis] - d[axis], end = to[axis] - d[axis];
@@ -148,8 +152,8 @@ export class CabDoors {
       const t = Math.min(1, start / (start - end));
       const across = from[cross] + (to[cross] - from[cross])*t - d[cross];
       if (Math.abs(across) >= 0.5 + radius) return false;
-      return (d.mode === "Manual" && !d.manualOpen) ||
-        Math.abs(across - d.slide*d.open) < 0.5 + radius - 1e-8;
+      // Only the leaf itself is in the way, whatever the door is set to do.
+      return Math.abs(across - d.slide*d.open) < 0.5 + radius - 1e-8;
     });
   }
 
