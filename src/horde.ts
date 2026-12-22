@@ -861,21 +861,30 @@ export function horde(
     timer = .8;
     burst(eagle.p,ray.direction,8);
   }
+  function strikeCrow(crow:Eagles["crows"][number]) {
+    crow.gone = 40;
+    if ("hp" in crow) {
+      crow.hp = 0;
+      kills++;
+      feedback = "CROW DOWN";
+      timer = .8;
+    }
+    burst(crow.p,ray.direction,4);
+  }
   function hit(start: T.Vector3, end: T.Vector3) {
     ray.origin.copy(start);
     ray.direction.subVectors(end, start).normalize();
     const {victim, part, nearest} = trace(ray,start.distanceToSquared(end));
     let closest=nearest;
-    let bird: {p:T.Vector3;gone:number} | undefined;
+    let crow: Eagles["crows"][number] | undefined;
     let giant:Eagle | undefined;
     if (eagles) {
-      for (const b of eagles.flock) {
-        if (b.gone) continue;
+      for (const b of eagles.crows) {
         sphere.center.copy(b.p);
         sphere.radius=.31;
         if (ray.intersectSphere(sphere,point) && start.distanceToSquared(point)<=closest && clearFlight(start,point)) {
           closest=start.distanceToSquared(point);
-          bird=b;
+          crow=b;
         }
       }
       for (const eagle of eagles.live) {
@@ -887,13 +896,14 @@ export function horde(
         }
       }
     }
+    // Only the part of the shot that was not stopped can scare an eagle.
+    eagles?.disturb(new T.Line3(start,start.clone().addScaledVector(ray.direction,Math.sqrt(closest))));
     if (giant) {
       strikeEagle(giant,1);
       return true;
     }
-    if (bird) {
-      bird.gone=40;
-      burst(bird.p,ray.direction,4);
+    if (crow) {
+      strikeCrow(crow);
       return true;
     }
     if (!victim) return false;
@@ -936,7 +946,8 @@ export function horde(
     spawnKind: (kind: EnemyKind) => spawnKind(kind),
     count: (kind: EnemyKind) => kind === "eagles" ? eagles?.live.length ?? 0
       : crowd.filter((a) => !a.delay && kindOf(a) === kind).length,
-    get eagles() { return eagles?.members ?? []; },
+    // Eagles, and the Crows they have sent to attack.
+    get raiders() { return eagles ? [...eagles.members,...eagles.minions.filter(c=>c.phase==="attack")] : []; },
     groundStrike,
     strikeTarget(picker: T.Raycaster, vehicle: T.Object3D) {
       const ray = picker.ray;
@@ -1016,14 +1027,18 @@ export function horde(
       return eagles?.proximity(path,radius) ?? false;
     },
     blast(center: T.Vector3, radius: number) {
-      if (eagles) for (const b of eagles.flock) {
-        if (!b.gone && b.p.distanceTo(center)<radius && clearFlight(center,b.p)) {
-          b.gone=40;
-          burst(b.p,ray.direction.subVectors(b.p,center).normalize(),4);
+      if (eagles) for (const b of eagles.crows) {
+        if (b.p.distanceTo(center)<radius && clearFlight(center,b.p)) {
+          ray.direction.subVectors(b.p,center).normalize();
+          strikeCrow(b);
         }
       }
-      if (eagles) for (const eagle of eagles.live)
-        if (center.distanceTo(eagle.p)<radius && clearFlight(center,eagle.p)) strikeEagle(eagle,4);
+      if (eagles) for (const eagle of eagles.live) {
+        const range = center.distanceTo(eagle.p);
+        if (range>=radius+4 || !clearFlight(center,eagle.p)) continue;
+        if (range<radius) strikeEagle(eagle,4);
+        else eagle.flee();
+      }
       for (const a of crowd) {
         if (a.delay > 0 || a.centers[0].distanceToSquared(center) > radius * radius) continue;
         burst(a.centers[0], ray.direction.subVectors(a.centers[0], center).normalize(), 12);

@@ -107,13 +107,15 @@ The forward machine gun sits on the front patio rail. Walk right out of the cab 
 
 The two twin turrets are at the front corners of Habitat, forward of the solar wings. Walk to either corner and press **E** to enter.
 
-The **roof gangway** has a quad AA machine gun midway along the walkway and a twin flak cannon at the bow. Press **E** to mount, aim with the mouse, touch drag or WASD, and hold **Space** or **Fire**. Both turn a full circle and point up to the zenith. Lead targets with the quad’s slightly scattered tracers. Flak shells explode near birds or at maximum range. Release the trigger to cool the barrels.
+The **roof gangway** has a quad AA machine gun midway along the walkway and a twin flak cannon at the bow. Press **E** to mount, aim with the mouse, touch drag or WASD, and hold **Space** or **Fire**. Both turn a full circle and point up to the zenith. Lead targets with the quad’s slightly scattered tracers. Flak shells explode near Crows and eagles or at maximum range. Release the trigger to cool the barrels.
 
-A nearby live mutant eagle provokes the flock to dive at exposed players, including roof gunners. Shooting calm birds does not provoke them. Take shelter or shoot down the eagle to stop the attacks. Fallen eagles stay on the ground during the session.
+The birds that wander overhead are **Crows**. Wild Crows never attack, even when shot at. Mutant eagles command Crows of their own. Each eagle stands off, high and distant, and calls in a group of 5–8 Crows once nobody has fired at it for a few seconds. When they have joined it, it circles high overhead and sends them to dive at exposed players, including roof gunners.
 
-Eagles arrive in groups, three on average, and take turns to dive. Each has 20 health: a bullet takes 1 and an explosion 4. The next group comes about a minute after the last eagle falls.
+An eagle dives only once all of its own Crows are dead, then keeps swiping until driven off. Any hit or near miss sends it back to a safe distance, where it calls another group if it has none left. Firing at a distant eagle delays the call. Shooting an eagle down scatters its Crows, and taking shelter stops the attacks.
 
-**Enemies** defaults to **Off** in the game menu. Switching it off clears zombies, Skitters and mutant eagles. The flock stays calm and weather continues normally. Your browser remembers this setting across journeys.
+Eagles arrive in groups, three on average, and take turns to dive. Each has 20 health, which does not recover: a bullet takes 1 and an explosion 4. The next group comes about a minute after the last eagle falls. Fallen eagles stay on the ground during the session.
+
+**Enemies** defaults to **Off** in the game menu. Switching it off clears zombies, Skitters, mutant eagles and their Crows. Wild Crows remain and weather continues normally. Your browser remembers this setting across journeys.
 
 **Menu → Enemies console** has a switch, an average group size and spawn buttons for each kind of enemy. The defaults are 15 zombies, 7 Skitters and 3 eagles, and each group varies by up to half either way. Turning a kind off removes it from the world. Your browser remembers these settings too.
 

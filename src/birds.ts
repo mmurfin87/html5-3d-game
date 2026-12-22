@@ -7,15 +7,15 @@ import { enemyDefaults, groupSize, type GroupSetting } from "./enemySettings.ts"
 const V = T.Vector3;
 type Bird = {p:T.Vector3; v:T.Vector3; force:T.Vector3};
 
-// Accumulate all steering before integrating so no bird sees tomorrow's flock.
-export function steer(flock:Bird[], goal:T.Vector3, predator?:T.Vector3) {
+// Accumulate all steering before integrating so no Crow sees tomorrow's flock.
+export function steer(group:Bird[], goal:T.Vector3, predator?:T.Vector3) {
   const offset = new V(), alignment = new V(), cohesion = new V();
-  for (const a of flock) {
+  for (const a of group) {
     const f = a.force.subVectors(goal,a.p).multiplyScalar(.48);
     alignment.setScalar(0);
     cohesion.setScalar(0);
     let count = 0;
-    for (const b of flock) {
+    for (const b of group) {
       if (a===b) continue;
       offset.subVectors(b.p,a.p);
       const d = offset.lengthSq();
@@ -45,7 +45,9 @@ export function clearFlight(from:T.Vector3,to:T.Vector3) {
 }
 
 export const restingHeight = roadHeight+.38;
-type FlockMember = Bird & {gone:number; retreat:number; flight?:Flight};
+type Crow = Bird & {gone:number; retreat:number; flight?:Flight};
+// An eagle's own Crows, unlike the wild ones, can be sent to attack.
+type Minion = Crow & {hp:number; phase:"escort"|"attack"};
 
 function sweep(b:{p:T.Vector3;v:T.Vector3;flight?:Flight},core:ReturnType<typeof touchdown>,dt:number) {
   if (!core && !b.flight) return;
@@ -58,17 +60,25 @@ function sweep(b:{p:T.Vector3;v:T.Vector3;flight?:Flight},core:ReturnType<typeof
   return state;
 }
 
+// Eagles stand off beyond flak range, and come in no lower than this until their Crows are dead.
+const standoff = {radius:48,height:27}, overhead = {radius:18,height:23};
+const rallyRange = 14, summonDelay = 4, joinDelay = 2, scare = 3.5;
+
 export class Eagle {
   flight?:Flight;
   grounded=false;
-  angry=false;
+  crows:Minion[] = [];
+  // Whether the Crows have joined up and may attack.
+  sent = false;
 
-  p = new V(18,13,-12);
+  p = new V();
   v = new V();
   goal = new V();
   escape = new V();
-  phase: "circle"|"lineup"|"dive"|"climb"|"down" = "circle";
+  phase: "standoff"|"circle"|"lineup"|"dive"|"climb"|"down" = "standoff";
   time = 0;
+  // Seconds spent at a safe distance since last under fire.
+  calm = 0;
   angle = 0;
   readonly maxHp = 20;
   hp = this.maxHp;
@@ -77,11 +87,13 @@ export class Eagle {
   private lane = 0;
   private bearing = 0;
   private patience = 3;
+  private fled = false;
 
   constructor(index=0,count=1) {
+    this.angle = -.6+index*Math.min(.3,2*Math.PI/count);
+    this.orbit(standoff);
+    this.p.copy(this.goal);
     if (!index) return;
-    this.angle = index*2*Math.PI/count;
-    this.p.applyAxisAngle(new V(0,1,0),-this.angle);
     this.p.y += index%3;
     const place = index%5;
     this.lane = Math.ceil(place/2)*(place%2 ? .55 : -.55);
@@ -89,11 +101,54 @@ export class Eagle {
     this.wings = index*2;
   }
 
+  private orbit({radius,height}:typeof standoff) {
+    this.goal.set(radius*Math.cos(this.angle),height+2*Math.sin(this.angle*2),radius*Math.sin(this.angle));
+  }
+
+  // Any fire, even a near miss, drives the eagle back to a safe distance.
+  flee() {
+    this.calm=0;
+    if (!this.hp || this.phase==="standoff") return;
+    this.fled=true;
+    if (this.phase==="climb") return;
+    // Clear the hull before turning away.
+    this.change(this.p.y<12 ? "climb" : "standoff");
+  }
+
+  private change(phase:Eagle["phase"]) {
+    this.phase=phase;
+    this.time=0;
+    if (phase==="standoff") {
+      this.fled=false;
+      this.calm=0;
+      this.angle=Math.atan2(this.p.z,this.p.x);
+    }
+    if (phase==="climb") {
+      // Bank tangentially along the hull as the talons retract.
+      this.escape.set(-this.p.z,0,this.p.x).normalize().multiplyScalar(7);
+      const end=this.p.clone().add(this.escape);
+      end.y=13;
+      if (!clearFlight(this.p,end)) this.escape.setScalar(0);
+    }
+  }
+
+  private summon() {
+    const outward=new V(this.p.x,0,this.p.z).normalize();
+    const count=5+Math.floor(Math.random()*4);
+    this.sent=false;
+    this.crows=Array.from({length:count},(_,i)=>({
+      p:this.p.clone().addScaledVector(outward,18+Math.floor(i/3)*2).add(new V(i%3*1.6-1.6,1+Math.sin(i),i%3*1.6-1.6)),
+      v:outward.clone().multiplyScalar(-8),force:new V(),gone:0,retreat:0,hp:1,phase:"escort",
+    }));
+  }
+
   damage(amount:number) {
     if (!this.hp) return false;
     this.hp = Math.max(0,this.hp-amount);
-    if (!this.hp) this.angry=false;
-    if (this.hp) return false;
+    if (this.hp) {
+      this.flee();
+      return false;
+    }
     this.flight=undefined;
     this.phase = "down";
     // Start the spiral along the last flight heading, even after a steep dive.
@@ -105,7 +160,6 @@ export class Eagle {
 
   step(dt:number, feet?:T.Vector3) {
     this.time += dt;
-    this.angle += dt*.53;
     if (this.phase==="down") {
       if (!this.grounded) {
         // Drag tightens the turn as the eagle loses altitude.
@@ -126,31 +180,42 @@ export class Eagle {
       }
       return;
     }
-    // Re-enter ahead of a vehicle that has outpaced the circling bird.
-    if (Math.hypot(this.p.x,this.p.z)>85 && !feet) {
-      this.p.set(22+12*this.lane,16,-60);
-      this.phase="circle";
+    // Re-enter ahead of a vehicle that has outpaced the bird.
+    if (Math.hypot(this.p.x,this.p.z)>100) {
+      this.p.set(22+12*this.lane,standoff.height,-60);
+      this.fled=false;
+      this.phase="standoff";
+      this.angle=Math.atan2(this.p.z,this.p.x);
       this.time=0;
     }
+    this.crows=this.crows.filter(c=>!c.gone);
     const aim = feet?.clone().add(new V(0,2.05,0));
-    const change = (phase:Eagle["phase"])=>{
-      this.phase=phase;
-      this.time=0;
-      if (phase==="climb") {
-        // Bank tangentially along the hull as the talons retract.
-        this.escape.set(-this.p.z,0,this.p.x).normalize().multiplyScalar(7);
-        const end=this.p.clone().add(this.escape);
-        end.y=13;
-        if (!clearFlight(this.p,end)) this.escape.setScalar(0);
+    if (!aim && (this.phase==="lineup" || this.phase==="dive")) this.change("climb");
+    if (this.phase==="standoff") {
+      this.angle += dt*10.6/standoff.radius;
+      this.orbit(standoff);
+      const safe=Math.hypot(this.p.x,this.p.z)>40 && this.p.y>22;
+      this.calm=safe ? this.calm+dt : 0;
+      if (!this.crows.length) {
+        if (this.calm>summonDelay) {
+          this.summon();
+          this.calm=0;
+        }
+      } else if (this.calm>joinDelay && (this.sent || this.calm>9 ||
+          this.crows.every(c=>c.p.distanceTo(this.p)<rallyRange))) {
+        this.sent=true;
+        this.change("circle");
       }
-    };
-    if (!aim && (this.phase==="lineup" || this.phase==="dive")) change("climb");
+    }
     if (this.phase==="circle") {
-      this.goal.set(20*Math.cos(this.angle),13+2*Math.sin(this.angle*2),20*Math.sin(this.angle));
-      if (aim && this.time>this.patience) {
+      this.angle += dt*10.6/overhead.radius;
+      this.orbit(overhead);
+      // Stay up while any Crow lives to do the fighting.
+      if (this.crows.length) this.time=0;
+      else if (aim && this.time>this.patience) {
         this.patience=3;
         this.bearing=this.lane;
-        change("lineup");
+        this.change("lineup");
       }
     }
     if (this.phase==="lineup" && aim) {
@@ -163,7 +228,7 @@ export class Eagle {
       if (this.p.distanceTo(this.goal)<1) {
         if (clearFlight(this.p,aim)) {
           this.goal.copy(aim);
-          change("dive");
+          this.change("dive");
           return "call";
         }
         // The hull is in the way, so come straight in.
@@ -173,17 +238,18 @@ export class Eagle {
     if (this.phase==="climb") {
       this.goal.copy(this.p).addScaledVector(this.escape,Math.max(0,1-this.time*.65));
       this.goal.y=13;
-      if (this.p.y>=12) change("circle");
+      if (this.p.y>=12) this.change(this.fled ? "standoff" : "circle");
     }
     const diving = this.phase==="dive";
-    const speed = diving ? 20.4 : 13.2;
+    const retreating = this.fled || (this.phase==="standoff" && !this.calm);
+    const speed = diving ? 20.4 : retreating ? 18 : 13.2;
     const distance = this.p.distanceTo(this.goal);
     const desired = new V().subVectors(this.goal,this.p).setLength(speed);
     if (diving || this.phase==="climb") this.v.copy(desired);
     else this.v.lerp(desired,1-Math.exp(-5*dt));
     this.p.addScaledVector(this.v,Math.min(dt,distance/speed));
     if (diving && distance<=speed*dt) {
-      change("climb");
+      this.change("climb");
       if (aim && this.p.distanceTo(aim)<1.25 && clearFlight(this.p,aim)) return "scratch";
     }
   }
@@ -192,7 +258,7 @@ export class Eagle {
 const maxEagles = 24, wingspan = 5, returnDelay = 55;
 // Mutant eagles arrive together. The next group waits until the last body has settled.
 export class Eagles {
-  flock:FlockMember[] = [];
+  wild:Crow[] = [];
   members:Eagle[] = [];
   remains:{p:T.Vector3; heading:T.Vector3}[] = [];
   readonly setting:GroupSetting;
@@ -203,6 +269,9 @@ export class Eagles {
     this.setEnabled(setting.enabled);
   }
   get live() { return this.members.filter(e=>e.hp); }
+  get minions() { return this.members.flatMap(e=>e.crows.filter(c=>!c.gone)); }
+  // Every bird that can be shot from the sky, wild Crows included.
+  get crows():(Crow | Minion)[] { return [...this.wild.filter(c=>!c.gone),...this.minions]; }
   spawn(size=groupSize(this.setting.size)) {
     const count=this.enabled ? Math.max(0,Math.min(size,maxEagles-this.live.length)) : 0;
     for (let i=0;i<count;i++) this.members.push(new Eagle(i,count));
@@ -218,7 +287,16 @@ export class Eagles {
   proximity(segment:T.Line3, radius:number) {
     const point = new V();
     const near = (p:T.Vector3)=>segment.closestPointToPoint(p,true,point).distanceToSquared(p)<=radius*radius;
-    return this.live.some(e=>near(e.p)) || this.flock.some(b=>!b.gone && near(b.p));
+    return this.live.some(e=>near(e.p)) || this.crows.some(b=>near(b.p));
+  }
+  // A shot along this segment scares off every eagle it passes closely.
+  disturb(segment:T.Line3, margin=scare) {
+    const point = new V();
+    for (const e of this.live) {
+      const along=segment.closestPointToPointParameter(e.p,true);
+      segment.at(along,point);
+      if (along>0 && point.distanceTo(e.p)<margin && clearFlight(segment.start,point)) e.flee();
+    }
   }
   step(dt:number, feet?:T.Vector3, core?:ReturnType<typeof touchdown>) {
     const events = new Set<string>();
@@ -235,7 +313,7 @@ export class Eagles {
     });
     if (!this.members.length) this.spawn();
     // Keep wings from overlapping, except on the final approach.
-    const loose=this.live.filter(e=>!e.flight && (e.phase==="circle" || e.phase==="climb"));
+    const loose=this.live.filter(e=>!e.flight && ["standoff","circle","climb"].includes(e.phase));
     const offset = new V();
     for (const [i,a] of loose.entries()) for (const b of loose.slice(i+1)) {
       const gap=offset.subVectors(a.p,b.p).length();
@@ -252,7 +330,7 @@ export class Eagles {
 const fallen = {phase:"down",time:Infinity} as const;
 export function birds(scene:T.Scene, setting?:GroupSetting) {
   const eagles = new Eagles(setting);
-  const flock:FlockMember[] = eagles.flock = Array.from({length:24},(_,i)=>({
+  const wild:Crow[] = eagles.wild = Array.from({length:24},(_,i)=>({
     p:new V(8+(i%6)*1.8,10+Math.sin(i)*1.4,-16+Math.floor(i/6)*2),
     v:new V(-5,0,Math.sin(i)),force:new V(),gone:0,retreat:0,
   }));
@@ -310,13 +388,46 @@ export function birds(scene:T.Scene, setting?:GroupSetting) {
     }
   }
   let peckDelay=0;
+  // Move and draw one group. Only a group with a target attacks.
+  function fly(group:Crow[],dt:number,goal:T.Vector3,target?:T.Vector3,cruise=8) {
+    let peck=false;
+    steer(group.filter(b=>!b.flight),target ?? goal);
+    for (const [i,b] of group.entries()) {
+      if (b.flight) { draw(b.p,b.v,t*21+i); continue; }
+      b.retreat=Math.max(0,b.retreat-dt);
+      const diving=target && !b.retreat && clearFlight(b.p,target);
+      if (diving) {
+        // Preserve some separation while the birds close on the player.
+        b.force.multiplyScalar(.35).addScaledVector(new V().subVectors(target,b.p).normalize(),26);
+      } else if (b.p.y<8 || (target && b.p.y<20)) {
+        b.force.y+=28;
+        if (target && !b.retreat) b.force.addScaledVector(new V().subVectors(target,b.p).setY(0).normalize(),10);
+      }
+      b.v.addScaledVector(b.force,dt).clampLength(3,diving ? 13 : cruise);
+      const next=b.p.clone().addScaledVector(b.v,dt);
+      if (Math.min(b.p.y,next.y)>7 || clearFlight(b.p,next)) b.p.copy(next);
+      else b.v.set(0,7,0);
+      b.p.y=Math.max(roadHeight+.4,b.p.y);
+      if (diving && b.p.distanceToSquared(target)<.85) {
+        b.retreat=1.6+i%5*.19;
+        b.v.set(Math.cos(i*2.4)*6,6,Math.sin(i*2.4)*6);
+        if (!peckDelay) {
+          peck=true;
+          peckDelay=.85;
+        }
+      }
+      if (Math.hypot(b.p.x,b.p.z)>(cruise>8 ? 100 : 85)) b.p.set(i%6*2,12+i%3,-54+i*.8);
+      draw(b.p,b.v,t*(target ? 21 : 15)+i);
+    }
+    return peck;
+  }
   function step(dt:number,feet?:T.Vector3,motion?:T.Matrix4,storm?:Pick<Storm,"distance"|"funnel">) {
     t+=dt;
     goal.set(18*Math.cos(t*.32),11+2*Math.sin(t*.6),17*Math.sin(t*.42));
     if (motion) {
       const rotation=new T.Matrix3().setFromMatrix4(motion);
       const yaw=Math.atan2(motion.elements[8],motion.elements[0]);
-      for (const b of [...eagles.members,...flock]) {
+      for (const b of [...eagles.members,...wild,...eagles.members.flatMap(e=>e.crows)]) {
         if (b.flight) {
           b.flight.velocity.applyMatrix3(rotation);
           b.flight.angle-=yaw;
@@ -332,7 +443,7 @@ export function birds(scene:T.Scene, setting?:GroupSetting) {
     }
     const core=touchdown(storm);
     const event=eagles.step(dt,feet,core);
-    const live=flock.filter(b=>{
+    const calm=wild.filter(b=>{
       if (!b.gone) {
         if (sweep(b,core,dt)==="landed") b.gone=40;
         return !b.gone;
@@ -344,19 +455,10 @@ export function birds(scene:T.Scene, setting?:GroupSetting) {
       b.v.set(0,0,6);
       return true;
     });
-    // Hysteresis keeps the flock together as it leaves the eagle to make a pass.
-    const free=live.filter(b=>!b.flight);
-    for (const eagle of eagles.members) {
-      const range=eagle.angry ? 24 : 15;
-      eagle.angry=!eagle.flight && !!eagle.hp && free.some(b=>b.p.distanceToSquared(eagle.p)<range*range);
-    }
-    const target=eagles.members.some(e=>e.angry) && feet ? feet.clone().add(new V(0,1.42,0)) : undefined;
-    steer(free,target ?? goal);
     peckDelay=Math.max(0,peckDelay-dt);
-    let peck=false;
     // Keep every landing in road space. Budget instances only for nearby bodies.
     const visible=eagles.remains.filter(body=>body.p.lengthSq()<150*150);
-    const required=5*live.length+48*(eagles.members.length+visible.length);
+    const required=5*(calm.length+eagles.minions.length)+48*(eagles.members.length+visible.length);
     if (mesh.instanceMatrix.count<required) {
       const old=mesh;
       mesh=new T.InstancedMesh(old.geometry,old.material,required*2);
@@ -366,32 +468,22 @@ export function birds(scene:T.Scene, setting?:GroupSetting) {
       scene.add(mesh);
     }
     mesh.count=0;
-    for (const [i,b] of live.entries()) {
-      if (b.flight) { draw(b.p,b.v,t*21+i); continue; }
-      b.retreat=Math.max(0,b.retreat-dt);
-      const diving=target && !b.retreat && clearFlight(b.p,target);
-      if (diving) {
-        // Preserve some separation while the birds close on the player.
-        b.force.multiplyScalar(.35).addScaledVector(new V().subVectors(target,b.p).normalize(),26);
-      } else if (b.p.y<8 || target) {
-        b.force.y+=28;
-        if (target && !b.retreat) b.force.addScaledVector(new V().subVectors(target,b.p).setY(0).normalize(),10);
-      }
-      b.v.addScaledVector(b.force,dt).clampLength(3,diving ? 13 : 8);
-      const next=b.p.clone().addScaledVector(b.v,dt);
-      if (Math.min(b.p.y,next.y)>7 || clearFlight(b.p,next)) b.p.copy(next);
-      else b.v.set(0,7,0);
-      b.p.y=Math.max(roadHeight+.4,b.p.y);
-      if (diving && b.p.distanceToSquared(target)<.85) {
-        b.retreat=1.6+i%5*.19;
-        b.v.set(Math.cos(i*2.4)*6,6,Math.sin(i*2.4)*6);
-        if (!peckDelay) {
-          peck=true;
-          peckDelay=.85;
+    let peck=fly(calm,dt,goal);
+    const hunted=feet?.clone().add(new V(0,1.42,0));
+    for (const eagle of eagles.members) {
+      for (const c of eagle.crows) if (sweep(c,core,dt)==="landed") c.gone=40;
+      if (eagle.hp) {
+        const target=eagle.sent && !eagle.flight ? hunted : undefined;
+        for (const c of eagle.crows) c.phase=target ? "attack" : "escort";
+        peck=fly(eagle.crows.filter(c=>!c.gone),dt,target ?? eagle.p,target,15) || peck;
+      } else {
+        // Without their eagle the Crows scatter and are gone.
+        for (const c of eagle.crows) {
+          c.phase="escort";
+          if (eagle.time>12) c.gone=40;
         }
+        fly(eagle.crows.filter(c=>!c.gone),dt,new V(70*Math.cos(eagle.angle),45,70*Math.sin(eagle.angle)));
       }
-      if (Math.hypot(b.p.x,b.p.z)>85) b.p.set(i%6*2,12+i%3,-54+i*.8);
-      draw(b.p,b.v,t*(target ? 21 : 15)+i);
     }
     for (const body of visible) draw(body.p,body.heading,0,fallen,true);
     for (const eagle of eagles.members) {

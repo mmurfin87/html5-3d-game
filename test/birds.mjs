@@ -26,11 +26,27 @@ test("flock separates at close range, aligns with neighbors and regroups",()=>{
   assert.equal(a.force.length(),0);
 });
 
+// An eagle overhead that has already lost its Crows.
+function alone(e=new Eagle()) {
+  e.phase="circle";
+  e.p.set(18,23,0);
+  return e;
+}
+const roof=new V(0,7.13,2);
+// Run until the condition holds, and fail if it never does.
+function until(sky,done,feet,seconds=60) {
+  for(let i=0;i<seconds*60;i++) {
+    if(done()) return;
+    sky.step(1/60,feet);
+  }
+  assert.fail("never happened: "+done);
+}
+
 for (const mode of ["stay","dodge","shelter"]) test("eagle dive - "+mode,()=>{
-  const e=new Eagle();
+  const e=alone();
   let feet=new V(8,-4.39,0);
   const events=[];
-  for(let i=0;i<480;i++){
+  for(let i=0;i<900 && !(events.length && e.phase==="circle");i++){
     const event=e.step(1/60,feet);
     if(event) events.push(event);
     if(event==="call"){
@@ -41,27 +57,98 @@ for (const mode of ["stay","dodge","shelter"]) test("eagle dive - "+mode,()=>{
   assert.deepEqual(events,mode==="stay"?["call","scratch"]:["call"]);
 });
 
-test("hull blocks strikes and the eagle circles while sheltered",()=>{
-  const e=new Eagle();
+test("hull blocks strikes and an eagle without Crows circles while its prey is sheltered",()=>{
+  const e=alone();
   for(let i=0;i<900;i++) assert.equal(e.step(1/60),undefined);
   assert.equal(e.phase,"circle");
   assert.equal(clearFlight(new V(14,12,0),new V(0,-2,0)),false);
 });
 
-test("shooting down an eagle cancels the attack and counts one kill",()=>{
-  const scene=new Scene(), {step,eagles,eagle}=single(scene);
+test("an eagle calls Crows from afar, sends them in, dives once they are dead and flees when hit",()=>{
+  const scene=new Scene(), sky=single(scene), {eagles,eagle}=sky;
   const enemies=horde(scene, structure,[],undefined,eagles);
-  const feet=new V(0,7.13,0);
-  for(let i=0;i<600 && eagle.phase!=="dive";i++) step(1/60,feet);
-  assert.equal(eagle.phase,"dive");
-  for (const bird of eagles.flock) bird.gone=10; // Isolate the eagle hitbox.
-  const start=feet.clone().add(new V(0,1,0));
-  for(let i=0;i<15;i++) assert.ok(enemies.hit(start,eagle.p));
+  const distance=()=>Math.hypot(eagle.p.x,eagle.p.z);
+  assert.ok(distance()>40 && eagle.p.y>22);
+  for(let round=0;round<2;round++) {
+    until(sky,()=>eagle.crows.length,roof);
+    assert.equal(eagle.phase,"standoff");
+    assert.ok(distance()>40);
+    assert.ok(eagle.crows.length>=5 && eagle.crows.length<=8);
+    assert.ok(eagle.crows.every(c=>c.p.distanceTo(eagle.p)<30));
+    assert.equal(enemies.raiders.length,1); // The Crows have yet to be sent.
+    until(sky,()=>eagle.phase==="circle",roof);
+    let pecked=false;
+    for(let i=0;i<1800;i++) {
+      const event=sky.step(1/60,roof);
+      pecked||=event==="peck";
+      assert.equal(eagle.phase,"circle");
+      if(i>300) assert.ok(eagle.p.y>19 && distance()<30);
+    }
+    assert.ok(pecked);
+    assert.ok(enemies.raiders.length>=6);
+    for(const c of [...eagle.crows]) {
+      const above=c.p.clone().add(new V(0,.5,0));
+      while(!c.gone) assert.ok(enemies.hit(above,c.p));
+    }
+    // Shots at the Crows may have scared the eagle off, so bring it back.
+    if(eagle.phase!=="circle") { eagle.crows=[]; alone(eagle); }
+    until(sky,()=>eagle.phase==="dive",roof);
+    const hp=eagle.hp;
+    assert.ok(enemies.hit(eagle.p.clone().add(new V(0,2,0)),eagle.p));
+    assert.equal(eagle.hp,hp-1);
+    assert.notEqual(eagle.phase,"dive");
+    until(sky,()=>eagle.phase==="standoff" && distance()>40 && eagle.p.y>22,roof);
+    assert.equal(eagle.crows.length,0);
+  }
+});
+
+test("near misses drive an eagle off and keep it from calling Crows",()=>{
+  const scene=new Scene(), sky=single(scene), {eagles,eagle}=sky;
+  const enemies=horde(scene, structure,[],undefined,eagles);
+  const miss=()=>enemies.hit(eagle.p.clone().add(new V(2,5,0)),eagle.p.clone().add(new V(2,-5,0)));
+  for(let i=0;i<1200;i++) {
+    if(i%60===0) assert.equal(miss(),false);
+    sky.step(1/60,roof);
+  }
+  assert.equal(eagle.hp,20);
+  assert.equal(eagle.crows.length,0);
+  alone(eagle);
+  enemies.hit(eagle.p.clone().add(new V(9,5,0)),eagle.p.clone().add(new V(9,-5,0)));
+  assert.equal(eagle.phase,"circle");
+  miss();
+  assert.equal(eagle.phase,"standoff");
+  alone(eagle);
+  enemies.blast(eagle.p.clone().add(new V(0,7,0)),5);
+  assert.equal(eagle.hp,20);
+  assert.equal(eagle.phase,"standoff");
+});
+
+test("an eagle driven off keeps its living Crows, and the Crows scatter when it dies",()=>{
+  const sky=single(new Scene()), {eagles,eagle}=sky;
+  until(sky,()=>eagle.phase==="circle",roof);
+  const crows=[...eagle.crows];
+  eagle.damage(1);
+  assert.equal(eagle.phase,"standoff");
+  until(sky,()=>eagle.phase==="circle",roof);
+  assert.deepEqual(eagle.crows,crows);
+  eagle.damage(eagle.maxHp);
+  for(let i=0;i<780;i++) assert.equal(sky.step(1/60,roof),undefined);
+  assert.equal(eagles.minions.length,0);
+});
+
+test("shooting down an eagle cancels the attack and counts one kill",()=>{
+  const scene=new Scene(), sky=single(scene), {step,eagles,eagle}=sky;
+  const enemies=horde(scene, structure,[],undefined,eagles);
+  alone(eagle);
+  until(sky,()=>eagle.phase==="dive",roof);
+  for (const crow of eagles.wild) crow.gone=10; // Isolate the eagle hitbox.
+  const start=()=>eagle.p.clone().add(new V(0,3,0));
+  for(let i=0;i<15;i++) assert.ok(enemies.hit(start(),eagle.p));
   assert.equal(eagle.hp,5);
-  for(let i=0;i<5;i++) assert.ok(enemies.hit(start,eagle.p));
+  for(let i=0;i<5;i++) assert.ok(enemies.hit(start(),eagle.p));
   assert.equal(eagle.hp,0);
   assert.match(enemies.status,/KILLS 1 · EAGLE DOWN/);
-  for(let i=0;i<180;i++) assert.equal(step(1/60,feet),undefined);
+  for(let i=0;i<180;i++) assert.equal(step(1/60,roof),undefined);
 });
 
 test("dead eagles land and remain in the world after the next eagle arrives",()=>{
@@ -86,45 +173,39 @@ test("dead eagles land and remain in the world after the next eagle arrives",()=
   assert.deepEqual(flight.remains[0].p,landed);
 });
 
-test("an eagle provokes the flock, gunfire alone never does",()=>{
+test("wild Crows never attack, even when shot at",()=>{
   const scene=new Scene(), {step,eagles,eagle}=single(scene);
   const targets=horde(scene, structure,[],undefined,eagles);
-  const feet=new V(0,7.13,2);
-  const first=eagles.flock[0];
-  eagle.p.set(65,18,0);
+  const [first,second]=eagles.wild;
   assert.ok(targets.hit(first.p.clone().add(new V(0,2,0)),first.p));
-  step(1/60,feet);
-  assert.equal(eagle.angry,false);
-  eagle.p.copy(eagles.flock[1].p);
-  let pecked=false;
-  for(let i=0;i<360;i++) if(step(1/60,feet)==="peck") pecked=true;
-  assert.ok(pecked);
-  eagle.damage(eagle.maxHp);
-  for(let i=0;i<300;i++) assert.notEqual(step(1/60,feet),"peck");
-  assert.equal(eagle.angry,false);
+  assert.ok(first.gone);
+  assert.match(targets.status,/KILLS 0/);
+  for(let i=0;i<240;i++) {
+    eagle.p.copy(second.p);
+    assert.notEqual(step(1/60,roof),"peck");
+  }
 });
 
-test("an airburst wounds a healthy eagle and downs nearby flock members",()=>{
+test("an airburst wounds a healthy eagle and downs nearby Crows",()=>{
   const scene=new Scene(), {eagles,eagle}=single(scene);
   const targets=horde(scene, structure,[],undefined,eagles);
-  const at=eagles.flock[0].p;
+  const at=eagles.wild[0].p;
   eagle.p.copy(at);
   targets.blast(at,5);
   assert.equal(eagle.hp,16);
   for(let i=0;i<4;i++) targets.blast(at,5);
   assert.equal(eagle.hp,0);
-  assert.ok(eagles.flock.filter(b=>b.gone).length>1);
-  assert.ok(eagles.flock.some(b=>!b.gone));
+  assert.ok(eagles.wild.filter(c=>c.gone).length>1);
+  assert.ok(eagles.wild.some(c=>!c.gone));
 });
 
-test("disabling enemies clears encounters, keeps the flock and blocks respawns until re-enabled",()=>{
+test("disabling enemies clears encounters, keeps wild Crows and blocks respawns until re-enabled",()=>{
   const scene=new Scene();
   const sky=single(scene);
   const {eagles,eagle}=sky;
   const enemies=horde(scene, structure,[],undefined,eagles);
   enemies.spawnSkitter();
   eagle.phase="dive";
-  eagle.angry=true;
   enemies.setEnemies(false);
   assert.equal(enemies.spawnSkitter(),0);
   assert.equal(enemies.spawnKind("zombies"),0);
@@ -134,7 +215,7 @@ test("disabling enemies clears encounters, keeps the flock and blocks respawns u
   }
   assert.equal(enemies.voices.length,0);
   assert.equal(eagles.members.length,0);
-  assert.equal(eagles.flock.length,24);
+  assert.equal(eagles.wild.length,24);
   enemies.setEnemies(true);
   assert.ok(enemies.voices.length);
   assert.equal(eagles.members.length,1);
@@ -153,8 +234,9 @@ test("a group of eagles circles apart, attacks in turn and returns together",()=
     group.step(1/60);
     assert.ok(gap()>4);
   }
+  group.members.forEach(e=>{ e.phase="circle"; e.crows=[]; });
   const events=[];
-  for(let i=0;i<900;i++) {
+  for(let i=0;i<1500;i++) {
     const event=group.step(1/60,new V(0,7.13,0));
     if(event) events.push(event);
   }
