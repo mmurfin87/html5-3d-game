@@ -395,7 +395,8 @@ export function mounts(
     trigger = true;
   };
   fire.onlostpointercapture = () => (trigger = false);
-  dragFrom(fire, (dx, dy) => aim(dx * 0.006, dy * 0.006));
+  for (const button of [fire, reload, element("mode"), element("dismount")])
+    dragFrom(button, (dx, dy) => aim(dx * 0.006, dy * 0.006), button === fire);
   let lastX = 0,
     lastY = 0;
   canvas.addEventListener("pointerdown", (e) => {

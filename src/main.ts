@@ -743,11 +743,12 @@ function updateStick() {
   stick.cancel();
   stickMode = next;
 }
-dragFrom(el("shoot"), (dx, dy) => {
-  if (!walkingLook()) return;
-  const sensitivity = 2.7/Math.min(canvas.clientWidth,canvas.clientHeight);
-  cabUI.view.move(dx*sensitivity,dy*sensitivity);
-});
+for (const id of ["shoot","act","also","holster","throw","shells"])
+  dragFrom(el(id), (dx, dy) => {
+    if (!walkingLook()) return false;
+    const sensitivity = 2.7/Math.min(canvas.clientWidth,canvas.clientHeight);
+    cabUI.view.move(dx*sensitivity,dy*sensitivity);
+  }, id === "shoot");
 // First person, top down, then the whole vehicle.
 el("camera").onclick = () => {
   if (overview || firstPerson) togglePerspective(false);
@@ -1376,6 +1377,7 @@ function render() {
     setText(localLock,(compact && nearby.name === "Patio" ? "Starboard" : nearby.name)+" · "+nearby.mode+hint);
   }
   if (touchLayout()) updatePrompts(nearby);
+  controls.classList.toggle("looking",eyes);
   const help = overview || cabUI.seated
     ? ""
     : eyes ? mouseLocked() ? "Esc to release mouse · F for top down"

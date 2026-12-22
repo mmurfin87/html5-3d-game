@@ -932,6 +932,8 @@
         #controls::after {display:none}
 
         #stick {display:block;position:absolute;left:0;bottom:0;width:min(47%,230px);height:min(58%,250px);pointer-events:auto}
+        /* Where a drag turns the view, claim only the ring and a small margin. */
+        :is(.looking,.driving) #stick {width:158px;height:calc(var(--base) + 138px)}
         #stick .ring {position:absolute;left:18px;bottom:var(--base);width:112px;height:112px;border-radius:50%;
           background:#101c2766;border:2px solid #fff5;box-shadow:0 2px 12px #0004}
         #stick .knob {position:absolute;inset:28px;border-radius:50%;background:#fff6dacc;box-shadow:0 2px 8px #0007}

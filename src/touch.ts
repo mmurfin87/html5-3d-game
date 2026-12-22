@@ -94,17 +94,35 @@ export function thumbstick(zone: HTMLElement, changed: (push: Readonly<Push>) =>
   return {cancel, get value() { return value; }};
 }
 
-// Hold a trigger and drag from it to aim with the same thumb.
-export function dragFrom(button: HTMLElement, aim: (dx: number, dy: number) => void) {
-  let last: PointerEvent | undefined;
+// The right thumb rests on the buttons, so they double as a surface for looking
+// around: tap to press, drag to aim. Return false from aim when there is no view
+// to turn, and the press stands. A trigger acts on contact and aims immediately.
+export function dragFrom(button: HTMLElement, aim: (dx: number, dy: number) => boolean | void, trigger = false) {
+  let last: {id: number; x: number; y: number} | undefined, dragged = false;
   button.addEventListener("pointerdown", e => {
+    if (last || e.button !== 0) return;
     button.setPointerCapture(e.pointerId);
-    last = e;
+    last = {id:e.pointerId,x:e.clientX,y:e.clientY};
+    dragged = false;
   });
   button.addEventListener("pointermove", e => {
-    if (last?.pointerId !== e.pointerId) return;
-    aim(e.clientX-last.clientX,e.clientY-last.clientY);
-    last = e;
+    if (last?.id !== e.pointerId) return;
+    const dx = e.clientX-last.x, dy = e.clientY-last.y;
+    if (!trigger && !dragged && Math.hypot(dx,dy) < 10) return;
+    if (aim(dx,dy) === false) return;
+    dragged = true;
+    last.x = e.clientX;
+    last.y = e.clientY;
   });
-  button.addEventListener("lostpointercapture", () => { last = undefined; });
+  button.addEventListener("lostpointercapture", e => {
+    if (last?.id === e.pointerId) last = undefined;
+  });
+  button.addEventListener("click", e => {
+    // Keyboard and scripted clicks have no pointer press behind them.
+    if (!trigger && dragged && e.detail) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+    dragged = false;
+  },true);
 }
