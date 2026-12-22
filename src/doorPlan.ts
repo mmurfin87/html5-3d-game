@@ -1,9 +1,9 @@
-import { modes, type CabDoors } from "./doors.ts";
+import type { CabDoors } from "./doors.ts";
 import { decks, tile, type Layout } from "./ship.ts";
 
 type Door = CabDoors["leaves"][number];
 const ink = "#263c48";
-const colors = { Auto:"#086450", Manual:"#185495" };
+const colors = { open:"#8d4a12", closed:"#086450" };
 const X = (x:number) => 300 + 22*x;
 const Y = (z:number) => 306 + 22*z;
 
@@ -96,9 +96,7 @@ export function doorPlan(root:HTMLElement, system:CabDoors) {
   const get=(id:string)=>root.querySelector<HTMLElement>("#"+id)!;
   const paper=get("paper");
   const canvas=paper.querySelector("canvas")!;
-  const selected=get("selectedDoor");
   let deck=0;
-  let current:Door|undefined;
   function button(parent:HTMLElement,label:string,click:()=>void) {
     const b=document.createElement("button");
     b.type="button";
@@ -109,23 +107,19 @@ export function doorPlan(root:HTMLElement, system:CabDoors) {
   }
   const tabs=["Engineering",...decks].map((name,i)=>
     button(get("doorDecks"),name,()=>draw(i-1)));
-  const controls=modes.map(mode=>{
-    button(get("allModes"),mode,()=>system.setAll(mode));
-    return button(selected,mode,()=>current?.setMode(mode));
-  });
-  const action=button(selected,"",()=>current?.toggleManual());
+  const auto=button(get("allDoors"),"Auto doors",()=>{system.setAuto(true);update();});
+  const lockdown=button(get("allDoors"),"Lockdown",()=>{system.lockdown();update();});
   let pins:{door:Door; label:HTMLButtonElement; dot:HTMLButtonElement}[]=[];
   function draw(level:number) {
     deck=level;
     tabs.forEach((b,i)=>b.setAttribute("aria-pressed",String(i-1===deck)));
     const doors=system.leaves.filter(d=>d.deck===deck);
-    if(!current || current.deck!==deck) current=doors[0];
     paper.replaceChildren(canvas);
     sketch(canvas,deck,doors,system.structure.plan);
     pins=doors.map(door=>{
       const {x,y,left,top}=placement(door);
       function pin(a:number,b:number,kind:string) {
-        const node=button(paper,"",()=>{current=door; update();});
+        const node=button(paper,"",()=>{door.press(); update();});
         node.className=kind;
         node.style.left=a/6+"%";
         node.style.top=b/5.4+"%";
@@ -141,26 +135,16 @@ export function doorPlan(root:HTMLElement, system:CabDoors) {
   }
   function update() {
     for(const {door,label,dot} of pins) {
-      const text=door.name+"\n"+door.mode+" · "+positionText(door);
+      const text=door.name+"\n"+positionText(door);
       if(label.textContent!==text) {
         label.textContent=text;
         dot.setAttribute("aria-label",text);
-        label.style.color=dot.style.color=colors[door.mode];
+        label.style.color=dot.style.color=colors[door.open ? "open" : "closed"];
         dot.classList.toggle("open",door.open===1);
       }
-      for(const b of [label,dot]) b.classList.toggle("chosen",door===current);
     }
-    const name=get("doorName");
-    const title=current ? current.name+" · "+positionText(current) : "No doors on this deck";
-    if(name.textContent!==title) name.textContent=title;
-    controls.forEach((b,i)=>{
-      b.hidden=!current;
-      const pressed=String(current?.mode===modes[i]);
-      if(b.getAttribute("aria-pressed")!==pressed) b.setAttribute("aria-pressed",pressed);
-    });
-    action.hidden=current?.mode!=="Manual";
-    const command=current?.manualOpen ? "Close" : "Open";
-    if(action.textContent!==command) action.textContent=command;
+    auto.setAttribute("aria-pressed",String(!system.locked));
+    lockdown.setAttribute("aria-pressed",String(system.locked));
   }
   return {open:()=>draw(deck),update};
 }

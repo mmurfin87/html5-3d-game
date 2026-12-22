@@ -428,21 +428,21 @@
       #vanPanel .vanHeading,#vanModes {display:flex;gap:6px;align-items:center}
       #vanPanel .vanHeading {margin-top:12px;justify-content:space-between}
       #vanModes button:last-child {border-color:#f3a470;color:#ffc699}
-      #vanPanel .entry {display:grid;grid-template-columns:1fr repeat(3,20%);gap:4px;align-items:center;padding:9px 0;border-bottom:1px solid #30515b;font-size:14px}
+      #vanPanel .entry {display:grid;grid-template-columns:1fr 34%;gap:4px;align-items:center;padding:9px 0;border-bottom:1px solid #30515b;font-size:14px}
       #vanPanel .entry button {padding:4px 1px}
       #vanDoors {margin-bottom:8px}
       @media(max-width:395px) {
         #vanPanel button {font-size:12px}
         #vanPower {padding:7px;gap:4px}
-        #vanPanel .entry {font-size:13px;grid-template-columns:1fr 18% 23% 18%}
+        #vanPanel .entry {font-size:13px}
       }
       #locks {min-width:0;border:0;padding:0;margin:4px 0}
       #locks button {font-size:13px;padding:7px;margin:2px}
       #locks button[aria-pressed=true] {background:#ffca70;color:#172c32}
-      #doorDecks,#selectedDoor,#allModes {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:2px}
-      #allModes {margin-top:8px;color:#aad4cd}
-      #doorName {margin-right:6px}
-      #selectedDoor {min-height:44px;background:#0b202a;margin:5px 0;color:#ffce83}
+      #doorDecks,#allDoors {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:2px}
+      #allDoors {margin-top:8px}
+      #allDoors button {min-height:44px;padding:7px 14px}
+      #doorHelp {display:block;text-align:center;color:#aad4cd}
       #paper {position:relative;aspect-ratio:10/9;width:min(100%,72dvh);margin:auto;container-type:inline-size;
         background:linear-gradient(#678c9e25 1px,transparent 1px),linear-gradient(90deg,#678c9e25 1px,transparent 1px),radial-gradient(#fff5d8,#e4d3aa);
         background-size:3.667% 4.074%,3.667% 4.074%,100% 100%;border-radius:4px;box-shadow:inset 0 0 18px #8c612e40}
@@ -450,14 +450,12 @@
       #paper button {position:absolute;translate:-50% -50%;margin:0;padding:0;border-radius:3px;box-shadow:none}
       #paper .callout {font:600 2.96cqw/1.23 system-ui;white-space:pre-line;width:30%;height:11%;background:#fff8df;border:1px solid currentColor;rotate:-1deg}
       #paper .callout::first-line {font:bold italic 3.42cqw Georgia,serif;color:#283d49}
-      #paper .chosen {outline:2px solid #a8541b;background-color:#ffdf91;outline-offset:1px}
       #paper .pin {width:3.45%;height:2.15%;background:currentColor;border:1px solid #fff6d8;z-index:1}
       #paper .pin.open {background:linear-gradient(90deg,currentColor 23%,#fff9de 23% 77%,currentColor 77%)}
       #paper button:focus-visible {outline:3px solid #1747bb}
       @media(max-width:520px),(max-height:540px){
         #locks button {padding:6px 4px;font-size:12px}
         #paper {width:100%}
-        #doorName {width:100%;text-align:center}
       }
       #chart {width:min(100%,90dvh); height:auto; margin:auto}
       #chart.editing {touch-action:none; cursor:grab}
@@ -1246,13 +1244,13 @@
         </div>
         <div class="vanHeading"><h3>Doors</h3><div id="vanModes"></div></div>
         <div id="vanDoors"></div>
-        <small>Choose Manual to open or close a door. Lockdown closes all three when clear.</small>
+        <small>Press a door to open it. In lockdown, press again to close it.</small>
       </section>
       <fieldset id="locks" hidden>
         <div id="doorDecks" role="group" aria-label="Deck"></div>
-        <div id="selectedDoor"><strong id="doorName"></strong></div>
         <div id="paper"><canvas width="1200" height="1080" aria-label="Deck floor plan"></canvas></div>
-        <div id="allModes">Set all doors</div>
+        <div id="allDoors"></div>
+        <small id="doorHelp">Press a door to open it. In lockdown, press again to close it.</small>
 
       </fieldset>
       <form method="dialog"><button>Close</button></form>

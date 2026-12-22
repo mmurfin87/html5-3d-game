@@ -71,7 +71,7 @@ test("an open door is a way through, and walls and shut doors are not", () => {
   const mid = f.door("Starboard mid"), inside = {deck: 0, x: 3, z: 0};
   mid.setMode("Manual");
   assert.ok(!canPounce(f.a, inside, structure.plan, f.doors));
-  mid.toggleManual();
+  mid.press();
   mid.open = 1;
   assert.ok(canPounce(f.a, inside, structure.plan, f.doors));
   f.a.z = 1.2;
@@ -97,10 +97,10 @@ for (const from of [1.5, 3.5]) test("on the hull it takes the nearest open door,
 
 test("it doubles back when a door opens behind it", () => {
   const f = fixture(hull(4.72, .2), {deck: 0, x: 0, z: 1, guarded: true});
-  f.doors.setAll("Manual");
+  f.doors.setAuto(false);
   f.run(1.5, () => f.a.z > 2);
   assert.ok(f.a.climbing && f.a.z > .5);
-  f.door("Starboard mid").toggleManual();
+  f.door("Starboard mid").press();
   assert.ok(f.run(6, () => !f.a.climbing));
   assert.ok(Math.abs(f.a.z) < .01);
 });

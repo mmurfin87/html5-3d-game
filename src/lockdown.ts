@@ -24,6 +24,7 @@ export class Lockdown {
   onClear?: () => void;
   private doors: CabDoors;
   private time = 0;
+  private commands = 0;
   private until = -Infinity;
   private ours = new Set<Leaf>();
   private released = new Set<Leaf>();
@@ -71,8 +72,9 @@ export class Lockdown {
     for (const d of this.exits) this.shut(d);
   }
   // Crew carry keys, but nobody opens up with a skitter waiting outside.
+  // With automatic doors off they work each one by hand and shut it behind them.
   admit(d: Leaf) {
-    if (!d.secured) return;
+    if (d.mode === "Auto" || (d.manualOpen && !this.passing.has(d))) return;
     if (this.raiders.some((a) => flat(a, d) < 3)) return;
     d.manualOpen = true;
     this.passing.set(d, this.time + 0.5);
@@ -100,6 +102,11 @@ export class Lockdown {
   step(dt: number, map: FloorMap, voices: readonly Raider[], hands: Position[]) {
     this.time += dt;
     this.survey(map);
+    for (const [d, until] of this.passing) {
+      if (until > this.time) continue;
+      this.passing.delete(d);
+      if (d.mode === "Manual") d.manualOpen = false;
+    }
     const loose = voices.filter((a) => a.skitter && !a.delay && (!a.aboard || a.climbing));
     const close = loose.filter((a) => a.climbing || gap(a) < 45);
     this.raiders = close.length >= swarmSize ? close : close.filter((a) => a.climbing || gap(a) < 25);
@@ -115,11 +122,17 @@ export class Lockdown {
       return;
     }
     if (!before) this.onAlarm?.();
+    // Auto or Lockdown pressed by the player settles every door for this alarm.
+    else if (this.commands !== this.doors.commands) {
+      this.ours.clear();
+      for (const d of this.exits) this.released.add(d);
+    }
+    this.commands = this.doors.commands;
     for (const d of this.ours) {
       if (!d.secured) {
         this.ours.delete(d);
         this.released.add(d);
-      } else if (d.manualOpen && !(this.passing.get(d)! > this.time)) d.manualOpen = false;
+      }
     }
     for (const d of this.exits)
       if (this.sealed || hands.some((p) => p.deck === d.deck && flat(p, d) < 1.6)) this.shut(d);

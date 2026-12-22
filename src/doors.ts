@@ -16,8 +16,25 @@ export const entrances = [
   }))).filter(door => door.name !== "Starboard fore"),
 ] as const;
 
-export const modes = ["Auto", "Manual"] as const;
-type Mode = typeof modes[number];
+type Mode = "Auto" | "Manual";
+
+// Close enough to push a door without lining up with it first.
+export const doorReach = 1.5;
+const pressOpen = 3; // Seconds a pressed door stays open when it closes itself.
+
+export function doorTitle(door: {name: string}, camper: boolean) {
+  if (!camper) return door.name;
+  return door.name === "Patio" ? "Starboard" : door.name === "Cockpit" ? "Living area" : door.name;
+}
+
+// Looking through the doorway, not just toward it. The Patio and Cockpit doors
+// share a corner, so a bearing alone cannot tell them apart.
+export function faces(p: Pick<Position,"x"|"z">, facing: Pick<Position,"x"|"z">,
+  door: {x: number; z: number; axis: "x"|"z"}) {
+  const cross = door.axis === "x" ? "z" : "x";
+  const ahead = facing[door.axis] * Math.sign(door[door.axis] - p[door.axis]);
+  return ahead > 0.7 * Math.hypot(facing.x, facing.z) && Math.abs(door[cross] - p[cross]) < 0.9;
+}
 
 export class CabDoors {
   readonly structure: Structure;
@@ -25,6 +42,12 @@ export class CabDoors {
   get physical() {
     return isVan(this.structure.plan) ? this.cabLeaves : this.leaves;
   }
+  // The whole vehicle is either in Auto or in lockdown, where every door waits
+  // for a press.
+  auto = true;
+  // Counts the player's own Auto and Lockdown commands, which outrank the crew.
+  commands = 0;
+  get locked() { return !this.auto || this.leaves.some(d => d.secured); }
   readonly leaves = entrances.map((door) => ({ ...door, open: 0, hold: 0, mode: "Auto" as Mode, manualOpen: false,
     // Set while the crew have locked this door, to the state it goes back to.
     secured: undefined as "Auto" | "Open" | undefined,
@@ -35,9 +58,13 @@ export class CabDoors {
       this.hold = 0;
       this.manualOpen = false;
     },
-    toggleManual() {
-      if (this.mode !== "Manual") return;
-      this.secured = undefined;
+    // A press always does something. A door that closes itself, or that the
+    // crew have locked, opens long enough to walk through.
+    press() {
+      if (this.mode === "Auto" || this.secured) {
+        this.hold = pressOpen;
+        return;
+      }
       this.manualOpen = !this.manualOpen;
       this.hold = 0;
     },
@@ -45,27 +72,32 @@ export class CabDoors {
 
   readonly cabLeaves = this.leaves.filter(d => d.name === "Port" || d.name === "Patio" || d.name === "Cockpit");
 
-  setAll(mode: Mode) {
-    for (const door of this.physical) door.setMode(mode);
+  setAuto(on: boolean) {
+    this.auto = on;
+    this.commands++;
+    for (const door of this.leaves) door.setMode(on ? "Auto" : "Manual");
   }
 
   lockdown() {
-    this.setAll("Manual");
-    // Reissuing lockdown must also close doors already in Manual.
-    for (const door of this.physical) {
+    this.setAuto(false);
+    // Reissuing lockdown must also close doors opened since.
+    for (const door of this.leaves) {
       door.manualOpen = false;
       door.hold = 0;
     }
   }
 
-  nearest(p: Position) {
-    let range = 1.1;
+  // Doors can stand side by side, so favor the one the player is facing.
+  nearest(p: Position, facing?: Pick<Position,"x"|"z">) {
+    let best = Infinity;
     let nearest: typeof this.leaves[number] | undefined;
     for (const door of this.physical) {
       const distance = Math.hypot(p.x - door.x, p.z - door.z);
-      if (door.deck === p.deck && distance < range) {
+      if (door.deck !== p.deck || distance >= doorReach) continue;
+      const score = distance * (facing && faces(p, facing, door) ? 0.4 : 1);
+      if (score < best) {
         nearest = door;
-        range = distance;
+        best = score;
       }
     }
     return nearest;
@@ -88,7 +120,7 @@ export class CabDoors {
         Math.abs(across) < 0.72 &&
         ((approaching && door.mode === "Auto") || occupied)
       ) {
-        door.hold = 0.32;
+        door.hold = Math.max(door.hold, 0.32);
       }
     }
   }

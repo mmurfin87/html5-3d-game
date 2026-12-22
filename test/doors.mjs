@@ -40,24 +40,24 @@ test("the latest individual or group command wins, including after manual operat
   doors.step(p, -1, 0, 1);
   assert.equal(door.open, 0);
   assert.ok(doors.leaves.every(d => d === door || d.mode === "Manual"));
-  door.toggleManual();
+  door.press();
   doors.step(p, 0, 0, 1);
   doors.step(p, 0, 0, 1);
   assert.equal(door.open, 1);
-  door.toggleManual();
+  door.press();
   doors.step({...p,x:door.x},0,0,1);
   assert.equal(door.open, 1);
   doors.step(p, -1, 0, 1);
   assert.equal(door.open, 0);
-  door.toggleManual();
+  door.press();
   doors.lockdown();
   assert.equal(door.manualOpen,false);
   doors.step(p,-1,0,1);
   assert.equal(door.open, 0);
-  doors.setAll("Auto");
+  doors.setAuto(true);
   doors.step(p,-1,0,1);
   assert.equal(door.open, 1);
-  doors.setAll("Manual");
+  doors.setAuto(false);
   doors.step(p,-1,0,1);
   assert.equal(door.open, 0);
 });
@@ -76,10 +76,10 @@ test("Skitter proximity cannot reverse a manual close", () => {
     for(let i=0;i<20;i++) approach();
     assert.equal(door.open,1);
     door.setMode("Manual");
-    door.toggleManual();
+    door.press();
     doors.step(away,0,0,2);
     assert.equal(door.open,1);
-    door.toggleManual();
+    door.press();
     for(let i=0;i<60;i++) approach();
     assert.equal(door.open,0,door.name);
   }
@@ -90,10 +90,10 @@ test("a closing cockpit door immediately prevents a Skitter strike from either s
   const door = doors.leaves.find(d=>d.name==="Cockpit");
   const a = {x:0,z:-7.31}, b = {x:0,z:-7.77};
   door.setMode("Manual");
-  door.toggleManual();
+  door.press();
   doors.step({deck:1,x:0,z:0},0,0,1);
   assert.ok(!doors.blocksSkitter(a,b,.12));
-  door.toggleManual();
+  door.press();
   assert.ok(doors.blocksSkitter(a,b,.12));
   doors.lockdown();
   assert.ok(doors.blocksSkitter(b,a,.12));
@@ -103,7 +103,7 @@ test("lockdown clears open commands and proximity holds, then closes as threshol
   const doors=new CabDoors(structure);
   const [occupied,manual,automatic]=doors.leaves;
   manual.setMode("Manual");
-  manual.toggleManual();
+  manual.press();
   automatic.hold=.32;
   occupied.open=manual.open=automatic.open=1;
   doors.lockdown();
@@ -114,7 +114,50 @@ test("lockdown clears open commands and proximity holds, then closes as threshol
   assert.equal(automatic.open,0);
   doors.step({x:0,z:0,deck:1},0,0,1);
   assert.ok(doors.leaves.every(d=>d.open===0));
-  manual.toggleManual();
+  manual.press();
   doors.step({x:0,z:0,deck:1},0,0,1);
   assert.equal(manual.open,1);
+});
+
+test("a press always opens a shut door", () => {
+  const doors = new CabDoors(structure), away = {deck:1,x:0,z:0};
+  for (const door of doors.leaves) {
+    // Automatic: open long enough to walk through, then shut.
+    door.press();
+    doors.step(away,0,0,1);
+    assert.equal(door.open,1,door.name);
+    doors.step(away,0,0,2.5);
+    doors.step(away,0,0,1);
+    assert.equal(door.open,0,door.name);
+    // Locked by the crew: the same, without lifting the lock.
+    Object.assign(door,{mode:"Manual",secured:"Auto"});
+    door.press();
+    doors.step(away,0,0,1);
+    assert.equal(door.open,1);
+    assert.ok(doors.blocksSkitter({x:door.x-.5,z:door.z-.5},{x:door.x+.5,z:door.z+.5},.1,door.deck));
+    doors.step(away,0,0,2.5);
+    doors.step(away,0,0,1);
+    assert.equal(door.open,0);
+    assert.equal(door.secured,"Auto");
+  }
+  // Off: open until pressed again.
+  doors.setAuto(false);
+  assert.ok(doors.leaves.every(d=>d.mode==="Manual" && !d.secured && !d.manualOpen));
+  doors.leaves[0].press();
+  doors.step(away,0,0,60);
+  assert.equal(doors.leaves[0].open,1);
+  doors.leaves[0].press();
+  doors.step(away,0,0,1);
+  assert.equal(doors.leaves[0].open,0);
+});
+
+test("the door the player faces wins over a nearer one beside them", () => {
+  const doors = new CabDoors(structure), p = {deck:0,x:0,z:-8.3};
+  assert.equal(doors.nearest(p).name,"Patio");
+  assert.equal(doors.nearest(p,{x:0,z:1}).name,"Cockpit");
+  assert.equal(doors.nearest(p,{x:1,z:0}).name,"Patio");
+  for (const x of [-.3,0,.2]) for (const z of [-8.5,-8.2,-7.9]) {
+    assert.equal(doors.nearest({deck:0,x,z},{x:.2,z:1}).name,"Cockpit",x+","+z);
+    assert.equal(doors.nearest({deck:0,x,z},{x:1,z:.2}).name,"Patio",x+","+z);
+  }
 });

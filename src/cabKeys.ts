@@ -42,7 +42,7 @@ export function keyBank(root: T.Group, refused: (reason: string) => void = () =>
       interlocks.some(({pair,waiting}) => pair.includes(key) && waiting());
     return indicatorColor(on,available && !dark);
   }
-  function panelControl(x:number, z:number, title:string, action:Key & {station:Console}, kind:"rocker"|"stop"|(()=>string)="rocker") {
+  function panelControl(x:number, z:number, title:string, action:Key & {station:Console}, kind:"rocker"|"stop"|"go"|(()=>string)="rocker") {
     const base=cabItems[action.station];
     const beam=typeof kind==="function" ? kind : undefined;
     let until=0, balked=0;
@@ -117,8 +117,8 @@ export function keyBank(root: T.Group, refused: (reason: string) => void = () =>
         grip.position.x=mode==="Off" ? -.066 : mode==="Auto" || mode==="White" ? 0 : .066;
         grip.material.emissive.setHex(mode==="Red"?0xff1504:mode==="White"?0xffca83:0);
       };
-    } else if (kind==="stop" || rotary) {
-      const stop=kind==="stop";
+    } else if (kind==="stop" || kind==="go" || rotary) {
+      const stop=!rotary;
       function disc(radius:number,height:number,y:number,color:number) {
         const mesh=new T.Mesh(new T.CylinderGeometry(radius,radius,height,32),
           new T.MeshStandardMaterial({color}));
@@ -128,7 +128,7 @@ export function keyBank(root: T.Group, refused: (reason: string) => void = () =>
         return mesh;
       }
       disc(.049,.015,.025,stop ? 0xffc129 : 0xb18b52);
-      const cap=disc(.043,stop ? .029 : .05,stop ? .045 : .056,stop ? 0xe32618 : 0x243945);
+      const cap=disc(.043,stop ? .029 : .05,stop ? .045 : .056,kind==="go" ? 0x1f9a63 : stop ? 0xe32618 : 0x243945);
       if (rotary) {
         const stripe=part(.008,.003,.036,0xffda86,.026,-.02,cap);
         stripe.material.emissive.setHex(0x99702c);
@@ -140,7 +140,11 @@ export function keyBank(root: T.Group, refused: (reason: string) => void = () =>
           const value=rotary.readout?.();
           if (display && value && value!==last) display(last=value,"#78ffbe");
         };
-      } else sync=()=>{cap.position.y=performance.now()<until ? .033 : .045;};
+      } else sync=()=>{
+        cap.position.y=performance.now()<until ? .033 : .045;
+        // A button that selects a mode glows while that mode is on.
+        cap.material.emissive.setHex(!key.active?.() ? 0 : kind==="go" ? 0x35d98c : 0xb01408);
+      };
     } else {
       part(.121,.012,.086,0x090f14,.022,.017);
       const rocker=part(.105,.026,.074,0x50626a,.04,.017);

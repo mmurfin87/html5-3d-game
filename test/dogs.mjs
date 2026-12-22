@@ -138,7 +138,7 @@ test("A closed greenhouse exit holds a call until manual opening", () => {
   advance(p, 3, roof);
   assert.equal(door.open, 0);
   assert.deepEqual(p.dogs.map(d=>d.deck),[0,0,0,1,2]);
-  door.toggleManual();
+  door.press();
   meet(p, roof);
 });
 test("Automatic doors open for dogs and a closed Manual door diverts the pack", () => {

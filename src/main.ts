@@ -19,7 +19,7 @@ import { breath, windowIce } from "./cold.ts";
 import { switchboard } from "./switchboard.ts";
 import {Obstacles} from "./obstacles.ts";
 import {highwayTileLength} from "./exterior.ts";
-import { modes } from "./doors.ts";
+import { doorTitle, faces } from "./doors.ts";
 import {requestDestination,restoreDestination,laneCenter,driveStep,routeSpeed,clearRoute,roadFrame,roadMotion} from "./route.ts";
 import { Struggle } from "./struggle.ts";
 import { grabView } from "./grabView.ts";
@@ -677,11 +677,12 @@ const status = document.querySelector("#deck")!,
   speed = document.querySelector("#speed")!;
 const localLock = el("localLock");
 function nearbyDoor() {
-  if (!overview && !guns.active && !cabUI.seated && !walker.route) return walker.doors.nearest(walker.doorPosition);
+  if (!overview && !guns.active && !cabUI.seated && !walker.route) return walker.doors.nearest(walker.doorPosition,cabUI.facing);
 }
-function cycleDoor() {
-  const door = nearbyDoor();
-  if (door) door.setMode(modes[(modes.indexOf(door.mode) + 1) % modes.length]);
+// The door in front of the player, when it needs a hand to open or close it.
+function facedDoor() {
+  const door = cabUI.focusedDoor ?? nearbyDoor();
+  if (door?.mode === "Manual" && (door === cabUI.focusedDoor || faces(walker.doorPosition,cabUI.facing,door))) return door;
 }
 addEventListener("keydown", (e) => {
   if (e.code==="Escape" && !lab.stopStrike.hidden && !document.querySelector("dialog[open]")) {
@@ -715,10 +716,11 @@ addEventListener("keydown", (e) => {
   if (!e.repeat && !e.metaKey && !e.ctrlKey) {
     if (!document.querySelector("dialog[open]") && (crew.key(e.code) || dogs.key(e.code))) {e.preventDefault();return}
     if (e.code==="Escape" && reclining) {standUp();return;}
-    if (e.code === "KeyO") nearbyDoor()?.toggleManual();
-    if (e.code === "KeyL") cycleDoor();
+    if (e.code === "KeyO") nearbyDoor()?.press();
     if (e.code === "KeyE") {
       if (startShoveling() || useLever() || cabUI.useFocusedControl()) return;
+      const door = facedDoor();
+      if (door) return door.press();
       if (inEngineering()) return openCabinet();
       const handled = !overview && guns.use();
       if (!handled) cabUI.use();
@@ -806,12 +808,13 @@ function updatePrompts(door: ReturnType<typeof nearbyDoor>) {
   const fixed = [el("mount"),el("station"),breakers];
   for (const button of leverWanders ? [...fixed,lever] : [lever,...fixed])
     if (!button.hidden) ready.push({label:withoutKey(button.textContent!).replace(/ · E$/,""),run:()=>button.click()});
-  if (door?.mode === "Manual")
-    ready.push({label:door.manualOpen ? "Close door" : "Open door",run:()=>door.toggleManual()});
+  // A closed door in the way comes first. One off to the side is still offered.
+  if (door?.mode === "Manual") {
+    const prompt = {label:(door.manualOpen ? "Close " : "Open ")+doorTitle(door,isVan(structure.plan))+" door",run:()=>door.press()};
+    ready.splice(ready[0]?.dig || door !== facedDoor() ? 1 : 0,0,prompt);
+  }
   let second = ready[1];
   if (!second && !bridgeView.hidden) second = {label:bridgeView.textContent!,run:()=>bridgeView.click()};
-  if (!second && door)
-    second = {label:door.name+" door · "+door.mode,run:()=>door.setMode(door.mode === "Auto" ? "Manual" : "Auto")};
   prompts = [ready[0],second];
   for (const [i,button] of [act,also].entries()) {
     const prompt = prompts[i];
@@ -1397,13 +1400,10 @@ function render() {
     walker.snowBlocked || bank ? "Snow blocks path" :
     location + (overview ? "" : " · " + formatTemp(degrees, 0)) + (pace<1 ? " · "+Math.floor(depth*100)+" cm snow" : ""));
   const nearby = cabUI.focusedDoor ?? nearbyDoor();
-  localLock.hidden = !nearby;
+  localLock.hidden = nearby?.mode !== "Manual";
   if (nearby) {
-    const action = nearby.manualOpen ? "Close" : "Open";
-    const hint = cabUI.onDeadbolt ? (arsenal.armed ? " · E Turn" : " · E Turn or drag")
-      : cabUI.focusedDoor ? (nearby.mode === "Manual" ? " · E "+action : " · Turn knob to MAN")
-      : " · L Mode"+(nearby.mode === "Manual" ? " · O "+action : "");
-    setText(localLock,(compact && nearby.name === "Patio" ? "Starboard" : nearby.name)+" · "+nearby.mode+hint);
+    setText(localLock,doorTitle(nearby,isVan(structure.plan))+" door · "+(nearby === facedDoor() ? "E " : "O ")+
+      (nearby.manualOpen ? "Close" : "Open"));
   }
   if (touchLayout()) updatePrompts(nearby);
   controls.classList.toggle("looking",eyes);
@@ -1551,11 +1551,8 @@ const management=menu(new LocalStore(),walker,
     walker.stamina=save.stamina;
     walker.exhausted=save.exhausted;
     walker.recoveryDelay=save.recoveryDelay;
-    for (const door of walker.doors.leaves) {
-      const manual = save.manualDoors.find(d => d.name === door.name);
-      door.setMode(manual ? "Manual" : "Auto");
-      door.manualOpen = manual?.open ?? false;
-    }
+    walker.doors.setAuto(save.autoDoors);
+    for (const door of walker.doors.leaves) door.manualOpen = save.openDoors.includes(door.name);
     walker.resetInput();
     side=sideTarget=walker.side;
     firstPerson = false;

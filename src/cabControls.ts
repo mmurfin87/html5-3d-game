@@ -3,7 +3,8 @@ import {sensors,sensorY} from "./instrumentPanel.ts";
 import { formatTemp, roadSpeed } from "./units.ts";
 import { vanPanel } from "./vanPanel.ts";
 import { survivorPower } from "./instruments.ts";
-import { doorHardware } from "./doorHardware.ts";
+import { doorTargets } from "./doorTargets.ts";
+import { doorReach } from "./doors.ts";
 import { knobGesture } from "./knob.ts";
 import { tapSlop } from "./touch.ts";
 import { speedAngle, keyBank, type Rotary } from "./cabKeys.ts";
@@ -343,7 +344,6 @@ export function cabControls(
   let lookedAround = false;
   let pan: { id: number; x: number; y: number; moving?: boolean } | undefined;
   function endPan() {
-    boltDrag=undefined;
     panelDrag=undefined;
     if (pan && canvas.hasPointerCapture(pan.id))
       canvas.releasePointerCapture(pan.id);
@@ -392,26 +392,31 @@ export function cabControls(
     noticeTimer = setTimeout(() => { notice.hidden = true; },2600);
   }
   const bank = keyBank(root,explain);
-  const hardware = doorHardware(walker.doors,walls.leaves);
-  let doorFocus: ReturnType<typeof hardware.target>;
-  let boltDrag: {
-    id:number;
-    target:NonNullable<ReturnType<typeof hardware.target>>;
-    twist:ReturnType<typeof hardware.twist>;
-  } | undefined;
+  const doorways = doorTargets(walker.doors,walls.leaves);
+  let doorFocus: ReturnType<typeof doorways.target>;
   function inReach(door: typeof walker.doors.leaves[number]) {
     const p = walker.doorPosition;
-    return !seated && door.deck === p.deck && Math.hypot(door.x-p.x,door.z-p.z)<1.1;
+    return !seated && door.deck === p.deck && Math.hypot(door.x-p.x,door.z-p.z)<doorReach;
   }
   cockpit.survivor.status=()=>{
     const doors=walker.doors.physical;
-    return {camper:isVan(walker.structure.plan),total:doors.length, manual:doors.filter(d=>d.mode==="Manual").length,
+    return {camper:isVan(walker.structure.plan),total:doors.length, locked:walker.doors.locked,
       open:doors.filter(d=>d.open>0).length};
   };
   bank.panelControl(-.34,.179,"SOLAR",{station:"solar", label:() => "Solar panels",
     powered:() => j.motorOnline && j.charge>0, active:() => j.requested, press:() => j.command("solar")});
+  bank.panelControl(-.05,.179,"AUTO DOORS",{station:"solar",
+    label:() => "Auto doors · Open as you approach", active:() => !walker.doors.locked,
+    press:() => {
+      walker.doors.setAuto(true);
+      explain("Doors open as you approach");
+    }},"go");
   bank.panelControl(.24,.179,"LOCKDOWN",{station:"solar", label:() => "Lockdown · Close all doors",
-    press:() => walker.doors.lockdown()},"stop");
+    active:() => walker.doors.locked,
+    press:() => {
+      walker.doors.lockdown();
+      explain("All doors closing · Press a door to open it");
+    }},"stop");
   let panelFocus: ReturnType<typeof reachableKey>;
   bank.panelControl(-.34,.208,"LIGHTS",{station:"dash", label:() => "Headlights · "+view.headlights,
     press:cycleHeadlights},()=>view.headlights);
@@ -560,13 +565,17 @@ export function cabControls(
     if (!canOperate()) return;
     const hit = pick(e);
     if (!hit) return;
-    const door = hardware.target(hit,inReach);
-    if (door) {
-      const leaf = door.item.door;
+    const leaf = doorways.target(hit)?.door;
+    if (leaf) {
+      if (!inReach(leaf)) {
+        // An automatic door opens on the way there. Others need the hint.
+        if (seated || leaf.mode === "Auto") return;
+        return {distance:Infinity, handled:true, station:true, run:() => explain("Move closer to the door")};
+      }
       // An open or automatic doorway must not take a tap meant for a pet beyond it.
-      const idle = !door.bolt && (leaf.mode === "Auto" || leaf.open > 0);
+      const idle = leaf.mode === "Auto" || leaf.open > 0;
       return {distance:idle ? Infinity : hit.distance, handled:true,
-        run:() => { if (inReach(leaf)) hardware.press(door); }};
+        run:() => { if (inReach(leaf)) leaf.press(); }};
     }
     const key = reachableKey(hit.object);
     if (key) return {distance:hit.distance, handled:true,
@@ -600,7 +609,7 @@ export function cabControls(
     if (e.pointerType === "mouse") mousePress = press;
     if (press) presses.set(e.pointerId,press);
     else presses.delete(e.pointerId);
-    if (panelDrag || boltDrag) return;
+    if (panelDrag) return;
     lookedAround = false;
     const hit = handsFree() && (seated || current("nav") || current("radio") || current("solar") || walker.doors.nearest(walker.doorPosition)) ? pick(e) : undefined;
     const key=hit && reachableKey(hit.object);
@@ -612,13 +621,6 @@ export function cabControls(
         rotary.angle(),rotary.min,rotary.max);
       panelDrag={rotary,id:e.pointerId,gesture,hit};
       if (document.pointerLockElement!==canvas) canvas.setPointerCapture(e.pointerId);
-      return;
-    }
-    const target = hardware.target(hit,inReach);
-    if (target?.bolt && !overview() && !walker.route) {
-      const twist=hardware.twist(target,camera,canvas,e,walkingLook() && mouseAim());
-      boltDrag = {id:e.pointerId,target,twist};
-      if (document.pointerLockElement !== canvas) canvas.setPointerCapture(e.pointerId);
       return;
     }
     if (document.pointerLockElement === canvas) return;
@@ -668,13 +670,6 @@ export function cabControls(
       }
       return;
     }
-    if (boltDrag?.id === e.pointerId) {
-      if (boltDrag.twist.move(e)) {
-        lookedAround=true;
-        if (press) press.moved=true;
-      }
-      return;
-    }
     if (pan?.id === e.pointerId) {
       if (!seated && !walkingLook()) return endPan();
       if (!pan.moving && (press ? !press.moved : Math.hypot(e.clientX-pan.x, e.clientY-pan.y) < 5)) return;
@@ -699,13 +694,6 @@ export function cabControls(
   ] as const)
     canvas.addEventListener(event, (e) => {
       if (panelDrag?.id===e.pointerId) panelDrag=undefined;
-      if (boltDrag?.id === e.pointerId) {
-        if (event==="pointerup" && boltDrag.twist.moved && handsFree() && !overview() && !walker.route &&
-            inReach(boltDrag.target.item.door) && !document.querySelector("dialog[open]")) {
-          boltDrag.twist.commit();
-        }
-        boltDrag=undefined;
-      }
       if (e.pointerId === drag) release();
       if (e.pointerId === pan?.id) endPan();
       const press = presses.get(e.pointerId);
@@ -901,9 +889,8 @@ export function cabControls(
       facing.z = -1;
       syncCruise();
     },
-    get twisting(){return !!boltDrag || !!panelDrag;},
-    get onDeadbolt(){return doorFocus?.bolt;},
-    get focusedDoor(){return doorFocus?.item.door;},
+    get twisting(){return !!panelDrag;},
+    get focusedDoor(){return doorFocus?.door;},
     useFocusedControl() {
       if (panelDrag) return true;
       if (panelFocus && (seated || current(panelFocus.station)) && canInteract() && !overview() &&
@@ -911,10 +898,9 @@ export function cabControls(
         panelFocus.press();
         return true;
       }
-      if (boltDrag) return true;
-      if (!doorFocus || !inReach(doorFocus.item.door) || !canInteract() || overview() ||
+      if (!doorFocus || !inReach(doorFocus.door) || !canInteract() || overview() ||
           walker.route || document.querySelector("dialog[open]")) return false;
-      hardware.press(doorFocus);
+      doorFocus.door.press();
       return true;
     },
     get channel(){return channel;},
@@ -927,7 +913,7 @@ export function cabControls(
       // Switches and their labels are subpixel details in the distant truck view.
       // Restore them before picking, including the first frame back in the cab.
       for(const group of bank.fineControls) group.visible=!wide;
-      hardware.place(walker.doorPosition,seated || walkingLook(),overview(),inReach,boltDrag?.twist.moved ? boltDrag.target : undefined);
+      doorways.place(seated || walkingLook(),overview(),inReach);
       const near = seated || walker.doors.nearest(walker.doorPosition) || current();
       const ready = near && !overview() && !walker.route && canInteract() && !document.querySelector("dialog[open]");
       const weapon = armed();
@@ -937,8 +923,9 @@ export function cabControls(
       // Overhead aiming uses the cursor. E operates the outlined object.
       const hit = ready && panelDrag ? panelDrag.hit : ready && !pan && drag === undefined && (aiming || cursor)
         ? pick(aiming ? undefined : cursor) : undefined;
-      doorFocus = boltDrag?.target ?? hardware.target(hit,inReach);
-      hardware.focus(doorFocus);
+      doorFocus = doorways.target(hit);
+      if (doorFocus && !inReach(doorFocus.door)) doorFocus = undefined;
+      doorways.focus(doorFocus);
       const key = hit && reachableKey(hit.object);
       bank.update(key ? hit?.object : undefined);
       const receiver = !key && hit && receiverButton(hit);

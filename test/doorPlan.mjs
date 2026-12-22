@@ -25,7 +25,7 @@ test("schematic reports physical travel independently of commanded mode", () => 
   const door = system.leaves[0];
   const step = dt => system.step({x:0,z:0,deck:1},0,0,dt);
   door.setMode("Manual");
-  door.toggleManual();
+  door.press();
   assert.equal(positionText(door),"Closed");
   step(.1);
   assert.equal(positionText(door),"Opening");

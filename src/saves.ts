@@ -88,8 +88,10 @@ export function capture(
     ...(crew ? { crew } : {}),
     player: { ...w.p },
     route: w.route ? structuredClone(w.route) : null,
-    manualDoors: w.doors.leaves.filter(d => d.mode === "Manual" && d.secured !== "Auto")
-      .map(d => ({name: d.name, open: d.secured === "Open" || d.manualOpen})),
+    autoDoors: w.doors.auto,
+    // Doors standing open while automatic opening is off.
+    openDoors: w.doors.auto ? [] : w.doors.leaves
+      .filter(d => d.secured === "Open" || (!d.secured && d.manualOpen)).map(d => d.name as string),
     stamina: w.stamina,
     exhausted: w.exhausted,
     recoveryDelay: w.recoveryDelay,
@@ -265,7 +267,7 @@ function reverseExpress(save: Save) {
 }
 
 export function decode(raw: string): Save {
-  const s: Save & {locks?:string[]; windows?:unknown} = JSON.parse(raw);
+  const s: Save & {locks?:string[]; windows?:unknown; manualDoors?:{name:string; open:boolean}[]} = JSON.parse(raw);
   check(s?.version === 1 && within(s.savedAt, 0, 8.64e15));
   if(s.flock!==undefined) check(validFlock(s.flock));
   if(s.dogs!==undefined) check(validPack(s.dogs));
@@ -277,11 +279,19 @@ export function decode(raw: string): Save {
   check(Array.isArray(locks) && locks.every(name => entrances.some(d => d.name === name)));
   // Older saves recorded the two opening cab panes.
   delete s.windows;
-  if (!Object.hasOwn(s, "manualDoors")) s.manualDoors = [];
-  check(Array.isArray(s.manualDoors) && s.manualDoors.every(d =>
+  // Doors once had a mode each. Closed locks and Manual doors both count, and
+  // automatic opening stays off only for a journey saved in lockdown.
+  const manual = s.manualDoors ?? [];
+  check(Array.isArray(manual) && manual.every(d =>
     typeof d?.open === "boolean" && entrances.some(e => e.name === d.name) && !locks.includes(d.name)));
-  // Legacy locks are closed Manual doors.
-  for (const name of new Set(locks)) s.manualDoors.push({name,open:false});
+  if (!Object.hasOwn(s, "autoDoors")) {
+    const held = new Set([...locks, ...manual.map(d => d.name)]);
+    s.autoDoors = !["Port", "Patio", "Cockpit"].every(name => held.has(name));
+    s.openDoors = s.autoDoors ? [] : manual.filter(d => d.open).map(d => d.name);
+  }
+  delete s.manualDoors;
+  check(typeof s.autoDoors === "boolean" && Array.isArray(s.openDoors) &&
+    s.openDoors.every(name => entrances.some(e => e.name === name)));
   delete s.locks;
   // Older saves lifted the steps automatically while driving.
   if (j && typeof j === "object" && !Object.hasOwn(j, "stepsRequestedUp")) {
