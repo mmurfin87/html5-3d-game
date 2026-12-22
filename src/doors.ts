@@ -1,4 +1,4 @@
-import { isVan, Structure, type Position } from "./ship.ts";
+import { isVan, type Structure, type Position } from "./ship.ts";
 
 // Axis is the direction of travel. Each leaf slides one cell toward the
 // other axis, into the adjoining wall.
@@ -21,7 +21,7 @@ type Mode = typeof modes[number];
 
 export class CabDoors {
   readonly structure: Structure;
-  constructor(structure = new Structure()) { this.structure = structure; }
+  constructor(structure: Structure) { this.structure = structure; }
   get physical() {
     return isVan(this.structure.plan) ? this.cabLeaves : this.leaves;
   }

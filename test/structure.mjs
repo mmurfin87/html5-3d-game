@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Structure, Walker, camperVan, interiorStairs, isVan, fitsFloor, levelCount } from "../src/ship.ts";
+import { Structure, Walker, camperVan, interiorStairs, isVan, fitsFloor, levelCount, homeship } from "../src/ship.ts";
 import { Journey } from "../src/power.ts";
 import { Pack } from "../src/dogs.ts";
 import { navigation } from "../src/zombieNavigation.ts";
 
 test("a homeship and a camper van exist at the same time", () => {
-  const home = new Structure(), van = new Structure(camperVan());
+  const home = new Structure(homeship()), van = new Structure(camperVan());
   const upstairs = new Walker({deck: 1, x: 0, z: 0}, home), driver = new Walker({deck: 0, x: 0, z: -7}, van);
   assert.deepEqual([levelCount(home.plan), levelCount(van.plan)], [3, 1]);
   assert.ok(fitsFloor(upstairs.p, home.plan));
@@ -30,7 +30,7 @@ test("a homeship and a camper van exist at the same time", () => {
 });
 
 test("editing one vehicle leaves the other alone and reroutes its own enemies", () => {
-  const first = new Structure(), second = new Structure();
+  const first = new Structure(homeship()), second = new Structure(homeship());
   const from = {deck: 0, x: 0, z: 0}, target = {deck: 0, x: 0, z: -5};
   const routes = [first, second].map(s => navigation(s).deckRoute);
   const before = routes.map(route => route(from, target));

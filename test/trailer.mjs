@@ -1,13 +1,13 @@
 import {Obstacles} from "../src/obstacles.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {Walker,semiLayout,Structure} from "../src/ship.ts";
+import {Walker,semiLayout,Structure, homeship} from "../src/ship.ts";
 import {rear,articulate,pin,cargoHeight,cargoFloor} from "../src/trailer.ts";
 import {Journey} from "../src/power.ts";
 import {capture,decode} from "../src/saves.ts";
 import {Weather} from "../src/weather.ts";
 
-const structure = new Structure();
+const structure = new Structure(homeship());
 
 test("a turning tractor swings the trailer and straight travel settles it",()=>{
   const pose=(x,z,heading)=>({p:{x,z},heading});

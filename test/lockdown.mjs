@@ -6,10 +6,13 @@ import { Crew } from "../src/crew.ts";
 import { lockdownJobs } from "../src/crewJobs.ts";
 import { horde } from "../src/horde.ts";
 import { CabDoors } from "../src/doors.ts";
+import { Structure, homeship } from "../src/ship.ts";
+
+const structure = new Structure(homeship());
 
 const away = { x: 0, z: -13, deck: -2 };
 function fixture() {
-  const pack = new Pack(), crew = new Crew(pack), h = horde(new T.Scene(), []), jobs = lockdownJobs(crew);
+  const pack = new Pack(new CabDoors(structure)), crew = new Crew(pack), h = horde(new T.Scene(), structure, []), jobs = lockdownJobs(crew);
   const { doors } = pack;
   let still = true;
   function spawn(n, x, z) {
@@ -125,7 +128,7 @@ test("Skitters locked out give up on the hull, and back off, which ends the sieg
 });
 
 test("Touching a door by hand always clears the crew's claim", () => {
-  const doors = new CabDoors(), d = doors.leaves[0];
+  const doors = new CabDoors(structure), d = doors.leaves[0];
   d.mode = "Manual";
   d.secured = "Auto";
   doors.lockdown();

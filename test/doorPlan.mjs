@@ -2,9 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CabDoors } from "../src/doors.ts";
 import { placement, positionText } from "../src/doorPlan.ts";
+import { Structure, homeship } from "../src/ship.ts";
+
+const structure = new Structure(homeship());
 
 test("deck callouts stay on paper and clear of other labels", () => {
-  const {leaves} = new CabDoors();
+  const {leaves} = new CabDoors(structure);
   for (const door of leaves) {
     const {x,y,left,top} = placement(door);
     assert.ok(x > 0 && x < 600 && y > 0 && y < 540);
@@ -18,7 +21,7 @@ test("deck callouts stay on paper and clear of other labels", () => {
 });
 
 test("schematic reports physical travel independently of commanded mode", () => {
-  const system = new CabDoors();
+  const system = new CabDoors(structure);
   const door = system.leaves[0];
   const step = dt => system.step({x:0,z:0,deck:1},0,0,dt);
   door.setMode("Manual");

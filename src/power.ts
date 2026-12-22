@@ -1,4 +1,4 @@
-import {isVan, Structure} from "./ship.ts";
+import {isVan, type Structure} from "./ship.ts";
 import { condition, thermostats } from "./hvac.ts";
 import { temperatures, zeros } from "./thermal.ts";
 import { mainRating, motorDemand, motorRating, newTrips, strikeCircuit, type Priority } from "./protection.ts";
@@ -11,7 +11,7 @@ import type { Walker } from "./ship.ts";
 export class Journey {
   // Private, so copying a journey into a save leaves the layout out.
   #structure: Structure;
-  constructor(structure = new Structure()) { this.#structure = structure; }
+  constructor(structure: Structure) { this.#structure = structure; }
   rooms = temperatures();
   frost = zeros();
   controls = thermostats();

@@ -4,9 +4,9 @@ import { Journey } from "../src/power.ts";
 import { condition, thermostats } from "../src/hvac.ts";
 import { temperatures, zeros, advanceRooms, envelope } from "../src/thermal.ts";
 import { CabDoors } from "../src/doors.ts";
-import { Structure } from "../src/ship.ts";
+import { Structure, homeship } from "../src/ship.ts";
 
-const structure = new Structure();
+const structure = new Structure(homeship());
 
 test("shared compressor and resistance bank respect closed vents and total ratings",()=>{
   const controls=thermostats();
@@ -36,14 +36,14 @@ test("one-way modes, automatic cooling and deadband",()=>{
 });
 
 test("cold-start heat is metered and lost on isolation, trip or reserve",()=>{
-  const j=new Journey();
+  const j=new Journey(structure);
   j.rooms.Cab=0;
   j.hour=0;
   const energy=j.storedKWh;
   const output=j.step(1,Infinity,-5);
   assert.ok(j.bus.delivered.hvac>0);
   assert.ok(Math.abs(energy-j.storedKWh-j.bus.load/10)<1e-8);
-  advanceRooms(j.rooms,j.frost,envelope(structure.plan),new CabDoors(),1,-5,0,0,0,output);
+  advanceRooms(j.rooms,j.frost,envelope(structure.plan),new CabDoors(structure),1,-5,0,0,0,output);
   assert.ok(j.rooms.Cab>0);
   j.toggleBreaker("hvac");
   assert.equal(j.step(1).Cab,0);
@@ -56,7 +56,7 @@ test("cold-start heat is metered and lost on isolation, trip or reserve",()=>{
 });
 
 test("hard acceleration pauses HVAC and cruising restores it",()=>{
-  const j=new Journey();
+  const j=new Journey(structure);
   j.rooms=zeros();
   j.toggleSteps();
   j.step(1);

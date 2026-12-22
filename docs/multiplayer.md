@@ -18,6 +18,8 @@ This page maps where the code assumes one player or one vehicle, then lists the 
 
 | Where | Assumption | Consequence |
 |---|---|---|
+| `isVan()`, `isSemi()` | Systems ask what type of vehicle they are in: `ship`, `doors`, `power`, `dogRoutes`, `layout`, `cabControls`, `menu`, `main` and the views. For example, the side cameras are off because the vehicle is a van, not because it has none. | Every new type means editing all of them. |
+| `factoryBody()` | Separates the standard homeship from one built from scratch, which has no factory body or guns. | Those are two definitions, not a special case. |
 | `power.ts` · `Journey` | Mixes vehicle state with the world clock (`hour`, `day`, sunrise). | Two vehicles would keep two clocks. |
 | `weather.ts` · `Weather` | Mixes the sky with one vehicle's snow, wing load and lightning strikes. `local` is a single sample. | Snow must belong to each vehicle, while the storm is shared. |
 | `weather.ts` · `sample`, `evolve`, `strikeAt` | Position is distance along the current road, not a map position. | Vehicles on different roads cannot be placed under the same storm. |
@@ -25,9 +27,9 @@ This page maps where the code assumes one player or one vehicle, then lists the 
 | `main.ts` · `roadMotion`, `cabTravel`; `horde`, `birds`, `strikeDust` | Everything outdoors is shifted past a stationary vehicle each tick. | Two moving vehicles need contradictory shifts. |
 | `groundTracks.ts` | One snow window, 144 × 224 cells, scrolling with one vehicle. | Tracks and shoveled snow need world keys. |
 | `route.ts` · `roads`, `grades`, `nearby`, `installed`, `loadedCenter`, `planRoute` | One loaded map window per process. | On streamed maps, `driveStep` holds any vehicle more than 2.5 tiles from the single center. |
-| `obstacles.ts` · `configure` | Obstacles store the dimensions of the vehicle being tested. | Pass the vehicle shape to each query instead. |
+| `obstacles.ts` · `configure` | Obstacles store the dimensions of the vehicle being tested, chosen by type. | Pass the vehicle's own dimensions to each query instead. |
 | `region.ts`, `elevationTiles.ts` | The map comes from the page URL. Streamed maps use relative `fetch` paths. | Node always gets `highway`. The server needs explicit configuration and a file loader. |
-| `snow.ts`, `walkSnow.ts`, `walls.ts`, `doors.ts`, `mounts.ts` | Surfaces, walls, doors and gun positions are fixed homeship tables. | Fine for several homeships. New vehicle types need their own tables. |
+| `snow.ts`, `walkSnow.ts`, `walls.ts`, `doors.ts`, `mounts.ts`, `exterior.ts`, `skitter.ts`, the front and rear stairs in `ship.ts` | Surfaces, walls, doors, guns, wheels, outside stairs and the path skitters climb are fixed homeship tables. | Fine for several homeships. New vehicle types need their own, in the vehicle definition. |
 
 ## One-player assumptions
 
@@ -66,8 +68,24 @@ The highway and Beatty's main road repeat, so a road distance and a map position
 
 - **World:** ID, map, clock, weather, vehicles, players, outdoor creatures, pause setting.
 - **Vehicle:** ID, world pose, layout, `Journey` without the clock, doors, snow, rooms, guns, seats, crew and animals.
+- **Vehicle definition:** what a type of vehicle is, described below. Every vehicle refers to one.
 - **Player:** ID, name, `Walker`, weapons, struggle, and a location that is either a vehicle ID with local coordinates or a world position.
 - **Command:** player ID, action, target and values. Browser controls and network messages both produce these.
+
+### Vehicle definitions
+
+A definition is plain data that the server can load without a browser:
+
+- dimensions, wheels and how it drives, including any trailer
+- decks and which cells can be built on
+- doors, outer walls, outside stairs, snow surfaces and the skitters' climbing path
+- stations, gun mounts, cameras and power devices
+
+There are four to start: the standard homeship, the homeship built from scratch, the camper van and the semi. `Structure` finds its definition from `layout.vehicle` and `layout.levels`, so saves keep their format. Systems then ask what the vehicle has instead of which type it is. The browser matches each definition to a 3D model separately. A custom vehicle is a new definition plus its model.
+
+Interior tiles, stairs, collision, animal and zombie routes, pens and beds already come from the layout.
+
+Do not add new `isVan()`, `isSemi()` or `factoryBody()` checks. Each change below removes the ones it touches.
 
 ## Changes in order
 
@@ -77,36 +95,37 @@ Each change keeps single-player behavior and passes `npm test` and `npm run buil
 
 ### A. Vehicles own their state
 
-1. **Done.** `Structure` in `ship.ts` holds one vehicle's layout and derived stairs. Geometry functions require a plan, and `Walker`, `CabDoors`, `Journey` and the horde each refer to their vehicle's `Structure`.
-2. Move doors from `Walker` to a new `Vehicle`. Separate sensing people from advancing the doors.
+1. **Done.** `Structure` in `ship.ts` holds one vehicle's layout and derived stairs. Geometry functions require a plan, and `Walker`, `CabDoors`, `Journey` and the horde each refer to their vehicle's `Structure`. There is no default vehicle: leaving it out is a type error.
+2. Move doors from `Walker` to a new `Vehicle`. Separate sensing people from advancing the doors. Introduce the four vehicle definitions and take door positions from them.
 3. Move the clock from `Journey` to `World`.
 4. Move snow from `Weather` to `Vehicle`.
-5. Pass vehicle dimensions into obstacle queries.
+5. Put dimensions and wheels in the definitions, and pass them into obstacle queries.
+6. Move the rest into the definitions: guns, cameras, power devices, stations, outer walls, outside stairs, snow surfaces, climbing path and driving. Then delete `isVan()`, `isSemi()` and `factoryBody()`.
 
 ### B. Players become a list
 
-6. Add player IDs. Replace `"Player"` in bonds and memories, with a save conversion.
-7. Send `Walker` directions in the vehicle's frame and leave camera handling in the browser.
-8. Give seats and guns an occupant ID. Give each player their own weapons and struggle.
-9. Accept lists of people in dogs, crew, birds and the horde.
+7. Add player IDs. Replace `"Player"` in bonds and memories, with a save conversion.
+8. Send `Walker` directions in the vehicle's frame and leave camera handling in the browser.
+9. Give seats and guns an occupant ID. Give each player their own weapons and struggle.
+10. Accept lists of people in dogs, crew, birds and the horde.
 
 ### C. One world step
 
-10. Turn panel actions into commands.
-11. Extract `World.step(dt, commands)` from `main.ts`. It returns events for sounds and notices. Make pausing and time speed world settings.
-12. Introduce save version 2 with world, vehicle and player records. Include a vehicle ID and world pose. Load version 1 saves.
+11. Turn panel actions into commands.
+12. Extract `World.step(dt, commands)` from `main.ts`. It returns events for sounds and notices. Make pausing and time speed world settings.
+13. Introduce save version 2 with world, vehicle and player records. Include a vehicle ID and world pose. Load version 1 saves.
 
-**Online milestone:** two friends aboard one moving homeship. Use the plain highway with enemies off, which avoids map streaming and outdoor creatures. Items 1–8 and 10–12 are required. Item 9 can wait for animals and crew.
+**Online milestone:** two friends aboard one moving homeship. Use the plain highway with enemies off, which avoids map streaming and outdoor creatures. Items 1–5, 7–9 and 11–13 are required. Item 10 can wait for animals and crew. Item 6 can wait until after the milestone, but must come before item 18.
 
 ### D. Leaving the vehicle
 
-13. Define world units and vehicle poses. Keep outdoor creatures, tracks and shots in world coordinates, and center only the drawing on the local player.
-14. Sample weather at a map position for each vehicle and walker.
-15. Make map data belong to a world. Load tiles around every active vehicle and player, and release them when nobody needs them.
-16. Add walking over terrain with scenery collision, plus boarding and leaving.
-17. Run a second vehicle, driven independently.
+14. Define world units and vehicle poses. Keep outdoor creatures, tracks and shots in world coordinates, and center only the drawing on the local player.
+15. Sample weather at a map position for each vehicle and walker.
+16. Make map data belong to a world. Load tiles around every active vehicle and player, and release them when nobody needs them.
+17. Add walking over terrain with scenery collision, plus boarding and leaving.
+18. Run a second vehicle, driven independently.
 
 ## Main risks
 
-- **Items 11 and 12 can change single-player subtly.** The baseline replay covers the simulation modules but not `main.ts`, so also compare the running game before and after.
-- **Item 13 changes the most behavior.** It follows the online milestone so that networking is proven first.
+- **Items 12 and 13 can change single-player subtly.** The baseline replay covers the simulation modules but not `main.ts`, so also compare the running game before and after.
+- **Item 14 changes the most behavior.** It follows the online milestone so that networking is proven first.

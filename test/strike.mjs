@@ -6,9 +6,9 @@ import {project} from "../src/weatherProjection.ts";
 import {Raycaster,Vector3,Scene,Group,Mesh,BoxGeometry} from "three";
 import {horde} from "../src/horde.ts";
 import {discharge} from "../src/severe.ts";
-import { Structure } from "../src/ship.ts";
+import { Structure, homeship } from "../src/ship.ts";
 
-const structure = new Structure();
+const structure = new Structure(homeship());
 
 const samples = [0,.9,0];
 const strike = discharge({x:54,y:180,radius:100,charge:1},1,180,0,()=>samples.shift());
@@ -19,7 +19,7 @@ const tick = group => group.step(1/60,0,true,undefined,undefined,undefined,undef
 test("ground blasts scatter a group, with lethal, severing and outer zones",t=>{
   t.mock.method(Math,"random",()=>.5);
   const scene = new Scene();
-  const group = horde(scene,[at(30),at(26.5),at(35),at(50)]);
+  const group = horde(scene, structure,[at(30),at(26.5),at(35),at(50)]);
   const [center,left,right,far] = group.voices;
   const event = strike;
   assert.equal(event.target,"Ground");
@@ -38,7 +38,7 @@ test("ground blasts scatter a group, with lethal, severing and outer zones",t=>{
 
 for (const skitter of [false,true]) test("rocks hit a "+(skitter?"skitter":"zombie")+" beyond the blast",t=>{
   t.mock.method(Math,"random",()=>.5);
-  const group = horde(new Scene(),[at(39,skitter)]);
+  const group = horde(new Scene(), structure,[at(39,skitter)]);
   group.voices[0].speed = 0;
   group.groundStrike(strike,100);
   assert.ok(!group.voices[0].flight);
@@ -47,7 +47,7 @@ for (const skitter of [false,true]) test("rocks hit a "+(skitter?"skitter":"zomb
 });
 
 test("lab clicks use the road position and reject sky and distant horizon",()=>{
-  const group = horde(new Scene(),[]);
+  const group = horde(new Scene(), structure,[]);
   const picker = new Raycaster(new Vector3(-12,10,24),new Vector3(0,-1,0));
   const target = group.strikeTarget(picker,new Group());
   assert.deepEqual(target,{x:-12,y:-4.4,z:24,name:"Ground"});
@@ -70,7 +70,7 @@ test("lab clicks use the road position and reject sky and distant horizon",()=>{
 for (const skitter of [false,true]) test("clicking a "+(skitter?"skitter":"zombie")+" blasts the surrounding group",t=>{
   t.mock.method(Math,"random",()=>.5);
   const scene = new Scene();
-  const group = horde(scene,[at(30,skitter),at(28),at(35),at(50)]);
+  const group = horde(scene, structure,[at(30,skitter),at(28),at(35),at(50)]);
   tick(group);
   const a = group.voices[0];
   const picker = new Raycaster(a.centers[0].clone().add(new Vector3(0,0,12)),new Vector3(0,0,-1));
@@ -90,7 +90,7 @@ for (const skitter of [false,true]) test("clicking a "+(skitter?"skitter":"zombi
 });
 
 test("a visible PTZ intercepts the strike above the ship and hidden decks are ignored",()=>{
-  const group=horde(new Scene(),[]);
+  const group=horde(new Scene(), structure,[]);
   const ship=new Group(),roof=new Group();
   ship.add(roof);
   roofCamera(roof, structure);

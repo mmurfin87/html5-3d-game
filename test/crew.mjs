@@ -10,10 +10,10 @@ import { horde } from "../src/horde.ts";
 import { mounts } from "../src/mounts.ts";
 import { Journey } from "../src/power.ts";
 import { newSnow } from "../src/snow.ts";
-import { Walker, camperVan, bareChassis, fitsFloor, Structure, tile } from "../src/ship.ts";
+import { Walker, camperVan, bareChassis, fitsFloor, Structure, tile, homeship } from "../src/ship.ts";
 import { CabDoors } from "../src/doors.ts";
 
-const structure = new Structure();
+const structure = new Structure(homeship());
 
 const away = { x: 0, z: -13, deck: -2 };
 function fixture({ hour = 14, jobs = () => [], ...world } = {}) {
@@ -173,7 +173,7 @@ test("Crew man guns against a real horde, and the player can relieve them", () =
   const oldRandom = Math.random;
   Math.random = () => 0.5;
   try {
-    const h = horde(new T.Scene(), [{ x: 15, z: 4, count: 8, heading: 0 }], undefined, undefined, structure);
+    const h = horde(new T.Scene(), structure, [{ x: 15, z: 4, count: 8, heading: 0 }]);
     const { guns, walker } = gunnery(h);
     const { crew, advance, who } = fixture({ hour: 12, jobs: () => jobs(), defense: h });
     const jobs = gunJobs(crew, guns);
@@ -231,7 +231,7 @@ test("Main power is worth waking the electrician", () => {
   assert.equal(journey.trips.main, "");
 });
 test("Brave crew fight a boarder while cautious crew get clear", () => {
-  const h = horde(new T.Scene(), [{ x: 0, z: 0, count: 1, heading: 0 }], undefined, undefined, structure);
+  const h = horde(new T.Scene(), structure, [{ x: 0, z: 0, count: 1, heading: 0 }]);
   const { crew, pack, advance, who } = fixture({ hour: 12, defense: h });
   pack.dogs.length = 0; // Leave this one to the crew.
   const a = h.voices[0];

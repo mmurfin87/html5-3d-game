@@ -1,6 +1,9 @@
 import {readFile} from "node:fs/promises";
 import {Scene,Vector3} from "three";
 import assert from "node:assert/strict";
+import { Structure, homeship } from "../src/ship.ts";
+
+const structure = new Structure(homeship());
 globalThis.location={search:"?route=i4west"};
 globalThis.fetch=async url=>{
   assert.ok(url.startsWith("./maps/i4west/"),url);
@@ -32,7 +35,7 @@ RoadWindow.prototype.move=async function(...args){
 };
 const land=await loadLandscape("i4west"),obstacles=new Obstacles(),scene=new Scene();
 obstacles.configure(true,0,true);
-const j=Object.assign(new Journey(),{autopilot:true,infinitePower:true,stepsRequestedUp:true,stairLift:1});
+const j=Object.assign(new Journey(structure),{autopilot:true,infinitePower:true,stepsRequestedUp:true,stairLift:1});
 const drive=beattyDrive(scene,obstacles,land);
 await drive.preload(j);
 const {goal}=r.rampDrive("transfer");

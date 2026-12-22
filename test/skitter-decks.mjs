@@ -6,15 +6,15 @@ import { Struggle, requiredPresses } from "../src/struggle.ts";
 import { climb, underside } from "../src/skitter.ts";
 import { navigation } from "../src/zombieNavigation.ts";
 import { CabDoors } from "../src/doors.ts";
-import { interiorStairs, links, Structure, tile } from "../src/ship.ts";
+import { interiorStairs, links, Structure, tile, homeship } from "../src/ship.ts";
 import { changeFlight, allLevels, validateLayout, addTurn } from "../src/layout.ts";
 import { elevation } from "../src/model.ts";
 import { nearestTarget } from "../src/autoAim.ts";
 
-const structure = new Structure();
+const structure = new Structure(homeship());
 
 function hunt(start={deck:0,x:0,z:0}) {
-  const enemies = horde(new Scene(),[{x:0,z:0,count:1,heading:0,skitter:true}], undefined, undefined, structure);
+  const enemies = horde(new Scene(), structure,[{x:0,z:0,count:1,heading:0,skitter:true}]);
   const a = enemies.voices[0];
   const doors = new CabDoors(structure);
   const nav = navigation(structure);

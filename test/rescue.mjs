@@ -6,10 +6,14 @@ import { Crew, validCrew } from "../src/crew.ts";
 import { horde } from "../src/horde.ts";
 import { Struggle } from "../src/struggle.ts";
 import { underside } from "../src/skitter.ts";
+import { Structure, homeship } from "../src/ship.ts";
+import { CabDoors } from "../src/doors.ts";
+
+const structure = new Structure(homeship());
 
 // Someone on board, the player in a skitter's jaws and nothing else going on.
 function fixture(name, x = 0, z = -4, fear = 0) {
-  const pack = new Pack(), crew = new Crew(pack), h = horde(new Scene(), []);
+  const pack = new Pack(new CabDoors(structure)), crew = new Crew(pack), h = horde(new Scene(), structure, []);
   const player = { deck: 0, x: 0, z: 0 }, struggle = new Struggle(), said = [], notices = [];
   crew.struggle = struggle;
   crew.cue = (i, key) => said.push(crew.members[i].name + " " + key);

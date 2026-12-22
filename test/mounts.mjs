@@ -5,9 +5,9 @@ import assert from "node:assert/strict";
 import { deck, rise } from "../src/model.ts";
 import * as T from "three";
 import { mounts, placements, withinReach } from "../src/mounts.ts";
-import { Walker, open, switchback, Structure } from "../src/ship.ts";
+import { Walker, open, switchback, Structure, homeship } from "../src/ship.ts";
 
-const structure = new Structure();
+const structure = new Structure(homeship());
 
 const access = [
   ...[-1, 1].flatMap((side) => [
@@ -45,7 +45,7 @@ function fixture(targets) {
   globalThis.window = new EventTarget();
   const vehicle = new T.Group(),
     camera = new T.PerspectiveCamera(68, 1.6, 0.06, 260);
-  const walker = new Walker({ ...access[0] }),
+  const walker = new Walker({ ...access[0] }, structure),
     keys = new Set();
   const guns = mounts(
     vehicle,
@@ -182,7 +182,7 @@ test("Right click and touch Launch spend one grenade without firing the MG", () 
   const { guns, canvas, walker, camera } = fixture();
   const blasts = [];
   const targets = { voices: [], gunshot() {}, blast(p) { blasts.push(p.clone()); } };
-  const arsenal = combat(new T.Scene(), camera, canvas, guns, targets, () => false, () => true);
+  const arsenal = combat(new T.Scene(), structure, camera, canvas, guns, targets, () => false, () => true);
   const button = id => document.getElementById(id);
   const tick = () => {
     guns.step(1/60, 0, 0);
@@ -233,7 +233,7 @@ test("Wheel and touch switch to empty hands without changing ammo", () => {
   const { guns, canvas, camera } = fixture();
   let shots = 0;
   const targets = { gunshot() { shots++; }, hit() {}, status: "" };
-  const arsenal = combat(new T.Scene(), camera, canvas, guns, targets, () => true, () => true);
+  const arsenal = combat(new T.Scene(), structure, camera, canvas, guns, targets, () => true, () => true);
   const button = document.getElementById("holster");
   arsenal.render();
   assert.equal(button.textContent, "Draw shotgun");
@@ -268,7 +268,7 @@ test("top-down weapons fire from the walker and aim at the closest unobstructed 
     hit(start,end){ shot ??= new T.Ray(start.clone(),end.clone().sub(start).normalize()); },
     blast(p){blast=p.clone();}
   };
-  const kit = combat(scene,camera,canvas,guns,targets,()=>true,()=>true,
+  const kit = combat(scene, structure,camera,canvas,guns,targets,()=>true,()=>true,
     {actor,walker,active:()=>true});
   kit.toggleWeapon();
   kit.render();

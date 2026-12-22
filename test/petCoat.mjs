@@ -4,6 +4,10 @@ import { Pack, validPack } from "../src/dogs.ts";
 import { pawTrail } from "../src/coatView.ts";
 import { dryCoat, pawStep, stride } from "../src/petCoat.ts";
 import { Group } from "three";
+import { Structure, homeship } from "../src/ship.ts";
+import { CabDoors } from "../src/doors.ts";
+
+const structure = new Structure(homeship());
 
 const player = { deck: 0, x: 0, z: 0 };
 for (const [i, type] of [
@@ -13,7 +17,7 @@ for (const [i, type] of [
   test(
     type + " coats survive saves and shake once indoors with damp feet",
     () => {
-      const p = new Pack();
+      const p = new Pack(new CabDoors(structure));
       const place = (anchor) =>
         Object.assign(p.dogs[i], p.map.cells.get(anchor), {
           anchor,
@@ -50,7 +54,7 @@ for (const [i, type] of [
   );
 }
 test("legacy saves start dry and corrupt wetness is rejected", () => {
-  const p = new Pack(),
+  const p = new Pack(new CabDoors(structure)),
     s = p.save();
   delete s.dogs[0].coat;
   assert.ok(validPack(s));

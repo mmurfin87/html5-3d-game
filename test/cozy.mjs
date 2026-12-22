@@ -9,7 +9,7 @@ function run(p, seconds) {
   }
 }
 test("Miso can finish settling after leaving a territorial dispute", () => {
-  const p = new Pack(),
+  const p = new Pack(new CabDoors(structure)),
     t = p.tasks[3],
     anchor = "2:1,3";
   Object.assign(p.dogs[3], p.map.cells.get(anchor), { anchor, energy: 0.55 });
@@ -26,7 +26,7 @@ test("Miso can finish settling after leaving a territorial dispute", () => {
   assert.equal(p.stats[3].switches, 0);
 });
 test("Learned distrust makes a cat give a nearby dog space", () => {
-  const p = new Pack(),
+  const p = new Pack(new CabDoors(structure)),
     anchor = "2:3,5";
   Object.assign(p.dogs[0], p.map.cells.get(anchor), { anchor });
   p.experience(4, "Willow", "Chased by dog", -0.2, -0.5);
@@ -36,7 +36,7 @@ test("Learned distrust makes a cat give a nearby dog space", () => {
   assert.equal(p.stats[4].rankingChanges, 1);
 });
 test("Cats climb voluntarily and respond to calls while perched", () => {
-  const p = new Pack();
+  const p = new Pack(new CabDoors(structure));
   for (let i = 0; i < 150 && !p.tasks[3].shelter; i++) run(p, 0.3);
   assert.equal(p.tasks[3].action, "Lookout");
   assert.equal(p.tasks[3].shelter.kind, "tree");
@@ -46,7 +46,7 @@ test("Cats climb voluntarily and respond to calls while perched", () => {
   assert.equal(p.tasks[3].target, "Call");
 });
 test("Quiet activities and compact decision telemetry coexist with complete saves", () => {
-  const p = new Pack();
+  const p = new Pack(new CabDoors(structure));
   run(p, 150);
   const { dogs, format } = JSON.parse(p.behaviorReport());
   assert.equal(format, "homeship-animals-v3");
@@ -62,7 +62,7 @@ test("Quiet activities and compact decision telemetry coexist with complete save
   assert.ok(Object.keys(p.save().dogs[0].places).length > 5);
 });
 test("Familiar exploration alone cannot keep raising confidence", () => {
-  const p = new Pack(),
+  const p = new Pack(new CabDoors(structure)),
     d = p.dogs[0];
   d.places[d.anchor] = {
     comfort: 0.5,
@@ -76,11 +76,16 @@ test("Familiar exploration alone cannot keep raising confidence", () => {
 });
 
 import { newFlock, stepFlock } from "../src/chickens.ts";
+import { Structure, homeship } from "../src/ship.ts";
+import { CabDoors } from "../src/doors.ts";
+import { pens } from "../src/pen.ts";
+
+const structure = new Structure(homeship());
 test("Timid hens choose distance from a disliked neighbor", () => {
   const f = newFlock(),
     [, pepper, juniper] = f.birds;
   juniper.affinity[pepper.id] = -0.3;
-  stepFlock(f, 1 / 60, false);
+  stepFlock(f, 1 / 60, false, pens(structure.plan)[0]);
   assert.equal(f.journal.counts["Juniper / Kept distance / Pepper"], 1);
   assert.ok(
     Math.hypot(juniper.goal.x - pepper.x, juniper.goal.z - pepper.z) > 0.9,

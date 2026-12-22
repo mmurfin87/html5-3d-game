@@ -5,9 +5,13 @@ import { Pack } from "../src/dogs.ts";
 import { Crew, roster, validCrew } from "../src/crew.ts";
 import { crewLines } from "../src/crewLines.ts";
 import { Voices } from "../src/voices.ts";
+import { Structure, homeship } from "../src/ship.ts";
+import { CabDoors } from "../src/doors.ts";
+
+const structure = new Structure(homeship());
 
 function fixture(around = {}) {
-  const crew = new Crew(new Pack());
+  const crew = new Crew(new Pack(new CabDoors(structure)));
   crew.reset(undefined, 18);
   // Everyone is up, calm and well.
   for (const t of crew.tasks) t.job = undefined;

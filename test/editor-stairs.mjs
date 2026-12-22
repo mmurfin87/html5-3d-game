@@ -8,6 +8,7 @@ import {
   tile,
   links,
   stairKey,
+  homeship,
 } from "../src/ship.ts";
 import {
   proposed,
@@ -21,7 +22,7 @@ import { capture, decode } from "../src/saves.ts";
 import { Journey } from "../src/power.ts";
 import { Weather } from "../src/weather.ts";
 
-const structure = new Structure();
+const structure = new Structure(homeship());
 
 test("up and down create one reversible flight with two-cell landing spacing", () => {
   const up = proposed(0, -1, 0, "up");

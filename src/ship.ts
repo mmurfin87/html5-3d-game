@@ -42,7 +42,7 @@ const installed = new WeakMap<Layout, { links: StairLink[]; turns: ReturnType<ty
 // One vehicle's layout. Everything aboard asks its own vehicle for the plan.
 export class Structure {
   #plan!: Layout;
-  constructor(plan: Layout = {}) { this.install(plan); }
+  constructor(plan: Layout) { this.install(plan); }
   get plan() { return this.#plan; }
   install(next: Layout) {
     const plan = Object.freeze({ ...next });
@@ -94,6 +94,10 @@ export function bareChassis(): Layout {
   const plan: Layout = { levels: "0" };
   for (const link of links) plan[stairKey(link)] = "remove";
   return plan;
+}
+// The factory plan. Layouts record only the changes from it.
+export function homeship(): Layout {
+  return {};
 }
 export function camperVan(): Layout {
   return {...bareChassis(), levels:"1", vehicle:"van",
@@ -328,7 +332,7 @@ export class Walker {
   // Fraction of full walking speed, from how far a thumbstick is pushed.
   effort = 1;
   private frame = 0;
-  constructor(p: Position, structure = new Structure()) {
+  constructor(p: Position, structure: Structure) {
     this.p = p;
     this.structure = structure;
     this.doors = new CabDoors(structure);

@@ -5,9 +5,9 @@ import { deck, rearGangway, rise } from "../src/model.ts";
 import { discharge } from "../src/severe.ts";
 import { solar } from "../src/solar.ts";
 import { gangwayPitch } from "../src/solarGeometry.ts";
-import { Structure } from "../src/ship.ts";
+import { Structure, homeship } from "../src/ship.ts";
 
-const structure = new Structure();
+const structure = new Structure(homeship());
 
 test("batched panels slide symmetrically and return to their starting pose", () => {
   const { root, update } = solar();

@@ -2,7 +2,7 @@ import { clearFlight, type Eagle } from "./birds.ts";
 import { strikeDust } from "./strikeDust.ts";
 import type { Strike } from "./severe.ts";
 import { elevation } from "./model.ts";
-import { tile, Structure, type Layout, type Position } from "./ship.ts";
+import { tile, type Structure, type Layout, type Position } from "./ship.ts";
 import { vulnerable } from "./struggle.ts";
 import type { Clasp } from "./holds.ts";
 import { climb, roofSlope, type Leap, type DeckTarget, type WallPoint, type Search } from "./skitter.ts";
@@ -90,13 +90,13 @@ type Fragment = {
 
 export function horde(
   scene: T.Scene,
+  structure: Structure,
   initial: Encounter[] = Array.from(
     { length: 1 + Math.floor(rand() * 3) },
     () => encounter(),
   ),
   onShot?: (source?: {x:number,z:number})=>void,
   eagle?: Eagle,
-  structure = new Structure(),
 ) {
   const nav = navigation(structure);
   const crowd: Zombie[] = [];

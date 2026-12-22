@@ -1,13 +1,13 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {camperVan, isVan, levelCount, Structure, tile, fitsFloor, Walker} from "../src/ship.ts";
+import {camperVan, isVan, levelCount, Structure, tile, fitsFloor, Walker, homeship} from "../src/ship.ts";
 import {editable, validateLayout} from "../src/layout.ts";
 import {capture,decode} from "../src/saves.ts";
 import {Journey} from "../src/power.ts";
 import {Weather} from "../src/weather.ts";
 import {floor} from "../src/dogRoutes.ts";
 
-const structure = new Structure();
+const structure = new Structure(homeship());
 
 test("the camper has one editable living space, a permanent cab and no truck decks",()=>{
   const plan = camperVan();

@@ -5,6 +5,9 @@ import { discharge } from "../src/severe.ts";
 import { instruments } from "../src/devices.ts";
 import { supply, wings } from "../src/electrical.ts";
 import { newSnow, surfaces, wingLoad } from "../src/snow.ts";
+import { Structure, homeship } from "../src/ship.ts";
+
+const structure = new Structure(homeship());
 
 function hit(x, y, extension = 1) {
   const samples = [0, .9, 0];
@@ -13,7 +16,7 @@ function hit(x, y, extension = 1) {
 
 test("mast strikes disconnect only the attached branch and never repair device faults", () => {
   for (const [x,y,branch,device] of [[2,6,"radar","scanner"],[-2,6,"weather","receiver"],[2,-8,"radio","radio"]]) {
-    const j = new Journey(), online = instruments();
+    const j = new Journey(structure), online = instruments();
     j.lightning(hit(x,y));
     assert.equal(j.trips[branch], "surge");
     assert.equal(j.bus.delivered[branch], 0);
@@ -28,7 +31,7 @@ test("mast strikes disconnect only the attached branch and never repair device f
 });
 
 test("a panel strike removes one section and a reset respects isolation", () => {
-  const j = new Journey();
+  const j = new Journey(structure);
   const full = j.generationKW, id = wings[0].sections[1];
   for (const target of ["Ground", "Cloud", hit(-15,0,0)]) j.lightning(target);
   assert.equal(j.faultAlert, "");
@@ -43,7 +46,7 @@ test("a panel strike removes one section and a reset respects isolation", () => 
 });
 
 test("the heavier wing trips the shared motor only under motion demand", () => {
-  const j = new Journey(), snow = newSnow();
+  const j = new Journey(structure), snow = newSnow();
   surfaces.forEach((s,i) => { if (s.kind === "panel" && s.side === 1) snow[i].mass = 20; });
   j.setWingLoad(wingLoad(snow), 0);
   j.step(.1);
@@ -70,7 +73,7 @@ test("the heavier wing trips the shared motor only under motion demand", () => {
 });
 
 function accelerate(snow, isolate = false) {
-  const j = new Journey();
+  const j = new Journey(structure);
   j.toggleSteps();
   j.step(1);
   j.command("nav");
@@ -109,7 +112,7 @@ test("real acceleration and loaded actuators exceed the main rating together", (
 });
 
 test("priority shedding has hysteresis and leaves the switches alone", () => {
-  const j = new Journey();
+  const j = new Journey(structure);
   j.hour = 22;
   j.firstShed = "radio";
   j.charge = .9;
@@ -125,7 +128,7 @@ test("priority shedding has hysteresis and leaves the switches alone", () => {
 });
 
 test("a live handle distinguishes an upstream outage from a local trip", () => {
-  const j = new Journey();
+  const j = new Journey(structure);
   j.lightning("Radio mast");
   j.toggleBreaker("main");
   assert.equal(j.breakerState("main", j.bus.auxiliary), "Isolated");

@@ -1,4 +1,4 @@
-import { tile, fitsFloor, interiorStairs, Structure, type Position } from "./ship.ts";
+import { tile, fitsFloor, interiorStairs, type Structure, type Position } from "./ship.ts";
 import { directions } from "./staircase.ts";
 import { entrances, type CabDoors } from "./doors.ts";
 import { nearbyTarget, type Point } from "./roaming.ts";
@@ -158,7 +158,7 @@ function deckRoutes(structure: Structure, overhead = false) {
 }
 
 // Local steering in truck coordinates. Resolve close neighbors once per pair.
-export function navigation(structure = new Structure()) {
+export function navigation(structure: Structure) {
   const cells = new Map<number, Agent[]>();
   const route = deckRoutes(structure);
   const boarders: Agent[] = [];

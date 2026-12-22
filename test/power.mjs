@@ -9,13 +9,13 @@ function run(j, seconds) {
   }
 }
 function readyTruck() {
-  const j = new Journey();
+  const j = new Journey(structure);
   j.toggleSteps();
   run(j, 1);
   return j;
 }
 test("an engaged pilot waits for the steps, then drives off", () => {
-  const j = new Journey();
+  const j = new Journey(structure);
   j.command("nav");
   run(j, 1);
   assert.ok(j.autopilot && j.pilotWaiting);
@@ -32,7 +32,7 @@ test("an engaged pilot waits for the steps, then drives off", () => {
 test("a waiting pilot can be stopped, switched off or lose power", () => {
   for (const cancel of [j => j.command("stop"), j => j.command("nav"),
     j => j.toggleBreaker("traction"), j => j.toggleBreaker("main")]) {
-    const j = new Journey();
+    const j = new Journey(structure);
     j.command("nav");
     run(j, .5);
     cancel(j);
@@ -44,7 +44,7 @@ test("a waiting pilot can be stopped, switched off or lose power", () => {
   }
 });
 test("drive inputs cannot move the truck until steps are up", () => {
-  const j = new Journey();
+  const j = new Journey(structure);
   function tryDrive() {
     for (const value of [1, -1]) {
       j.manual(value);
@@ -172,10 +172,10 @@ for (const mode of ["auto", 1, -1]) {
     assert.notEqual(j.distance, end);
   });
 }
-import { Walker } from "../src/ship.ts";
+import { Walker, Structure, homeship } from "../src/ship.ts";
 test("vehicle commands require the corresponding cab station in walk view", () => {
   const j = readyTruck();
-  const w = new Walker({ x: 0, z: 0, deck: 1 });
+  const w = new Walker({ x: 0, z: 0, deck: 1 }, structure);
   j.operate(w, false);
   assert.equal(j.requested, true);
   assert.equal(j.autopilot, false);
@@ -201,8 +201,10 @@ test("vehicle commands require the corresponding cab station in walk view", () =
 import {newSnow, surfaces, solarCover, panelCover} from "../src/snow.ts";
 import {eaveStep, sweepPanels} from "../src/eaveSnow.ts";
 
+const structure = new Structure(homeship());
+
 test("charging tracks the covered area of each section and recovers after cycling",()=>{
-  const j=new Journey(),snow=newSnow(),sun={hours:12,irradiance:1000};
+  const j=new Journey(structure),snow=newSnow(),sun={hours:12,irradiance:1000};
   const panels=snow.filter((_,i)=>surfaces[i].kind==="panel");
   const refresh=()=>j.setSun(sun,solarCover(snow));
   const panel=panels[1];

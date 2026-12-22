@@ -3,9 +3,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { approach, navigation } from "../src/zombieNavigation.ts";
 import { ladderFoot, ladderTop } from "../src/exterior.ts";
+import { Structure, homeship } from "../src/ship.ts";
+
+const structure = new Structure(homeship());
 
 test("flocking separates close pairs, attracts distant neighbors and follows headings", () => {
-  const nav = navigation();
+  const nav = navigation(structure);
   function steer(dx, yaw) {
     const a = approach(0, 12),
       b = approach(dx, 12);
@@ -22,7 +25,7 @@ test("flocking separates close pairs, attracts distant neighbors and follows hea
 });
 
 test("walkers and crawlers stop to strike along the truck perimeter", () => {
-  const nav = navigation();
+  const nav = navigation(structure);
   for (const crawling of [false, true]) {
     const a = approach(12, 0);
     for (let i = 0; i < 100; i++) nav.advance(a, 0.1, 0, true, crawling);
@@ -33,7 +36,7 @@ test("walkers and crawlers stop to strike along the truck perimeter", () => {
 
 test("only one upright visitor climbs the lowered front steps at a time", (t) => {
   t.mock.method(Math, "random", () => 0.1);
-  const nav = navigation();
+  const nav = navigation(structure);
   const visitor = () => approach(ladderFoot.x, ladderFoot.z - 1);
   const a = visitor(),
     b = visitor();
@@ -58,7 +61,7 @@ test("only one upright visitor climbs the lowered front steps at a time", (t) =>
 });
 
 test("crowded walkers settle at the truck without reversing every tick", () => {
-  const nav = navigation();
+  const nav = navigation(structure);
   const crowd = Array.from({ length: 16 }, (_, i) => approach(6 + i * 0.8, 0));
   let travel = 0;
   for (let tick = 0; tick < 900; tick++) {
@@ -75,7 +78,7 @@ test("crowded walkers settle at the truck without reversing every tick", () => {
 });
 
 test("neighbors on opposite sides of the detection radius react independently", () => {
-  const nav = navigation();
+  const nav = navigation(structure);
   const near = approach(13, 0, Math.PI / 2);
   const far = approach(15, 0, Math.PI / 2);
   nav.begin([near, far]);
@@ -84,7 +87,7 @@ test("neighbors on opposite sides of the detection radius react independently", 
 });
 
 test("roaming resumes when a passing truck or a player leaves range", () => {
-  const nav = navigation();
+  const nav = navigation(structure);
   const a = approach(0, 13, 0);
   nav.advance(a, 0.1, 0, false, false);
   assert.ok(a.driftZ < 0);
@@ -109,8 +112,8 @@ test("hearing scales with speed in both gears and gunfire carries farther", asyn
 });
 
 test("boarders cross the patio, open cab doors and follow a moving player while driving", () => {
-  const nav = navigation(),
-    doors = new CabDoors();
+  const nav = navigation(structure),
+    doors = new CabDoors(structure);
   const a = approach(ladderTop.x, ladderTop.z);
   a.aboard = true;
   a.y = 0;

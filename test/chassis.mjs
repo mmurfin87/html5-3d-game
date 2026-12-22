@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Box3, Matrix4, Raycaster, Vector3 } from "three";
 import { chassis, deck, fittings } from "../src/model.ts";
-import { Structure } from "../src/ship.ts";
+import { Structure, homeship } from "../src/ship.ts";
 
-const structure = new Structure();
+const structure = new Structure(homeship());
 
 test("each axle batches both wheels and rotates them around their original centers", () => {
   const { wheels } = chassis(structure.plan);

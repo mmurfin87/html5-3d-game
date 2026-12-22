@@ -5,6 +5,9 @@ import {Box3,Group} from "three";
 import {Journey} from "../src/power.ts";
 import {Obstacles} from "../src/obstacles.ts";
 import {interchange,level,slab} from "../src/interchange.ts";
+import { Structure, homeship } from "../src/ship.ts";
+
+const structure = new Structure(homeship());
 
 globalThis.location={search:"?route=orlando&start=interchange"};
 const {semiTruck}=await import("../src/semi.ts");
@@ -36,7 +39,7 @@ test("OSM bridge levels use metres and approaches meet at shared nodes",()=>{
 test("eastbound I-4 stops at the low deck, can reverse, and the camper passes in one lane",()=>{
   obstacles.configure(false,11.6,true);
   const entry=floridaEntry("interchange");
-  const j=Object.assign(new Journey(),entry,{autopilot:true});
+  const j=Object.assign(new Journey(structure),entry,{autopilot:true});
   function step(distance){
     const before=j.distance;
     j.distance+=distance;
@@ -73,7 +76,7 @@ test("eastbound I-4 stops at the low deck, can reverse, and the camper passes in
 test("upper flyover stays on its own deck over lower roads",()=>{
   const road=roads.find(r=>r.way.id==="695868629");
   const g=grades.get(road.index);
-  const j=Object.assign(new Journey(),{street:road.index,autopilot:true});
+  const j=Object.assign(new Journey(structure),{street:road.index,autopilot:true});
   obstacles.configure(false,11.6,true);
   for(let i=1;i<road.curve.getLength();i++){
     assert.equal(g.lift(i),2*level);
@@ -94,7 +97,7 @@ test("the 13 ft 6 in semi clears the 16 ft opening with its entire 53 ft trailer
   assert.ok(Math.abs(obstacles.vehicleHeight*mapMetres-4.1148)<1e-6);
   assert.ok(Math.abs((level-slab-obstacles.vehicleHeight)*mapMetres-.762)<1e-6);
   const entry=floridaEntry("interchange");
-  const j=Object.assign(new Journey(),entry,{autopilot:true,lateral:laneCenter(entry.street,entry.distance)});
+  const j=Object.assign(new Journey(structure),entry,{autopilot:true,lateral:laneCenter(entry.street,entry.distance)});
   for(let i=0;i<290;i++){
     const start=j.distance;
     j.distance+=.5;
@@ -108,7 +111,7 @@ test("the 13 ft 6 in semi clears the 16 ft opening with its entire 53 ft trailer
 for(const name of ["offramp","onramp"]) test("articulated semi completes the I-4 "+name,()=>{
   obstacles.configure(true,0,true,true);
   const {goal,...entry}=rampDrive(name);
-  const j=Object.assign(new Journey(),entry,{autopilot:true,lateral:laneCenter(entry.street,entry.distance)});
+  const j=Object.assign(new Journey(structure),entry,{autopilot:true,lateral:laneCenter(entry.street,entry.distance)});
   assert.ok(selectDestination(j,true,goal));
   let peak=0;
   for(let i=0;i<30000 && !j.arrived;i++){

@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import {Scene, Vector3 as V} from "three";
 import {birds, Eagle, steer, clearFlight} from "../src/birds.ts";
 import {horde} from "../src/horde.ts";
+import { Structure, homeship } from "../src/ship.ts";
+
+const structure = new Structure(homeship());
 
 test("flock separates at close range, aligns with neighbors and regroups",()=>{
   const bird=x=>({p:new V(x,0,0),v:new V(),force:new V()});
@@ -42,7 +45,7 @@ test("hull blocks strikes and the eagle circles while sheltered",()=>{
 
 test("shooting down an eagle cancels the attack and counts one kill",()=>{
   const scene=new Scene(), {step,eagle}=birds(scene);
-  const enemies=horde(scene,[],undefined,eagle);
+  const enemies=horde(scene, structure,[],undefined,eagle);
   const feet=new V(0,7.13,0);
   for(let i=0;i<600 && eagle.phase!=="dive";i++) step(1/60,feet);
   assert.equal(eagle.phase,"dive");
@@ -79,7 +82,7 @@ test("dead eagles land and remain in the world after the next eagle arrives",()=
 
 test("an eagle provokes the flock, gunfire alone never does",()=>{
   const scene=new Scene(), {step,eagle}=birds(scene);
-  const targets=horde(scene,[],undefined,eagle);
+  const targets=horde(scene, structure,[],undefined,eagle);
   const feet=new V(0,7.13,2);
   const first=eagle.flock[0];
   eagle.p.set(65,18,0);
@@ -97,7 +100,7 @@ test("an eagle provokes the flock, gunfire alone never does",()=>{
 
 test("an airburst wounds a healthy eagle and downs nearby flock members",()=>{
   const scene=new Scene(), {eagle}=birds(scene);
-  const targets=horde(scene,[],undefined,eagle);
+  const targets=horde(scene, structure,[],undefined,eagle);
   const at=eagle.flock[0].p;
   eagle.p.copy(at);
   targets.blast(at,5);
@@ -112,7 +115,7 @@ test("disabling enemies clears encounters, keeps the flock and blocks respawns u
   const scene=new Scene();
   const sky=birds(scene);
   const {eagle}=sky;
-  const enemies=horde(scene,[],undefined,eagle);
+  const enemies=horde(scene, structure,[],undefined,eagle);
   enemies.spawnSkitter();
   eagle.phase="dive";
   eagle.angry=true;

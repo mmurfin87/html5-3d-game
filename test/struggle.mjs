@@ -5,7 +5,7 @@ import { horde } from "../src/horde.ts";
 import { Struggle, requiredPresses, escapeWindow } from "../src/struggle.ts";
 
 function fixture() {
-  const enemies = horde(new Scene(),[]);
+  const enemies = horde(new Scene(), structure,[]);
   enemies.spawnSkitter();
   const a = enemies.voices[0];
   Object.assign(a,{x:0,z:0.4,aboard:true,surface:Math.PI,tuck:1,y:1.68,
@@ -56,10 +56,13 @@ test("only a live overhead attacker can hold the player",()=>{
 });
 
 import { CabDoors } from "../src/doors.ts";
+import { Structure, homeship } from "../src/ship.ts";
+
+const structure = new Structure(homeship());
 
 function patrol(side){
-  const doors = new CabDoors();
-  const enemies = horde(new Scene(),[{x:6*side,z:-5,count:1,heading:0,skitter:true}]);
+  const doors = new CabDoors(structure);
+  const enemies = horde(new Scene(), structure,[{x:6*side,z:-5,count:1,heading:0,skitter:true}]);
   const player = {deck:0,x:3*side,z:-5};
   const a = enemies.voices[0];
   function tick(){

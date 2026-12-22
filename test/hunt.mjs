@@ -9,16 +9,18 @@ import { underside } from "../src/skitter.ts";
 import { elevation } from "../src/model.ts";
 import { living, loseBird, newFlock, stepFlock, validFlock } from "../src/chickens.ts";
 import { validCrew } from "../src/crew.ts";
-import { Structure } from "../src/ship.ts";
+import { Structure, homeship } from "../src/ship.ts";
+import { CabDoors } from "../src/doors.ts";
+import { pens } from "../src/pen.ts";
 
-const structure = new Structure();
+const structure = new Structure(homeship());
 
 globalThis.document ??= { getElementById: () => ({ closest: () => null }) };
 const { coop } = await import("../src/coop.ts");
 const away = { x: 0, z: -13, deck: -2 };
 
 function fixture({ birds = false } = {}) {
-  const pack = new Pack(), h = horde(new T.Scene(), []), flock = coop(new T.Group(), structure);
+  const pack = new Pack(new CabDoors(structure)), h = horde(new T.Scene(), structure, []), flock = coop(new T.Group(), structure);
   const log = [];
   let only;
   const hunt = new Hunt(() => (birds ? flock.prey : pack.prey).filter((a) => !only || a.name === only));
@@ -149,12 +151,14 @@ test("A surviving hen can rebuild the flock, but an empty pen stays empty", () =
   const f = newFlock();
   loseBird(f, 0, "Skitter");
   loseBird(f, 2, "Skitter");
-  for (let i = 0; i < 60 * 400; i++) stepFlock(f, 1 / 30, false);
+  const run = pens(structure.plan)[0];
+  for (let i = 0; i < 60 * 400; i++) stepFlock(f, 1 / 30, false, run);
   assert.ok(living(f).length >= 3);
   assert.ok(!f.birds[0].dead && f.birds[0].mother >= 0);
   assert.ok(validFlock(f));
   for (const b of f.birds) loseBird(f, b.id, "Skitter");
-  for (let i = 0; i < 60 * 60; i++) stepFlock(f, 1 / 30, false);
+  const coopRun = pens(structure.plan)[0];
+  for (let i = 0; i < 60 * 60; i++) stepFlock(f, 1 / 30, false, coopRun);
   assert.equal(living(f).length, 0);
   assert.ok(validFlock(f));
 });
@@ -214,7 +218,7 @@ test("An animal on the stairs is off the menu and never breaks the chase", async
   f.pack.tasks[4].waypoint = { x: d.x, z: d.z, deck: 7 / 3 };
   assert.equal(f.hunt.prey.length, 0);
   // Even a target between decks only leaves the skitter waiting.
-  const nav = navigation(), from = { deck: 0, x: 0, z: -5 };
+  const nav = navigation(structure), from = { deck: 0, x: 0, z: -5 };
   assert.equal(nav.ceilingRoute(from, d), undefined);
   assert.equal(nav.ceilingRoute.steps(from, d), Infinity);
   for (let i = 0; i < 120; i++)

@@ -140,7 +140,7 @@ test("automatic squelch tracks noise, holds short fades and resets between calls
 });
 
 test("cab speaker pans with the listener and spills through the matching doorway",()=>{
-  const doors=new CabDoors().leaves;
+  const doors=new CabDoors(structure).leaves;
   const speaker={x:0,y:1.5,z:-9.29};
   const ear={x:1,y:1.35,z:-8,rightX:1,rightZ:0};
   const hear=()=>cabSpeaker(ear,speaker,false,doors);
@@ -181,6 +181,9 @@ test("all scheduled voice clips have developer transcripts",()=>{
 import {lightningNoise} from "../src/radio.ts";
 import {radioHiss} from "../src/radioAudio.ts";
 import {Weather} from "../src/weather.ts";
+import { Structure, homeship } from "../src/ship.ts";
+
+const structure = new Structure(homeship());
 
 test("lightning lifts the whole band and is audible through closed squelch",()=>{
   const w=new Weather(), noise=lightningNoise();

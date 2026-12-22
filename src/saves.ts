@@ -20,7 +20,7 @@ import {stormBase, stormDefaults, stormKeys, minScale, maxScale} from "./stormSe
 import { cellModel } from "./fronts.ts";
 import { Weather } from "./weather.ts";
 import {
-  links, stairKey, fitsFloor,
+  links, stairKey, fitsFloor, homeship, Structure,
   passage,
   frontPassages,
   rearPassages,
@@ -288,7 +288,7 @@ export function decode(raw: string): Save {
     j.stepsRequestedUp = Boolean(j.speed || j.autopilot);
     if (j.stepsRequestedUp) j.stairLift = 1;
   }
-  const defaults = new Journey();
+  const defaults = new Journey(new Structure(homeship()));
   if(j && !Object.hasOwn(j,"trailerAngle")) j.trailerAngle=0;
   if (j && !Object.hasOwn(j, "circuits")) j.circuits = defaults.circuits;
   if (j && typeof j === "object" && !Object.hasOwn(j, "reserve")) j.reserve = false;

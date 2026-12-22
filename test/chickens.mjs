@@ -11,12 +11,13 @@ import {
 } from "../src/chickens.ts";
 import { pens } from "../src/pen.ts";
 import { validateLayout } from "../src/layout.ts";
-import { fitsFloor, Structure } from "../src/ship.ts";
+import { fitsFloor, Structure, homeship } from "../src/ship.ts";
 
-const structure = new Structure();
+const structure = new Structure(homeship());
 
 function run(f, seconds, night = false) {
-  for (let i = 0; i < seconds * 30; i++) stepFlock(f, 1 / 30, night);
+  const run = pens(structure.plan)[0];
+  for (let i = 0; i < seconds * 30; i++) stepFlock(f, 1 / 30, night, run);
 }
 
 test("Brooding and growth resume from the same saved frame", () => {
@@ -121,7 +122,7 @@ test("Shells crack once per hatch, awake chicks tweet and scuffles trigger squaw
   const f = newFlock(),
     events = [];
   for (let i = 0; i < 18000; i++)
-    stepFlock(f, 1 / 30, false, undefined, (kind) => events.push(kind));
+    stepFlock(f, 1 / 30, false, pens(structure.plan)[0], (kind) => events.push(kind));
   assert.equal(events.filter((e) => e === "crack").length, f.birds.length - 3);
   assert.ok(events.includes("tweet"));
   assert.ok(events.includes("squawk"));

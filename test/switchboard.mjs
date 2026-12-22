@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Journey } from "../src/power.ts";
 import { switchboard } from "../src/switchboard.ts";
+import { Structure, homeship } from "../src/ship.ts";
+
+const structure = new Structure(homeship());
 
 test("breaker meters show delivered loads and individual shaded PV outputs", t=>{
   const readings=[];
@@ -9,7 +12,7 @@ test("breaker meters show delivered loads and individual shaded PV outputs", t=>
     {get:(obj,key)=>obj[key]??(()=>{})});
   globalThis.document={createElement:()=>({getContext:()=>ctx})};
   t.after(()=>{delete globalThis.document;});
-  const j=new Journey();
+  const j=new Journey(structure);
   j.extension=1;
   j.requested=true;
   j.setSun({hours:12,irradiance:1000},[.5,1,0,0,0,0,0,0]);

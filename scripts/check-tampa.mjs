@@ -5,6 +5,9 @@ import {Journey} from "../src/power.ts";
 import {Obstacles} from "../src/obstacles.ts";
 import {placeFixture} from "../src/interchange.ts";
 import {loadLandscape} from "../src/relief.ts";
+import { Structure, homeship } from "../src/ship.ts";
+
+const structure = new Structure(homeship());
 globalThis.location={search:"?route=tampa"};
 const urls=new Set();
 globalThis.fetch=async url=>{
@@ -26,7 +29,7 @@ const load=streamRoads(new Group(),()=>new Group(),land,tiles=>{
     if(f.type==="span") placeFixture(new Group(),obstacles,land.height,f);
   scenery(tiles);
 });
-const j=Object.assign(new Journey(),{autopilot:true});
+const j=Object.assign(new Journey(structure),{autopilot:true});
 await load(r.mainRoad.getPointAt(0));
 const {goal}=r.rampDrive("transfer");
 const state=await r.requestDestination(j,true,goal);
