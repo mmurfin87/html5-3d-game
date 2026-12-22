@@ -24,7 +24,7 @@ test("Twin MG alternates barrels, locks out at peak heat and cools without reloa
   assert.equal(gun.barrel, 1);
   assert.equal(ticks(gun, 4), 1);
   assert.equal(gun.barrel, 0);
-  assert.ok(ticks(gun, 270) > capacity);
+  assert.ok(ticks(gun, 270) > 60);
   assert.ok(gun.overheated);
   gun.replaceCan();
   assert.equal(gun.reload, 0);

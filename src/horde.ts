@@ -927,7 +927,7 @@ export function horde(
       }
       a.lean += (Number(!!a.sprint && !a.attacking) - a.lean) * (1 - Math.exp(-8 * dt));
       a.strike += (Number(a.attacking) - a.strike) * (1 - Math.exp(-12 * dt));
-      const pace = a.climbing || a.aboard ? 1 : Math.hypot(a.driftX, a.driftZ);
+      const pace = a.aboard && !a.skitter ? Math.min(1, Math.hypot(a.dx, a.dz) / Math.max(1e-6, dt * speed)) : a.climbing || a.aboard ? 1 : Math.hypot(a.driftX, a.driftZ);
       // Bounds and swings cover more ground than steps.
       const beat = gait === "hound" ? 2.4 : gait === "hop" || gait === "hands" ? 3 : 4;
       const tempo = Math.max(crawling ? 3 : 1, Math.min(24, pace * (crawling ? (a.sprint ? 9 : 3) : beat * speed / a.size)));

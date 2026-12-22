@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { approach, navigation } from "../src/zombieNavigation.ts";
 import { ladderFoot, ladderTop } from "../src/exterior.ts";
-import { Structure, homeship } from "../src/ship.ts";
+import { Structure, fitsFloor, homeship } from "../src/ship.ts";
 
 const structure = new Structure(homeship());
 
@@ -141,4 +141,69 @@ test("boarders cross the patio, open cab doors and follow a moving player while 
   player.z = 0;
   for (let i = 0; i < 200; i++) tick();
   assert.ok(a.attacking && Math.hypot(a.x, a.z) < 0.86);
+});
+
+// Boarders on the main deck, stepped together the way the horde does it.
+function boarded(spots, prey) {
+  const nav = navigation(structure), doors = new CabDoors(structure);
+  const crowd = spots.map(([x, z]) => Object.assign(approach(x, z), {
+    y: 0, deck: 0, aboard: true, waypoint: { deck: 0, x: Math.round(x), z: Math.round(z) },
+  }));
+  function run(seconds, each) {
+    for (let t = 0; t < seconds; t += 1 / 60) {
+      nav.begin(crowd);
+      for (const a of crowd) nav.advance(a, 1 / 60, 0, false, false, 1 / 60, undefined, 70, prey, doors);
+      doors.step(prey ?? { deck: 2, x: 0, z: 0 }, 0, 0, 1 / 60);
+      for (const a of crowd) assert.ok(a.deck !== 0 || fitsFloor({ deck: 0, x: a.x, z: a.z }, structure.plan));
+      each?.();
+    }
+  }
+  return { crowd, run, doors };
+}
+
+test("boarders crossing at a right angle never wait for each other", () => {
+  for (const offset of [0, 0.2, 0.4]) {
+    const { crowd: [a, b], run } = boarded([[1.6, -9], [2, -8.6 + offset]], { deck: 0, x: 0, z: -5 });
+    run(12);
+    assert.ok(a.attacking && b.attacking);
+  }
+});
+
+test("boarders surround someone in the open instead of queuing behind the first", () => {
+  const prey = { deck: 0, x: 2, z: -9 };
+  const { crowd, run } = boarded(Array.from({ length: 6 }, (_, i) => [2 + 0.1 * (i % 2), -10.9 + i * 0.05]), prey);
+  run(20);
+  const fighting = crowd.filter((a) => a.attacking);
+  assert.ok(fighting.length >= 4, "" + fighting.length);
+  assert.ok(fighting.some((a) => a.z > prey.z) && fighting.some((a) => a.z < prey.z));
+  crowd.forEach((a, i) => crowd.slice(0, i).forEach((b) => assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 0.3)));
+});
+
+test("a crowd gets through the cab door and nobody is left outside for good", () => {
+  const { crowd, run } = boarded([[2, -9], [2, -8], [1, -9], [1, -8], [3, -9], [3, -8], [2, -10], [0, -8]], { deck: 0, x: 0, z: 0 });
+  run(35);
+  assert.ok(crowd.every((a) => a.z > -5), crowd.map((a) => a.z.toFixed(1)).join());
+});
+
+test("with nobody to go after, the ones at the back prowl instead of standing still", () => {
+  const { crowd, run } = boarded([[2, -9], [2, -8], [1, -9], [1, -8], [3, -9], [3, -8]]);
+  run(8);
+  const far = crowd.map(() => 0), from = crowd.map((a) => [a.x, a.z]);
+  run(30, () => crowd.forEach((a, i) => { far[i] = Math.max(far[i], Math.hypot(a.x - from[i][0], a.z - from[i][1])); }));
+  assert.ok(far.filter((d) => d > 0.8).length >= 3, far.map((d) => d.toFixed(1)).join());
+});
+
+test("a locked door holds a crowd that keeps moving, and it comes in once the door opens", () => {
+  const { crowd, run, doors } = boarded([[2, -9], [2, -8], [1, -9], [1, -8], [3, -9], [3, -8]], { deck: 0, x: 0, z: -4 });
+  doors.lockdown();
+  run(8);
+  const far = crowd.map(() => 0), from = crowd.map((a) => [a.x, a.z]);
+  run(20, () => crowd.forEach((a, i) => {
+    assert.ok(!a.attacking);
+    far[i] = Math.max(far[i], Math.hypot(a.x - from[i][0], a.z - from[i][1]));
+  }));
+  assert.ok(far.filter((d) => d > 0.8).length >= 3, far.map((d) => d.toFixed(1)).join());
+  doors.setAuto(true);
+  run(25);
+  assert.ok(crowd.filter((a) => a.attacking).length >= 3);
 });

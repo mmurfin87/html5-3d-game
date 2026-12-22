@@ -1,6 +1,6 @@
 import * as T from "three";
 import { clearFlight } from "./birds.ts";
-import type { Weapon } from "./weapons.ts";
+import { capacity, type Weapon } from "./weapons.ts";
 
 export type Foe = {
   delay: number;
@@ -96,7 +96,7 @@ export class Gunner {
       this.foe = pick?.foe;
       this.at = pick?.at;
       // Between waves, change a partly used can while nothing is near.
-      if (!pick && weapon.cans.some((c) => c.rounds < 30 && !c.reload)) weapon.replaceCan();
+      if (!pick && weapon.cans.some((c) => c.rounds < capacity / 2 && !c.reload)) weapon.replaceCan();
     }
     const turn = dt * (1.1 + 2.2 * skill);
     const ease = (now: number, goal: number) => now + Math.max(-turn, Math.min(turn, goal - now));

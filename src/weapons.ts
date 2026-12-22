@@ -1,4 +1,4 @@
-export const capacity = 60;
+export const capacity = 120;
 export const reloadSeconds = 2.4;
 
 export class Weapon {

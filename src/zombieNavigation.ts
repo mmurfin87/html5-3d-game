@@ -34,7 +34,7 @@ export function approach(x: number, z: number, heading = Math.atan2(-x, -z)) {
     waypoint: ladderTop,
   };
 }
-type Agent = ReturnType<typeof approach> & { skitter?: boolean; gather?: Breach; deck?: number };
+type Agent = ReturnType<typeof approach> & { skitter?: boolean; gather?: Breach; deck?: number; togo?: number; side?: number; held?: number; prowl?: { to: Position; time: number } };
 const clamp = (x: number, min: number, max: number) =>
   Math.max(min, Math.min(max, x));
 
@@ -167,7 +167,18 @@ function deckRoutes(structure: Structure, overhead = false) {
     const { goal, exact } = goalFor(cell, target);
     return goal && exact ? hop(cell, goal)?.steps ?? Infinity : Infinity;
   }
-  return Object.assign(route, { steps });
+  // How many cells are left to the best place to stand for this target.
+  function togo(cell: Position, target?: Point & {deck?:number}) {
+    const { goal } = goalFor(cell, target);
+    return goal ? hop(cell, goal)?.steps ?? 0 : 0;
+  }
+  // Somewhere on this deck to wander off to.
+  function anywhere(cell: Position, range: number) {
+    if (!edges.size || plan !== structure.plan) rebuild();
+    const options = [...edges.keys()].filter((p) => p.deck === cell.deck && Math.hypot(p.x - cell.x, p.z - cell.z) < range && hop(cell, p));
+    return options[Math.floor(Math.random() * options.length)];
+  }
+  return Object.assign(route, { steps, togo, anywhere });
 }
 
 // Local steering in truck coordinates. Resolve close neighbors once per pair.
@@ -348,6 +359,129 @@ export function navigation(structure: Structure) {
     a.turnIn = 8;
     return false;
   }
+  // Whether someone could walk straight there. Doors open, so only walls and furniture count.
+  function straight(a: Point, b: Point, deck: number) {
+    const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.2);
+    for (let i = 1; i <= n; i++)
+      if (!fitsFloor({ deck, x: a.x + (b.x - a.x) * i / n, z: a.z + (b.z - a.z) * i / n }, structure.plan)) return false;
+    return true;
+  }
+  // Walk the decks as a loose crowd. Everyone makes way for whoever has less far to
+  // go, and never the other way round, so no two can stand waiting for each other.
+  function roam(a: Agent, step: number, dt: number, prey?: Point & { deck?: number }, doors?: CabDoors) {
+    const deck = a.deck ?? 0, level = (prey?.deck ?? 0) === deck;
+    let cell = route(a.waypoint, a, true) ?? a.waypoint;
+    if (cell !== a.waypoint && !straight(a, cell, deck) && a.waypoint.deck === deck && straight(a, a.waypoint, deck)) cell = a.waypoint;
+    a.waypoint = cell;
+    const lost = !prey, quarry = prey;
+    let near = prey && level ? Math.hypot(prey.x - a.x, prey.z - a.z) : Infinity;
+    const shut = near < 4 && !!doors?.blocksSkitter(a, prey!, 0.2, deck);
+    const seen = near < 4 && !shut && straight(a, prey!, deck);
+    // Those with no way forward, held up by a locked door or with nobody to go after, prowl about.
+    if (a.prowl && (seen || (a.prowl.time -= dt) <= 0 || cell === a.prowl.to)) a.prowl = undefined;
+    if (a.prowl) {
+      prey = a.prowl.to;
+      near = Infinity;
+    }
+    let aim: Point = cell, last = false;
+    if (prey && seen) {
+      aim = prey;
+      last = true;
+    } else {
+      // Head for the furthest cell of the route in plain view.
+      let at: Position = cell;
+      for (let i = 0; i < 4; i++) {
+        const next = route(at, prey);
+        if (!next || next === at) {
+          last = true;
+          break;
+        }
+        if (next.deck !== deck || Math.abs(next.x - at.x) + Math.abs(next.z - at.z) > 1) {
+          // The stairs begin exactly here.
+          if (at === cell && Math.hypot(cell.x - a.x, cell.z - a.z) <= step) {
+            a.x = cell.x;
+            a.z = cell.z;
+            a.waypoint = next;
+            a.driftX = a.driftZ = 0;
+            return;
+          }
+          break;
+        }
+        if (!straight(a, next, deck)) break;
+        aim = at = next;
+      }
+    }
+    let dx = aim.x - a.x, dz = aim.z - a.z;
+    const left = Math.hypot(dx, dz);
+    if (left) {
+      dx /= left;
+      dz /= left;
+    }
+    a.togo = route.togo(cell, prey) + left / 100;
+    doors?.sense({ deck, x: a.x, z: a.z }, dx, dz);
+    const reached = near < 0.85 && !shut && (aim === prey || !left || (prey!.x - a.x) * dx + (prey!.z - a.z) * dz > 0);
+    // With nobody in reach it claws at the closest it can get.
+    if (reached || (last && aim !== prey && left < 0.9 && !a.prowl && (lost || (quarry!.deck ?? 0) === deck))) a.attacking = true;
+    // Head on into someone, go round them.
+    let px = 0, pz = 0, queued = false;
+    const circling = aim === prey && near < 2.5 && !a.attacking;
+    const mine = boarders.indexOf(a);
+    for (let i = 0; i < boarders.length; i++) {
+      const b = boarders[i];
+      if (b === a || (b.deck ?? 0) !== deck) continue;
+      const theirs = b.togo ?? 0;
+      if (theirs > a.togo || (theirs === a.togo && i > mine)) continue;
+      const ox = a.x - b.x, oz = a.z - b.z, d = Math.hypot(ox, oz);
+      if (d >= 0.8) continue;
+      const push = (0.8 - d) * 6, nx = d ? ox / d : Math.sin(i), nz = d ? oz / d : Math.cos(i);
+      px += nx * push;
+      pz += nz * push;
+      const ahead = -(nx * dx + nz * dz);
+      if (ahead > 0.5 && circling) queued = true;
+      else if (ahead > 0.5 && !a.attacking) {
+        const cross = nx * dz - nz * dx;
+        const side = Math.abs(cross) > 0.05 ? Math.sign(cross) : i % 2 ? 1 : -1;
+        px += side * dz * 0.8 * ahead;
+        pz -= side * dx * 0.8 * ahead;
+      }
+    }
+    const go = a.attacking ? 0 : Math.min(1, left / step);
+    if (queued) {
+      // Someone has this side. Work round to another, turning back where there is no room.
+      a.side ||= mine % 2 ? 1 : -1;
+      px += a.side * dz;
+      pz -= a.side * dx;
+    }
+    const vx = dx * go + px, vz = dz * go + pz, force = Math.hypot(vx, vz);
+    const scale = force < 0.1 ? 0 : Math.min(1, force) / force, response = 1 - Math.exp(-14 * dt);
+    a.driftX += (vx * scale - a.driftX) * response;
+    a.driftZ += (vz * scale - a.driftZ) * response;
+    const fits = fitsFloor({ deck, x: a.x, z: a.z }, structure.plan), wedged = doors?.blocks(a.x, a.z, 0.2, deck);
+    const free = (x: number, z: number) =>
+      (!fits || fitsFloor({ deck, x, z }, structure.plan)) && (wedged || !doors?.blocks(x, z, 0.2, deck));
+    const x = a.x + a.driftX * step, z = a.z + a.driftZ * step;
+    const fromX = a.x, fromZ = a.z;
+    if (free(x, a.z)) a.x = x;
+    if (free(a.x, z)) a.z = z;
+    if (queued && Math.hypot(a.x - fromX, a.z - fromZ) < 0.3 * step) {
+      a.held = (a.held ?? 0) + dt;
+      if (a.held > 0.8) {
+        a.side = -a.side!;
+        a.held = 0;
+      }
+    } else if (!seen && !a.prowl && !a.attacking && Math.hypot(a.x - fromX, a.z - fromZ) < 0.3 * step) {
+      a.held = (a.held ?? 0) + dt;
+      const to = a.held > 1 ? route.anywhere(cell, 6) : undefined;
+      if (to) {
+        a.prowl = { to, time: 4 + 5 * Math.random() };
+        a.held = 0;
+      }
+    } else a.held = 0;
+    const facing = reached ? Math.atan2(prey!.x - a.x, prey!.z - a.z)
+      : !a.attacking && Math.hypot(a.driftX, a.driftZ) > 0.4 ? Math.atan2(a.driftX, a.driftZ) : left > 0.05 ? Math.atan2(dx, dz) : a.yaw;
+    const turn = facing - a.yaw;
+    a.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-12 * dt));
+  }
   function advance(
     a: Agent,
     step: number,
@@ -363,6 +497,9 @@ export function navigation(structure: Structure) {
     if (a.aboard) {
       a.attacking = false;
       const deck = a.deck ?? 0, level = (deckPlayer?.deck ?? 0) === deck;
+      // Stairs are walked in single file.
+      if (!a.skitter && a.waypoint.deck === deck && !onStairs(a)) return roam(a, step, dt, deckPlayer, doors);
+      a.togo = route.togo(a.waypoint, deckPlayer) + 0.5;
       doors?.sense(
         { deck, x: a.x, z: a.z },
         a.waypoint.x - a.x,
@@ -382,7 +519,7 @@ export function navigation(structure: Structure) {
       if (
         boarders.some(
           (b) =>
-            b !== a && (b.deck ?? 0) === deck &&
+            b !== a && (b.deck ?? 0) === deck && (a.skitter || (b.togo ?? 0) < a.togo!) &&
             Math.hypot(b.x - a.x, b.z - a.z) < 0.8 &&
             (b.waypoint.x - b.x) * dx + (b.waypoint.z - b.z) * dz >= 0 &&
             (b.x - a.x) * dx + (b.z - a.z) * dz > 0,
