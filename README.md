@@ -107,7 +107,7 @@ The forward machine gun sits on the front patio rail. Walk right out of the cab 
 
 The two twin turrets are at the front corners of Habitat, forward of the solar wings. Walk to either corner and press **E** to enter.
 
-The **roof gangway** has a quad AA machine gun midway along the walkway and a twin flak cannon at the bow. Press **E** to mount, aim with the mouse, touch drag or WASD, and hold **Space** or **Fire**. Both turn a full circle and point up to the zenith. Lead targets with the quad’s slightly scattered tracers. Flak shells explode near Crows and eagles or at maximum range. Release the trigger to cool the barrels.
+The **roof gangway** has a quad AA machine gun midway along the walkway and a twin flak cannon at the bow. Press **E** to mount, aim with the mouse, touch drag or WASD, and hold **Space** or **Fire**. Both turn a full circle and point up to the zenith. Lead targets with the quad’s slightly scattered tracers. Flak shells explode near Crows and eagles or at maximum range. In darkness, fog or a storm, every flak and grenade explosion lights the sky amber for about a second, so birds stand out as silhouettes. Release the trigger to cool the barrels.
 
 The birds that wander overhead are **Crows**. Wild Crows never attack, even when shot at. Mutant eagles command Crows of their own. Each eagle stands off, high and distant, and calls in a group of 5–8 Crows once nobody has fired at it for a few seconds. When they have joined it, it circles high overhead and sends them to dive at exposed players, including roof gunners.
 
@@ -147,7 +147,7 @@ A **tornado watch** means conditions favor rotation. A **tornado warning** means
 
 After two sweeps, the cab forecast estimates arrival windows and crossing times in simulation seconds for precipitation on your course. The HUD prioritizes nearby funnels and vehicle strikes over tornado, blizzard, wind and lightning risks. Watches are estimates. Storms can change course or dissipate, and dry hazards can escape detection.
 
-Open **Menu → Weather console** while walking or driving, or press **F8**. The simulation resumes when the console opens. Select precipitation, pressure or visibility. Hover to inspect, tap or click to pin a location relative to the vehicle, or keep vehicle readings on the HUD. Rates use liquid-equivalent mm/h. Jumping seasons rebuilds nearby cells and changes the saved weather clock. Reduced motion disables lightning flashes and bolts.
+Open **Menu → Weather console** while walking or driving, or press **F8**. The simulation resumes when the console opens. Select precipitation, pressure or visibility. Hover to inspect, tap or click to pin a location relative to the vehicle, or keep vehicle readings on the HUD. Rates use liquid-equivalent mm/h. Jumping seasons rebuilds nearby cells and changes the saved weather clock. Reduced motion disables lightning flashes, bolts and the amber glow of explosions.
 
 Open **F8 → Storm settings** to scale storm size, duration, extra lightning bolts, snowfall and rainfall from 0.5× to 2×. Size and duration apply to newly formed cells, including seeded storms except dense fog and tornadoes. The other sliders apply live. Extra bolts leave the timing of damaging strikes and full flashes unchanged. Settings travel with each save. **Reset storm defaults** restores 1×. See `src/stormSettings.ts` for the multipliers and baseline values.
 

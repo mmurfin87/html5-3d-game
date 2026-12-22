@@ -59,6 +59,7 @@ import { Journey } from "./power.ts";
 import { solar } from "./solar.ts";
 import { gangwayPitch } from "./solarGeometry.ts";
 import { highway,type CarSurface,type CarFootprint } from "./highway.ts";
+import { Flares } from "./flares.ts";
 import { atmosphere, daylightFactor } from "./sky.ts";
 import * as T from "three";
 import {
@@ -112,7 +113,8 @@ if(land) {
   camera.far=7600*horizontalScale;
   camera.updateProjectionMatrix();
 }
-const sky = atmosphere(scene,!!land),
+const flares = new Flares();
+const sky = atmosphere(scene,!!land,flares),
   mappedRoad = beatty ? beattyDrive(scene,obstacles,land) : undefined,
   road = mappedRoad ?? highway(scene,cars,footprints,obstacles);
 const tracks=new GroundTracks(footprints);
@@ -372,7 +374,7 @@ let scratched = 0;
 const zombies = horde(scene,structure,undefined,source=>{
   dogs.pack.sound("Gunfire",1,source);
   chickens.gunshot(source);
-},skyBirds.eagles,enemySettings);
+},skyBirds.eagles,enemySettings,flares);
 const struggle = new Struggle();
 const drawGrab = grabView(struggle, captureMouse);
 const guns = mounts(vehicle, levels, walker, canvas, keys, zombies);
@@ -935,6 +937,7 @@ function step(dt: number) {
     walker.running = false;
     if (struggle.active) releaseMouse();
   }
+  flares.step(dt);
   guns.step(dt, horizontal, vertical);
   chickens.step(dt,!journey.daylight,weather.snow,weather.local);
   dogs.step(dt,journey.day,weather.strike,journey.distance*1.8,zombies,weather.snow,weather.local);
@@ -1562,6 +1565,7 @@ const management=menu(new LocalStore(),walker,
     runButton.setAttribute("aria-pressed",String(runEnabled));
     cabUI.restore(save.settings);
     arsenal.restore(save.settings.ammo);
+    flares.clear();
     seatBlend=Number(cabUI.seated);
     actor.rotation.y=0;
     phase=0;

@@ -23,6 +23,7 @@ import { localSnow } from "./walkSnow.ts";
 import { ladderFoot, midpoint, roadHeight } from "./exterior.ts";
 import { approach, navigation } from "./zombieNavigation.ts";
 import * as T from "three";
+import type { Flares } from "./flares.ts";
 
 const ground = -4.42;
 const shirts = [0x78342e, 0x364956, 0x946636, 0x454632, 0x684259];
@@ -106,6 +107,7 @@ export function horde(
   onShot?: (source?: {x:number,z:number})=>void,
   eagles?: Eagles,
   settings = enemyDefaults(),
+  flares?: Flares,
 ) {
   const nav = navigation(structure);
   const crowd: Zombie[] = [];
@@ -1029,6 +1031,7 @@ export function horde(
       return eagles?.proximity(path,radius) ?? false;
     },
     blast(center: T.Vector3, radius: number) {
+      flares?.ignite(center);
       if (eagles) for (const b of eagles.crows) {
         if (b.p.distanceTo(center)<radius && clearFlight(center,b.p)) {
           ray.direction.subVectors(b.p,center).normalize();

@@ -1,6 +1,7 @@
 import {horizontalScale} from "./worldScale.ts";
 import { elevation as solarElevation } from "./atmosphere.ts";
 import { fogBounds } from "./visibility.ts";
+import type { Flares } from "./flares.ts";
 import type { Weather } from "./weather.ts";
 import * as T from "three";
 export function daylightFactor(hour: number, hours = 12) {
@@ -28,7 +29,8 @@ function cloudLattice() {
   return texture;
 }
 
-export function atmosphere(scene: T.Scene, mapped=false) {
+export function atmosphere(scene: T.Scene, mapped=false, flares?: Flares) {
+  const bursts = Array.from({length:4},()=>new T.Vector4());
   const fog = new T.Fog(0xe7c79f, 20, 135);
   scene.fog = fog;
   const key = new T.DirectionalLight(0xffebca, 2.1);
@@ -57,13 +59,14 @@ export function atmosphere(scene: T.Scene, mapped=false) {
       veil: { value: 0 },
       drift: { value: 0 },
       flash: { value: 0 },
+      bursts: { value: bursts },
       light: { value: 1 },
       horizon: { value: new T.Color() },
       groundHaze: { value: fog.color },
       orange: { value: 0 },
     },
     vertexShader: `varying vec3 ray;void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying vec3 ray;uniform bool mapped;uniform float clarity,light,orange,storm,drift,flash,veil;uniform vec3 horizon,groundHaze;
+    fragmentShader: `varying vec3 ray;uniform bool mapped;uniform float clarity,light,orange,storm,drift,flash,veil;uniform vec3 horizon,groundHaze;uniform vec4 bursts[4];
    float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
    uniform sampler2D lattice;
    float cloudNoise(vec2 p){
@@ -108,6 +111,11 @@ export function atmosphere(scene: T.Scene, mapped=false) {
     sky=mix(sky,horizon,veil);
     sky=mix(groundHaze,sky,smoothstep(-.025,.035,d.y));
     sky+=vec3(.29,.37,.52)*flash;
+    // Shell bursts light the whole sky, brightest behind the explosion.
+    float dark=1.;
+    for(int i=0;i<4;i++) dark*=1.-bursts[i].w*(.35+.65*exp(6.*(dot(d,bursts[i].xyz)-1.)));
+    // Filter out daylight blue first, which would turn the glow pink.
+    sky=sky*mix(vec3(1.,.72,.3),vec3(1.),dark)+vec3(.92,.36,.055)*(1.-dark);
     gl_FragColor=vec4(sky,1.);
     #include <colorspace_fragment>
    }`,
@@ -120,6 +128,7 @@ export function atmosphere(scene: T.Scene, mapped=false) {
     day = new T.Color(mapped ? 0xc5d6e1 : 0xfbe2bb),
     dusk = new T.Color(0xf18d55);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const amber = new T.Color(0xffa040), toRoad = new T.Quaternion(), burst = new T.Vector3();
   return (hour: number, camera: T.Camera, w: Weather, focusDistance: number, roadRotation: T.Quaternion) => {
     const flash = reduced.matches ? 0 : w.flash ** 3;
     const shade = Math.max(w.strength,w.local.cloud*.82);
@@ -164,6 +173,19 @@ export function atmosphere(scene: T.Scene, mapped=false) {
     ambient.intensity = 1.02 + light * 0.7;
     key.intensity *= 1 - 0.8 * shade;
     ambient.intensity += flash * 1.6 - 0.28 * shade;
+    if (flares) {
+      // A burst barely shows against a clear daytime sky.
+      const murk = Math.max(1-light, shade, w.local.fog, 1-T.MathUtils.smoothstep(sight.metres,90,600));
+      const power = reduced.matches ? 0 : .12+.88*murk;
+      toRoad.copy(roadRotation).invert();
+      flares.bursts.forEach((b,i)=>{
+        burst.subVectors(b.p,camera.position).normalize().applyQuaternion(toRoad);
+        bursts[i].set(burst.x,burst.y,burst.z,b.power*power);
+      });
+      const glow = flares.glow*power;
+      ambient.color.lerp(amber,.6*glow);
+      ambient.intensity += .8*glow;
+    }
     return light;
   };
 }
