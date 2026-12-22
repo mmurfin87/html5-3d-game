@@ -1,3 +1,4 @@
+import { Conversations, notice, type Chat } from "./conversation.ts";
 import { conditionsAt, type Sky } from "./animalWeather.ts";
 import { distance, flat, key, nearest } from "./dogRoutes.ts";
 import { isCat, type Defense, type Pack } from "./dogs.ts";
@@ -94,6 +95,7 @@ function create(i: number, p: Position) {
     bonds: {} as Record<string, Bond>,
     values: {} as Record<string, { reward: number; count: number }>,
     journal: journal(),
+    facts: {} as Record<string, number> | undefined, // What they know, and when it happened.
     said: {} as Record<string, number> | undefined, // How much of their history they have brought up.
   };
 }
@@ -154,7 +156,9 @@ export class Crew {
   // Moments worth a word, spoken aloud by voices.ts.
   cue?: (i: number, key: string, tags?: string[]) => void;
   onGreet?: (i: number, away: number) => void;
-  onTalk?: (i: number, j: number) => void;
+  // Returns how long to stand and talk when the player can hear it.
+  onTalk?: (i: number, j: number, chat: Chat) => number;
+  readonly talks = new Conversations(this);
   notice?: (message: string, i: number) => void;
   bitten?: (i: number) => void;
   private pack: Pack;
@@ -193,6 +197,7 @@ export class Crew {
     this.holds = [];
     this.spared.clear();
     this.lockdown.reset();
+    this.talks.reset();
     this.tasks.forEach((_, i) => this.finish(i, false));
     this.time = save?.time ?? 0;
     this.tick = 0;
@@ -416,10 +421,23 @@ export class Crew {
       jobs.push({
         id: "talk:" + other.name, kind: "Talk", label: "Talking with " + other.name,
         near: other, reach: 1.7, face: other,
-        urgency: 0.1 + 0.25 * p.sociability + 0.5 * (this.bond(m, other.name).affection - 0.5),
+        urgency: 0.1 + 0.25 * p.sociability + 0.5 * (this.bond(m, other.name).affection - 0.5) +
+          (other.health < 0.75 && m.facts?.["hurt:" + other.name] ? 0.4 : 0),
         need: "social", seconds: 5,
-        start: () => { if (this.tasks[j].job?.critical || this.asleep(j) || this.helpless(j)) return; this.tasks[j].paused = this.time + 5; this.tasks[j].facing = m; this.onTalk?.(i, j); },
-        end: (_, done) => { if (done) this.converse(i, j); },
+        start: () => { if (this.tasks[j].job?.critical || this.asleep(j) || this.helpless(j)) return; 
+          const chat = this.talks.plan(i, j), seconds = this.onTalk?.(i, j, chat) ?? 5, { job } = this.tasks[i];
+          if (job?.kind === "Talk") job.seconds = seconds;
+          this.chats[i] = chat;
+          this.tasks[j].paused = this.time + seconds;
+          this.tasks[j].facing = m;
+        },
+        end: (_, done) => {
+          const chat = this.chats[i];
+          this.chats[i] = undefined;
+          if (!done || this.members[j] !== other) return;
+          chat?.learn();
+          this.converse(i, j);
+        },
       });
     });
     if (w.player && w.player.deck === m.deck && distance(m, w.player) < 7 &&
@@ -432,6 +450,13 @@ export class Crew {
         start: () => this.greet(i),
       });
     return jobs;
+  }
+  private chats: (Chat | undefined)[] = [];
+  // Learn of a death, by seeing it or being told. Those who cared take it hard.
+  mourn(i: number, name: string) {
+    const m = this.members[i], love = m.bonds[name]?.affection ?? 0.4;
+    m.fear = Math.min(1, m.fear + 0.4 * love);
+    if (love > 0.5) this.experience(i, name, "Lost", 0);
   }
   private greet(i: number) {
     const b = this.bond(this.members[i], "Player");
@@ -476,7 +501,7 @@ export class Crew {
       const m = h.victim, a = h.attacker, i = this.members.indexOf(m), p = this.profile(i);
       const alive = voices.includes(a) && !a.delay;
       if (alive) {
-        const effort = (0.05 + 0.06 * p.confidence) * (0.5 + 0.5 * m.energy) * (a.skitter ? 1 : 1.6);
+        const effort = (0.05 + 0.06 * p.confidence) * (0.5 + 0.5 * m.energy) * (a.skitter ? m.facts?.tip ? 1.25 : 1 : 1.6);
         if (h.step(dt, effort)) {
           m.health = Math.max(0, m.health - (a.skitter ? 0.065 : 0.045));
           this.bitten?.(i);
@@ -501,6 +526,10 @@ export class Crew {
       } else record(m.journal, { time: this.time, actor: m.name, kind: "Escaped", other: "Escaped a " + kind, at: m.anchor, changes: {} });
       const hero = h.helper === "Player" ? "You" : h.helper;
       this.notice?.(hero ? hero + " got the " + kind + " off " + m.name : m.name + " is free of the " + kind, i);
+      const facts = (m.facts ??= {});
+      if (h.helper) facts["saved:" + m.name + ":" + h.helper] = this.time;
+      // Getting loose teaches the knack of it.
+      if (a.skitter) facts.tip ??= this.time;
       const saves = m.journal.counts[m.name + " / Rescued by / Player"] ?? 0;
       this.freed.push([i, h.helper === "Player" ? "freedByYou" : h.helper ? "freedBy:" + h.helper : "escaped", saves > 2 ? ["again"] : []]);
       return false;
@@ -718,6 +747,7 @@ export class Crew {
 
   private sample(w: World) {
     this.snow = w.snow;
+    notice(this);
     const jobs = w.jobs();
     const seconds = this.members.map(() => new Map<Position, number>());
     const routes = this.members.map((m, i) =>
@@ -764,7 +794,9 @@ export class Crew {
       if (!t.job && t.paused <= this.time) this.choose(i, jobs, routes[i], seconds[i], w, off);
       const job = t.job;
       if (!job) return;
-      if (t.arrived && job.near && (job.near.deck !== m.deck || flat(job.near, m) > (job.reach ?? 1.6))) {
+      if (t.arrived && job.near && (job.near.deck !== m.deck || flat(job.near, m) > (this.chats[i] ? 3.2 : job.reach ?? 1.6))) {
+        // A step or two apart does not end a conversation. Leaving does.
+        if (this.chats[i]) return this.finish(i, false);
         // Walk after a wandering pet for a while before giving up.
         if (job.kind !== "Defend" && t.age > 20) return this.finish(i, false);
         t.arrived = 0;
@@ -831,6 +863,6 @@ export function validCrew(s: ReturnType<Crew["save"]>) {
       skills.every((k) => unit(m.skills?.[k])) && Object.keys(m.skills).length === skills.length &&
       all(m.bonds, (b) => unit(b?.trust) && unit(b.affection) && count(b.nextVisit)) &&
       all(m.values, (v) => unit(v?.reward) && count(v.count)) &&
-      (m.said === undefined || all(m.said, count)) &&
+      (m.said === undefined || all(m.said, count)) && (m.facts === undefined || all(m.facts, count)) &&
       validJournal(m.journal));
 }

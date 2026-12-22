@@ -280,6 +280,8 @@ No crew member dies. At zero health someone is knocked out and boarders lose int
 
 The crew speak aloud, with captions. They shout warnings, call for help when something grabs them, chat with each other and answer you. What they say depends on what is happening, how they feel, how well they know you and what they remember. Pull a Skitter off someone and they will bring it up later. You hear ordinary talk when someone is near you on the same deck. Shouts carry through the ship. **Sound volume** in the menu controls the voices.
 
+They also hold conversations. They ask after each other's day and health, answer with what really happened to them, and tell friends stories from before the ship. News travels this way too. Only those who saw a pet die, or a friend get hurt, know about it until someone tells them. Hearing that a friend is hurt sends people to visit. Hearing that you rescued someone makes them like you more. Anyone who has shaken off a Skitter can teach the knack, which helps others get loose sooner. An alarm cuts a talk short, and whatever was left unsaid stays unknown.
+
 Press **P** or tap **Crew** to see what everyone is doing, their health, skills, friendships and decision scores. **Fire at will / Holding fire** controls whether they shoot. Gunfire draws more zombies and scares the pets. Stand near someone and press **E** or tap **Talk**. Saves keep the crew. Older saves gain all four automatically.
 
 ### Homeship cats
@@ -321,3 +323,7 @@ A dead dog or cat is gone for good on that journey and stays in the **Pets** pan
 Aim at a rocker in first person and press **E** or tap the prompt. The entry switch on the port side of the forward partition and the left switch over the kitchen counter both operate the ceiling lights. The right switch over the counter controls kitchen lighting. Each bed has its own reading lamp.
 
 Engineering has separate **CAB** and **LAMPS** breakers on the factory and survivor racks. Switches remember their settings through a blackout. Follow the glowing tread markers to find the stairs.
+
+## Voice credits
+
+The crew's voices are computer generated. Theo's voice comes from the [CSTR VCTK Corpus](https://datashare.ed.ac.uk/handle/10283/3443) (speaker p274) by Christophe Veaux, Junichi Yamagishi and Kirsten MacDonald, University of Edinburgh, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It was synthesized with [Piper](https://github.com/OHF-Voice/piper1-gpl) and [Chatterbox](https://github.com/resemble-ai/chatterbox), then edited. Mara, Imogen and Dez use Chatterbox with voices from [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M).

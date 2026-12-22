@@ -455,6 +455,266 @@ Every line is a complete recording, so nobody ever sounds stitched together from
 
 ---
 
+# Conversations
+
+Longer talks are built from these pieces, and what gets said decides what the listener learns. A death, an injury, a rescue or a trick for getting free is only known to whoever saw it until they tell someone.
+
+## Asking how someone is
+- **Mara:** "You holding up?" / "Sleeping all right?"
+- **Theo:** "How are you feeling? Honestly?" / "Have you been looking after yourself?"
+- **Imogen:** "Status report. You, I mean, not the ship." / "Are you well? You look like a low battery."
+- **Dez:** "Hey, you good?" / "How's the head? Still attached?"
+
+## Asking someone who is hurt
+- **Mara:** "Let me see that head."
+- **Theo:** "Oh, you're hurt. Sit down. Does it ache?"
+- **Imogen:** "That bandage needs changing. How bad is it?"
+- **Dez:** "Ouch. That looks nasty. You okay?"
+
+## Answer: well
+- **Mara:** "Still standing. That's enough."
+- **Theo:** "I'm all right, actually. Thank you for asking."
+- **Imogen:** "All systems normal."
+- **Dez:** "Never better!"
+
+## Answer: hurt
+- **Mara:** "Stings. I've had worse."
+- **Theo:** "It's sore, but it's getting better. I think."
+- **Imogen:** "Functional. With intermittent swearing."
+- **Dez:** "Only hurts when I laugh. So, constantly."
+
+## Answer: tired
+- **Mara:** "Tired. That's all."
+- **Theo:** "I'm worn out, if I'm honest."
+- **Imogen:** "Running on reserve power."
+- **Dez:** "Beat. Don't tell anyone."
+
+## Answer: frightened
+- **Mara:** "I keep hearing it. It'll stop."
+- **Theo:** "I'm still frightened. Is that silly?"
+- **Imogen:** "I flinched at a teaspoon this morning."
+- **Dez:** "I'm jumpy. Like, really jumpy."
+
+## Glad to hear it
+- **Mara:** "Good. Stay that way."
+- **Theo:** "Oh, good. That's good."
+- **Imogen:** "Excellent. Carry on."
+- **Dez:** "That's what I like to hear!"
+
+## Offering comfort
+- **Mara:** "Get some rest. I'll keep watch."
+- **Theo:** "You don't have to be brave with me."
+- **Imogen:** "Go and lie down. The ship will cope."
+- **Dez:** "I got you. Anything you need, just yell."
+
+## Asking about someone's day
+- **Mara:** "Anything to report?" / "How was your shift?"
+- **Theo:** "So how was your day?" / "Tell me something good about today."
+- **Imogen:** "Go on, how was today?" / "What have I missed?"
+- **Dez:** "So? What'd you do today?" / "Tell me everything. Start with the best part."
+
+## Their day: something grabbed them
+- **Mara:** "Something tried to eat my head. It didn't."
+- **Theo:** "One of those things got hold of me. I don't want to talk about it. Well. Maybe a little."
+- **Imogen:** "I was briefly part of the food chain."
+- **Dez:** "I wrestled a monster! It wrestled back!"
+
+## Their day: they rescued someone
+- **Mara:** "Pulled someone loose. Everyone's breathing."
+- **Theo:** "I saved somebody today. I keep saying it out loud."
+- **Imogen:** "I removed a monster by hand. Not in my job description."
+- **Dez:** "I was a hero today. No big deal. Huge deal."
+
+## Their day: they fixed a breaker
+- **Mara:** "Fixed a breaker. Didn't even get shocked."
+- **Theo:** "I reset a breaker, all by myself."
+- **Imogen:** "A breaker tripped. It was the highlight of my day."
+- **Dez:** "I fixed a breaker! It only sparked a little."
+
+## Their day: on a gun
+- **Mara:** "Long day on the gun. Quiet now."
+- **Theo:** "I had to use the gun. I hope I don't have to tomorrow."
+- **Imogen:** "Gunnery. Loud, but satisfying."
+- **Dez:** "I was on the gun! You must've heard me."
+
+## Their day: with the pets
+- **Mara:** "Spent some time with the animals. Don't spread it around."
+- **Theo:** "The animals let me sit with them for ages. It was lovely."
+- **Imogen:** "I made a friend. It has four legs and no interest in wiring."
+- **Dez:** "Played with the animals till my arm fell off!"
+
+## Their day: with the chickens
+- **Mara:** "Fed the hens. They have no manners."
+- **Theo:** "I tended the hens. They were full of gossip."
+- **Imogen:** "I observed the chickens. They observed me back."
+- **Dez:** "Hung out with the chickens. They get me."
+
+## Their day: nothing happened
+- **Mara:** "Quiet. Best kind."
+- **Theo:** "Nothing much happened. Wasn't that nice?"
+- **Imogen:** "Uneventful. I've nearly forgiven it."
+- **Dez:** "Nothing! Nothing happened! I'm going nuts!"
+
+## That went well
+- **Mara:** "Good work."
+- **Theo:** "That sounds lovely. Well done, you."
+- **Imogen:** "I approve."
+- **Dez:** "Ha! Love it!"
+
+## That went badly
+- **Mara:** "You're here. That's what counts."
+- **Theo:** "That's horrible. Come here."
+- **Imogen:** "Let's not make a habit of that."
+- **Dez:** "Yikes. Glad you're in one piece."
+
+## News: Willow has died
+- **Mara:** "Willow's gone. I'm sorry."
+- **Theo:** "It's Willow. Willow didn't make it."
+- **Imogen:** "I have bad news. We lost Willow."
+- **Dez:** "Hey. It's Willow. Willow's gone."
+
+## News: Biscuit has died
+- **Mara:** "Biscuit's gone. I'm sorry."
+- **Theo:** "It's Biscuit. Biscuit didn't make it."
+- **Imogen:** "I have bad news. We lost Biscuit."
+- **Dez:** "Hey. It's Biscuit. Biscuit's gone."
+
+## News: Scout has died
+- **Mara:** "Scout's gone. I'm sorry."
+- **Theo:** "It's Scout. Scout didn't make it."
+- **Imogen:** "I have bad news. We lost Scout."
+- **Dez:** "Hey. It's Scout. Scout's gone."
+
+## News: Miso has died
+- **Mara:** "Miso's gone. I'm sorry."
+- **Theo:** "It's Miso. Miso didn't make it."
+- **Imogen:** "I have bad news. We lost Miso."
+- **Dez:** "Hey. It's Miso. Miso's gone."
+
+## News: Soot has died
+- **Mara:** "Soot's gone. I'm sorry."
+- **Theo:** "It's Soot. Soot didn't make it."
+- **Imogen:** "I have bad news. We lost Soot."
+- **Dez:** "Hey. It's Soot. Soot's gone."
+
+## Hearing of a death
+- **Mara:** "No. All right. Thanks for telling me straight."
+- **Theo:** "No. Oh, no. Not that sweet thing."
+- **Imogen:** "Oh. I didn't know. Thank you for telling me."
+- **Dez:** "What? No. No, come on."
+
+## News: you rescued them
+- **Mara:** "The driver pulled one off me. Didn't hesitate."
+- **Theo:** "Our friend up front saved my life. Did you hear?"
+- **Imogen:** "The driver came back for me. Statistically unwise. I was delighted."
+- **Dez:** "The boss ripped that thing right off my face! With bare hands!"
+
+## Hearing that about you
+- **Mara:** "Good to know who we're riding with."
+- **Theo:** "I knew it. I always said so."
+- **Imogen:** "Noted. My opinion has been revised upward."
+- **Dez:** "The boss? No way! That's awesome!"
+
+## News: rescued by Mara
+- **Theo:** "Mara saved me. Didn't even blink."
+- **Imogen:** "Mara got it off me in seconds. Frighteningly good."
+- **Dez:** "Mara saved me! Didn't even say anything cool after!"
+
+## News: rescued by Theo
+- **Mara:** "Theo saved my neck. Remember that."
+- **Imogen:** "Theo saved me. Yes, Theo. I was as surprised as you are."
+- **Dez:** "Theo saved me! Theo! Can you believe it?"
+
+## News: rescued by Imogen
+- **Mara:** "Imogen got me loose. Fast, too."
+- **Theo:** "Imogen pulled it right off me. So calm!"
+- **Dez:** "Imogen yanked that thing off me like a bad fuse!"
+
+## News: rescued by Dez
+- **Mara:** "Dez got me out. Never stopped talking."
+- **Theo:** "Dez came running for me. Shouting the whole way."
+- **Imogen:** "Dez rescued me. I shall never hear the end of it."
+
+## Hearing about a rescue
+- **Mara:** "That's one to keep close."
+- **Theo:** "We're lucky to have each other."
+- **Imogen:** "We're better at this than we look."
+- **Dez:** "That's our crew!"
+
+## News: injured, Mara
+- **Theo:** "Mara's hurt, and pretending not to be."
+- **Imogen:** "Mara's injured. Don't say I told you."
+- **Dez:** "Mara got hurt. Mara! I didn't know that could happen."
+
+## News: injured, Theo
+- **Mara:** "Theo's hurt. Go easy."
+- **Imogen:** "Theo's been hurt. A kind word would help."
+- **Dez:** "Theo got hurt. We should go cheer Theo up."
+
+## News: injured, Imogen
+- **Mara:** "Imogen's hurt. Won't admit it."
+- **Theo:** "Imogen's been hurt. Would you look in?"
+- **Dez:** "Imogen's banged up. Be nice, okay?"
+
+## News: injured, Dez
+- **Mara:** "Dez is hurt. Still talking, though."
+- **Theo:** "Dez is hurt. Really hurt, I think."
+- **Imogen:** "Dez is damaged. Cosmetically and otherwise."
+
+## Hearing that someone is hurt
+- **Mara:** "I'll check on them."
+- **Theo:** "Oh dear. I'll go and see."
+- **Imogen:** "I'll look in. Discreetly."
+- **Dez:** "On it. I'll bring jokes."
+
+## Passing on how to get free
+- **Mara:** "If one lands on you, elbows. Hard. Then it lets go."
+- **Theo:** "If one gets you, don't pull. Push. I learned that the hard way."
+- **Imogen:** "Useful fact. They loosen their grip if you go for the legs."
+- **Dez:** "Pro tip! Skitter on your face? Twist. They hate twisting!"
+
+## Taking that advice
+- **Mara:** "Good. I'll use that."
+- **Theo:** "I hope I never need it. But thank you."
+- **Imogen:** "Filed under horribly useful."
+- **Dez:** "Ooh, that's good. I'm stealing that."
+
+## Listening to a story
+- **Mara:** "Go on." / "And?"
+- **Theo:** "And then what?" / "Oh no. What happened?"
+- **Imogen:** "I'm listening." / "Do continue."
+- **Dez:** "Then what?" / "Keep going, keep going!"
+
+## After a funny story
+- **Mara:** "That's the dumbest thing I've heard all week. Tell it again sometime."
+- **Theo:** "Oh, that's wonderful. I can't breathe."
+- **Imogen:** "I don't believe a word, and I love it."
+- **Dez:** "That's the best thing I've ever heard!"
+
+## After a serious story
+- **Mara:** "Thanks for telling me."
+- **Theo:** "I'm glad you're here. I mean that."
+- **Imogen:** "I won't say anything clever. Thank you for that."
+- **Dez:** "Hey. You've got us now."
+
+## Stories
+*Told to friends, once to each. The third is for close friends only. The listener speaks up between parts.*
+
+- **Mara, story 1:** "First gun I ever ran was on a ferry. Captain said, shoot anything that moves." … "So I shot the mooring buoy. Twice. Good grouping." … "We drifted for two days. Captain never said anything like that again."
+- **Mara, story 2:** "There was a town that rang a bell at dark. So everyone would come in." … "One night nobody rang it. I was on the wall. I counted people instead." … "That's why I count. Every night. You're always on the list."
+- **Mara, story 3:** "I had a sister. Better shot than me. Never let me forget it." … "She went north with a convoy. Said she'd radio when they got there." … "I still check channel six. Every watch. Don't tell the others."
+- **Theo, story 1:** "I used to look after a goat named Gerald. Gerald hated me." … "Every morning I'd open the gate, and every morning, over I went. Into the trough." … "The day I left, Gerald followed me for nine miles. Then knocked me into a ditch."
+- **Theo, story 2:** "When everyone cleared out, they left the animals. Just left them." … "I went door to door with a wheelbarrow of feed. Three weeks. I was so frightened." … "That's how I found Biscuit. Under a porch, shaking. We shook together."
+- **Theo, story 3:** "Can I tell you something silly? I talk to the hens about all of you." … "I tell them who's sad, and who's not sleeping. They're very discreet." … "They think you're doing better lately. So do I."
+- **Imogen, story 1:** "I once got a lighthouse running again. Eleven weeks. All by myself." … "I threw the switch, the beam swung round, and I saw why it had been off." … "Eagles. Nine of them. Nesting on the lamp. They were furious."
+- **Imogen, story 2:** "My grandmother repaired radios. She'd let me hold the solder." … "When the power went for good, she kept on fixing them. I asked her why." … "She said, somebody will want to say hello. I think about that most nights."
+- **Imogen, story 3:** "I'll admit something. I didn't come aboard for the company. I came for the batteries." … "Five hundred kilowatt hours. I'd have lived with wolves for that." … "And then you lot were here. It's a terrible distraction. I've stopped minding."
+- **Dez, story 1:** "Okay, so, I won a boat in a card game once. A whole boat!" … "Get down to the dock, and it's got a family of raccoons living in it. Big ones." … "So I lost the next hand on purpose. Now they own the boat. Fair and square."
+- **Dez, story 2:** "I was a courier, before. Fastest on two wheels. Nobody could catch me." … "One day I get back, and there's nobody left to deliver to. Whole street, empty." … "So I kept riding. Figured if I stopped, I'd have to think about it. Then I saw this ship."
+- **Dez, story 3:** "You know why I never sit still? When it's quiet, I hear stuff. Old stuff." … "First night here, I'm lying there, waiting for it. And all I hear is the engine, and somebody snoring." … "Slept nine hours. Best night of my life. So, yeah. Snore all you want."
+
+---
+
 # What the game needs to add
 
 - **A few new memories ◇:** surviving a swarm, being hurt in one, you rescuing an animal and a skill improving noticeably. Each is one more entry in the journal the crew already keep.

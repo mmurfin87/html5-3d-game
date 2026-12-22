@@ -117,7 +117,7 @@ export function shipmates(
   };
   crew.cue = (i, key, tags) => { voices.say(i, key, tags); };
   crew.onGreet = (i, away) => voices.greet(i, away);
-  crew.onTalk = (i, j) => voices.converse(i, j);
+  crew.onTalk = (i, j, chat) => voices.converse(i, j, chat.turns) ? chat.seconds : 5;
   // For something the whole ship notices, whoever is awake nearest you.
   const anyone = (key: string) => voices.say(voices.witness(walker.p), key);
   pack.heard = (s, intensity) => {
@@ -180,10 +180,13 @@ export function shipmates(
   };
   hunt.onKill = (a, by) => {
     tell(a.name + " was killed by a " + by, 8);
+    // Only those who saw it know. With no witness, the nearest person finds out first.
+    const pet = crew.species(a.name) !== "hen", first = voices.witness(a);
     crew.members.forEach((m, i) => {
-      const love = m.bonds[a.name]?.affection ?? 0.4;
-      m.fear = Math.min(1, m.fear + 0.4 * love);
-      if (love > 0.5) crew.experience(i, a.name, "Lost", 0);
+      const saw = m.deck === a.deck && Math.hypot(m.x - a.x, m.z - a.z) < 9 && !crew.asleep(i);
+      if (pet && !saw && i !== first) return;
+      crew.mourn(i, a.name);
+      if (pet) (m.facts ??= {})["lost:" + a.name] = crew.time;
     });
   };
 

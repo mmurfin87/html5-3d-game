@@ -435,6 +435,8 @@ Let the player claim a bunk, set a wake time and sleep while parked or on autopi
 
 `src/crewLines.ts` holds every line the crew can say, the recording it belongs to and what must be true first. `src/voices.ts` picks the speaker and the line. Danger interrupts small talk, a memory is raised once, and a line about a pet needs that pet alive. A new line needs an MP3 with the same name in `public/voices`. Mara, Imogen, Dez and Theo's shouts are recorded with Chatterbox. Theo's quiet lines use the Piper VCTK voice p274. A job's `cue` names what someone may say about it.
 
+`src/conversation.ts` plans longer talks. Each person keeps `facts`: what they know and when it happened. A talk opens with a visit to anyone hurt or shaken, then up to two pieces of news. Otherwise it rotates through their day, a story, a quick exchange and health. The listener learns only when the talk finishes. To add news, record a fact where it happens and give `news` its lines and effect.
+
 Ship systems offer jobs in `src/crewJobs.ts`. A job names a place, an urgency, a skill and the work done there. Critical jobs go to the best available person. To add gardening or repair, add the skill to `skills`, give each crew member a starting value, default it in older saves and offer jobs from the new system.
 
 ### Stage 7I · Greenhouse gardening
