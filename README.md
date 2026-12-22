@@ -103,7 +103,7 @@ You start with empty hands. In **first person (F)**, scroll the mouse wheel, pre
 
 Your pack has **unlimited grenades** for hand throws and rail MGs, including those on the side gangways. Right click or press **Q** to launch one per shot. Each Habitat twin turret has its own **five-round semi-automatic grenade magazine**. Each press fires one grenade. Holding the trigger does not repeat. The last grenade starts a two-second reload automatically. Press **R** or tap **Load grenades** to top up a partial magazine at any time. Stay mounted to finish reloading. Reloads are unlimited and each turret’s loaded count is saved separately. On touch, tap **Switch to grenades**, then **Launch** once per shot. Switch back to resume MG fire.
 
-The forward machine gun sits on the front patio rail. Walk right out of the cab and forward to the starboard corner. Press **E** or tap the mount prompt, hold Space or Fire to shoot, and reload with **R** or Reload.
+The forward machine gun on the front patio rail is **double-barreled**. Walk right out of the cab and forward to the starboard corner. Press **E** or tap the mount prompt and hold Space or Fire to shoot. The guns take turns, together firing twice as fast as a rail MG. Each has its own 60-round can. **R** or Reload changes the emptier one while the other keeps firing, and pressing again changes the other. The other rail MGs reload with **R** too, and stop firing while they do.
 
 The two twin turrets are at the front corners of Habitat, forward of the solar wings. Walk to either corner and press **E** to enter.
 
@@ -123,7 +123,7 @@ With enemies on, zombies and Skitters appear along the highway in separate group
 
 Aim down from a gun and lead moving targets. Headshots and crushed heads kill instantly. Moving tires stamp snow and crush individual body parts in either direction. Zombies strike the truck and sometimes climb the lowered front steps while parked. Once aboard, they cross the patio and pursue you on the engineering deck, heading for the cab entrance when you leave that deck. The gun display tracks kills for the session. Their attacks do not damage the truck.
 
-**An injured zombie screams and sprints** toward where the injury came from, whether that was a shot, a bite, a tire or a lightning strike. It heads that way, not after whoever hurt it, until it comes across something to attack: the truck within 14 units, you on the road within 18, or anyone it can reach aboard. Then it goes after that, still sprinting. The sprint ends after 20 seconds, or at scenery or a wall aboard. During its first second, zombies within 3 units join in, and each of those rouses its own neighbors the same way. Only the injured one screams.
+**An injured zombie screams and sprints** toward where the injury came from, whether that was a shot, a bite, a tire or a lightning strike. It heads that way, not after whoever hurt it, until it comes across something to attack: the truck within 14 units, you on the road within 18, or anyone it can reach aboard. Then it goes after that, still sprinting. The sprint ends after 20 seconds, or at scenery or a wall aboard. During its first second, zombies within 3 units join in, and each of those rouses its own neighbors the same way. Only the injured one screams, and in a crowd you hear at most two at once.
 
 **Losing limbs changes how a zombie moves**, and all of them can still sprint:
 

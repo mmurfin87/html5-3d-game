@@ -89,7 +89,7 @@ test("Conventional shots converge on the sight and quad tracers stay within the 
     guns.step(0.2, 1, -1);
     guns.render(camera, false);
     camera.updateMatrixWorld();
-    for (let barrel = 0; barrel < (p.deck === 1 ? 2 : 1); barrel++) {
+    for (let barrel = 0; barrel < (guns.active.weapon.twin || guns.active.weapon.paired ? 2 : 1); barrel++) {
       keys.add(" ");
       guns.step(1 / 60, 0, 0);
       keys.clear();

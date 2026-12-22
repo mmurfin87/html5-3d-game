@@ -77,7 +77,7 @@ export class Gunner {
   step(dt: number, post: Post, aim: T.Euler, crowd: readonly Foe[], raiders?: readonly Raider[]) {
     this.time += dt;
     const { weapon } = post, { skill } = this;
-    if (!weapon.rounds) weapon.replaceCan();
+    if (weapon.cans.some((c) => !c.rounds && !c.reload)) weapon.replaceCan();
     if (weapon.heat > 97 - 25 * skill) this.cooling = true;
     if (weapon.heat < 35) this.cooling = false;
     if ((this.look -= dt) <= 0) {
@@ -94,7 +94,7 @@ export class Gunner {
       this.foe = pick?.foe;
       this.at = pick?.at;
       // Between waves, change a partly used can while nothing is near.
-      if (!pick && weapon.rounds < 30) weapon.replaceCan();
+      if (!pick && weapon.cans.some((c) => c.rounds < 30 && !c.reload)) weapon.replaceCan();
     }
     const turn = dt * (1.1 + 2.2 * skill);
     const ease = (now: number, goal: number) => now + Math.max(-turn, Math.min(turn, goal - now));

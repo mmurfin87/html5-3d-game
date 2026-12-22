@@ -3,44 +3,64 @@ export const reloadSeconds = 2.4;
 
 export class Weapon {
   twin: boolean;
-  rounds = capacity;
-  reload = 0;
+  // Paired guns each feed from their own can, so one fires while the other reloads.
+  readonly cans: { rounds: number; reload: number }[];
   heat = 0;
   overheated = false;
   cooldown = 0;
   barrel = 0;
 
   readonly aa?: "quad"|"flak";
-  constructor(twin: boolean, aa?: "quad"|"flak") {
+  constructor(twin: boolean, aa?: "quad"|"flak", paired = false) {
+    this.cans = Array.from({ length: paired ? 2 : 1 }, () => ({ rounds: capacity, reload: 0 }));
     this.aa=aa;
     this.twin = twin;
   }
 
+  get paired() { return this.cans.length > 1; }
+  get rounds() { return this.cans.reduce((sum, c) => sum + c.rounds, 0); }
+  // Until every gun is ready again.
+  get reload() { return Math.max(...this.cans.map((c) => c.reload)); }
+  // Which can to change next: the emptiest that is not already being changed.
+  get spent() {
+    let pick = -1;
+    if (this.twin || this.aa) return pick;
+    this.cans.forEach((c, i) => {
+      if (!c.reload && c.rounds < (this.cans[pick]?.rounds ?? capacity)) pick = i;
+    });
+    return pick;
+  }
   replaceCan() {
-    if (!this.twin && !this.aa && !this.reload && this.rounds < capacity)
-      this.reload = reloadSeconds;
+    const can = this.cans[this.spent];
+    if (can) can.reload = reloadSeconds;
   }
 
   // Returns true once per shot at the game's fixed simulation rate.
   step(dt: number, trigger: boolean) {
     this.cooldown = Math.max(0, this.cooldown - dt);
-    if (this.reload) {
-      this.reload = Math.max(0, this.reload - dt);
-      if (!this.reload) this.rounds = capacity;
-      return false;
+    const ready = this.cans.map((c) => !c.reload && c.rounds > 0);
+    for (const c of this.cans) {
+      if (!c.reload) continue;
+      c.reload = Math.max(0, c.reload - dt);
+      if (!c.reload) c.rounds = capacity;
     }
     if (!trigger || this.overheated) {
       this.heat = Math.max(0, this.heat - dt * 25);
       if (this.heat <= 20) this.overheated = false;
       return false;
     }
-    if (this.cooldown > 1e-8 || !this.rounds) return false;
+    if (this.cooldown > 1e-8 || !ready.includes(true)) return false;
     this.cooldown = this.aa==="flak" ? .48 : this.aa==="quad" ? 1/30 : this.twin ? 1/15 : 1/10;
     if (this.twin || this.aa) {
       this.barrel = (this.barrel+1) % (this.aa==="quad" ? 4 : 2);
       this.heat = Math.min(100, this.heat + (this.aa==="flak" ? 12.5 : this.aa ? .85 : 1.5));
       this.overheated = this.heat >= 100;
-    } else this.rounds--;
+    } else {
+      // Paired guns take turns while both can fire.
+      if (this.paired && ready[1 - this.barrel]) this.barrel = 1 - this.barrel;
+      if (this.paired && !ready.includes(false)) this.cooldown /= 2;
+      this.cans[this.barrel].rounds--;
+    }
     return true;
   }
 }

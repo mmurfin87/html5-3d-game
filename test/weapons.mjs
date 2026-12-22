@@ -96,3 +96,23 @@ test("Manual top-ups work and empty magazines resume loading on remount", () => 
   kit.step(2, "starboard");
   assert.equal(kit.ammo.starboard, 5);
 });
+
+test("Paired guns take turns, and one keeps firing while the other reloads", () => {
+  const gun = new Weapon(false, undefined, true);
+  assert.equal(ticks(gun, 60), 20);
+  assert.deepEqual(gun.cans.map((c) => c.rounds), [capacity - 10, capacity - 10]);
+  gun.replaceCan();
+  const [first, second] = gun.cans;
+  assert.ok(first.reload && !second.reload);
+  assert.equal(ticks(gun, 60), 10, "half the rate from the one still loaded");
+  assert.equal(second.rounds, capacity - 20);
+  // Asking again changes the other one.
+  gun.replaceCan();
+  assert.ok(first.reload && second.reload);
+  assert.equal(ticks(gun, 60), 0);
+  ticks(gun, 90, false);
+  assert.deepEqual(gun.cans, Array(2).fill({ rounds: capacity, reload: 0 }));
+  assert.equal(gun.spent, -1);
+  // Fired dry, both stop until told to reload.
+  assert.equal(ticks(gun, 900), 2 * capacity);
+});

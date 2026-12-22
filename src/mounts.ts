@@ -66,7 +66,8 @@ export function stationName(site: (typeof placements)[number]) {
 function mount(site: (typeof placements)[number]) {
   const twin = site.deck === 1;
   const aa = site.deck===roofDeck ? (site.z>0 ? "quad" : "flak") : undefined;
-  const weapon = new Weapon(twin,aa);
+  const paired = site.deck === 0 && site.z < -8;
+  const weapon = new Weapon(twin,aa,paired);
   const root = new T.Group(),
     aim = new T.Group(),
     gun = new T.Group();
@@ -169,10 +170,11 @@ function mount(site: (typeof placements)[number]) {
   aim.position.y = 1.08;
   aim.add(gun);
   const body = new Parts(),
-    can = new Parts();
+    cans = weapon.cans.map(() => new Parts());
   const flashes = [];
-  const barrels=aa==="quad" ? [-.36,-.15,.15,.36] : aa ? [-.23,.23] : twin ? [-.135,.135] : [0];
-  for (const x of barrels) {
+  const barrels=aa==="quad" ? [-.36,-.15,.15,.36] : aa ? [-.23,.23] : twin ? [-.135,.135] : paired ? [-.14,.14] : [0];
+  for (const [index, x] of barrels.entries()) {
+    const can = cans[paired ? index : 0];
     body.box(x, -0.185, -0.28, 0.134, 0.14, 0.4, steel);
     body.box(x, -0.108, -0.31, 0.1, 0.02, 0.29, dark);
     body.box(x, -0.185, -0.73, 0.055, 0.055, 0.62, dark);
@@ -209,16 +211,22 @@ function mount(site: (typeof placements)[number]) {
         brass,
       );
   }
-  if (!twin && !aa) {
-    can.box(-0.21, -0.24, -0.32, 0.16, 0.21, 0.23, 0x597449);
-    can.box(-0.21, -0.13, -0.32, 0.18, 0.03, 0.25, 0x344a38);
-    can.box(-0.21, -0.112, -0.32, 0.04, 0.01, 0.22, brass);
+  if (!twin && !aa) cans.forEach((can, i) => {
+    const x = barrels[i] + 0.21 * (Math.sign(barrels[i]) || -1);
+    can.box(x, -0.24, -0.32, 0.16, 0.21, 0.23, 0x597449);
+    can.box(x, -0.13, -0.32, 0.18, 0.03, 0.25, 0x344a38);
+    can.box(x, -0.112, -0.32, 0.04, 0.01, 0.22, brass);
+  });
+  if (paired) {
+    // One open cradle holds both guns to the post.
+    body.box(0, -0.25, -0.26, 0.36, 0.045, 0.2, steel);
+    body.box(0, -0.185, -0.62, 0.3, 0.03, 0.045, brass);
   }
-  const feed = can.finish();
-  gun.add(body.finish(), feed);
+  const feeds = cans.map((can) => can.finish());
+  gun.add(body.finish(), ...feeds);
   aim.rotation.order = "YXZ";
   const post = { origin: root.position.clone().add(aim.position), yaw: site.yaw, weapon };
-  return { site, root, aim, gun, feed, flashes, weapon, post, gunner: undefined as Gunner | undefined };
+  return { site, root, aim, gun, feeds, flashes, weapon, post, gunner: undefined as Gunner | undefined };
 }
 
 export function mounts(
@@ -381,9 +389,14 @@ export function mounts(
     element("dismount").textContent=touchLayout() ? "Exit" : "E · Exit";
     element("gunHint").textContent=touchLayout() ? "Drag anywhere to aim · Hold Fire" : aa ? "360° · Mouse, drag or WASD to aim · Hold to fire" :
       "Mouse, drag or WASD to aim · Fire · Right click for grenade";
-    const label = active.weapon.twin ? "R · Load grenades" : "R · Reload";
-    reload.textContent = touchLayout() ? withoutKey(label) : label;
+    labelReload();
     return true;
+  }
+  function labelReload() {
+    const w = active!.weapon;
+    const label = w.twin ? "R · Load grenades" : "R · Reload" + (w.paired && w.spent >= 0 ? w.spent ? " right" : " left" : "");
+    const text = touchLayout() ? withoutKey(label) : label;
+    if (reload.textContent !== text) reload.textContent = text;
   }
   enter.onclick = use;
   element("dismount").onclick = leave;
@@ -452,29 +465,33 @@ export function mounts(
       const w = s.weapon;
       const firing = s === active ? trigger || keys.has(" ")
         : !!s.gunner && factoryBody(walker.structure.plan) && s.gunner.step(dt, s.post, s.aim.rotation, targets?.voices ?? [], targets?.raiders);
-      const hot = w.overheated, reload = w.reload;
+      const hot = w.overheated, reloads = w.cans.map((c) => c.reload);
       if (w.step(dt, firing)) {
-        mixer?.shot(w.twin || !!w.aa, w.barrel%2);
+        mixer?.shot(w.twin || !!w.aa || w.paired, w.barrel%2);
         if (w.aa==="flak") mixer?.hit(68,.32,.43);
         targets?.gunshot(s.site);
         shots[next++ % shots.length].launch(s);
       }
       if (s === active) {
-        if (reload === reloadSeconds) mixer?.hit(245, 0.14, 0.25);
-        if (reload > 0.45 && w.reload <= 0.45) mixer?.hit(680, 0.34, 0.34, true);
-        if (reload && !w.reload) mixer?.hit(174, 0.16, 0.19);
+        w.cans.forEach((c, i) => {
+          const before = reloads[i], pan = w.paired ? i ? 0.28 : -0.28 : 0;
+          if (before === reloadSeconds) mixer?.hit(245, 0.14, 0.25, false, 0, pan);
+          if (before > 0.45 && c.reload <= 0.45) mixer?.hit(680, 0.34, 0.34, true, 0, pan);
+          if (before && !c.reload) mixer?.hit(174, 0.16, 0.19, false, 0, pan);
+        });
         if (!hot && w.overheated) mixer?.hit(3200, 0.23, 1.9, true);
         if (hot && !w.overheated) mixer?.hit(780, 0.06, 0.15);
-        if (firing && !wasFiring && !w.rounds && !reload) mixer?.hit(960, 0.085, 0.09);
+        if (firing && !wasFiring && !w.rounds && !w.reload) mixer?.hit(960, 0.085, 0.09);
         wasFiring = firing;
       }
       s.flashes.forEach(
         (f, i) =>
-          (f.visible = i === w.barrel && w.cooldown > (w.aa==="flak" ? .4 : w.aa ? .01 : w.twin ? 0.04 : 0.07)),
+          (f.visible = i === w.barrel && w.cooldown > (w.aa==="flak" ? .4 : w.aa ? .01 : w.twin ? 0.04 : w.paired ? 0.02 : 0.07)),
       );
       s.gun.position.z = w.cooldown * 0.34;
-      s.feed.position.y =
-        -0.45 * Math.sin((Math.PI * w.reload) / reloadSeconds);
+      s.feeds.forEach((feed, i) => {
+        feed.position.y = -0.45 * Math.sin((Math.PI * w.cans[i].reload) / reloadSeconds);
+      });
     }
   }
   function render(camera: T.Camera, overview: boolean) {
@@ -486,20 +503,23 @@ export function mounts(
       enter.textContent = station.weapon.aa==="quad" ? "E · Quad AA machine gun" :
         station.weapon.aa==="flak" ? "E · Twin flak cannon" : station.weapon.twin
         ? "E · Enter twin turret"
+        : station.weapon.paired ? "E · Use double MG"
         : "E · Use rail MG";
     if (station?.gunner) enter.textContent += " · Relieve " + station.gunner.name;
     if (!active) return;
     active.aim.getWorldPosition(camera.position);
     active.aim.getWorldQuaternion(camera.quaternion);
     const w = active.weapon;
+    if (w.paired) labelReload();
     if (targets) element("kills").textContent = targets.status;
     meter.value = w.twin || w.aa
       ? w.heat
+      : w.paired ? (50 * w.rounds) / capacity
       : w.reload
         ? 100 * (1 - w.reload / reloadSeconds)
         : (100 * w.rounds) / capacity;
     meter.style.accentColor =
-      w.heat > 75 || w.overheated || (!w.twin && !w.rounds)
+      w.heat > 75 || w.overheated || (!w.twin && w.cans.some((c) => !c.rounds))
         ? "#ff704e"
         : "#ffc557";
     element("readout").textContent = w.twin || w.aa
@@ -507,6 +527,8 @@ export function mounts(
         " " +
         Math.ceil(w.heat) +
         "%"
+      : w.paired
+        ? w.cans.map((c, i) => (i ? "RIGHT " : "LEFT ") + (c.reload ? "Loading " + c.reload.toFixed(1) + "s" : c.rounds || "EMPTY")).join(" · ")
       : w.reload
         ? "Changing can · " + w.reload.toFixed(1) + "s"
         : w.rounds

@@ -4,6 +4,7 @@ import { wildlife } from "./wildlife.ts";
 import {radioAudio} from "./radioAudio.ts";
 import { speechAudio } from "./speechAudio.ts";
 import { roadRoughness, airLevels, locate, movingSkitter, nearbyVoice, nextScream, type Listener, type Threat } from "./acoustics.ts";
+import { Chorus, scream, screamShapes } from "./scream.ts";
 import { tires, axleHeight } from "./tires.ts";
 import type { Journey } from "./power.ts";
 import type { Weather } from "./weather.ts";
@@ -288,38 +289,42 @@ function createMixer() {
     nextVoice = now + (a.attacking ? 0.45 : 0.55 + 2 / Math.sqrt(count)) + Math.random()*0.45;
   }
 
-  // Each sprinter screams again as its last one dies away. The gap between
-  // starts limits how many overlap.
-  const screaming = new WeakMap<Threat, number>();
-  let nextStart = 0;
+  // Record a few screams ahead of time, one by one so that no frame stalls, then
+  // replay them at slightly different speeds. No recording overlaps itself.
+  const takes: { buffer: AudioBuffer; until: number }[] = [];
+  const chorus = new Chorus<Threat>();
+  function record() {
+    const data = scream(24000, takes.length);
+    const buffer = ctx.createBuffer(1, data.length, 24000);
+    buffer.copyToChannel(data, 0);
+    takes.push({ buffer, until: 0 });
+    if (takes.length < 3*screamShapes) setTimeout(record, 250);
+  }
+  setTimeout(record, 250);
   function screams(ear: Listener, crowd: readonly Threat[], openness: number) {
     const now = ctx.currentTime;
-    if (now < nextStart) return;
-    const a = nextScream(ear, crowd, b => screaming.get(b)! > now);
+    if (!chorus.room(now)) return;
+    const a = nextScream(ear, crowd, b => chorus.waiting(b, now));
     if (!a) return;
+    const idle = takes.filter(t => t.until <= now);
+    const take = idle[Math.floor(Math.random()*idle.length)];
+    if (!take) return;
     const {pan, gain} = locate(ear, a, 18);
-    const level = gain * (a.aboard || openness > 0.5 ? 1 : 0.4);
-    const length = 1.1 + Math.random()*0.6;
-    const pitch = 370 + Math.random()*190;
-    // A raw human yell: a cracked rise, a ragged wavering hold and a falling tail.
-    for (const [ratio, volume] of [[1, 0.13], [1.06, 0.07], [2.02, 0.09], [3.05, 0.05]]) {
-      const v = voice(false);
-      const hz = pitch*ratio;
-      v.pan.value = pan;
-      v.frequency.setValueAtTime(hz*0.6, now);
-      v.frequency.exponentialRampToValueAtTime(hz*1.3, now + 0.13);
-      for (let t = 0.2; t < length - 0.25; t += 0.07)
-        v.frequency.linearRampToValueAtTime(hz*(1.12 + Math.random()*0.16), now + t);
-      v.frequency.exponentialRampToValueAtTime(hz*0.55, now + length);
-      v.gain.setValueAtTime(0, now);
-      v.gain.linearRampToValueAtTime(volume*level, now + 0.07);
-      v.gain.setValueAtTime(volume*level, now + length*0.65);
-      v.gain.exponentialRampToValueAtTime(0.0001, now + length);
-      v.source.stop(now + length);
-    }
-    hit(1700, level*0.3, length, true, 0, pan, 0.09);
-    screaming.set(a, now + length + 0.1 + Math.random()*0.5);
-    nextStart = now + 0.16 + Math.random()*0.1;
+    const source = ctx.createBufferSource(), air = ctx.createBiquadFilter();
+    const level = ctx.createGain(), stereo = ctx.createStereoPanner();
+    source.buffer = take.buffer;
+    source.playbackRate.value = 0.92 + Math.random()*0.16;
+    const outside = a.aboard || openness > 0.5;
+    // Distance and walls take the edge off.
+    air.type = "lowpass";
+    air.frequency.value = outside ? 1400 + 5600*gain : 900;
+    level.gain.value = 0.42 * gain * (outside ? 1 : 0.4) * chorus.level;
+    stereo.pan.value = pan;
+    source.connect(air).connect(level).connect(stereo).connect(world);
+    source.start(now);
+    const length = take.buffer.duration / source.playbackRate.value;
+    take.until = now + length;
+    chorus.start(a, now, length);
   }
 
   function turn() { turningUntil = ctx.currentTime + 0.09; }
