@@ -37,23 +37,49 @@ test("Twin MG alternates barrels, locks out at peak heat and cools without reloa
 test("Shotgun pumps between shots and takes six shells before reloading", () => {
   const kit = new Loadout();
   for (let i = 0; i < 6; i++) {
-    assert.ok(kit.shoot());
-    assert.ok(!kit.shoot());
-    kit.step(1, "hand");
+    assert.ok(kit.shoot("shotgun"));
+    assert.ok(!kit.shoot("shotgun"));
+    kit.step(1, "shotgun");
   }
-  assert.ok(!kit.shoot());
-  kit.reload("hand");
-  kit.step(1, "hand");
-  assert.ok(!kit.shoot());
-  kit.step(1, "hand");
+  assert.ok(!kit.shoot("shotgun"));
+  kit.reload("shotgun");
+  kit.step(1, "shotgun");
+  assert.ok(!kit.shoot("shotgun"));
+  kit.step(1, "shotgun");
   assert.equal(kit.ammo.shells, 6);
 });
 
-test("Hand throws and rail launches stay unlimited with cooldowns", () => {
+test("Rifle fires 30 rounds automatically, then reloads itself without holding up its launcher", () => {
+  const kit = new Loadout();
+  const burst = (ticks) => {
+    let shots = 0;
+    for (let i = 0; i < ticks; i++) {
+      if (kit.shoot("rifle")) shots++;
+      kit.step(1 / 60, "rifle");
+    }
+    return shots;
+  };
+  assert.equal(burst(60), 12);
+  assert.equal(burst(120), 18);
+  assert.equal(kit.ammo.rifle, 0);
+  assert.ok(kit.launch("rifle"));
+  assert.ok(!kit.launch("rifle"));
+  // Putting it away interrupts the reload, which starts over when drawn again.
+  kit.step(3, "shotgun");
+  assert.equal(kit.ammo.rifle, 0);
+  kit.step(1, "rifle");
+  assert.ok(!kit.shoot("rifle"));
+  kit.step(1, "rifle");
+  assert.equal(kit.ammo.rifle, 30);
+  assert.equal(kit.ammo.shells, 6);
+  assert.ok(!kit.launch("shotgun"));
+});
+
+test("Rifle and rail launches stay unlimited with cooldowns", () => {
   const kit = new Loadout();
   const before = {...kit.ammo};
   for (let i = 0; i < 30; i++) {
-    for (const source of ["hand", "rail"]) {
+    for (const source of ["rifle", "rail"]) {
       assert.ok(kit.launch(source));
       assert.ok(!kit.launch(source));
       kit.step(2, source);
@@ -77,7 +103,7 @@ test("Turrets fire once per press and reload indefinitely, independently of the 
   }
   assert.ok(kit.launch("starboard"));
   kit.reload("starboard");
-  kit.step(2, "hand");
+  kit.step(2, "shotgun");
   assert.equal(kit.ammo.starboard, 4);
 });
 
@@ -91,7 +117,7 @@ test("Manual top-ups work and empty magazines resume loading on remount", () => 
   kit.step(1, "starboard");
   kit.reload("starboard");
   assert.equal(kit.loading, 1);
-  kit.step(1, "hand");
+  kit.step(1, "shotgun");
   assert.equal(kit.ammo.starboard, 0);
   kit.step(2, "starboard");
   assert.equal(kit.ammo.starboard, 5);

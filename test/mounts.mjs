@@ -229,17 +229,17 @@ test("Right click and touch Launch spend one grenade without firing the MG", () 
   assert.equal(arsenal.save().starboard, 5);
 });
 
-test("Wheel and touch switch to empty hands without changing ammo", () => {
+test("Wheel and touch cycle through both weapons and empty hands without changing ammo", () => {
   const { guns, canvas, camera } = fixture();
   let shots = 0;
-  const targets = { gunshot() { shots++; }, hit() {}, status: "" };
+  const targets = { gunshot() { shots++; }, hit() {}, shove() {}, status: "" };
   const arsenal = combat(new T.Scene(), structure, camera, canvas, guns, targets, () => true, () => true);
   const button = document.getElementById("holster");
   arsenal.render();
   assert.equal(button.textContent, "Draw shotgun");
   arsenal.toggleWeapon();
   for (let i=0; i<3; i++)
-    canvas.dispatchEvent(Object.assign(new Event("wheel"), {deltaY: 5}));
+    canvas.dispatchEvent(Object.assign(new Event("wheel"), {deltaY: -5}));
   arsenal.render();
   assert.equal(button.textContent, "Draw shotgun");
   arsenal.shoot();
@@ -247,12 +247,51 @@ test("Wheel and touch switch to empty hands without changing ammo", () => {
   assert.equal(shots, 0);
   button.onclick();
   arsenal.render();
-  assert.equal(button.textContent, "Holster");
+  assert.equal(button.textContent, "Switch to M16");
+  assert.ok(document.getElementById("throw").hidden);
+  arsenal.launch();
+  assert.equal(shots, 0, "no grenades from the shotgun");
   arsenal.shoot();
   assert.equal(shots, 1);
+  button.onclick();
+  arsenal.render();
+  assert.equal(button.textContent, "Holster");
+  assert.ok(!document.getElementById("throw").hidden);
+  arsenal.launch();
+  assert.equal(shots, 2);
   arsenal.restore(arsenal.save());
   arsenal.render();
   assert.equal(button.textContent, "Draw shotgun");
+});
+
+test("the rifle keeps firing until the trigger is let go, and the shotgun does not", () => {
+  const { guns, canvas, camera } = fixture();
+  let rays = 0, shoves = 0;
+  const targets = { voices: [], gunshot() {}, hit() { rays++; }, shove() { shoves++; }, status: "" };
+  const arsenal = combat(new T.Scene(), structure, camera, canvas, guns, targets, () => true, () => true);
+  const mouse = (target, type, button = 0) => target.dispatchEvent(Object.assign(new Event(type), { button }));
+  const hold = () => { for (let i = 0; i < 60; i++) arsenal.step(1/60, 0); };
+  arsenal.toggleWeapon();
+  mouse(canvas, "mousedown");
+  assert.equal(shoves, 1);
+  const pellets = rays;
+  assert.ok(pellets > 10);
+  hold();
+  assert.equal(rays, pellets);
+  arsenal.toggleWeapon();
+  hold();
+  assert.equal(rays, pellets, "a trigger held for the shotgun does not carry over");
+  mouse(canvas, "mousedown");
+  hold();
+  mouse(window, "mouseup", 2);
+  hold();
+  const fired = rays - pellets;
+  assert.ok(fired >= 24 && fired <= 25);
+  mouse(window, "mouseup");
+  hold();
+  assert.equal(rays - pellets, fired);
+  assert.equal(shoves, 1);
+  assert.equal(arsenal.save().rifle, 30 - fired);
 });
 
 test("top-down weapons fire from the walker and aim at the closest unobstructed enemy", () => {
@@ -266,7 +305,7 @@ test("top-down weapons fire from the walker and aim at the closest unobstructed 
   const targets = {
     voices:[{...enemy(0,-6.9),delay:1},cab,hall], gunshot(){}, status:"",
     hit(start,end){ shot ??= new T.Ray(start.clone(),end.clone().sub(start).normalize()); },
-    blast(p){blast=p.clone();}
+    blast(p){blast=p.clone();}, shove(){},
   };
   const kit = combat(scene, structure,camera,canvas,guns,targets,()=>true,()=>true,
     {actor,walker,active:()=>true});
@@ -279,6 +318,7 @@ test("top-down weapons fire from the walker and aim at the closest unobstructed 
   door.setMode("Manual");
   door.press();
   walker.doors.step(walker.p,0,0,1);
+  kit.toggleWeapon();
   kit.launch();
   for(let i=0;i<20;i++) kit.step(1/60,0);
   assert.ok(blast.distanceTo(cab.centers[1])<.5);

@@ -249,6 +249,28 @@ export function navigation(structure: Structure) {
   function rejoin(a: Agent) {
     a.waypoint = route(a.waypoint, a, true) ?? a.waypoint;
   }
+  // Only a parked truck is solid. Moving tires resolve individual impacts.
+  // Anything already inside an obstacle may move out of it.
+  function enters(a: Agent, x: number, z: number, scroll: number, lowered: boolean, obstructed?: (x: number, z: number) => boolean) {
+    const front = lowered && Math.abs(x) < 2.7 ? -11.9 : -10.6;
+    const inTruck = (x: number, z: number) => Math.abs(x) < 6 && z > front && z < 8;
+    const entering = (test: (x: number, z: number) => boolean) => test(x, z) && !test(a.x, a.z);
+    return (!scroll && entering(inTruck)) || (!!obstructed && entering(obstructed));
+  }
+  // Slide by an outside force, one axis at a time, stopping at whatever is solid.
+  function shove(a: Agent, dx: number, dz: number, deck: number, scroll: number, lowered: boolean,
+    doors?: CabDoors, obstructed?: (x: number, z: number) => boolean) {
+    // On top of furniture there is no floor to slide along.
+    if (a.aboard && !fitsFloor({ deck, x: a.x, z: a.z }, structure.plan)) return;
+    for (const [x, z] of [[dx, 0], [0, dz]]) {
+      const to = { deck, x: a.x + x, z: a.z + z };
+      if (a.aboard
+        ? !fitsFloor(to, structure.plan) || (doors?.blocks(to.x, to.z, 0.2, deck) && !doors.blocks(a.x, a.z, 0.2, deck))
+        : enters(a, to.x, to.z, scroll, lowered, obstructed)) continue;
+      a.x = to.x;
+      a.z = to.z;
+    }
+  }
   // Run in a straight line. Returns true once something is in the way.
   function charge(
     a: Agent,
@@ -280,12 +302,7 @@ export function navigation(structure: Structure) {
     // Edge apart from the crowd without losing speed.
     const aside = clamp(a.repelX * dz - a.repelZ * dx, -0.35, 0.35);
     const x = a.x + (dx + aside * dz) * step, z = a.z + (dz - aside * dx) * step;
-    // As in advance, only a parked truck is solid.
-    const front = lowered && Math.abs(x) < 2.7 ? -11.9 : -10.6;
-    const inTruck = (x: number, z: number) => Math.abs(x) < 6 && z > front && z < 8;
-    // Anything already inside an obstacle may run out of it.
-    const entering = (test: (x: number, z: number) => boolean) => test(x, z) && !test(a.x, a.z);
-    if ((!scroll && entering(inTruck)) || (obstructed && entering(obstructed))) {
+    if (enters(a, x, z, scroll, lowered, obstructed)) {
       a.driftX = a.driftZ = 0;
       a.heading = heading + Math.PI + Math.random() - 0.5;
       a.turnIn = 8;
@@ -474,5 +491,5 @@ export function navigation(structure: Structure) {
     a.yaw +=
       Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-8 * dt));
   }
-  return { begin, advance, charge, rejoin, release, claim, land, deckRoute: route, ceilingRoute: deckRoutes(structure, true) };
+  return { begin, advance, charge, shove, rejoin, release, claim, land, deckRoute: route, ceilingRoute: deckRoutes(structure, true) };
 }

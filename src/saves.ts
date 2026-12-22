@@ -450,6 +450,8 @@ export function decode(raw: string): Save {
   if (v && Object.hasOwn(v, "ammo")) {
     // Older saves tracked a shared pack or separate finite turret reserves.
     const saved = v.ammo!;
+    // Saves from before the rifle start with a full magazine.
+    if (saved && typeof saved === "object" && !("rifle" in saved)) Object.assign(saved, { rifle: initialAmmo.rifle });
     if (saved && typeof saved === "object" && ("grenades" in saved || "portReserve" in saved)) {
       const limits = "grenades" in saved ? { grenades: 12 } : { portReserve: 20, starboardReserve: 20 };
       fields(saved, { ...initialAmmo, ...limits });
@@ -457,7 +459,7 @@ export function decode(raw: string): Save {
         const count = Reflect.get(saved, key);
         check(Number.isInteger(count) && within(count, 0, max));
       }
-      v.ammo = { shells: saved.shells, port: saved.port, starboard: saved.starboard };
+      v.ammo = { shells: saved.shells, rifle: saved.rifle, port: saved.port, starboard: saved.starboard };
     }
     const ammo = v.ammo!;
     fields(ammo, initialAmmo);

@@ -919,7 +919,7 @@ export function cabControls(
       const weapon = armed();
       const aiming = walkingLook() && (weapon || mouseAim());
       sight.hidden = !(ready && aiming && !weapon);
-      // The shotgun has its own center reticle, even with the cursor released.
+      // A drawn weapon has its own center reticle, even with the cursor released.
       // Overhead aiming uses the cursor. E operates the outlined object.
       const hit = ready && panelDrag ? panelDrag.hit : ready && !pan && drag === undefined && (aiming || cursor)
         ? pick(aiming ? undefined : cursor) : undefined;

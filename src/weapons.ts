@@ -65,27 +65,40 @@ export class Weapon {
   }
 }
 
-export const initialAmmo = { shells: 6, port: 5, starboard: 5 };
+export const initialAmmo = { shells: 6, rifle: 30, port: 5, starboard: 5 };
 export type Ammo = typeof initialAmmo;
-export type Launcher = "hand" | "rail" | "port" | "starboard";
+export type Handheld = "shotgun" | "rifle";
+export type Source = Handheld | "rail" | "port" | "starboard";
+const supply = { shotgun: "shells", rifle: "rifle", port: "port", starboard: "starboard" } as const;
+export const rifleInterval = 1 / 12; // 720 rounds a minute.
 
 export class Loadout {
   ammo = { ...initialAmmo };
-  pump = 0;
+  pump = 0; // Shotgun
+  bolt = 0; // Rifle
   cooldown = 0;
   loading = 0;
-  loadingFor?: Launcher;
+  loadingFor?: Source;
 
-  shoot() {
+  shoot(weapon: Handheld) {
+    if (weapon === "rifle") {
+      if (this.bolt > 1e-8 || this.loading || !this.ammo.rifle) return false;
+      this.ammo.rifle--;
+      this.bolt = rifleInterval;
+      if (!this.ammo.rifle) this.reload("rifle");
+      return true;
+    }
     if (this.pump || this.loading || !this.ammo.shells) return false;
     this.ammo.shells--;
     this.pump = 0.75;
     return true;
   }
 
-  launch(source: Launcher) {
-    if (this.loading) return false;
-    // Hand throws and rail launchers share the unlimited player supply.
+  launch(source: Source) {
+    if (source === "shotgun") return false;
+    // The rifle's launcher loads separately from its magazine.
+    if (this.loading && source !== "rifle") return false;
+    // The rifle and rail launchers share the unlimited player supply.
     if (source === "port" || source === "starboard") {
       if (!this.ammo[source]) return false;
       this.ammo[source]--;
@@ -97,24 +110,24 @@ export class Loadout {
     return true;
   }
 
-  reload(source: Launcher) {
+  reload(source: Source) {
     if (this.loading || source === "rail") return;
-    if (source === "hand" ? this.ammo.shells === 6 : this.ammo[source] === 5) return;
+    if (this.ammo[supply[source]] === initialAmmo[supply[source]]) return;
     this.loadingFor = source;
     this.loading = 2;
   }
 
-  step(dt: number, source: Launcher | undefined) {
+  step(dt: number, source: Source | undefined) {
     this.pump = Math.max(0, this.pump - dt);
+    this.bolt = Math.max(0, this.bolt - dt);
     this.cooldown = Math.max(0, this.cooldown - dt);
     if (source !== this.loadingFor) this.loading = 0;
-    // Restart an interrupted reload when returning to an empty turret.
-    if ((source === "port" || source === "starboard") && !this.ammo[source] && !this.loading)
+    // Restart an interrupted reload when returning to an empty turret or rifle.
+    if (source && source !== "rail" && source !== "shotgun" && !this.ammo[source] && !this.loading)
       this.reload(source);
     if (!this.loading || !source) return;
     this.loading = Math.max(0, this.loading - dt);
     if (this.loading) return;
-    if (source === "hand") this.ammo.shells = 6;
-    else if (source !== "rail") this.ammo[source] = 5;
+    if (source !== "rail") this.ammo[supply[source]] = initialAmmo[supply[source]];
   }
 }

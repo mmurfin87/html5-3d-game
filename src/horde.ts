@@ -3,7 +3,7 @@ import { enemyDefaults, groupSize, type EnemyKind } from "./enemySettings.ts";
 import { strikeDust } from "./strikeDust.ts";
 import type { Strike } from "./severe.ts";
 import { elevation, personHeight } from "./model.ts";
-import { isVan, tile, type Structure, type Layout, type Position } from "./ship.ts";
+import { fitsFloor, isVan, tile, type Structure, type Layout, type Position } from "./ship.ts";
 import { vulnerable } from "./struggle.ts";
 import { isAnimal, type Clasp } from "./holds.ts";
 import { climb, roofSlope, canPounce, crawlPose, type Leap, type Pounce, type DeckTarget, type WallPoint, type Search } from "./skitter.ts";
@@ -45,6 +45,8 @@ export const zombieScale = personHeight / 1.93;
 // Skitters are flattened to clear people under the ceilings they cross.
 const skitterScale = new vector(0.42, 0.27, 0.47);
 const skitterHits = 0.4;
+const shoveDrag = 6; // Per second. A shove covers its speed divided by this.
+const shoveCone = Math.cos(35 * Math.PI / 180);
 const capacity = 420;
 function spawn(i: number, group: Encounter, plan: Layout) {
   const skitter = !!group.skitter;
@@ -65,6 +67,8 @@ function spawn(i: number, group: Encounter, plan: Layout) {
     clasp: undefined as Clasp | undefined,
     grounded: false,
     stun: 0,
+    // Velocity from a shotgun blast, while stunned by it.
+    shoved: undefined as Point | undefined,
     deck: 0,
     layout: plan,
     transit: [] as WallPoint[],
@@ -565,6 +569,7 @@ export function horde(
       const dir = new vector(Math.cos(angle),.8,Math.sin(angle));
       nav.release(a);
       a.stun = 0;
+      a.shoved = undefined;
       a.pounce = undefined;
       a.attacking = false;
       a.flight = {lightning:r<2.5 ? "fatal" : "survive", age:0, angle, radius:r,
@@ -780,6 +785,7 @@ export function horde(
           a.aboard = false;
           a.search = undefined;
           a.stun = 0;
+          a.shoved = undefined;
           a.leap = a.pounce = a.pose = a.spread = undefined;
           a.stuck.clear();
           a.knock = 0;
@@ -804,6 +810,16 @@ export function horde(
       if (a.stun > 0) {
         if (!a.aboard && !a.climbing) a.z += scroll;
         a.stun = Math.max(0,a.stun-dt);
+        if (a.shoved) {
+          const deck = a.skitter ? a.deck : 0;
+          nav.shove(a,a.shoved.x*dt,a.shoved.z*dt,deck,scroll,lowered,doors,obstructed);
+          a.shoved.x *= Math.exp(-shoveDrag*dt);
+          a.shoved.z *= Math.exp(-shoveDrag*dt);
+          // Reel back from it.
+          if (!a.skitter) a.lean += (-1.8-a.lean)*(1-Math.exp(-14*dt));
+          else if (a.aboard) a.waypoint = nav.ceilingRoute({deck,x:Math.round(a.x),z:Math.round(a.z)},{deck,x:a.x,z:a.z},true) ?? a.waypoint;
+          if (!a.stun) a.shoved = undefined;
+        }
         a.y = Math.max(a.skitter || a.aboard ? elevation(a.deck) : a.climbing ? a.y : roadHeight,a.y-3*dt);
         a.phase += dt*15;
         a.dx = a.dz = 0;
@@ -1109,6 +1125,63 @@ export function horde(
     timer = 0.6;
     return true;
   }
+  // Past the crouch and on its way to someone.
+  const airborne = (a: Zombie) => !!a.pounce && Math.hypot(a.x - a.pounce.from.x, a.z - a.pounce.from.z) > 0;
+  // Knock back everyone in a short cone. Direction is a unit vector, and reach
+  // is measured across the floor to the near side of a body.
+  function shove(origin: T.Vector3, direction: T.Vector3, reach: number, clear: (p: T.Vector3) => boolean = () => true) {
+    for (const a of crowd) {
+      // Those clinging to the hull or in a tornado keep hold. Bodies and clubs stay where they are.
+      if (a.delay || a.grabbed || a.carrier || a.flight || a.leap || (a.skitter && a.climbing && !airborne(a))) continue;
+      const dx = a.x - origin.x, dz = a.z - origin.z, distance = Math.hypot(dx, dz);
+      if (distance > reach + 0.2) continue;
+      // Aiming at either the chest or the head will do.
+      const facing = a.centers.slice(0, 2).some(c => {
+        point.subVectors(c, origin);
+        return Math.abs(point.y) < 1.5 && point.dot(direction) >= shoveCone * point.length();
+      });
+      if (!facing || !clear(a.centers[0])) continue;
+      const flat = Math.hypot(direction.x, direction.z);
+      const [ux, uz] = distance > 0.05 ? [dx / distance, dz / distance]
+        : flat ? [direction.x / flat, direction.z / flat] : [-Math.sin(a.yaw), -Math.cos(a.yaw)];
+      const speed = 7.5 - 2.5 * Math.min(1, distance / reach);
+      a.attacking = false;
+      a.strike = a.swing = 0;
+      if (!a.skitter && (a.climbing || a.under)) {
+        // Off the steps or the heap, clear of the front of the truck.
+        nav.release(a);
+        a.haul = undefined;
+        topple(a);
+        a.vx = ux * speed / 2;
+        a.vz = Math.min(uz * speed / 2, -1.5);
+        continue;
+      }
+      if (a.skitter) knockDown(a);
+      a.stun = Math.max(a.stun, a.skitter ? 1 : 0.6);
+      a.shoved = { x: ux * speed, z: uz * speed };
+      a.stray = true; // Find the floor graph again from wherever it stops.
+    }
+  }
+  // Swat a skitter off the ceiling, or out of the air.
+  function knockDown(a: Zombie) {
+    const to = airborne(a) ? a.pounce!.to : undefined;
+    if (to) {
+      // It may still be over the edge of the deck it was leaping to.
+      if (to.deck !== -2) for (let i = 0; i < 10 && !fitsFloor({ deck: to.deck, x: a.x, z: a.z }, structure.plan); i++) {
+        a.x += (to.x - a.x) / (10 - i);
+        a.z += (to.z - a.z) / (10 - i);
+      }
+      a.deck = to.deck;
+      a.aboard = to.deck !== -2;
+      a.climbing = false;
+      a.search = undefined;
+    } else if (!a.aboard) a.deck = -2;
+    a.pounce = a.pose = a.spread = undefined;
+    a.transit = [];
+    a.grounded = true;
+    a.surface = a.wallTurn = a.hop = 0;
+    a.tuck = 0.54;
+  }
   step(0, 0);
   return {
     step,
@@ -1202,6 +1275,7 @@ export function horde(
       shotAge = 0;
     },
     hit,
+    shove,
     airburst(path:T.Line3,radius:number) {
       return eagles?.proximity(path,radius) ?? false;
     },
