@@ -46,7 +46,7 @@ function landscape(cars:CarSurface[],footprints:CarFootprint[],obstacles:Obstacl
     // Leave a broad crossing through both rows of barriers and parked cars.
     const z=j*4+2;
     if(Math.abs(z)<32) continue;
-    for(const x of [-12,12]) obstacles.add(x,z,1);
+    for(const x of [-12,12]) obstacles.add(x,z,1,x,z+4*Math.sign(z));
     b(-12, 0.26, j * 4 + 2, 0.42, 0.6, 3.95, 0xb4a791);
     b(-12, 0.08, j * 4 + 2, 0.76, 0.22, 3.95, 0x998d79);
     b(12, 0.24, j * 4 + 2, 0.1, 0.57, 0.13, 0x645244);

@@ -585,7 +585,7 @@ export class Crew {
         // Small animals have seconds to live, so go for the grip rather than the fight.
         const pet = hold && hold.victim.name !== "Player" && !this.members.includes(hold.victim as Member);
         hold?.loosen(pet ? 0.3 : 0.06, m.name);
-        w.defense!.bite(enemy, "CREW");
+        w.defense!.bite(enemy, "CREW", m);
         return enemy.delay > 0;
       },
     };

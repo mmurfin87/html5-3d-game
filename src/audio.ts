@@ -3,7 +3,7 @@ import { roomAt } from "./thermal.ts";
 import { wildlife } from "./wildlife.ts";
 import {radioAudio} from "./radioAudio.ts";
 import { speechAudio } from "./speechAudio.ts";
-import { roadRoughness, airLevels, locate, movingSkitter, nearbyVoice, type Listener, type Threat } from "./acoustics.ts";
+import { roadRoughness, airLevels, locate, movingSkitter, nearbyVoice, nextScream, type Listener, type Threat } from "./acoustics.ts";
 import { tires, axleHeight } from "./tires.ts";
 import type { Journey } from "./power.ts";
 import type { Weather } from "./weather.ts";
@@ -270,6 +270,40 @@ function createMixer() {
     nextVoice = now + (a.attacking ? 0.45 : 0.55 + 2 / Math.sqrt(count)) + Math.random()*0.45;
   }
 
+  // Each sprinter screams again as its last one dies away. The gap between
+  // starts limits how many overlap.
+  const screaming = new WeakMap<Threat, number>();
+  let nextStart = 0;
+  function screams(ear: Listener, crowd: readonly Threat[], openness: number) {
+    const now = ctx.currentTime;
+    if (now < nextStart) return;
+    const a = nextScream(ear, crowd, b => screaming.get(b)! > now);
+    if (!a) return;
+    const {pan, gain} = locate(ear, a, 18);
+    const level = gain * (a.aboard || openness > 0.5 ? 1 : 0.4);
+    const length = 1.1 + Math.random()*0.6;
+    const pitch = 370 + Math.random()*190;
+    // A raw human yell: a cracked rise, a ragged wavering hold and a falling tail.
+    for (const [ratio, volume] of [[1, 0.13], [1.06, 0.07], [2.02, 0.09], [3.05, 0.05]]) {
+      const v = voice(false);
+      const hz = pitch*ratio;
+      v.pan.value = pan;
+      v.frequency.setValueAtTime(hz*0.6, now);
+      v.frequency.exponentialRampToValueAtTime(hz*1.3, now + 0.13);
+      for (let t = 0.2; t < length - 0.25; t += 0.07)
+        v.frequency.linearRampToValueAtTime(hz*(1.12 + Math.random()*0.16), now + t);
+      v.frequency.exponentialRampToValueAtTime(hz*0.55, now + length);
+      v.gain.setValueAtTime(0, now);
+      v.gain.linearRampToValueAtTime(volume*level, now + 0.07);
+      v.gain.setValueAtTime(volume*level, now + length*0.65);
+      v.gain.exponentialRampToValueAtTime(0.0001, now + length);
+      v.source.stop(now + length);
+    }
+    hit(1700, level*0.3, length, true, 0, pan, 0.09);
+    screaming.set(a, now + length + 0.1 + Math.random()*0.5);
+    nextStart = now + 0.16 + Math.random()*0.1;
+  }
+
   function turn() { turningUntil = ctx.currentTime + 0.09; }
 
   const rustle = layer(true, 1.3);
@@ -405,6 +439,7 @@ function createMixer() {
     distant(52 + 25 * swell, charge * swell * (0.68 + openness * 0.38));
     skitterFeet(ear, crowd, deck, openness);
     threats(ear, crowd, openness);
+    screams(ear, crowd, openness);
     servo(660, now < turningUntil ? 0.32 : 0);
     for (const wheel of wheels) {
       const {gain, pan} = locate(ear, wheel);

@@ -226,6 +226,63 @@ export function navigation(structure: Structure) {
     a.climbing = false;
     a.atFoot = false;
   }
+  // Run in a straight line, whoever is nearby. Returns true once something is in the way.
+  function charge(
+    a: Agent,
+    heading: number,
+    step: number,
+    scroll: number,
+    lowered: boolean,
+    dt: number,
+    people: readonly Point[],
+    doors?: CabDoors,
+    obstructed?: (x: number, z: number) => boolean,
+  ) {
+    a.attacking = false;
+    release(a);
+    const dx = Math.sin(heading), dz = Math.cos(heading);
+    const turn = heading - a.yaw;
+    a.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-14 * dt));
+    const met = people.some((p) => {
+      const x = p.x - a.x, z = p.z - a.z;
+      return Math.hypot(x, z) < 0.85 && x * dx + z * dz > 0;
+    });
+    if (a.aboard) {
+      doors?.sense({ deck: 0, x: a.x, z: a.z }, dx, dz);
+      const x = a.x + dx * step, z = a.z + dz * step;
+      if (met || !fitsFloor({ deck: 0, x, z }, structure.plan) || doors?.blocks(x, z, 0.2)) {
+        // Rejoin the floor graph from wherever it ended up.
+        a.waypoint = route(a.waypoint, a, true) ?? a.waypoint;
+        return true;
+      }
+      a.x = x;
+      a.z = z;
+      return false;
+    }
+    a.z += scroll;
+    a.y = Math.max(roadHeight, a.y - 0.15);
+    // Edge apart from the crowd without losing speed.
+    const aside = clamp(a.repelX * dz - a.repelZ * dx, -0.35, 0.35);
+    const x = a.x + (dx + aside * dz) * step, z = a.z + (dz - aside * dx) * step;
+    // As in advance, only a parked truck is solid.
+    const front = lowered && Math.abs(x) < 2.7 ? -11.9 : -10.6;
+    const inTruck = (x: number, z: number) => Math.abs(x) < 6 && z > front && z < 8;
+    // Anything already inside an obstacle may run out of it.
+    const entering = (test: (x: number, z: number) => boolean) => test(x, z) && !test(a.x, a.z);
+    if (met || (!scroll && entering(inTruck)) || (obstructed && entering(obstructed))) {
+      a.driftX = a.driftZ = 0;
+      a.heading = heading + Math.PI + Math.random() - 0.5;
+      a.turnIn = 8;
+      return true;
+    }
+    a.x = x;
+    a.z = z;
+    a.driftX = dx;
+    a.driftZ = dz;
+    a.heading = heading;
+    a.turnIn = 8;
+    return false;
+  }
   function advance(
     a: Agent,
     step: number,
@@ -397,5 +454,5 @@ export function navigation(structure: Structure) {
     a.yaw +=
       Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-8 * dt));
   }
-  return { begin, advance, release, deckRoute: route, ceilingRoute: deckRoutes(structure, true) };
+  return { begin, advance, charge, release, deckRoute: route, ceilingRoute: deckRoutes(structure, true) };
 }

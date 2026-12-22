@@ -5,7 +5,7 @@ import { Matrix4, Vector3 } from "three";
 // A capsule around the chassis against round footprints. The same footprints
 // are registered when the matching scenery is built.
 export class Obstacles {
-  private items: {x:number;z:number;radius:number}[]=[];
+  private items: {x:number;z:number;radius:number;toX:number;toZ:number}[]=[];
   private period:number;
   private cells=new Map<string,typeof this.items>();
   vehicleHeight=11.6;
@@ -66,8 +66,10 @@ export class Obstacles {
     return free;
   }
   constructor(period=0) {this.period=period;}
-  add(x:number,z:number,radius:number) {
-    const item={x,z,radius};
+  // Vehicles only meet the footprint. For someone on foot, it continues to
+  // toX, toZ so that nobody slips between two samples of one wall.
+  add(x:number,z:number,radius:number,toX=x,toZ=z) {
+    const item={x,z,radius,toX,toZ};
     this.items.push(item);
     // The articulated rig tests both tractor and trailer every tick.
     if(!this.period){
@@ -84,16 +86,34 @@ export class Obstacles {
   replaceFootprints(groups:Iterable<Obstacles>){
     this.items=[];
     this.cells.clear();
-    for(const group of groups) for(const p of group.items) this.add(p.x,p.z,p.radius);
+    for(const group of groups) for(const p of group.items) this.add(p.x,p.z,p.radius,p.toX,p.toZ);
   }
   repeat(matrix:Matrix4,count:number) {
     for(let i=0;i<count;i++) {
-      const {x,z,radius}=this.items[i];
+      const {x,z,radius,toX,toZ}=this.items[i];
       const p=new Vector3(x,0,z).applyMatrix4(matrix);
-      this.add(p.x,p.z,radius);
+      const to=new Vector3(toX,0,toZ).applyMatrix4(matrix);
+      this.add(p.x,p.z,radius,to.x,to.z);
     }
   }
   get size() {return this.items.length;}
+  // Whether someone on foot at this height would be standing in something.
+  stops(x:number,z:number,radius:number,floor=0) {
+    const nearby=this.period ? this.items : this.cells.get(Math.floor(x/48)+","+Math.floor(z/48)) ?? [];
+    for(const item of nearby) {
+      const a=x-item.x,u=item.toX-item.x,v=item.toZ-item.z;
+      let b=z-item.z;
+      if(this.period) b-=this.period*Math.round(b/this.period);
+      const t=Math.max(0,Math.min(1,(a*u+b*v)/(u*u+v*v || 1)));
+      if(Math.hypot(a-t*u,b-t*v)<item.radius+radius) return true;
+    }
+    return this.spans.some(s=>{
+      if(s.base-floor>.3 || s.top-floor<.3) return false;
+      const a=x-s.x,b=z-s.z;
+      return Math.hypot(Math.max(0,Math.abs(a*s.cos-b*s.sin)-s.half),
+        Math.max(0,Math.abs(a*s.sin+b*s.cos)-.47))<radius;
+    });
+  }
   blocked(x:number,z:number,heading:number,bend=0) {
     if(!this.semi) return this.hits(x,z,heading,this.vehicleReach);
     return this.sections(x,z,heading,bend).some(s=>this.hits(s.x,s.z,s.heading,s.reach));

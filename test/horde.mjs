@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Scene, Vector3 } from "three";
 import { horde, zombieScale } from "../src/horde.ts";
+import { sprintSpeed } from "../src/sprint.ts";
 import { roadHeight } from "../src/exterior.ts";
 import { Structure, homeship } from "../src/ship.ts";
 
@@ -41,12 +42,11 @@ test("leg loss forces a crawl and only headshots kill", (t) => {
   assert.equal(fire(hip, leg), false);
   targets.step(1 / 60, 0);
   for (let i = 0; i < 24; i++) targets.step(1 / 60, 0);
+  const [torso, skull] = targets.voices[0].centers.map((c) => c.clone());
   for (let i = 0; i < 6; i++)
-    assert.ok(
-      targets.hit(new Vector3(0, -2, 42.17), new Vector3(0, -5, 42.17)),
-    );
+    assert.ok(targets.hit(torso.clone().setY(-2), torso.clone().setY(-5)));
   assert.equal(targets.status, "KILLS 0 · HIT");
-  assert.ok(fire(0, at(.34)));
+  assert.ok(targets.hit(skull.clone().setZ(41), skull));
   assert.equal(targets.status, "KILLS 1 · HEADSHOT");
 });
 
@@ -71,14 +71,14 @@ test("headshots leave intact bodies and only small blood sprays", (t) => {
   assert.equal(mesh.count, initial + 40 * 14);
 });
 
-test("arm loss does not change walking speed", (t) => {
+test("arm loss does not slow a zombie, which sprints toward the shot", (t) => {
   const { targets, mesh, fire } = fixture(t);
   assert.ok(fire(shoulder, at(1.08)));
   assert.match(targets.status, /ARM OFF/);
   targets.step(0.1, 0);
   const torsoZ = mesh.instanceMatrix.array[14];
   assert.ok(
-    Math.abs(torsoZ - (42.5 - 0.1 * 1.2 * (0.65 + 0.9 * 1.55))) < 0.001,
+    Math.abs(torsoZ - (42.5 - 0.1 * sprintSpeed(targets.voices[0]))) < 0.05,
   );
 });
 

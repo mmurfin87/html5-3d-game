@@ -20,7 +20,7 @@ import { switchboard } from "./switchboard.ts";
 import {Obstacles} from "./obstacles.ts";
 import {highwayTileLength} from "./exterior.ts";
 import { doorTitle, faces } from "./doors.ts";
-import {requestDestination,restoreDestination,laneCenter,driveStep,routeSpeed,clearRoute,roadFrame,roadMotion} from "./route.ts";
+import {requestDestination,restoreDestination,laneCenter,driveStep,routeSpeed,clearRoute,roadFrame,roadMotion,alignedRoad,pavementLift} from "./route.ts";
 import { Struggle } from "./struggle.ts";
 import { grabView } from "./grabView.ts";
 import { beattyDrive } from "./beattyDrive.ts";
@@ -97,6 +97,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.BasicShadowMap;
 const cars:CarSurface[]=[], footprints:CarFootprint[]=[];
 const beatty = region!=="highway";
+const toRoad=new T.Matrix4(), roadPoint=new T.Vector3();
 const travelScale=beatty ? horizontalScale : 1;
 const regionSelect=document.querySelector<HTMLSelectElement>("#region")!;
 regionSelect.value=region;
@@ -917,6 +918,13 @@ function step(dt: number) {
   const catchable = Number.isInteger(player.deck) && !walker.route &&
     !guns.active && !cabUI.seated && !document.querySelector("dialog[open]");
   const quarry = {...player,guarded:!catchable || struggle.active || struggle.cooldown>0};
+  // Zombies move in truck coordinates and the scenery is registered on the map.
+  toRoad.copy(roadFrame(journey,beatty).view).invert();
+  const pavement = beatty ? pavementLift(alignedRoad(journey),journey.distance-journey.spurOrigin) : 0;
+  const obstructed = (x:number,z:number) => {
+    roadPoint.set(x/travelScale,0,z/travelScale).applyMatrix4(toRoad);
+    return obstacles.stops(roadPoint.x,roadPoint.z-(beatty ? 0 : journey.distance),.25/travelScale,pavement);
+  };
   zombies.setFigureScale(walkingLook() ? eyeScale : 1);
   zombies.step(dt, cabTravel, journey.stairLift === 0 && journey.speed === 0,tracks,weather.snow,stats, player.deck === -2 ? quarry : undefined, journey.speed, aboard ? quarry : undefined, walker.doors, {
     ...vortex, cars, gust: wind,
@@ -927,7 +935,7 @@ function step(dt: number) {
     },
   },motion,
     overview || walkingLook() || guns.active || walker.side ? Infinity : Math.floor(walker.height),
-    crew.prey);
+    crew.prey, obstructed);
   const heldBefore = struggle.active;
   struggle.step(dt,zombies.voices,catchable);
   if(struggle.active)standUp();

@@ -1321,7 +1321,7 @@ export class Pack {
       if (this.time - t.lastBite >= 0.95) {
         t.lastBite = this.time;
         this.stats[i].bites++;
-        defense.bite(enemy);
+        defense.bite(enemy, "DOG", d);
         if (enemy.delay) {
           d.evidence.brave++;
           this.dogs.forEach((ally, j) => {

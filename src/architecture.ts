@@ -81,7 +81,10 @@ export function buildingModel({tags,id}:typeof buildings[number],points:T.Vector
     const count=Math.ceil(length/1.5);
     if(obstacles && !canopy) for(let i=0;i<count;i++) {
       const point=at(i*length/count,0);
-      if(clearOfRoads(point,.35)) obstacles.add(point.x,point.z,.35);
+      if(!clearOfRoads(point,.35)) continue;
+      const next=at((i+1)*length/count,0);
+      const to=clearOfRoads(next,.35) ? next : point;
+      obstacles.add(point.x,point.z,.35,to.x,to.z);
     }
     if(canopy) {
       const post=[p.clone().addScaledVector(u,.12),p.clone().addScaledVector(n,.12),

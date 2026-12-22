@@ -1,6 +1,6 @@
 type Point = {x:number, y:number, z:number};
 export type Listener = Point & {rightX:number, rightZ:number};
-export type Threat = Point & {skitter?:boolean, dy?:number, hop?:number, leap?:unknown, flight?:unknown, stun?:number, deck?:number, surface?:number, grabbed?:boolean, climbing?:boolean, delay:number, attacking:boolean, aboard:boolean, dx:number, dz:number};
+export type Threat = Point & {skitter?:boolean, dy?:number, hop?:number, leap?:unknown, flight?:unknown, stun?:number, deck?:number, surface?:number, grabbed?:boolean, climbing?:boolean, delay:number, attacking:boolean, aboard:boolean, dx:number, dz:number, scream?:number};
 
 // Coordinates are relative to the truck. The horizontal camera right vector
 // keeps stereo aligned with the screen even in the overhead view.
@@ -27,11 +27,25 @@ export function movingSkitter(ear: Listener, crowd: readonly Threat[], deck: num
   return nearest;
 }
 
+// The nearest screaming zombie that has finished its last scream.
+export function nextScream(ear: Listener, crowd: readonly Threat[], busy: (a: Threat) => boolean) {
+  let nearest: Threat | undefined, distance = 60**2;
+  for (const a of crowd) {
+    if (!a.scream || a.delay > 0 || busy(a)) continue;
+    const d = (a.x-ear.x)**2 + (a.y-ear.y)**2 + (a.z-ear.z)**2;
+    if (d < distance) {
+      nearest = a;
+      distance = d;
+    }
+  }
+  return nearest;
+}
+
 // Sample a different nearby voice each call without sorting the whole horde.
 export function nearbyVoice(ear: Listener, crowd: readonly Threat[]) {
   let selected: Threat | undefined, count = 0, best = 0;
   for (const a of crowd) {
-    if (a.delay > 0 || a.grabbed || (a.skitter && (!a.attacking || a.surface === Math.PI))) continue;
+    if (a.delay > 0 || a.grabbed || a.scream || (a.skitter && (!a.attacking || a.surface === Math.PI))) continue;
     const d2 = (a.x-ear.x)**2 + (a.z-ear.z)**2 + (a.y-ear.y)**2;
     if (d2 >= 45**2) continue;
     count++;

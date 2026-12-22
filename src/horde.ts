@@ -10,7 +10,7 @@ import { climb, roofSlope, canPounce, crawlPose, type Leap, type Pounce, type De
 import { exposed, windStep, windThreshold } from "./exposure.ts";
 import { wind, touchdown, projectile, obstacle, type Flight, type Storm } from "./tornadoPhysics.ts";
 import type { CabDoors } from "./doors.ts";
-import { underTire } from "./tires.ts";
+import { tires, underTire } from "./tires.ts";
 import {
   hearingRange,
   encounter,
@@ -22,6 +22,7 @@ import type { Deposit } from "./snow.ts";
 import { localSnow } from "./walkSnow.ts";
 import { ladderFoot, midpoint, roadHeight } from "./exterior.ts";
 import { approach, navigation } from "./zombieNavigation.ts";
+import { provoke, rally, sprintSpeed, step as stepSprint, type Runner, type Sprint } from "./sprint.ts";
 import * as T from "three";
 import type { Flares } from "./flares.ts";
 
@@ -72,6 +73,11 @@ function spawn(i: number, group: Encounter, plan: Layout) {
     hop: 0,
     cycle: 0,
     speed: 1.2 * (0.65 + rand() * 1.55),
+    sprint: undefined as Sprint | undefined,
+    cue: undefined as Runner["cue"],
+    rest: 0,
+    scream: 0,
+    lean: 0,
     strike: 0,
     dx: 0,
     dy: 0,
@@ -332,7 +338,9 @@ export function horde(
     }
     const stride = Math.sin(a.phase);
     const lunge = a.strike * Math.max(0, stride) ** 3;
-    const tilt = a.flight ? a.flight.age * 4 : (a.fall * Math.PI) / 2;
+    // Sprinters pitch forward, reach out and take longer strides.
+    const lean = a.lean * (1 - a.fall);
+    const tilt = a.flight ? a.flight.age * 4 : (a.fall * Math.PI) / 2 + 0.24 * lean;
     const y =
       a.y + size * ((1 - a.fall) * (0.045 * Math.abs(stride) + 1.12) + a.fall * 0.33);
     function part(
@@ -371,11 +379,16 @@ export function horde(
         a.missing |= 1 << index;
         burst(a.centers[index], downward, 8);
         if (index === 1 && !a.delay) kill(a, "RUN OVER");
+        else {
+          const away = (t: typeof tires[number]) => Math.hypot(t.x - a.x, t.z - a.z);
+          const tire = tires.reduce((near, t) => away(t) < away(near) ? t : near);
+          provoke(a, tire.x - a.x, tire.z - a.z);
+        }
       }
     }
     part(0, 1.12, 0, 0.59, 0.73, 0.36, a.wounded ? blood : a.shirt, 0, 0.16);
     part(0.04, 1.68, 0.14, 0.44, 0.45, 0.42, a.face, 1, 0.12, 0.16);
-    if (!(a.crushed & 2)) part(0.04, 1.56, 0.354, 0.26, 0.09, 0.04, 0x42151a);
+    if (!(a.crushed & 2)) part(0.04, 1.56, 0.354, 0.26, a.scream ? 0.2 : 0.09, 0.04, 0x42151a);
     if (!(a.crushed & 1)) part(-0.13, 1.27, 0.19, 0.16, 0.23, 0.04, blood);
     for (const s of [-1, 1]) {
       if (!(a.crushed & 2))
@@ -385,7 +398,7 @@ export function horde(
       if (!(a.missing & (1 << arm))) {
         const lift = a.fall
           ? 2.72 + s * stride * 0.35
-          : 1.04 + s * stride * 0.35 + lunge * 0.72;
+          : 1.04 + s * stride * (0.35 + 0.3 * lean) + 0.5 * lean + lunge * 0.72;
         part(
           s * 0.405,
           1.34 - 0.39 * Math.cos(lift),
@@ -415,13 +428,13 @@ export function horde(
         part(
           s * 0.16,
           0.43,
-          s * stride * 0.16,
+          s * stride * (0.16 + 0.12 * lean),
           0.24,
           0.83,
           0.29,
           0x292833,
           leg,
-          -s * stride * 0.4,
+          -s * stride * (0.4 + 0.45 * lean),
         );
     }
     if (a.crushed & 1) box(a.x, a.y + 0.045, a.z, 0.59 * size, 0.14 * size, 0.73 * size, blood, yaw);
@@ -492,6 +505,7 @@ export function horde(
       a.flight = {lightning:r<2.5 ? "fatal" : "survive", age:0, angle, radius:r,
         velocity:dir.clone().multiplyScalar(12-1.35*r)};
       a.wounded = true;
+      if (r>=2.5) provoke(a,-dx,-dz);
       burst(a.centers[0],dir,10);
       const limbs = a.centers.map((_,i)=>i).filter(i=>i>=2 && !(a.missing & (1<<i)));
       for (let n=r<2.5 ? 3 : r<4.5 ? 1 : 0; n && limbs.length; n--) {
@@ -561,6 +575,7 @@ export function horde(
       a.z=m[2]*x+m[10]*z+m[14]-scroll;
       a.yaw+=yaw;
       a.heading+=yaw;
+      if (a.sprint) a.sprint.heading+=yaw;
       a.driftX=m[0]*driftX+m[8]*driftZ;
       a.driftZ=m[2]*driftX+m[10]*driftZ;
       if (a.flight) {
@@ -596,6 +611,7 @@ export function horde(
     motion?: T.Matrix4,
     visibleDeck = Infinity,
     crew: Position[] = [],
+    obstructed?: (x: number, z: number) => boolean,
   ) {
     if (motion) moveGround(motion,scroll);
     dust.step(dt,scroll,motion);
@@ -638,6 +654,10 @@ export function horde(
       return a.prey ?? walker;
     }
     nav.begin(crowd);
+    rally(crowd, dt);
+    const onDeck: Point[] = crew.filter((p) => !p.deck);
+    if (deckPlayer && !deckPlayer.deck) onDeck.push(deckPlayer);
+    const onRoad = player ? [player] : [];
     boxes.count = 0;
     owners.length = 0;
     // Keep hit centers up to date even on floors hidden by the cutaway.
@@ -701,24 +721,30 @@ export function horde(
         continue;
       }
 
+      stepSprint(a, dt);
       const crawling = !a.skitter && !!(a.missing & 49);
       if (a.skitter) a.cycle = (a.cycle + dt) % 2.3;
       if (crawling) a.fall = Math.min(1, a.fall + dt * 3);
       const rush = a.cycle < 0.58 || (a.cycle > 0.83 && a.cycle < 1.16);
       const speed = a.skitter
         ? (rush ? 6.8 : 0) * (a.missing ? 0.55 : 1)
-        : a.speed * (crawling ? 0.32 : 1);
+        : (a.sprint ? sprintSpeed(a) : a.speed) * (crawling ? 0.32 : 1);
       const x = a.x,
         z = a.z + (a.aboard ? 0 : scroll);
       const oldY = a.y;
-      let target = quarry(a);
+      // Someone already on the steps climbs them first, at a run.
+      const charging = !!a.sprint && !a.atFoot;
+      let target = charging ? undefined : quarry(a);
       // Take anyone within reach before going after someone further away.
       if (a.skitter && !a.pounce && !a.leap && !(target && !target.guarded && canPounce(a,target,structure.plan,doors))) {
         const easy = crew.find(p => canPounce(a,p,structure.plan,doors));
         if (easy) target = a.prey = easy;
       }
       const attached = a.skitter && climb(a,dt*speed*(1-0.45*a.tuck),scroll,player,range,target,nav.ceilingRoute,structure.plan,doors,dt);
-      if (!attached) nav.advance(
+      if (charging) {
+        if (nav.charge(a, a.sprint!.heading, dt * speed, scroll, lowered, dt,
+          a.aboard ? onDeck : onRoad, doors, obstructed)) a.sprint = undefined;
+      } else if (!attached) nav.advance(
         a,
         dt * speed,
         scroll,
@@ -752,9 +778,10 @@ export function horde(
         crowd.splice(i, 1);
         continue;
       }
+      a.lean += (Number(charging) - a.lean) * (1 - Math.exp(-8 * dt));
       a.strike += (Number(a.attacking) - a.strike) * (1 - Math.exp(-12 * dt));
       const pace = a.climbing || a.aboard ? 1 : Math.hypot(a.driftX, a.driftZ);
-      const gait = Math.max(1, pace * (crawling ? 3 : 4 * speed / a.size));
+      const gait = Math.max(1, Math.min(24, pace * (crawling ? (charging ? 9 : 3) : 4 * speed / a.size)));
       a.phase += a.skitter
         ? Math.hypot(a.dx, a.dz, a.y-oldY) * 12
         : dt * (a.attacking ? 5 : gait);
@@ -934,6 +961,7 @@ export function horde(
       a.wounded = true;
       feedback = "HIT";
     }
+    provoke(a, -ray.direction.x, -ray.direction.z);
     timer = 0.6;
     return true;
   }
@@ -1000,7 +1028,7 @@ export function horde(
     get voices() { return crowd; },
     // A few drops where the jaws close.
     gnaw(a: Zombie) { burst(a.centers[1],downward,3); },
-    bite(a: Zombie, source = "DOG") {
+    bite(a: Zombie, source = "DOG", from: Point = a) {
       if (!crowd.includes(a) || !a.aboard || a.climbing || a.delay || !vulnerable(a) ||
           (a.clasp && a.clasp.wrap<1)) return;
       if (a.clasp && a.wounded) {
@@ -1019,6 +1047,7 @@ export function horde(
       else {
         a.wounded = true;
         feedback = source === "DOG" ? "DOG BITE" : source + " HIT";
+        provoke(a, from.x - a.x, from.z - a.z);
         timer = 0.6;
       }
     },
