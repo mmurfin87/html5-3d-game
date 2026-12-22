@@ -2,12 +2,12 @@ import { tools, validateLayout } from "../src/layout.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pillows, pillowAt, nearbySofa } from "../src/lounge.ts";
-import { fitsFloor, tile, Structure } from "../src/ship.ts";
+import { fitsFloor, tile, Structure, homeship } from "../src/ship.ts";
 import { Pack } from "../src/dogs.ts";
 import { key } from "../src/dogRoutes.ts";
 import { CabDoors } from "../src/doors.ts";
 
-const structure = new Structure();
+const structure = new Structure(homeship());
 
 test("Each pillow leaves both sofa seats accessible", () => {
   assert.deepEqual(

@@ -5,9 +5,12 @@ import {Journey} from "../src/power.ts";
 import {activeRoute,clearRoute,driveStep,junction,planRoute,roads,routeSpeed,selectDestination,viewAt} from "../src/route.ts";
 import {Vector3} from "three";
 import {Obstacles} from "../src/obstacles.ts";
+import { Structure, homeship } from "../src/ship.ts";
+
+const structure = new Structure(homeship());
 
 function ready(distance=0) {
-  const j=new Journey();
+  const j=new Journey(structure);
   Object.assign(j,{stepsRequestedUp:true,stairLift:1,distance});
   return j;
 }
@@ -62,7 +65,7 @@ test("multiple street changes including route recovery from saved position",()=>
   for(let i=0;i<6000 && j.autopilot;i++){
     tick(j);
     if(i===540){
-      j=Object.assign(new Journey(),JSON.parse(JSON.stringify(j)));
+      j=Object.assign(new Journey(structure),JSON.parse(JSON.stringify(j)));
       assert.deepEqual(activeRoute(j,true).goal,goal);
     }
   }

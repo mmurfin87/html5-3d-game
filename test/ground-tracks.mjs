@@ -7,6 +7,10 @@ import {groundDepth,GroundTracks,width,height} from "../src/groundTracks.ts";
 import {horde} from "../src/horde.ts";
 import {footing,newSnow,seedExterior,snowPace} from "../src/snow.ts";
 import {zones} from "../src/walkSnow.ts";
+import { Structure, homeship } from "../src/ship.ts";
+import { CabDoors } from "../src/doors.ts";
+
+const structure = new Structure(homeship());
 
 test("prints follow the landscape across scroll boundaries and fresh snow covers them",()=>{
   const tracks=new GroundTracks(), actor={x:0,z:-15};
@@ -42,7 +46,7 @@ test("a moving horde stamps the terrain and compresses the lowered stairs",t=>{
   tracks.update(snow.at(-1),0);
   const flight=snow[zones.find(z=>z.name==="Front flight 1").index];
   const initial=flight.depth;
-  const crowd=horde(new Scene(),[{x:-2,z:-15,count:1,heading:0},{x:18,z:0,count:1,heading:-Math.PI/2}]);
+  const crowd=horde(new Scene(), structure,[{x:-2,z:-15,count:1,heading:0},{x:18,z:0,count:1,heading:-Math.PI/2}]);
   for(let i=0;i<250 && flight.depth===initial;i++) crowd.step(.1,0,true,tracks,snow);
   assert.ok([tracks.near,tracks.middle].every(b=>b.samples.subarray(0,b.count*b.n*b.n).some(v=>v<128)));
   assert.ok(flight.depth<initial);
@@ -194,7 +198,7 @@ test("cached tire imprints match terrain phase in both directions across detail 
 });
 
 test("dogs and cats compress snow only while moving on the patio and roof",()=>{
-  const pack=new Pack(), snow=newSnow(), player={deck:0,x:0,z:0};
+  const pack=new Pack(new CabDoors(structure)), snow=newSnow(), player={deck:0,x:0,z:0};
   seedExterior(snow);
   for(const [i,start,end] of [[0,"3,-9","3,-8"],[3,"3:0,1","3:0,2"]]){
     const animal=pack.dogs[i];
@@ -212,7 +216,7 @@ test("dogs and cats compress snow only while moving on the patio and roof",()=>{
 test("dogs and cats use the player's snow pace and stop at the same depth",()=>{
   for(const [i,start,end] of [[0,"3,-9","3,-8"],[3,"3:0,1","3:0,2"]]){
     function distance(depth){
-      const pack=new Pack(), snow=newSnow();
+      const pack=new Pack(new CabDoors(structure)), snow=newSnow();
       for(const surface of snow) Object.assign(surface,{depth,mass:100*depth});
       const animal=pack.dogs[i], from=pack.map.cells.get(start);
       Object.assign(animal,from,{anchor:start});

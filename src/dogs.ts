@@ -267,7 +267,7 @@ export class Pack {
   dispute?: (i: number, j: number, kind: string) => void;
   meow?: (i: number) => void;
   alert?: (i: number, deck: number) => void;
-  constructor(doors = new CabDoors()) {
+  constructor(doors: CabDoors) {
     this.doors = doors;
     this.reset();
   }

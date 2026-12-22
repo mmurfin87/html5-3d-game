@@ -2,9 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Journey } from "../src/power.ts";
 import { survivorPower } from "../src/instruments.ts";
+import { Structure, homeship } from "../src/ship.ts";
+
+const structure = new Structure(homeship());
 
 test("cab endurance uses total load less solar in game hours",()=>{
-  const j=new Journey();
+  const j=new Journey(structure);
   j.charge=10;
   j.extension=1;
   j.requested=true;

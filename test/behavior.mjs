@@ -1,9 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Pack } from "../src/dogs.ts";
+import { Structure, homeship } from "../src/ship.ts";
+import { CabDoors } from "../src/doors.ts";
+
+const structure = new Structure(homeship());
 
 test("behavior report covers the pack and keeps session observations out of saves", () => {
-  const pack = new Pack();
+  const pack = new Pack(new CabDoors(structure));
   const player = { deck: 0, x: -1, z: -6 };
   pack.sound("Call");
   for (let i = 0; i < 60; i++) pack.step(1 / 60, player, 1);

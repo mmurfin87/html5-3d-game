@@ -4,9 +4,12 @@ import { Scene, Vector3 } from "three";
 import { horde } from "../src/horde.ts";
 import { Journey } from "../src/power.ts";
 import { driveStep, junction, length, roadFrame, roadMotion, viewAt } from "../src/route.ts";
+import { Structure, homeship } from "../src/ship.ts";
+
+const structure = new Structure(homeship());
 
 function fixture(j,beatty) {
-  const group=horde(new Scene(),[{count:2,x:38,z:-34,heading:.7}]);
+  const group=horde(new Scene(), structure,[{count:2,x:38,z:-34,heading:.7}]);
   const [walker,rider]=group.voices;
   Object.assign(rider,{aboard:true,stun:1,x:1,z:-3,y:0});
   function move(amount) {
@@ -22,7 +25,7 @@ function fixture(j,beatty) {
 }
 
 test("a roadside walker stays fixed through the entire Airport Road turn",()=>{
-  const j=new Journey();
+  const j=new Journey(structure);
   j.distance=junction-15;
   j.steering=-1;
   const {walker,move}=fixture(j,true);
@@ -38,7 +41,7 @@ test("a roadside walker stays fixed through the entire Airport Road turn",()=>{
 });
 
 test("lateral steering moves roadside zombies with the straight road, including in reverse",()=>{
-  const j=new Journey();
+  const j=new Journey(structure);
   const {walker,move}=fixture(j,false);
   j.steering=1;
   move(1);
@@ -51,7 +54,7 @@ test("lateral steering moves roadside zombies with the straight road, including 
 });
 
 test("repeated Beatty road seams preserve nearby zombies in both directions",()=>{
-  const j=new Journey();
+  const j=new Journey(structure);
   j.distance=length-.1;
   const {walker,move}=fixture(j,true);
   move(.2);

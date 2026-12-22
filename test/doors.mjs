@@ -1,9 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CabDoors } from "../src/doors.ts";
+import { Structure, homeship } from "../src/ship.ts";
+
+const structure = new Structure(homeship());
 
 test("every exit is locally reachable and refuses approach from either side in Manual", () => {
-  const doors = new CabDoors();
+  const doors = new CabDoors(structure);
   assert.equal(new Set(doors.leaves.map(d => d.name)).size, 12);
   for (const door of doors.leaves) {
     for (const side of [-1, 1]) {
@@ -30,7 +33,7 @@ test("every exit is locally reachable and refuses approach from either side in M
 });
 
 test("the latest individual or group command wins, including after manual operation", () => {
-  const doors = new CabDoors();
+  const doors = new CabDoors(structure);
   const p = {deck: 0, x: -3.2, z: -8};
   const door = doors.nearest(p);
   doors.lockdown();
@@ -60,7 +63,7 @@ test("the latest individual or group command wins, including after manual operat
 });
 
 test("Skitter proximity cannot reverse a manual close", () => {
-  const doors = new CabDoors();
+  const doors = new CabDoors(structure);
   const away = {deck:1,x:0,z:0};
   for (const door of doors.leaves) {
     assert.equal(door.mode,"Auto");
@@ -83,7 +86,7 @@ test("Skitter proximity cannot reverse a manual close", () => {
 });
 
 test("a closing cockpit door immediately prevents a Skitter strike from either side",()=>{
-  const doors = new CabDoors();
+  const doors = new CabDoors(structure);
   const door = doors.leaves.find(d=>d.name==="Cockpit");
   const a = {x:0,z:-7.31}, b = {x:0,z:-7.77};
   door.setMode("Manual");
@@ -97,7 +100,7 @@ test("a closing cockpit door immediately prevents a Skitter strike from either s
 });
 
 test("lockdown clears open commands and proximity holds, then closes as thresholds clear",()=>{
-  const doors=new CabDoors();
+  const doors=new CabDoors(structure);
   const [occupied,manual,automatic]=doors.leaves;
   manual.setMode("Manual");
   manual.press();
@@ -117,7 +120,7 @@ test("lockdown clears open commands and proximity holds, then closes as threshol
 });
 
 test("a press always opens a shut door", () => {
-  const doors = new CabDoors(), away = {deck:1,x:0,z:0};
+  const doors = new CabDoors(structure), away = {deck:1,x:0,z:0};
   for (const door of doors.leaves) {
     // Automatic: open long enough to walk through, then shut.
     door.press();
@@ -149,7 +152,7 @@ test("a press always opens a shut door", () => {
 });
 
 test("the door the player faces wins over a nearer one beside them", () => {
-  const doors = new CabDoors(), p = {deck:0,x:0,z:-8.3};
+  const doors = new CabDoors(structure), p = {deck:0,x:0,z:-8.3};
   assert.equal(doors.nearest(p).name,"Patio");
   assert.equal(doors.nearest(p,{x:0,z:1}).name,"Cockpit");
   assert.equal(doors.nearest(p,{x:1,z:0}).name,"Patio");

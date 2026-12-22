@@ -49,7 +49,7 @@ import {vanFloorHeight,vanLocal} from "./vanSpace.ts";
 import {camper,vanOffset} from "./camper.ts";
 import {cargoHeight,pin} from "./trailer.ts";
 import {semiTruck} from "./semi.ts";
-import {isSemi,semiLayout,camperVan,Structure,isVan,factoryBody,levelCount,type Layout} from "./ship.ts";
+import {isSemi,semiLayout,camperVan,homeship,Structure,isVan,factoryBody,levelCount,type Layout} from "./ship.ts";
 import {Weather} from "./weather.ts";
 import {storm, windshield} from "./storm.ts";
 import { cabControls } from "./cabControls.ts";
@@ -115,7 +115,7 @@ const sky = atmosphere(scene,!!land),
 const tracks=new GroundTracks(footprints);
 const deposits=snowCover(scene,tracks,cars,land);
 // The layout of the vehicle on screen, shared by everything aboard it.
-const structure = new Structure();
+const structure = new Structure(homeship());
 const journey = new Journey(structure);
 const departure=atlas?.starts.northbound;
 if(departure){
@@ -363,10 +363,10 @@ const dogs = companions(vehicle, walker, chickens.save, (title,i,j)=>cctv.activi
 const skyBirds = birds(scene);
 const talons = document.getElementById("talons")!;
 let scratched = 0;
-const zombies = horde(scene,undefined,source=>{
+const zombies = horde(scene,structure,undefined,source=>{
   dogs.pack.sound("Gunfire",1,source);
   chickens.gunshot(source);
-},skyBirds.eagle,structure);
+},skyBirds.eagle);
 const struggle = new Struggle();
 const drawGrab = grabView(struggle, captureMouse);
 const guns = mounts(vehicle, levels, walker, canvas, keys, zombies);
@@ -488,7 +488,7 @@ for (const type of ["pointerdown","mousedown","click"] as const) {
     else journey.lightning(event.target);
   },true);
 }
-const arsenal = combat(scene, camera, canvas, guns, zombies,
+const arsenal = combat(scene, structure, camera, canvas, guns, zombies,
   () => !overview && !struggle.active && !cabUI.seated && !document.querySelector("dialog[open]"),
   () => !firstPerson || mouseLocked() || hoverLook,
   {active: () => !firstPerson, walker, actor});

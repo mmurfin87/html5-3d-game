@@ -2,10 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Pack } from "../src/dogs.ts";
 import { addTurn } from "../src/layout.ts";
-import { fitsFloor, Structure } from "../src/ship.ts";
+import { fitsFloor, Structure, homeship } from "../src/ship.ts";
 import { CabDoors } from "../src/doors.ts";
 
-const structure = new Structure();
+const structure = new Structure(homeship());
 const player = { x: -1, z: -6, deck: 0 };
 const advance = (pack, seconds, p = player) => {
   for (let i = 0; i < seconds * 60; i++) {

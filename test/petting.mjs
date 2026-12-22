@@ -4,10 +4,10 @@ import * as T from "three";
 import { Pack } from "../src/dogs.ts";
 import { petBird, newFlock } from "../src/chickens.ts";
 import { inReach, pickedAnimal } from "../src/petting.ts";
-import { Structure } from "../src/ship.ts";
+import { Structure, homeship } from "../src/ship.ts";
 import { CabDoors } from "../src/doors.ts";
 
-const structure = new Structure();
+const structure = new Structure(homeship());
 
 test("A targeted pet reaches the selected companion and respects range and shelter", () => {
   const p = new Pack(new CabDoors(structure)),

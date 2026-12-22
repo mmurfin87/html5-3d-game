@@ -39,7 +39,7 @@ test("lightning respects real time cooldown even at accelerated speed", () => {
 });
 
 test("seasonal daylight and local cloud attenuation drive solar charging", () => {
-  const j = new Journey(), w = spring();
+  const j = new Journey(structure), w = spring();
   j.hour = 12;
   j.setSun(w.local);
   const shaded = j.solar;
@@ -71,7 +71,7 @@ test("seeding and fixed weather ticks reproduce a moving field", () => {
 });
 
 test("driver commands work with arrays deployed and emergency stop", () => {
-  const j = new Journey();
+  const j = new Journey(structure);
   j.hour = 21;
   j.toggleSteps();
   j.step(1);
@@ -158,6 +158,9 @@ test("storm cores reopen periodically and a saved field reproduces visibility", 
 });
 
 import { discharge, scenarios } from "../src/severe.ts";
+import { Structure, homeship } from "../src/ship.ts";
+
+const structure = new Structure(homeship());
 
 test("seeded disturbances grow in place, move, then expire without changing seasons", () => {
   for (const kind of scenarios) {

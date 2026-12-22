@@ -6,7 +6,7 @@ import {branch,driveStep,junction,length,mainRoad,roadLabel,viewAt} from "../src
 import {marker} from "../src/mapTable.ts";
 
 function ready() {
-  const j=new Journey();
+  const j=new Journey(structure);
   j.stepsRequestedUp=true;
   j.stairLift=1;
   return j;
@@ -23,6 +23,9 @@ function position(j) {
 
 import {onRoad} from "../src/route.ts";
 import {Obstacles} from "../src/obstacles.ts";
+import { Structure, homeship } from "../src/ship.ts";
+
+const structure = new Structure(homeship());
 
 test("manual steering leaves pavement, holds heading and retraces in reverse",()=>{
   for(const beatty of [true,false]) {

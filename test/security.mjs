@@ -5,9 +5,9 @@ import * as T from "three";
 import { security } from "../src/security.ts";
 import { pens } from "../src/pen.ts";
 import { elevation } from "../src/model.ts";
-import { Structure } from "../src/ship.ts";
+import { Structure, homeship } from "../src/ship.ts";
 
-const structure = new Structure();
+const structure = new Structure(homeship());
 
 function setup(t,pack,ptz) {
   const nodes = new Map();

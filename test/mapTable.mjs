@@ -39,7 +39,7 @@ test("dragging snaps to each road within the same repeated section",()=>{
 });
 test("Airport Road stops at its ends without counting overshoot",()=>{
   for(const direction of [-1,1]) {
-    const j=new Journey();
+    const j=new Journey(structure);
     j.airportRoad=true;
     j.speed=direction;
     const end=direction<0?0:branch.getLength();
@@ -54,6 +54,9 @@ test("Airport Road stops at its ends without counting overshoot",()=>{
 
 import {dragFacing} from "../src/mapTable.ts";
 import {driveStep,junction,roadLabel,viewAt} from "../src/route.ts";
+import { Structure, homeship } from "../src/ship.ts";
+
+const structure = new Structure(homeship());
 
 test("a quick pull sets facing, slow corrections and jitter retain it",()=>{
   const pull=dragFacing({x:300,y:150,time:0},false);
@@ -78,7 +81,7 @@ test("flicking along Airport Road uses the branch tangent and the next drag reta
 
 test("flipped forward travel follows the marker and right steering stays cab-relative",()=>{
   for(const beatty of [false,true]) for(const airportRoad of beatty?[true,false]:[false]) {
-    const j=new Journey();
+    const j=new Journey(structure);
     Object.assign(j,{distance:150,reversed:true,airportRoad});
     const p=marker(j.distance,beatty,airportRoad,j);
     j.distance+=2;
@@ -95,7 +98,7 @@ test("flipped forward travel follows the marker and right steering stays cab-rel
 });
 
 test("southbound US 95 can turn right onto Airport Road without a position jump",()=>{
-  const j=new Journey();
+  const j=new Journey(structure);
   Object.assign(j,{distance:junction+20,reversed:true,steering:1});
   assert.match(roadLabel(j,true),/→/);
   const pose=()=>viewAt(j.distance,j.airportRoad,j).invert().elements;

@@ -2,11 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Scene, Vector3 } from "three";
 import { horde } from "../src/horde.ts";
+import { Structure, homeship } from "../src/ship.ts";
+
+const structure = new Structure(homeship());
 
 function fixture(t) {
   const scene = new Scene();
   t.mock.method(Math, "random", () => 0.9);
-  const targets = horde(scene, [{ x: 0, z: 42.5, heading: Math.PI, count: 1 }]);
+  const targets = horde(scene, structure, [{ x: 0, z: 42.5, heading: Math.PI, count: 1 }]);
   function fire(x, y, z = 43) {
     return targets.hit(new Vector3(x, y, 41), new Vector3(x, y, z));
   }
@@ -51,7 +54,7 @@ test("headshots leave intact bodies and only small blood sprays", (t) => {
     heading: (i + 1) * 2.399963 + Math.PI,
     count: 1,
   }));
-  const targets = horde(scene, groups);
+  const targets = horde(scene, structure, groups);
   const mesh = scene.children[0];
   const initial = mesh.count;
   for (let i = 1; i <= 40; i++) {
@@ -78,7 +81,7 @@ test("arm loss does not change walking speed", (t) => {
 test("random encounters, road scroll and manual spawns share a fixed limit", (t) => {
   const scene = new Scene();
   t.mock.method(Math, "random", () => 0.5);
-  const targets = horde(scene, []);
+  const targets = horde(scene, structure, []);
   const mesh = scene.children[0];
   assert.equal(mesh.count, 0);
   for (let i = 0; i < 1080; i++) targets.step(1 / 60, 0);
@@ -94,7 +97,7 @@ test("random encounters, road scroll and manual spawns share a fixed limit", (t)
 test("a gun report draws a distant roamer even on a miss, then fades", (t) => {
   t.mock.method(Math, "random", () => 0.5);
   const scene = new Scene();
-  const targets = horde(scene, [{ x: 0, z: 90, count: 1, heading: 0 }]);
+  const targets = horde(scene, structure, [{ x: 0, z: 90, count: 1, heading: 0 }]);
   const z = () => scene.children[0].instanceMatrix.array[14];
   targets.step(0.1, 0);
   const quiet = z();
@@ -111,9 +114,8 @@ test("a gun report draws a distant roamer even on a miss, then fades", (t) => {
 test("both axles crush heads once, in either direction, without hitting the center lane", () => {
   for (const direction of [1, -1]) {
     const targets = horde(
-      new Scene(),
-      [-4, 0, 4].map((x) => ({ x, z: -11 * direction, count: 1, heading: 0 })),
-    );
+      new Scene(), structure,
+      [-4, 0, 4].map((x) => ({ x, z: -11 * direction, count: 1, heading: 0 })));
     targets.step(0.01, 22 * direction, false);
     assert.equal(targets.status, "KILLS 2 · RUN OVER");
     targets.step(0.01, -22 * direction, false);
@@ -122,7 +124,7 @@ test("both axles crush heads once, in either direction, without hitting the cent
 });
 
 test("a parked tire does not crush and a glancing roll only takes the arm", () => {
-  const targets = horde(new Scene(), [
+  const targets = horde(new Scene(), structure, [
     { x: 5.45, z: -12, count: 1, heading: 0 },
   ]);
   assert.equal(targets.status, "KILLS 0");
@@ -146,7 +148,7 @@ test("Grenade blasts affect nearby zombies once and spare distant ones", (t) => 
 });
 
 test("Skitter rushes, freezes, then dies to a shot at its low head", () => {
-  const targets = horde(new Scene(), []);
+  const targets = horde(new Scene(), structure, []);
   assert.equal(targets.spawnSkitter(), 1);
   const a = targets.voices[0];
   assert.ok(a.skitter);
@@ -163,7 +165,7 @@ test("Skitter rushes, freezes, then dies to a shot at its low head", () => {
 });
 
 for (const side of [-1, 1]) test("Skitter climbs side " + side + ", hunts overhead and falls when shot", () => {
-  const targets = horde(new Scene(), [{x:side*7,z:-5,count:1,heading:0,skitter:true}]);
+  const targets = horde(new Scene(), structure, [{x:side*7,z:-5,count:1,heading:0,skitter:true}]);
   const a = targets.voices[0];
   const player = {x:0,z:0};
   const tick = (scroll=0) => targets.step(1/60,scroll,false,undefined,undefined,undefined,undefined,0,player);
@@ -191,7 +193,7 @@ for (const side of [-1, 1]) test("Skitter climbs side " + side + ", hunts overhe
 
 for (const hz of [30, 120]) for (const speed of [4,-4,22]) {
   test(`Skitter moving leap at ${speed} m\/s and ${hz} Hz`,()=>{
-    const targets = horde(new Scene(), [{x:7,z:-Math.sign(speed)*5,count:1,heading:0,skitter:true}]);
+    const targets = horde(new Scene(), structure, [{x:7,z:-Math.sign(speed)*5,count:1,heading:0,skitter:true}]);
     const a = targets.voices[0];
     let airborne = false, tumble = false;
     for (let i=0;i<2*hz;i++) {
@@ -208,7 +210,7 @@ for (const hz of [30, 120]) for (const speed of [4,-4,22]) {
 }
 
 test("accelerating during a leap can leave the Skitter behind",()=>{
-  const targets = horde(new Scene(), [{x:-7,z:-5,count:1,heading:0,skitter:true}]);
+  const targets = horde(new Scene(), structure, [{x:-7,z:-5,count:1,heading:0,skitter:true}]);
   const a = targets.voices[0];
   for (let i=0;i<24;i++) targets.step(1/60,3/60);
   assert.ok(a.leap);
@@ -217,7 +219,7 @@ test("accelerating during a leap can leave the Skitter behind",()=>{
 });
 
 test("occasional chase bounds lift the Skitter hitboxes then land",t=>{
-  const targets = horde(new Scene(), [{x:13,z:0,count:1,heading:0,skitter:true}]);
+  const targets = horde(new Scene(), structure, [{x:13,z:0,count:1,heading:0,skitter:true}]);
   const a = targets.voices[0];
   t.mock.method(Math,"random",()=>.1);
   a.cycle = 2.295;

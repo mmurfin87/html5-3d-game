@@ -7,10 +7,15 @@ import {
   validFlock,
   upgradeFlock,
 } from "../src/chickens.ts";
+import { Structure, homeship } from "../src/ship.ts";
+import { CabDoors } from "../src/doors.ts";
+import { pens } from "../src/pen.ts";
+
+const structure = new Structure(homeship());
 
 const away = { deck: -2, x: 0, z: 0 };
 function neighbors() {
-  const p = new Pack();
+  const p = new Pack(new CabDoors(structure));
   for (const [i, key] of ["-2,6", "-1,6"].entries())
     Object.assign(p.dogs[i], p.map.cells.get(key), {
       anchor: key,
@@ -70,7 +75,7 @@ test("Sharing space alone builds familiarity, shared sleep builds trust and repa
 });
 
 test("Scares leave individual memories and comforting a frightened dog is recorded", () => {
-  const p = new Pack();
+  const p = new Pack(new CabDoors(structure));
   p.sound("Gunfire");
   p.pet({ ...p.dogs[1] });
   for (let i = 0; i < 300; i++) p.step(1 / 60, away, 1);
@@ -81,14 +86,14 @@ test("Scares leave individual memories and comforting a frightened dog is record
 test("Birds remember both sides of a scuffle, keep chicks safe and export bounded learning histories", () => {
   const f = newFlock();
   for (let i = 0; i < 36000; i++) {
-    stepFlock(f, 1 / 60, false);
+    stepFlock(f, 1 / 60, false, pens(structure.plan)[0]);
     for (const b of f.birds)
       if (b.fightUntil > f.elapsed) {
         assert.ok(b.age >= 120 && b.id !== f.hen);
         assert.equal(f.birds[b.opponent].opponent, b.id);
       }
   }
-  const report = JSON.parse(new Pack().behaviorReport(f));
+  const report = JSON.parse(new Pack(new CabDoors(structure)).behaviorReport(f));
   const { journal, birds } = report.flock;
   assert.ok(journal.recent.length <= 48);
   for (const kind of [
@@ -108,7 +113,7 @@ test("Birds remember both sides of a scuffle, keep chicks safe and export bounde
 });
 
 test("Pre-journal saves migrate and malformed experience data fails validation", () => {
-  const p = new Pack(),
+  const p = new Pack(new CabDoors(structure)),
     save = p.save(),
     f = newFlock();
   for (const d of save.dogs) delete d.journal;
@@ -138,7 +143,7 @@ test("A sustained pen fight makes repeated calls but only one social memory per 
   const f = newFlock();
   const calls = [];
   function advance() {
-    stepFlock(f, 1 / 60, false, undefined, (kind) => {
+    stepFlock(f, 1 / 60, false, pens(structure.plan)[0], (kind) => {
       if (kind === "squawk") calls.push(f.elapsed);
     });
   }

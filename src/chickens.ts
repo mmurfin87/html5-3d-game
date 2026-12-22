@@ -20,7 +20,6 @@ export const names = [
 ];
 export type FlockSound = "crow" | "squawk" | "crack" | "tweet" | "cluck";
 type Sound = (kind: FlockSound, point: Point) => void;
-const defaultRun = pens({})[0];
 const actions = [
   "Roaming",
   "Pecking",
@@ -384,7 +383,7 @@ export function stepFlock(
   f: Flock,
   dt: number,
   night: boolean,
-  run = defaultRun,
+  run: Run,
   sound?: Sound,
   held?: { has(id: number): boolean },
 ) {

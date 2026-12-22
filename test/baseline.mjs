@@ -55,7 +55,7 @@ function run({plan = {}, start, legs, edit, zombies = [], storm, parked = false,
     weather.seed = weather.stormSeed = 1234;
     weather.trigger(...(storm ?? ["Blizzard", 0, 60]));
     const flock = newFlock(), struggle = new Struggle(), tracks = new GroundTracks(), obstacles = new Obstacles();
-    const crowd = horde(new Scene(), zombies, undefined, undefined, v.structure);
+    const crowd = horde(new Scene(), v.structure, zombies);
     const crew = new Crew(pack), hunt = new Hunt(() => pack.prey);
     Object.assign(crew, {hunt, struggle});
     const jobs = [lockdownJobs(crew), breakerJobs(crew, journey)];

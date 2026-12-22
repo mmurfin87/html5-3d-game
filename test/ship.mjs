@@ -13,6 +13,7 @@ import {
   destinations,
   stairsFor,
   Structure,
+  homeship,
 } from "../src/ship.ts";
 import { straight } from "../src/staircase.ts";
 
@@ -24,7 +25,7 @@ test("each perimeter flight climbs and descends in its own direction", () => {
       for (const {x,z} of shaft) assert.equal(tile(d,x,z, structure.plan), "stairs");
     for (const [from,to,sign] of [[start,end,1],[end,start,-1]]) {
       assert.equal(tile(from.deck,from.x,from.z, structure.plan), "landing");
-      const w = new Walker({...from});
+      const w = new Walker({...from}, structure);
       for (let i=0; i<90 && w.p.deck!==to.deck; i++)
         w.step(sign*direction.x, sign*direction.z, 1/60);
       assert.equal(w.p.deck,to.deck);
@@ -41,17 +42,17 @@ test("shared stops have side exits and the middle is clear", () => {
     for (const d of [0,1,2]) assert.equal(tile(d,x,z, structure.plan),"floor");
 });
 test("cab connects to both the inside aisle and the port gangway", () => {
-  const interior = new Walker({ x: 0, z: 0, deck: 0 });
+  const interior = new Walker({ x: 0, z: 0, deck: 0 }, structure);
   for (let n = 0; n < 175; n++) interior.step(0, -1, 1 / 60);
   for (let n = 0; n < 21; n++) interior.step(-1, 0, 1 / 60);
   assert.equal(stationAt(interior.p), "solar");
-  const side = new Walker({ x: -5, z: 0, deck: 0 });
+  const side = new Walker({ x: -5, z: 0, deck: 0 }, structure);
   for (let n = 0; n < 175; n++) side.step(-1, 0, 1 / 60);
   for (let n = 0; n < 42; n++) side.step(0, -1, 1 / 60);
   assert.equal(stationAt(side.p), "dash");
 });
 test("stop and reverse halfway through express shaft", () => {
-  const w = new Walker({ deck: 0, x: -1, z: -7 });
+  const w = new Walker({ deck: 0, x: -1, z: -7 }, structure);
   for (let i = 0; i < 46; i++) w.step(-1, 0, 1 / 60);
   const height = w.height;
   assert.ok(height > 1 && height < 2);
@@ -63,7 +64,7 @@ test("stop and reverse halfway through express shaft", () => {
 });
 for (const sign of [-1, 1])
   test("camera controls and wheel gangway on side " + sign, () => {
-    const w = new Walker({ deck: 0, x: 0, z: 0 });
+    const w = new Walker({ deck: 0, x: 0, z: 0 }, structure);
     const hold = (x, z, n) => {
       for (let i = 0; i < n; i++) w.step(x, z, 1 / 60);
     };
@@ -125,7 +126,7 @@ test("Habitat walls and the shaft block movement", () => {
 });
 
 test("walk from Habitat spawn to the cab via the Cockpit landing", () => {
-  const w = new Walker({ x: 0, z: 0, deck: 1 });
+  const w = new Walker({ x: 0, z: 0, deck: 1 }, structure);
   const walk = (x, z, n) => {
     for (let i = 0; i < n; i++) w.step(x, z, 1 / 60);
   };
@@ -147,9 +148,9 @@ test("walk from Habitat spawn to the cab via the Cockpit landing", () => {
 });
 import { ladderTop, ladderFoot, midpoint, frontPassages } from "../src/ship.ts";
 
-const structure = new Structure();
+const structure = new Structure(homeship());
 test("hold left from patio to road, reverse and return without remapping", () => {
-  const w = new Walker({ deck: 0, x: 0, z: -8 });
+  const w = new Walker({ deck: 0, x: 0, z: -8 }, structure);
   const hold = (x, z, n) => {
     for (let i = 0; i < n; i++) w.step(x, z, 1 / 60);
   };
@@ -174,7 +175,7 @@ test("hold left from patio to road, reverse and return without remapping", () =>
 });
 
 test("service landing stays connected to patio and both rooms during travel", () => {
-  const w = new Walker({ ...ladderTop });
+  const w = new Walker({ ...ladderTop }, structure);
   const hold = (x, z, n) => {
     for (let i = 0; i < n; i++) {
       w.step(x, z, 1 / 60, false);
@@ -205,7 +206,7 @@ test("each front flight has one slope between level landing halves", () => {
     [midpoint, ladderTop],
   ]) {
     assert.equal(end.x - start.x, 2);
-    const w = new Walker({ ...start });
+    const w = new Walker({ ...start }, structure);
     for (let i = 0; i < 41; i++) {
       w.step(1, 0, 1 / 60);
       const expected =
@@ -238,7 +239,7 @@ test("rear gangway spans the greenhouse and each flight has one tread between la
     assert.ok(Math.abs(b.deck - a.deck - 1 / 3) < 1e-9);
     for (const d of [a.deck, b.deck])
       assert.ok(!open(d, (a.x + b.x) / 2, (a.z + b.z) / 2, structure.plan));
-    const w = new Walker({ ...a });
+    const w = new Walker({ ...a }, structure);
     const dx = (b.x - a.x) / 2, dz = (b.z - a.z) / 2;
     for (let n = 0; n < 20; n++) w.step(dx, dz, 1 / 60);
     const h = w.height;
@@ -251,7 +252,7 @@ test("rear gangway spans the greenhouse and each flight has one tread between la
 });
 
 test("walk from greenhouse to ridge and back with held turn inputs", () => {
-  const w = new Walker({ deck: 2, x: 0, z: 5 });
+  const w = new Walker({ deck: 2, x: 0, z: 5 }, structure);
   function hold(x, z, frames = 55) {
     for (let n = 0; n < frames; n++) w.step(x, z, 1 / 60);
   }
@@ -287,7 +288,7 @@ test("enter off-center, sidestep across each flight and stop at both rails", () 
     [ladderTop, -1, 0, "z", 1],
     [ladderFoot, 1, 0, "z", 1],
   ]) {
-    const w = new Walker({ ...start, [axis]: start[axis] + 0.2 });
+    const w = new Walker({ ...start, [axis]: start[axis] + 0.2 }, structure);
     const hold = (x, z, n) => {
       for (let i = 0; i < n; i++) w.step(x, z, 1 / 60);
     };
@@ -306,7 +307,7 @@ test("enter off-center, sidestep across each flight and stop at both rails", () 
 
 test("enter beside either post and turn before reaching the platform center", () => {
   for (const x of [-2.49, -1.51]) {
-    const w = new Walker({ deck: 2, x, z: 8 });
+    const w = new Walker({ deck: 2, x, z: 8 }, structure);
     for (let i = 0; i < 40; i++) w.step(0, 1, 1 / 60);
     assert.equal(w.p.deck, switchback[1].deck);
     assert.ok(w.p.z < 10);
@@ -320,7 +321,7 @@ test("enter beside either post and turn before reaching the platform center", ()
 });
 
 test("angled walking input climbs stairs without catching on a sideways pass", () => {
-  const walker = new Walker({ deck: 0, x: -1, z: -7 });
+  const walker = new Walker({ deck: 0, x: -1, z: -7 }, structure);
   walker.step(-0.2, 0.98, 1 / 60);
   assert.equal(walker.route, undefined);
   for (let i=0;i<8;i++) walker.step(-0.98, 0.2, 1 / 60);
@@ -328,7 +329,7 @@ test("angled walking input climbs stairs without catching on a sideways pass", (
 });
 
 test("the grille door opens from both sides only on the service deck", () => {
-  const w = new Walker({ deck: -1, x: 0, z: -10.4 });
+  const w = new Walker({ deck: -1, x: 0, z: -10.4 }, structure);
   const door = w.doors.leaves.find(d => d.name === "Engineering");
   assert.ok(w.doors.blocks(0, door.z, 0.2, -1));
   assert.ok(!w.doors.blocks(0, door.z, 0.2, 0));
@@ -345,7 +346,7 @@ test("the grille door opens from both sides only on the service deck", () => {
 });
 
 test("the starboard gangway connects both ways to the patio with all doors closed", () => {
-  const w = new Walker({deck:0, x:3, z:-8});
+  const w = new Walker({deck:0, x:3, z:-8}, structure);
   w.doors.setAuto(false);
   function walk(x,z,frames) {
     for (let i=0; i<frames; i++) {
@@ -367,7 +368,7 @@ test("the starboard gangway connects both ways to the patio with all doors close
 });
 
 test("the sealed starboard wall blocks passage while Port Bow stays clear of the reversed express flight", () => {
-  const w = new Walker({deck:0,x:4,z:-5});
+  const w = new Walker({deck:0,x:4,z:-5}, structure);
   const walk = (x,z,n) => { for(let i=0;i<n;i++) w.step(x,z,1/60); };
   walk(1,0,30);
   assert.ok(w.p.x <= 4.3);
@@ -387,7 +388,7 @@ test("the sealed starboard wall blocks passage while Port Bow stays clear of the
 
 test("side door crossings and immediate turns stay within one walking stride",()=>{
   for(const side of [-1,1]){
-    const walker=new Walker({x:side*3,z:0,deck:0});
+    const walker=new Walker({x:side*3,z:0,deck:0}, structure);
     for(let i=0;i<65;i++){
       const {x,z}=walker.step(side,0,1/60);
       assert.ok(Math.hypot(x,z)<=2.9/60+1e-8);

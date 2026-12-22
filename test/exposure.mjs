@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { exposed, windStep } from "../src/exposure.ts";
-import { Walker, switchback } from "../src/ship.ts";
+import { Walker, switchback, Structure, homeship } from "../src/ship.ts";
+
+const structure = new Structure(homeship());
 
 const gale = {east:0, forward:100};
 const dt = 1/60;
@@ -19,7 +21,7 @@ test("threshold and directional response respect world forward (-Z)",()=>{
 
 test("exposure follows the hull including the open underbody aisle",()=>{
   for (const [deck,x,z] of [[-1,0,-8],[-1,0,3],[0,-3,-8],[0,0,0],[1,0,0],[2,0,0]]) {
-    const w=new Walker({deck,x,z});
+    const w=new Walker({deck,x,z}, structure);
     assert.equal(w.exposed,false);
     w.step(0,0,dt,true,false,gale);
     assert.deepEqual(w.p,{deck,x,z});
@@ -30,7 +32,7 @@ test("exposure follows the hull including the open underbody aisle",()=>{
 
 test("wind moves idle walkers on both gangways without spending stamina or bypassing rails",()=>{
   for (const side of [-1,1]) {
-    const w=new Walker({deck:0,x:side*5,z:1});
+    const w=new Walker({deck:0,x:side*5,z:1}, structure);
     w.step(0,0,dt,true,true,gale);
     assert.ok(w.p.z<1);
     assert.equal(w.stamina,1);
@@ -44,11 +46,11 @@ test("wind moves idle walkers on both gangways without spending stamina or bypas
 });
 
 test("interior stair shafts stay calm and exposed flights allow a stationary grip",()=>{
-  const inside=new Walker({deck:0,x:-4,z:4});
+  const inside=new Walker({deck:0,x:-4,z:4}, structure);
   for(let i=0;i<20;i++) inside.step(0,-1,dt,true,false,gale);
   assert.ok(inside.route && !inside.exposed);
   assert.equal(inside.p.x,-4);
-  const outside=new Walker({...switchback[0]});
+  const outside=new Walker({...switchback[0]}, structure);
   for(let i=0;i<12;i++) outside.step(0,1,dt);
   assert.ok(outside.route && outside.exposed);
   const z=outside.p.z;

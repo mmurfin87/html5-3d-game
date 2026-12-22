@@ -7,10 +7,10 @@ import { drifts } from "../src/walkSnow.ts";
 import { exposed } from "../src/exposure.ts";
 import { coop } from "../src/coop.ts";
 import { Group } from "three";
-import { Structure } from "../src/ship.ts";
+import { Structure, homeship } from "../src/ship.ts";
 import { CabDoors } from "../src/doors.ts";
 
-const structure = new Structure();
+const structure = new Structure(homeship());
 const rain = { type: "Rain", mm: 2 };
 const flakes = { type: "Snow", mm: 6 };
 const player = { deck: 0, x: 0, z: 0 };

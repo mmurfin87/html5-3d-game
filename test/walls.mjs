@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { editable, validateLayout, validPosition } from "../src/layout.ts";
-import { move, Structure } from "../src/ship.ts";
+import { move, Structure, homeship } from "../src/ship.ts";
 import { Matrix4 } from "three";
 import { deck, rise } from "../src/model.ts";
 
-const structure = new Structure();
+const structure = new Structure(homeship());
 
 test("both Habitat aisles accept floor furniture and remain inside the hull", () => {
   for (const side of [-1, 1]) {

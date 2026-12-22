@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Pack, validPack } from "../src/dogs.ts";
-import { tile, Structure } from "../src/ship.ts";
+import { tile, Structure, homeship } from "../src/ship.ts";
 import { CabDoors } from "../src/doors.ts";
 
-const structure = new Structure();
+const structure = new Structure(homeship());
 
 const player = { x: 0, z: 0, deck: 1 };
 function run(p, seconds, defense) {

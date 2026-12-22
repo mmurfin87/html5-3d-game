@@ -26,6 +26,9 @@ test("adjacent highway copies meet in position and heading in both directions",(
 import {roads,closestRoad,driveStep,roadLabel} from "../src/route.ts";
 import {Journey} from "../src/power.ts";
 import {marker,snap,town} from "../src/mapTable.ts";
+import { Structure, homeship } from "../src/ship.ts";
+
+const structure = new Structure(homeship());
 
 test("Beatty road network covers the town and every road can be snapped to",()=>{
   assert.ok(roads.length>=120);
@@ -40,7 +43,7 @@ test("Beatty road network covers the town and every road can be snapped to",()=>
 
 test("town map and driving agree on Center Street",()=>{
   const street=roads.find(r=>r.name==="Center Street");
-  const j=new Journey();
+  const j=new Journey(structure);
   j.street=street.index;
   j.distance=street.curve.getLength()/2;
   const p=marker(j.distance,true,false,j,town);

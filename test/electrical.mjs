@@ -4,6 +4,9 @@ import { Journey } from "../src/power.ts";
 import { instruments } from "../src/devices.ts";
 import { supply, wings } from "../src/electrical.ts";
 import { levelName } from "../src/layout.ts";
+import { Structure, homeship } from "../src/ship.ts";
+
+const structure = new Structure(homeship());
 
 test("Engineering is below the Cockpit", () => {
   assert.equal(levelName(-1), "Engineering");
@@ -11,7 +14,7 @@ test("Engineering is below the Cockpit", () => {
 });
 
 test("PV isolation affects output independently of deployment", () => {
-  const j = new Journey();
+  const j = new Journey(structure);
   const full = j.solar;
   assert.ok(full > 0);
   j.circuits[wings[0].sections[0]] = false;
@@ -24,7 +27,7 @@ test("PV isolation affects output independently of deployment", () => {
 });
 
 test("traction isolation prevents cab commands from driving", () => {
-  const j = new Journey();
+  const j = new Journey(structure);
   j.toggleSteps();
   j.step(1);
   j.circuits.traction = false;
@@ -37,7 +40,7 @@ test("traction isolation prevents cab commands from driving", () => {
 });
 
 test("radar isolation leaves local sensors powered and preserves faults", () => {
-  const { circuits } = new Journey();
+  const { circuits } = new Journey(structure);
   const healthy = instruments(), online = instruments();
   circuits.radar = false;
   supply(circuits, healthy, online);
@@ -52,7 +55,7 @@ test("radar isolation leaves local sensors powered and preserves faults", () => 
 });
 
 test("a game hour debits metered energy and isolated loads stay requested", () => {
-  const j = new Journey();
+  const j = new Journey(structure);
   j.hour = 21;
   const start = j.storedKWh;
   assert.equal(j.bus.runtime, start / 2.04);
@@ -67,7 +70,7 @@ test("a game hour debits metered energy and isolated loads stay requested", () =
 });
 
 test("disconnecting a fully covered section leaves generation unchanged", () => {
-  const j = new Journey();
+  const j = new Journey(structure);
   j.setSun({hours:12, irradiance:1000}, [1,0,0,0,0,0,0,0]);
   assert.equal(j.generationKW, 70);
   j.circuits[wings[0].sections[0]] = false;
@@ -77,7 +80,7 @@ test("disconnecting a fully covered section leaves generation unchanged", () => 
 });
 
 test("reserve prevents repeated restarts and empty trucks can unfold manually", () => {
-  const j = new Journey();
+  const j = new Journey(structure);
   j.hour = 10;
   j.charge = j.extension = 0;
   j.setSun({hours:12, irradiance:1000});
@@ -97,7 +100,7 @@ test("reserve prevents repeated restarts and empty trucks can unfold manually", 
 });
 
 test("cab selector and Habitat loads use independent breakers and respect a main trip",()=>{
-  const j=new Journey();
+  const j=new Journey(structure);
   j.cycleCab();
   assert.equal(j.bus.delivered.dome,.024);
   j.cycleCab();
@@ -120,7 +123,7 @@ test("cab selector and Habitat loads use independent breakers and respect a main
 });
 
 test("cab switches remove demand without overriding faults or breakers", () => {
-  const j = new Journey(), online = instruments();
+  const j = new Journey(structure), online = instruments();
   j.switches.scanner = j.switches.radio = j.switches.humidity = false;
   assert.equal(j.bus.requested.radar, 0);
   assert.equal(j.bus.requested.radio, .04);

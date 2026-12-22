@@ -9,6 +9,7 @@ import {
   open,
   ladderTop,
   switchback,
+  homeship,
 } from "../src/ship.ts";
 import { validateLayout } from "../src/layout.ts";
 import { Journey } from "../src/power.ts";
@@ -436,8 +437,9 @@ test("Save slots retain dog learning and reject corrupted dog state", () => {
 
 import { Crew } from "../src/crew.ts";
 import { CabDoors } from "../src/doors.ts";
+import { pens } from "../src/pen.ts";
 
-const structure = new Structure();
+const structure = new Structure(homeship());
 test("Save slots retain the crew, accept older saves and reject corrupted crew state", () => {
   const save = snapshot();
   assert.equal(decode(JSON.stringify(save)).crew, undefined);
@@ -514,7 +516,8 @@ test("older saves and chicken saves load, malformed flocks are rejected",async()
   const s=snapshot();
   assert.equal(decode(JSON.stringify(s)).flock,undefined);
   s.flock=newFlock();
-  for(let i=0;i<1200;i++)stepFlock(s.flock,1/30,false);
+  const run = pens(structure.plan)[0];
+  for(let i=0;i<1200;i++)stepFlock(s.flock,1/30,false, run);
   assert.deepEqual(decode(JSON.stringify(s)).flock,s.flock);
   s.flock.birds[0].goal.x=100;
   assert.throws(()=>decode(JSON.stringify(s)));

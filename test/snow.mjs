@@ -81,12 +81,12 @@ test("batched blizzard retains snowfall and stays close to normal depth across c
   assert.deepEqual(before,b.snow);
 });
 
-import { Walker, midpoint } from "../src/ship.ts";
+import { Walker, midpoint, Structure, homeship } from "../src/ship.ts";
 import { footing, snowPace } from "../src/snow.ts";
 
 test("deposits keep growing through the walking limit and thaw reopens the route",()=>{
   const snow=newSnow(), patio=snow[at("Patio")];
-  const w=new Walker({deck:0,x:2,z:-9});
+  const w=new Walker({deck:0,x:2,z:-9}, structure);
   const step=()=>w.step(0,1,.1,true,true,{east:0,forward:-110},snow);
   const heavy={...calm,mm:30};
   for(let i=0;i<500;i++) snowStep(snow,heavy,0);
@@ -109,7 +109,7 @@ test("walking and running slow progressively only on the affected surface",()=>{
   for(const run of [false,true]){
     for(const depth of [0,.05,.25,.5,.99,1,2]){
       snow[at("Roof gangway")].depth=depth;
-      const w=new Walker({deck:3,x:0,z:0});
+      const w=new Walker({deck:3,x:0,z:0}, structure);
       w.step(0,1,.1,true,run,undefined,snow);
       assert.ok(Math.abs(w.p.z-.29*(run?1.7:1)*snowPace(depth))<1e-8);
     }
@@ -126,8 +126,8 @@ test("walking and running slow progressively only on the affected surface",()=>{
 test("a buried patio blocks entry from the cab and the stairs",()=>{
   const snow=newSnow();
   snow[at("Patio")].depth=1;
-  const cab=new Walker({deck:0,x:0,z:-8});
-  const stair=new Walker({...midpoint});
+  const cab=new Walker({deck:0,x:0,z:-8}, structure);
+  const stair=new Walker({...midpoint}, structure);
   for(let i=0;i<60;i++){
     cab.step(1,0,1/60,true,true,undefined,snow);
     stair.step(1,0,1/60,true,true,undefined,snow);
@@ -225,7 +225,7 @@ test("exterior paths conserve mass underfoot and loose stair snow reaches the lo
 });
 
 test("a buried step stops ascent before the midpoint and allows a retreat",()=>{
-  const w=new Walker({...frontStairs.landings[0]});
+  const w=new Walker({...frontStairs.landings[0]}, structure);
   const snow=newSnow();
   snow[at("Front flight 1")].depth=1.2;
   for(let i=0;i<60;i++) w.step(1,0,1/60,true,false,undefined,snow);
@@ -279,7 +279,7 @@ import {CabDoors} from "../src/doors.ts";
 import {drifts,spillDoors} from "../src/walkSnow.ts";
 
 test("drifts enter open thresholds, conserve mass and remain walkable after doors close",()=>{
-  const snow=newSnow(),doors=new CabDoors();
+  const snow=newSnow(),doors=new CabDoors(structure);
   for(let i=0;i<5;i++) seedExterior(snow);
   const inside=[
     {deck:0,x:-3.43,z:-8},{deck:0,x:.43,z:-8},{deck:-1,x:0,z:-9.43}
@@ -320,7 +320,7 @@ import {elevation} from "../src/model.ts";
 
 test("three sheltered cells per portal, both shoulders take real snow and the landing rim meets its support",()=>{
   const snow=newSnow();
-  const doors=new CabDoors();
+  const doors=new CabDoors(structure);
   for(const d of doors.leaves) d.open=1;
   for(let j=0;j<6;j++) { seedExterior(snow); spillDoors(snow,doors); }
   assert.equal(drifts.tiles.length,33);
@@ -461,6 +461,8 @@ test("relief includes bare columns after a partial thaw",()=>{
 import {shovel,snowLimit} from "../src/snow.ts";
 import {GroundTracks} from "../src/groundTracks.ts";
 
+const structure = new Structure(homeship());
+
 const bury=(name,depth,snow=newSnow())=>{
   Object.assign(snow[at(name)],{depth,mass:depth*150});
   return snow;
@@ -472,7 +474,7 @@ const dig=(snow,p)=>{
 };
 
 test("walking into a buried cell offers it for shoveling until the player leaves",()=>{
-  const snow=bury("Patio",1.4), w=new Walker({deck:0,x:0,z:-8});
+  const snow=bury("Patio",1.4), w=new Walker({deck:0,x:0,z:-8}, structure);
   const walk=(x,z,steps=60)=>{for(let i=0;i<steps;i++) w.step(x,z,1/60,true,false,undefined,snow);};
   assert.equal(w.snowTarget,undefined);
   walk(1,0);
@@ -496,16 +498,16 @@ test("walking into a buried cell offers it for shoveling until the player leaves
 });
 
 test("walls and wind never offer shoveling",()=>{
-  const w=new Walker({deck:0,x:-3,z:-9});
+  const w=new Walker({deck:0,x:-3,z:-9}, structure);
   for(let i=0;i<60;i++) w.step(-1,0,1/60,true,false,undefined,newSnow());
   assert.equal(w.snowTarget,undefined);
-  const snow=bury("Roof gangway",1.2), roof=new Walker({deck:3,x:0,z:0});
+  const snow=bury("Roof gangway",1.2), roof=new Walker({deck:3,x:0,z:0}, structure);
   roof.step(0,0,.1,true,false,{east:0,forward:-110},snow);
   assert.ok(roof.snowBlocked && !roof.snowTarget);
   roof.step(0,1,.1,true,false,undefined,snow);
   assert.deepEqual(roof.snowTarget,{deck:3,x:0,z:0});
   // Raised road stairs are blocked by more than the snow at their foot.
-  const stairs=new Walker({...midpoint});
+  const stairs=new Walker({...midpoint}, structure);
   const road=bury("Stair landings",0,bury("Ground",1.5));
   road[at("Stair landings")].grid=undefined;
   Object.assign(road[at("Stair landings")],{depth:.9,mass:100});
@@ -514,13 +516,13 @@ test("walls and wind never offer shoveling",()=>{
 });
 
 test("a player can dig along the roof and through a buried flight",()=>{
-  const snow=bury("Roof gangway",3), w=new Walker({deck:3,x:0,z:0});
+  const snow=bury("Roof gangway",3), w=new Walker({deck:3,x:0,z:0}, structure);
   for(let i=0;i<3000 && w.p.z<3;i++){
     w.step(0,1,1/60,true,false,undefined,snow);
     if(w.snowBlocked) assert.ok(dig(snow,w.snowTarget),"no progress at "+w.p.z);
   }
   assert.ok(w.p.z>=3);
-  const flight=bury("Front flight 2",1.5), climber=new Walker({...midpoint});
+  const flight=bury("Front flight 2",1.5), climber=new Walker({...midpoint}, structure);
   for(let i=0;i<600 && climber.p.deck!==0;i++){
     climber.step(1,0,1/60,true,false,undefined,flight);
     if(climber.snowBlocked) assert.ok(dig(flight,climber.snowTarget));
@@ -531,7 +533,7 @@ test("a player can dig along the roof and through a buried flight",()=>{
 test("road pits open a path, survive scrolling and keep their depth in fresh snow",()=>{
   const snow=bury("Ground",1.6), ground=snow.at(-1), tracks=new GroundTracks();
   tracks.update(ground,0);
-  const w=new Walker({deck:-2,x:-2,z:-11});
+  const w=new Walker({deck:-2,x:-2,z:-11}, structure);
   let digs=0;
   for(let i=0;i<4000 && w.p.z>-14;i++){
     w.step(0,-1,1/60,true,false,undefined,snow);

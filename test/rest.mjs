@@ -2,6 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Pack } from "../src/dogs.ts";
 import { restScore, keepSleeping } from "../src/rest.ts";
+import { Structure, homeship } from "../src/ship.ts";
+import { CabDoors } from "../src/doors.ts";
+
+const structure = new Structure(homeship());
 
 const away = {deck:-2,x:0,z:0};
 function advance(pack, seconds, player=away) {
@@ -26,7 +30,7 @@ test("a species with a sleep schedule can stay asleep after recovery",()=>{
 });
 
 test("Biscuit chooses local rest over a familiar pillow across decks",()=>{
-  const pack=new Pack();
+  const pack=new Pack(new CabDoors(structure));
   const biscuit=pack.dogs[1];
   const start=pack.map.cells.get("-3,-8");
   Object.assign(biscuit,start,{anchor:"-3,-8",energy:.12});
@@ -48,7 +52,7 @@ test("Biscuit chooses local rest over a familiar pillow across decks",()=>{
 });
 
 test("exhausted dogs sleep through the old timers, recover, and respond to calls",()=>{
-  const pack=new Pack();
+  const pack=new Pack(new CabDoors(structure));
   const d=pack.dogs[0], t=pack.tasks[0];
   d.energy=.03;
   advance(pack,1);

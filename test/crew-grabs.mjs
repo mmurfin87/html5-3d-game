@@ -7,14 +7,15 @@ import { horde } from "../src/horde.ts";
 import { Struggle } from "../src/struggle.ts";
 import { underside } from "../src/skitter.ts";
 import { elevation } from "../src/model.ts";
-import { fitsFloor, Structure } from "../src/ship.ts";
+import { fitsFloor, Structure, homeship } from "../src/ship.ts";
+import { CabDoors } from "../src/doors.ts";
 
-const structure = new Structure();
+const structure = new Structure(homeship());
 
 const away = { x: 0, z: -13, deck: -2 };
 // The crew, a horde and nobody else, stepped in the same order as the game.
 function fixture({ keep = ["Theo"], player } = {}) {
-  const pack = new Pack(), crew = new Crew(pack), h = horde(new T.Scene(), []);
+  const pack = new Pack(new CabDoors(structure)), crew = new Crew(pack), h = horde(new T.Scene(), structure, []);
   const who = (name) => crew.members.findIndex((m) => m.name === name);
   function put(name, x, z, deck = 0) {
     const i = who(name), key = (deck ? deck + ":" : "") + x + "," + z;

@@ -2,13 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { addTurn, turnOptions, validateLayout } from "../src/layout.ts";
 import { guards, turns, straight, shaftGuards } from "../src/staircase.ts";
-import { frontStairs, rearStairs, links, Structure, Walker, tile, open } from "../src/ship.ts";
+import { frontStairs, rearStairs, links, Structure, Walker, tile, open, homeship } from "../src/ship.ts";
 import { deck, elevation } from "../src/model.ts";
 import { capture, decode } from "../src/saves.ts";
 import { Journey } from "../src/power.ts";
 import { Weather } from "../src/weather.ts";
 
-const structure = new Structure();
+const structure = new Structure(homeship());
 
 test("all staircase types share rise units and protect only unsupported edges", () => {
   assert.deepEqual(

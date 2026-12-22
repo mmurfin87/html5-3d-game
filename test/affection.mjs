@@ -10,12 +10,13 @@ import {
   validFlock,
 } from "../src/chickens.ts";
 import { clucks, fade } from "../src/affection.ts";
-import { Structure } from "../src/ship.ts";
+import { Structure, homeship } from "../src/ship.ts";
+import { CabDoors } from "../src/doors.ts";
 
-const structure = new Structure();
+const structure = new Structure(homeship());
 
 test("Pet reactions reflect temperament, prior trust and fear and expire independently of tasks", () => {
-  const p = new Pack();
+  const p = new Pack(new CabDoors(structure));
   for (const i of [3, 4]) assert.equal(p.pet(p.dogs[i], i), p.dogs[i].name);
   assert.ok(p.tasks[3].delight > p.tasks[4].delight);
   const initial = p.tasks[4].delight;
@@ -46,7 +47,7 @@ test("Petting in the pen raises the bird's head and logs one cluck phrase", (t) 
   t.after(() => delete globalThis.document);
   const c = coop(new Group(), structure),
     levels = [new Group(), new Group(), new Group()];
-  const walker = { p: { deck: 2, x: 1, z: 3 }, doors: new Pack().doors };
+  const walker = { p: { deck: 2, x: 1, z: 3 }, doors: new Pack(new CabDoors(structure)).doors };
   const target = c.targets(walker, () => {}).find((a) => a.name === "Poppy");
   c.render(levels);
   const head = target.body.children.at(-1),

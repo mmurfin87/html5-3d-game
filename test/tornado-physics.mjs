@@ -5,6 +5,9 @@ import { Scene, Vector3 } from "three";
 import { horde } from "../src/horde.ts";
 import { obstacle, projectile, touchdown, wind } from "../src/tornadoPhysics.ts";
 import { roadHeight } from "../src/exterior.ts";
+import { Structure, homeship } from "../src/ship.ts";
+
+const structure = new Structure(homeship());
 
 const storm = { distance: 160, cars: [], impact() {},
   funnel: { x: 54, y: 288, depth: 1, power: 1 } };
@@ -21,7 +24,7 @@ test("only touchdown captures, with inward and rotating winds outside the core",
 
 test("a captured zombie orbits, ejects, dies on landing and clears", t => {
   t.mock.method(Math,"random",()=>.05);
-  const group = horde(new Scene(),[{x:38,z:0,count:1,heading:0}]);
+  const group = horde(new Scene(), structure,[{x:38,z:0,count:1,heading:0}]);
   const [a] = group.voices;
   for(let i=0;i<60;i++) tick(group,storm);
   assert.ok(a.x<25 && a.y>roadHeight+4 && !a.attacking);
@@ -36,7 +39,7 @@ test("an ejected fragment still hits a zombie after the funnel lifts", t => {
   t.mock.method(Math,"random",()=>0);
   const {p,v} = projectile(touchdown(storm),2.399963,0);
   p.addScaledVector(v,.2);
-  const group = horde(new Scene(),[]);
+  const group = horde(new Scene(), structure,[]);
   tick(group,storm,1/16);
   group.spawnGroup({x:p.x,z:p.z,count:1,heading:0});
   tick(group,{...storm,funnel:undefined},.25);
@@ -56,7 +59,7 @@ test("debris strikes the vehicle and tiled roadside geometry", () => {
 
 test("high debris can kill a zombie during the lift", t => {
   t.mock.method(Math,"random",()=>.95);
-  const group = horde(new Scene(),[{x:38,z:0,count:1,heading:0}]);
+  const group = horde(new Scene(), structure,[{x:38,z:0,count:1,heading:0}]);
   for(let i=0;i<180 && !group.voices[0].delay;i++) tick(group,storm);
   assert.match(group.status,/KILLS 1 .*FLYING DEBRIS/);
   assert.ok(group.voices[0].y>roadHeight+4);
@@ -64,7 +67,7 @@ test("high debris can kill a zombie during the lift", t => {
 
 test("vehicle strikes trigger impact feedback", t => {
   t.mock.method(Math,"random",()=>.8);
-  const group = horde(new Scene(),[]);
+  const group = horde(new Scene(), structure,[]);
   let hits = 0;
   const nearby = {...storm,funnel:{...storm.funnel,x:22},impact(){ hits++; }};
   for(let i=0;i<120;i++) tick(group,nearby);
@@ -75,7 +78,7 @@ test("vehicle strikes trigger impact feedback", t => {
 const edge = {...storm,funnel:{...storm.funnel,x:396}};
 for (const skitter of [false,true]) {
   test(`outer wedge carries a ${skitter?"skitter":"zombie"} away from the road`,()=>{
-    const group=horde(new Scene(),[{x:0,z:-15,count:1,heading:0,skitter}]);
+    const group=horde(new Scene(), structure,[{x:0,z:-15,count:1,heading:0,skitter}]);
     const [a]=group.voices;
     assert.equal(a.skitter,skitter);
     for(let i=0;i<60;i++) tick(group,edge);

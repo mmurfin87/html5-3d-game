@@ -5,7 +5,7 @@ import { touchLayout } from "./touch.ts";
 import { mixer } from "./audio.ts";
 import { roadHeight } from "./exterior.ts";
 import { elevation, rise, ridgeRise } from "./model.ts";
-import { open, Structure, type Walker } from "./ship.ts";
+import { open, type Structure, type Walker } from "./ship.ts";
 import { Loadout, type Ammo, type Launcher } from "./weapons.ts";
 import type { horde } from "./horde.ts";
 import type { mounts } from "./mounts.ts";
@@ -13,11 +13,10 @@ import type { mounts } from "./mounts.ts";
 const floors = [0, rise, 2 * rise, 2 * rise + ridgeRise];
 const radius = 4;
 
-export function combat(scene: T.Scene, camera: T.Camera, canvas: HTMLCanvasElement,
+export function combat(scene: T.Scene, structure: Structure, camera: T.Camera, canvas: HTMLCanvasElement,
   guns: ReturnType<typeof mounts>, targets: ReturnType<typeof horde>,
   walking: () => boolean, mouseReady: () => boolean,
   overhead?: { active: () => boolean; walker: Walker; actor: T.Group }) {
-  const structure = overhead?.walker.structure ?? new Structure();
   const el = (id: string) => document.getElementById(id)!;
   let kit = new Loadout();
   let alternate = false;
