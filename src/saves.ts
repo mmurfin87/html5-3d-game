@@ -7,6 +7,7 @@ import { priorities, validTrip } from "./protection.ts";
 import {legacyLength,legacyStreets} from "./legacyRoads.ts";
 import {length,roads} from "./route.ts";
 import { knownDoor } from "./definitions.ts";
+import { Clock } from "./clock.ts";
 import { initialAmmo, type Ammo } from "./weapons.ts";
 import {defaultRadioSound,type RadioSound} from "./radio.ts";
 import {eaveCount} from "./eaveSnow.ts";
@@ -80,7 +81,9 @@ export function capture(
       destination: roads[j.destinationRoad]?.key ?? "",
     },
     layout: { ...w.structure.plan },
-    journey: { ...j, switches:{...j.switches}, lights:structuredClone(j.lights), controls: structuredClone(j.controls), rooms: {...j.rooms}, frost: {...j.frost}, trips: {...j.trips}, circuits: {...j.circuits}, throttle: 0, steering: 0 },
+    journey: { ...j, switches:{...j.switches}, lights:structuredClone(j.lights), controls: structuredClone(j.controls), rooms: {...j.rooms}, frost: {...j.frost}, trips: {...j.trips}, circuits: {...j.circuits}, throttle: 0, steering: 0,
+      // Version 1 keeps the world's time with its only vehicle.
+      hour: j.clock.hour, day: j.clock.day },
     weather: { ...weather, tuning:{...weather.tuning}, snow: weather.snapshotSnow(), strike: {...weather.strike}, cells: structuredClone(weather.cells) },
     settings,
     ...(flock ? {flock} : {}),
@@ -298,7 +301,7 @@ export function decode(raw: string): Save {
     j.stepsRequestedUp = Boolean(j.speed || j.autopilot);
     if (j.stepsRequestedUp) j.stairLift = 1;
   }
-  const defaults = new Journey(new Structure(homeship()));
+  const defaults = new Journey(new Structure(homeship()), new Clock());
   if(j && !Object.hasOwn(j,"trailerAngle")) j.trailerAngle=0;
   if (j && !Object.hasOwn(j, "circuits")) j.circuits = defaults.circuits;
   if (j && typeof j === "object" && !Object.hasOwn(j, "reserve")) j.reserve = false;
@@ -349,7 +352,7 @@ export function decode(raw: string): Save {
     Object.assign(j.switches,{cameraLeft:true,cameraRight:true});
   fields(j.switches, defaults.switches);
   check(!Array.isArray(j.switches));
-  fields(j, defaults);
+  fields(j, {...defaults, hour: 0, day: 1});
   restoreMap(s);
   fields(j.rooms, defaults.rooms);
   fields(j.frost, defaults.frost);

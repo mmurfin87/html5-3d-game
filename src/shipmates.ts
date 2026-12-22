@@ -76,7 +76,7 @@ export function shipmates(
     doorJobs(crew),
     gunJobs(crew, guns),
     breakerJobs(crew, journey),
-    animalJobs(crew, pack, flock, () => !journey.daylight),
+    animalJobs(crew, pack, flock, () => !journey.clock.daylight),
   ];
   const models = new Map(roster.map((r) => [r.name, model(r.name)]));
   const root = new T.Group();
@@ -107,7 +107,7 @@ export function shipmates(
     alive: (name) => name === "Rusty" ? flock.prey.some((a) => a.name === name && a.health > 0)
       : pack.dogs.some((d, k) => !d.dead && (d.name === name || name === (isCat(k) ? "cat" : "dog"))),
     hears: near,
-    night: () => !journey.daylight,
+    night: () => !journey.clock.daylight,
     weather: (i) => {
       const m = crew.members[i], kinds = conditionsAt(m, outside.snow, outside.sky).map((c) => c.kind);
       return kinds.includes("rain") ? "rain" : kinds.includes("falling snow") ? "snow"
@@ -231,7 +231,7 @@ export function shipmates(
       const i = crew.members.findIndex((m) => m.name === name);
       button.setAttribute("aria-pressed", String(name === selected));
       text(status, i < 0 ? "No bunk" : crew.snatched(i)?.phase === "gone" ? "Taken" : crew.held(i) ? "Grabbed!" : crew.members[i].down ? "Down" : crew.members[i].health < hurt ? "Injured" : crew.tasks[i].job?.kind === "Gun" ? "On a gun" : crew.asleep(i) ? "Asleep"
-        : crew.tasks[i].job?.critical ? "Responding" : onShift(roster.findIndex((r) => r.name === name), journey.hour) ? "On shift" : "Off shift");
+        : crew.tasks[i].job?.critical ? "Responding" : onShift(roster.findIndex((r) => r.name === name), journey.clock.hour) ? "On shift" : "Off shift");
     }
     hold.setAttribute("aria-pressed", String(crew.holdFire));
     text(hold, crew.holdFire ? "Holding fire · Tap to allow" : "Fire at will · Tap to hold");
@@ -422,7 +422,7 @@ export function shipmates(
       hunt.step(dt, walker.doors, defense, eagles);
       crew.step(dt, {
         player: walker.p.deck >= -1 ? walker.snowPosition : undefined,
-        hour: journey.hour, jobs: () => providers.flatMap((p) => p()), defense, snow, sky, gust, eagles,
+        hour: journey.clock.hour, jobs: () => providers.flatMap((p) => p()), defense, snow, sky, gust, eagles,
       });
       outside = { snow, sky, gust };
       besieged(defense);
@@ -512,7 +512,7 @@ export function shipmates(
       }
     },
     restore(save?: ReturnType<Crew["save"]>) {
-      crew.reset(save, journey.hour);
+      crew.reset(save, journey.clock.hour);
       until = refresh = 0;
       toast.hidden = caption.hidden = true;
       voices.reset();

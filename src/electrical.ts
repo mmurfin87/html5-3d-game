@@ -44,7 +44,7 @@ export function supply(power: Record<string, boolean>, healthy: Record<Device, b
   }
 }
 
-// Prototype ratings. Ten real seconds advance the vehicle clock one hour.
+// Prototype ratings. Ten real seconds advance the world clock one hour.
 export const capacityKWh = 500;
 export const secondsPerHour = 10;
 export const kwPerPercentPerSecond = capacityKWh * secondsPerHour / 100;

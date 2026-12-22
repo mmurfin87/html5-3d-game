@@ -23,6 +23,7 @@ import { Journey } from "../src/power.ts";
 import { Weather } from "../src/weather.ts";
 import { stepAlone } from "./support/walk.mjs";
 import { Vehicle } from "../src/vehicle.ts";
+import { Clock } from "../src/clock.ts";
 
 const structure = new Structure(homeship());
 
@@ -72,7 +73,7 @@ test("express reserves all three decks and saves a reversible climb with no midd
     for (let i = 0; i < 41; i++) stepAlone(w, 0, -1, 1 / 60);
     assert.ok(w.route);
     const data = JSON.stringify(
-      capture(new Journey(structure), w, new Weather(), settings),
+      capture(new Journey(structure, new Clock()), w, new Weather(), settings),
     );
     structure.install({});
     const save = decode(data);
@@ -194,7 +195,7 @@ test("one staircase from any deck connects all decks with a walkable Habitat sto
       const mid = new Walker({ deck: 1, x: -1, z: 0 }, new Vehicle(structure));
       stepAlone(mid, 0, dir, 1 / 60);
       const save = decode(
-        JSON.stringify(capture(new Journey(structure), mid, new Weather(), settings)),
+        JSON.stringify(capture(new Journey(structure, new Clock()), mid, new Weather(), settings)),
       );
       assert.equal(save.route.end.deck, 1 - dir);
     }
@@ -258,7 +259,7 @@ test("rotating a shared platform carries both flights and supports sideways clim
     const w = new Walker({ deck: 1, x: 0, z: 0 }, new Vehicle(structure));
     for (let i = 0; i < 20; i++) stepAlone(w, 1, 0, 1/60);
     assert.ok(w.route);
-    const save = decode(JSON.stringify(capture(new Journey(structure), w, new Weather(), settings)));
+    const save = decode(JSON.stringify(capture(new Journey(structure, new Clock()), w, new Weather(), settings)));
     structure.install(save.layout);
     const back = new Walker(save.player, new Vehicle(structure));
     back.route = save.route;

@@ -6,18 +6,20 @@ import {activeRoute,clearRoute,driveStep,junction,planRoute,roads,routeSpeed,sel
 import {Vector3} from "three";
 import {Obstacles} from "../src/obstacles.ts";
 import { Structure, homeship } from "../src/ship.ts";
+import { stepJourney } from "./support/journey.mjs";
+import { Clock } from "../src/clock.ts";
 
 const structure = new Structure(homeship());
 
 function ready(distance=0) {
-  const j=new Journey(structure);
+  const j=new Journey(structure, new Clock());
   Object.assign(j,{stepsRequestedUp:true,stairLift:1,requested:false,extension:0,distance});
   return j;
 }
 
 function tick(j,dt=.1,beatty=true,obstacles) {
   const previous=j.distance;
-  j.step(dt,routeSpeed(j,beatty));
+  stepJourney(j, dt,routeSpeed(j,beatty));
   driveStep(j,previous,beatty,obstacles);
 }
 
@@ -65,7 +67,7 @@ test("multiple street changes including route recovery from saved position",()=>
   for(let i=0;i<6000 && j.autopilot;i++){
     tick(j);
     if(i===540){
-      j=Object.assign(new Journey(structure),JSON.parse(JSON.stringify(j)));
+      j=Object.assign(new Journey(structure, new Clock()),JSON.parse(JSON.stringify(j)));
       j.infinitePower=true;
       assert.deepEqual(activeRoute(j,true).goal,goal);
     }

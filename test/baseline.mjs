@@ -25,6 +25,8 @@ import {driveStep, routeSpeed} from "../src/route.ts";
 import {elevation} from "../src/model.ts";
 import { stepAlone, stepDoors } from "./support/walk.mjs";
 import { Vehicle } from "../src/vehicle.ts";
+import { stepJourney } from "./support/journey.mjs";
+import { Clock } from "../src/clock.ts";
 
 const file = new URL("./fixtures/baseline.json", import.meta.url);
 const recording = !!process.env.RECORD;
@@ -36,7 +38,7 @@ const digest = (v) => createHash("sha1").update(JSON.stringify(v, round)).digest
 
 function vessel(plan) {
   const structure = new Structure(plan);
-  const walker = new Walker({x: 0, z: 0, deck: 0}, new Vehicle(structure)), journey = new Journey(structure);
+  const walker = new Walker({x: 0, z: 0, deck: 0}, new Vehicle(structure)), journey = new Journey(structure, new Clock());
   return {walker, journey, structure, hull: envelope(structure.plan), pack: new Pack(walker.doors),
     change(next) { structure.install(next); this.hull = envelope(next); },
     pen: () => pens(structure.plan)[0], compact: () => isVan(structure.plan), semi: () => isSemi(structure.plan),
@@ -73,12 +75,13 @@ function run({plan = {}, start, legs, edit, zombies = [], storm, parked = false,
         crew.reset(crew.save());
         if (v.pen()) settle(flock, v.pen());
       }
-      weather.step(dt, 1, 1, journey.hour, journey.distance * 1.8, journey.extension);
+      weather.step(dt, 1, 1, journey.clock.hour, journey.distance * 1.8, journey.extension);
       const {surface, gust, irradiance} = weather.local, wind = Math.hypot(surface.east, surface.forward) * gust;
       journey.setWingLoad(wingLoad(weather.snow), wind);
+      journey.clock.dayLength = weather.local.hours;
       journey.setSun(weather.local, sectionCover(weather.snow, []));
       const before = journey.distance;
-      const air = journey.step(dt, routeSpeed(journey, false), surface.temperature);
+      const air = stepJourney(journey, dt, routeSpeed(journey, false), surface.temperature);
       advanceRooms(journey.rooms, journey.frost, v.hull, walker.doors, dt, surface.temperature, irradiance, wind, journey.driveKW, air);
       obstacles.configure(v.compact(), 4.47 + elevation(v.floors()), false, v.semi());
       const travel = driveStep(journey, before, false, obstacles);
@@ -89,10 +92,10 @@ function run({plan = {}, start, legs, edit, zombies = [], storm, parked = false,
         p.deck === -2 ? p : undefined, journey.speed, aboard ? p : undefined, walker.doors, undefined, undefined, Infinity, crew.prey);
       struggle.step(dt, crowd.voices, aboard && !walker.route && !walker.side);
       if (struggle.active && tick % 12 === 0) struggle.press();
-      if (v.pen()) stepFlock(flock, dt, !journey.daylight, v.pen());
-      pack.step(dt, walker.snowPosition, journey.day, crowd, weather.snow, weather.local);
+      if (v.pen()) stepFlock(flock, dt, !journey.clock.daylight, v.pen());
+      pack.step(dt, walker.snowPosition, journey.clock.day, crowd, weather.snow, weather.local);
       hunt.step(dt, walker.doors, crowd);
-      crew.step(dt, {player: p.deck >= -1 ? p : undefined, hour: journey.hour, jobs: () => jobs.flatMap(j => j()),
+      crew.step(dt, {player: p.deck >= -1 ? p : undefined, hour: journey.clock.hour, jobs: () => jobs.flatMap(j => j()),
         defense: crowd, snow: weather.snow, sky: weather.local, gust: wind});
       let left = time % legs.reduce((n, l) => n + l[2], 0);
       const [dx, dz,, fast] = legs.find(l => (left -= l[2]) < 0) ?? legs[0];
@@ -106,7 +109,7 @@ function run({plan = {}, start, legs, edit, zombies = [], storm, parked = false,
       const parts = {
         walker: [p, walker.route, walker.stamina, walker.height],
         doors: walker.doors.leaves.map(d => [d.name, d.open, d.mode, d.manualOpen]),
-        journey: {...journey}, weather: {...weather, snow: 0}, snow: weather.snow.map(({mass, depth, temperature}) => [mass, depth, temperature]),
+        journey: {...journey}, clock: [journey.clock.hour, journey.clock.day], weather: {...weather, snow: 0}, snow: weather.snow.map(({mass, depth, temperature}) => [mass, depth, temperature]),
         pets: pack.save(), crew: crew.save(), flock,
         horde: crowd.voices.map(a => [a.x, a.y, a.z, a.deck, a.yaw, a.surface, a.aboard, a.climbing, a.attacking, a.missing, a.delay]),
       };

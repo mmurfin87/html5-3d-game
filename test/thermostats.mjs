@@ -5,6 +5,7 @@ import { Journey } from "../src/power.ts";
 import { climatePlant } from "../src/thermostats.ts";
 import { rise } from "../src/model.ts";
 import { Structure, homeship } from "../src/ship.ts";
+import { Clock } from "../src/clock.ts";
 
 const structure = new Structure(homeship());
 
@@ -13,7 +14,7 @@ test("wall thermostats expose each zone in both views and keep diagnostics on th
   globalThis.document={createElement:()=>({getContext:()=>ctx})};
   globalThis.window=new EventTarget();
   t.after(()=>{delete globalThis.document;delete globalThis.window;});
-  const j=new Journey(structure), plant=climatePlant(j);
+  const j=new Journey(structure, new Clock()), plant=climatePlant(j);
   const levels=[0,1,2].map(()=>new T.Group());
   const vent=plant.root.getObjectByName("indicator");
   const color=()=>{

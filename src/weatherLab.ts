@@ -120,7 +120,7 @@ export function weatherLab(w: Weather, j: Journey, online:Record<Device,boolean>
     input.oninput=()=>{
       w.tuning[key]=input.valueAsNumber;
       sync();
-      w.refresh(j.hour,j.distance*1.8);
+      w.refresh(j.clock.hour,j.distance*1.8);
       update();
     };
     row.append(names[key],input,value);
@@ -130,7 +130,7 @@ export function weatherLab(w: Weather, j: Journey, online:Record<Device,boolean>
   tuning.querySelector("button")!.onclick=()=>{
     Object.assign(w.tuning,stormDefaults);
     controls.forEach(sync=>sync());
-    w.refresh(j.hour,j.distance*1.8);
+    w.refresh(j.clock.hour,j.distance*1.8);
     update();
   };
   const keep = panel.querySelector<HTMLInputElement>("[type=checkbox]")!;
@@ -142,7 +142,7 @@ export function weatherLab(w: Weather, j: Journey, online:Record<Device,boolean>
   let cursor = center;
   const offset = (i: number) => [(i%17-8)*spacing,(8-Math.floor(i/17))*spacing];
   let seeded: Weather["cells"][number] | undefined;
-  const sample = (x=0,y=0) => w.sample(j.hour,x,j.distance*1.8+y);
+  const sample = (x=0,y=0) => w.sample(j.clock.hour,x,j.distance*1.8+y);
   const cells = Array.from({length:289}, (_,i) => {
     const cell = document.createElement("span");
     if (i === center) cell.className = "center";
@@ -241,7 +241,7 @@ export function weatherLab(w: Weather, j: Journey, online:Record<Device,boolean>
     });
   }
   panel.querySelector<HTMLButtonElement>(".powder")!.onclick = () => {
-    w.queueSnow(j.hour,j.distance*1.8);
+    w.queueSnow(j.clock.hour,j.distance*1.8);
     if(rate.value==="0") rate.value="1";
     update();
   };
@@ -260,7 +260,7 @@ export function weatherLab(w: Weather, j: Journey, online:Record<Device,boolean>
   };
   layer.onchange = update;
   function seek(t: number) {
-    w.seek(Math.floor(w.climateTime/year)*year+t,j.hour,j.distance*1.8);
+    w.seek(Math.floor(w.climateTime/year)*year+t,j.clock.hour,j.distance*1.8);
     update();
   }
   slider.oninput = () => seek(slider.valueAsNumber);

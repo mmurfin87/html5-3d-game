@@ -6,6 +6,7 @@ import { capture, decode } from "../src/saves.ts";
 import { Journey } from "../src/power.ts";
 import { Weather } from "../src/weather.ts";
 import { Vehicle } from "../src/vehicle.ts";
+import { Clock } from "../src/clock.ts";
 
 const structure = new Structure(homeship());
 
@@ -39,7 +40,7 @@ test("scratch decks connect through the cab and survive a journey save", () => {
     headlights:"Auto",cabLight:false,yaw:0,pitch:-0.19};
   try {
     structure.install(built);
-    const saved = JSON.stringify(capture(new Journey(structure),walker,new Weather(),settings));
+    const saved = JSON.stringify(capture(new Journey(structure, new Clock()),walker,new Weather(),settings));
     structure.install({});
     assert.deepEqual(decode(saved).layout,built);
   } finally {

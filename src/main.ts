@@ -21,6 +21,7 @@ import {Obstacles} from "./obstacles.ts";
 import {highwayTileLength} from "./exterior.ts";
 import { faces } from "./doors.ts";
 import { Vehicle } from "./vehicle.ts";
+import { World } from "./world.ts";
 import {requestDestination,restoreDestination,laneCenter,driveStep,routeSpeed,clearRoute,roadFrame,roadMotion,alignedRoad,pavementLift} from "./route.ts";
 import { Struggle, captor } from "./struggle.ts";
 import { grabView } from "./grabView.ts";
@@ -125,7 +126,8 @@ const deposits=snowCover(scene,tracks,cars,land);
 // The layout of the vehicle on screen, shared by everything aboard it.
 const structure = new Structure(homeship());
 const craft = new Vehicle(structure);
-const journey = new Journey(structure);
+const world = new World();
+const journey = new Journey(structure, world.clock);
 const departure=atlas?.starts.northbound;
 if(departure){
   journey.street=departure.street;
@@ -852,7 +854,7 @@ function step(dt: number) {
   for (let i = 0; i < steps; i++) {
     const weatherStart=performance.now();
     const previousStrike = weather.strike, previousBolt = weather.visibleStrike;
-    weather.step(dt/steps,steps,lab.rate(),journey.hour,journey.distance*1.8,journey.extension,stats);
+    weather.step(dt/steps,steps,lab.rate(),world.clock.hour,journey.distance*1.8,journey.extension,stats);
     if (weather.strike !== previousStrike) {
       journey.lightning(weather.strike.target);
       zombies.groundStrike(weather.strike,journey.distance);
@@ -862,10 +864,12 @@ function step(dt: number) {
     const { surface, gust } = weather.local;
     journey.setWingLoad(wingLoad(weather.snow), Math.hypot(surface.east, surface.forward) * gust);
     stats.weatherMs+=performance.now()-weatherStart;
+    world.clock.dayLength=weather.local.hours;
     journey.setSun(weather.local,sectionCover(weather.snow, panelSnow));
     const extension=journey.extension;
     if(isSemi(structure.plan) && player.deck===-2) journey.command("stop");
     const beforeStep = journey.distance;
+    world.clock.advance(dt);
     const conditioning=journey.step(dt,routeSpeed(journey,beatty),surface.temperature);
     advanceRooms(journey.rooms, journey.frost, hull, craft.doors, dt, surface.temperature,
       weather.local.irradiance, Math.hypot(surface.east,surface.forward)*gust, journey.driveKW, conditioning);
@@ -983,8 +987,8 @@ function step(dt: number) {
   }
   flares.step(dt);
   guns.step(dt, horizontal, vertical);
-  chickens.step(dt,!journey.daylight,weather.snow,weather.local);
-  dogs.step(dt,journey.day,weather.strike,journey.distance*1.8,zombies,weather.snow,weather.local);
+  chickens.step(dt,!world.clock.daylight,weather.snow,weather.local);
+  dogs.step(dt,world.clock.day,weather.strike,journey.distance*1.8,zombies,weather.snow,weather.local);
   crew.step(dt,zombies,weather.snow,weather.local,Math.hypot(surface.east,surface.forward)*gust,walkingLook(),skyBirds.eagles.members);
   arsenal.step(dt, cabTravel);
   if (guns.active || struggle.active) {
@@ -1149,7 +1153,7 @@ function render() {
   stats.groundPrepMs=deposits(weather.snow,journey.extension,(journey.reversed ? -1 : 1)*travelScale*journey.distance,canopy.visible,levels[0].visible,rear.base.visible,rear.top.visible,stairs.scale.y,frameSeconds);
   stats.snowPrepMs=performance.now()-snowStart;
   wheels.forEach((w) => (w.rotation.x = (journey.reversed ? 1 : -1)*travelScale*journey.distance / tireRadius));
-  const light = daylightFactor(journey.hour, weather.local.hours) * (1-.45*weather.local.cloud);
+  const light = daylightFactor(world.clock.hour, weather.local.hours) * (1-.45*weather.local.cloud);
   lampsGroup.visible = factoryBody(structure.plan) && light < 0.72 && outside;
   const view=cabUI.view;
   const beams = view.headlights==="Auto" ? light<0.72 : view.headlights==="On";
@@ -1306,7 +1310,7 @@ function render() {
   // Leave enough room for the treads and both landings in overhead view.
   const focusDistance = overview ? camera.position.length() : guns.active || eyes ? 0 :
     camera.position.distanceTo(actor.position) + (walker.route ? 2 : 0);
-  if(!cctv.panel.open) sky(journey.hour, camera, weather, T.MathUtils.lerp(focusDistance, 1.25, blendSeat), roadRotation);
+  if(!cctv.panel.open) sky(world.clock.hour, camera, weather, T.MathUtils.lerp(focusDistance, 1.25, blendSeat), roadRotation);
   setText(el("forecast"),weatherAlert() || (!touchLayout() && (weather.strength || weather.local.sight.metres<100 ) ? weatherReport() : ""));
   cockpit.walls.update(craft.doors,details.visible);
   van.roof.visible = details.visible;
@@ -1358,7 +1362,7 @@ function render() {
   const feeds=cctv.pending(camera,nearMonitor,movedThisFrame || (blendSeat>0 && blendSeat<1));
   function captureFeeds(){
     for(const r of feeds){
-      sky(journey.hour,r.lens,weather,0,roadRotation);
+      sky(world.clock.hour,r.lens,weather,0,roadRotation);
       cctv.capture(r,renderer,scene);
     }
   }
@@ -1381,7 +1385,7 @@ function render() {
     dogs.visibility(levels);
     crew.visibility(levels,camera);
     cockpit.walls.update(craft.doors,details.visible);
-    sky(journey.hour,camera,weather,T.MathUtils.lerp(focusDistance,1.25,blendSeat),roadRotation);
+    sky(world.clock.hour,camera,weather,T.MathUtils.lerp(focusDistance,1.25,blendSeat),roadRotation);
   }
   if(cctv.panel.open)cctv.present(renderer,camera.aspect);
   else renderer.render(scene, camera);
@@ -1493,12 +1497,12 @@ function render() {
     stamina.classList.toggle("tired", walker.exhausted);
   setText(el("effort"), walker.exhausted ? "Restoring" : walker.running ? "Running" : "Stamina");
   setText(runButton, runEnabled ? "Run on" : touchLayout() ? "Run" : "Run · Shift");
-  const minutes = Math.floor(journey.hour * 60);
+  const minutes = Math.floor(world.clock.hour * 60);
   const pad = (n: number) => String(n).padStart(2, "0");
   setText(
     el("clock"),
     "DAY " +
-      journey.day +
+      world.clock.day +
       "   " +
       pad(Math.floor(minutes / 60)) +
       ":" +
@@ -1578,7 +1582,9 @@ const management=menu(new LocalStore(),walker,
     introSeconds = null;
     applyLayout(save.layout);
     clearRoute(journey);
-    Object.assign(journey,save.journey);
+    const {hour,day,...driving}=save.journey;
+    Object.assign(world.clock,{hour,day});
+    Object.assign(journey,driving);
     journey.infinitePower=infinitePower.checked;
     habitat.rebuild();
     if(journey.destinationRoad>=0 && journey.destinationBeatty!==beatty) {
@@ -1594,7 +1600,8 @@ const management=menu(new LocalStore(),walker,
     chickens.restore(save.flock);
     dogs.restore(save.dogs,weather.strike);
     crew.restore(save.crew);
-    weather.refresh(journey.hour,journey.distance*1.8);
+    weather.refresh(world.clock.hour,journey.distance*1.8);
+    world.clock.dayLength=weather.local.hours;
     journey.setSun(weather.local,sectionCover(weather.snow, panelSnow));
     Object.assign(player,save.player);
     walker.route=save.route??undefined;
@@ -1677,7 +1684,7 @@ renderer.setAnimationLoop((now) => {
   ptz.setPower(journey.auxiliaryFeed("cameras"));
   radioBeacon.color.setHex(journey.auxiliaryFeed("radio")?0xff482a:0x3a1610);
   station.update(journey.distance*1.8);
-  if(radio.update(cabUI.channel,journey.distance*1.8,station.rx.online.radio,journey.hour,broadcastTime,journey.switches.radio)) cockpit.radioMap.needsUpdate=true;
+  if(radio.update(cabUI.channel,journey.distance*1.8,station.rx.online.radio,world.clock.hour,broadcastTime,journey.switches.radio)) cockpit.radioMap.needsUpdate=true;
   const rotation=station.rx.rotation;
   cctv.weatherAlert(rotation?tornadoTarget(rotation,journey.distance*1.8,weather.local.funnel):undefined);
   const tornado=!!rotation;

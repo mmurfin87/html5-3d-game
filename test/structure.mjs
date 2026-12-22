@@ -6,6 +6,7 @@ import { Pack } from "../src/dogs.ts";
 import { navigation } from "../src/zombieNavigation.ts";
 import { stepAlone } from "./support/walk.mjs";
 import { Vehicle } from "../src/vehicle.ts";
+import { Clock } from "../src/clock.ts";
 
 test("a homeship and a camper van exist at the same time", () => {
   const home = new Structure(homeship()), van = new Structure(camperVan());
@@ -21,7 +22,7 @@ test("a homeship and a camper van exist at the same time", () => {
   assert.ok(upstairs.p.x < -.5);
   assert.ok(driver.p.z > -7);
   assert.deepEqual([upstairs.doors.leaves.length, driver.doors.leaves.length], [12, 3]);
-  const truck = new Journey(home), camper = new Journey(van);
+  const truck = new Journey(home, new Clock()), camper = new Journey(van, new Clock());
   for (const j of [truck, camper]) j.switches.cameraLeft = true;
   assert.ok(truck.enabled.cameraLeft);
   assert.ok(!camper.enabled.cameraLeft);

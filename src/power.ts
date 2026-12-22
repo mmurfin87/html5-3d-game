@@ -7,11 +7,17 @@ import { sectionCount } from "./solarGeometry.ts";
 import { auxiliaryAvailable, feed, balance, capacityKWh, connectedCircuits, kwPerPercentPerSecond, secondsPerHour, solarFraction } from "./electrical.ts";
 import { select, type Target } from "./furniture.ts";
 import type { Walker } from "./ship.ts";
-// A game hour lasts ten seconds at normal simulation speed.
+import type { Clock } from "./clock.ts";
 export class Journey {
-  // Private, so copying a journey into a save leaves the layout out.
+  // Private, so copying a journey into a save leaves the layout and world out.
   #structure: Structure;
-  constructor(structure: Structure) { this.#structure = structure; }
+  #clock: Clock;
+  constructor(structure: Structure, clock: Clock) {
+    this.#structure = structure;
+    this.#clock = clock;
+  }
+  // The world's time. A vehicle only reads it.
+  get clock() { return this.#clock; }
   rooms = temperatures();
   frost = zeros();
   controls = thermostats();
@@ -25,13 +31,13 @@ export class Journey {
     return condition(this.rooms,this.controls,this.#outside,
       !this.climatePaused && this.auxiliaryFeed("hvac"));
   }
-  #sun?: {hours:number; irradiance:number};
+  #sun?: {irradiance:number};
   #healthy = instruments();
   get healthy() { return this.#healthy; }
   #cover = Array<number>(2 * sectionCount).fill(0);
   #snowCover=0;
   get snowCover(){ return this.#snowCover; }
-  setSun(sun: {hours:number; irradiance:number},snowCover: number | readonly number[]=0) {
+  setSun(sun: {irradiance:number},snowCover: number | readonly number[]=0) {
     this.#sun=sun;
     let total = 0;
     for (let i = 0; i < this.#cover.length; i++) {
@@ -40,8 +46,6 @@ export class Journey {
     }
     this.#snowCover = total / this.#cover.length;
   }
-  get sunrise() { return 12-(this.#sun?.hours ?? 12)/2; }
-  get sunset() { return 24-this.sunrise; }
   switches = instruments();
   get enabled() {
     const enabled = { ...this.healthy };
@@ -108,8 +112,6 @@ export class Journey {
     if (this.trips.actuator) return "Wing motors tripped";
     return Object.values(this.trips).some(Boolean) ? "Breaker tripped" : "";
   }
-  hour = 14;
-  day = 1;
   charge = 52;
   #infinitePower=false;
   get infinitePower(){return this.#infinitePower;}
@@ -212,13 +214,10 @@ export class Journey {
       this.autopilot = !this.autopilot;
     }
   }
-  get daylight() {
-    return this.hour >= this.sunrise && this.hour < this.sunset;
-  }
   get solar() { return this.solarOutput(); }
   private solarOutput(section?: string) {
-    return this.extension === 1 && this.daylight
-      ? (this.#sun ? this.#sun.irradiance / 1000 : Math.sin(((this.hour - 6) * Math.PI) / 12)) * 1.6 * solarFraction(this.effective, this.#cover, section)
+    return this.extension === 1 && this.clock.daylight
+      ? (this.#sun ? this.#sun.irradiance / 1000 : Math.sin(((this.clock.hour - 6) * Math.PI) / 12)) * 1.6 * solarFraction(this.effective, this.#cover, section)
       : 0;
   }
   get storedKWh() { return capacityKWh * this.charge / 100; }
@@ -252,11 +251,6 @@ export class Journey {
   }
   step(dt: number, routeLimit=Infinity, outside=15) {
     this.#outside=outside;
-    this.hour += dt / secondsPerHour;
-    if (this.hour >= 24) {
-      this.hour -= 24;
-      this.day++;
-    }
     if (!this.driveOnline || !this.charge) this.command("stop");
     else if (!this.stepsUp) {
       const engaged = this.autopilot;

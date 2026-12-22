@@ -9,6 +9,7 @@ import {Weather} from "../src/weather.ts";
 import {floor} from "../src/dogRoutes.ts";
 import { stepAlone } from "./support/walk.mjs";
 import { Vehicle } from "../src/vehicle.ts";
+import { Clock } from "../src/clock.ts";
 
 const structure = new Structure(homeship());
 
@@ -40,7 +41,7 @@ test("camper interior and cab navigation survive a journey save",()=>{
     assert.ok(routes.nodes.some(p=>p.z===-2));
     const settings={overview:false,fast:false,run:false,seated:false,channel:1,
       headlights:"Auto",cabLight:false,yaw:0,pitch:-0.19};
-    const saved=JSON.stringify(capture(new Journey(structure),walker,new Weather(),settings));
+    const saved=JSON.stringify(capture(new Journey(structure, new Clock()),walker,new Weather(),settings));
     structure.install({});
     assert.deepEqual(decode(saved).layout,plan);
   } finally {structure.install({});}
@@ -67,7 +68,7 @@ for(const side of [-1,1]) test("camper cab door "+side+" supports exit, outdoor 
     walk(walker,0,0,60);
     const settings={overview:false,fast:false,run:false,seated:false,channel:1,
       headlights:"Auto",cabLight:false,yaw:0,pitch:-0.19};
-    const save=decode(JSON.stringify(capture(new Journey(structure),walker,new Weather(),settings)));
+    const save=decode(JSON.stringify(capture(new Journey(structure, new Clock()),walker,new Weather(),settings)));
     const back=new Walker(save.player, new Vehicle(structure));
     walk(back,-side,0,38);
     assert.equal(back.p.deck,0);

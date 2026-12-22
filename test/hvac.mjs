@@ -5,6 +5,8 @@ import { condition, thermostats } from "../src/hvac.ts";
 import { temperatures, zeros, advanceRooms, envelope } from "../src/thermal.ts";
 import { CabDoors } from "../src/doors.ts";
 import { Structure, homeship } from "../src/ship.ts";
+import { stepJourney } from "./support/journey.mjs";
+import { Clock } from "../src/clock.ts";
 
 const structure = new Structure(homeship());
 
@@ -36,35 +38,35 @@ test("one-way modes, automatic cooling and deadband",()=>{
 });
 
 test("cold-start heat is metered and lost on isolation, trip or reserve",()=>{
-  const j=new Journey(structure);
+  const j=new Journey(structure, new Clock());
   j.rooms.Cab=0;
-  j.hour=0;
+  j.clock.hour=0;
   const energy=j.storedKWh;
-  const output=j.step(1,Infinity,-5);
+  const output=stepJourney(j, 1,Infinity,-5);
   assert.ok(j.bus.delivered.hvac>0);
   assert.ok(Math.abs(energy-j.storedKWh-j.bus.load/10)<1e-8);
   advanceRooms(j.rooms,j.frost,envelope(structure.plan),new CabDoors(structure),1,-5,0,0,0,output);
   assert.ok(j.rooms.Cab>0);
   j.toggleBreaker("hvac");
-  assert.equal(j.step(1).Cab,0);
+  assert.equal(stepJourney(j, 1).Cab,0);
   j.toggleBreaker("hvac");
   j.charge=.05;
-  assert.equal(j.step(1).Cab,0);
+  assert.equal(stepJourney(j, 1).Cab,0);
   j.charge=50;
   j.trips.main="overload";
-  assert.equal(j.step(1).Cab,0);
+  assert.equal(stepJourney(j, 1).Cab,0);
 });
 
 test("hard acceleration pauses HVAC and cruising restores it",()=>{
-  const j=new Journey(structure);
+  const j=new Journey(structure, new Clock());
   j.rooms=zeros();
   j.toggleSteps();
-  j.step(1);
+  stepJourney(j, 1);
   Object.assign(j, {requested: false, extension: 0});
   j.command("nav");
   let paused=false;
   for(let i=0;i<220;i++){
-    const output=j.step(1/60,Infinity,-30);
+    const output=stepJourney(j, 1/60,Infinity,-30);
     if(j.climatePaused){paused=true;assert.equal(output.Cab,0)}
   }
   assert.ok(paused);

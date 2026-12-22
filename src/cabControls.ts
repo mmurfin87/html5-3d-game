@@ -138,8 +138,8 @@ export function cabControls(
         return radio.status;
       case "weather":
         return (
-          (j.daylight ? "Daylight" : "Night") +
-          "   ·   Sunrise "+clock(j.sunrise)+"   ·   Sunset "+clock(j.sunset)+"\n" +
+          (j.clock.daylight ? "Daylight" : "Night") +
+          "   ·   Sunrise "+clock(j.clock.sunrise)+"   ·   Sunset "+clock(j.clock.sunset)+"\n" +
           weather(true)
         );
       case "map":

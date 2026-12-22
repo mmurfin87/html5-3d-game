@@ -11,6 +11,7 @@ import {Raycaster,Vector3,Scene,Group,Mesh,BoxGeometry} from "three";
 import {horde} from "../src/horde.ts";
 import {discharge} from "../src/severe.ts";
 import { Structure, homeship } from "../src/ship.ts";
+import { Clock } from "../src/clock.ts";
 
 const structure = new Structure(homeship());
 
@@ -117,7 +118,7 @@ test("bolts aimed at gangway equipment and each solar section trip its own break
   const node=()=>({...canvas(),setAttribute(){},append(){},prepend(){},querySelector:canvas,classList:{toggle(){}}});
   globalThis.document={createElement:node,getElementById:node,querySelector:node};
   t.after(()=>{delete globalThis.document;});
-  const group=horde(new Scene(),structure,[]), ship=new Group(), journey=new Journey(structure);
+  const group=horde(new Scene(),structure,[]), ship=new Group(), journey=new Journey(structure, new Clock());
   const roof=deck(3,structure.plan), arrays=solar();
   ship.add(roof,arrays.root);
   roofCamera(roof,structure);

@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { Journey } from "../src/power.ts";
 function run(j, seconds) {
   for (let n = 0; n < seconds * 60; n++) {
-    j.step(1 / 60);
+    stepJourney(j, 1 / 60);
     assert.ok(j.charge >= 0 && j.charge <= 100);
     if (!j.charge) assert.equal(j.speed, 0);
   }
 }
 function readyTruck() {
-  const j = new Journey(structure);
+  const j = new Journey(structure, new Clock());
   j.toggleSteps();
   run(j, 1);
   return j;
@@ -52,7 +52,7 @@ test("deploying panels while cruising brakes the truck until they are back in", 
   run(j, 4);
   assert.equal(j.speed, 5);
   j.command("solar");
-  j.step(1 / 60);
+  stepJourney(j, 1 / 60);
   assert.ok(j.speed > 4.9 && j.speed < 5);
   run(j, 3);
   assert.ok(j.autopilot && j.pilotAlert);
@@ -72,7 +72,7 @@ test("a waiting pilot reports wing motors that cannot retract the panels", () =>
 });
 test("the camper van and semi cruise with their panels out", () => {
   for (const vehicle of ["van", "semi"]) {
-    const j = new Journey({plan: {vehicle}});
+    const j = new Journey({plan: {vehicle}}, new Clock());
     Object.assign(j, {stepsRequestedUp: true, stairLift: 1});
     j.command("nav");
     run(j, 1);
@@ -81,7 +81,7 @@ test("the camper van and semi cruise with their panels out", () => {
   }
 });
 test("an engaged pilot waits for the steps, then drives off", () => {
-  const j = stow(new Journey(structure));
+  const j = stow(new Journey(structure, new Clock()));
   j.command("nav");
   run(j, 1);
   assert.ok(j.autopilot && j.pilotWaiting);
@@ -98,7 +98,7 @@ test("an engaged pilot waits for the steps, then drives off", () => {
 test("a waiting pilot can be stopped, switched off or lose power", () => {
   for (const cancel of [j => j.command("stop"), j => j.command("nav"),
     j => j.toggleBreaker("traction"), j => j.toggleBreaker("main")]) {
-    const j = new Journey(structure);
+    const j = new Journey(structure, new Clock());
     j.command("nav");
     run(j, .5);
     cancel(j);
@@ -110,7 +110,7 @@ test("a waiting pilot can be stopped, switched off or lose power", () => {
   }
 });
 test("drive inputs cannot move the truck until steps are up", () => {
-  const j = stow(new Journey(structure));
+  const j = stow(new Journey(structure, new Clock()));
   function tryDrive() {
     for (const value of [1, -1]) {
       j.manual(value);
@@ -145,11 +145,11 @@ test("cruise starts immediately and continues across sunset, midnight and dawn",
   const j = stow(readyTruck());
   j.cruise = 2;
   j.command("nav");
-  j.step(1 / 60);
+  stepJourney(j, 1 / 60);
   assert.ok(j.distance > 0);
   run(j, 170);
-  assert.equal(j.day, 2);
-  assert.equal(j.daylight, true);
+  assert.equal(j.clock.day, 2);
+  assert.equal(j.clock.daylight, true);
   assert.equal(j.speed, 2);
   assert.equal(j.extension, 0);
 });
@@ -170,7 +170,7 @@ test("panels can change direction while driving manually without braking", () =>
 });
 test("higher speeds cost more energy per metre in either direction", () => {
   const j = readyTruck();
-  j.hour = 22;
+  j.clock.hour = 22;
   j.manual(0.5);
   run(j, 3);
   const draw = j.draw,
@@ -212,7 +212,7 @@ test("manual takes over, brakes on release and preserves cruise setting", () => 
 for (const mode of ["auto", 1, -1]) {
   test("depletion stops " + mode + " and prevents empty restarts", () => {
     const j = readyTruck();
-    j.hour = 22;
+    j.clock.hour = 22;
     j.charge = 0.1;
     function start() {
       if (mode === "auto") stow(j).command("nav");
@@ -229,7 +229,7 @@ for (const mode of ["auto", 1, -1]) {
     run(j, 1);
     assert.equal(j.distance, end);
     assert.equal(j.speed, 0);
-    j.hour = 12;
+    j.clock.hour = 12;
     Object.assign(j, {requested: true, extension: 1});
     run(j, 1);
     assert.ok(j.charge > 0);
@@ -251,7 +251,7 @@ test("vehicle commands require the corresponding cab station in walk view", () =
   assert.equal(j.requested, true);
   j.operate(w, false);
   assert.equal(j.requested, false);
-  j.hour = 20;
+  j.clock.hour = 20;
   run(j, 10);
   assert.equal(j.distance, 0);
   w.p.x = -2;
@@ -268,11 +268,13 @@ test("vehicle commands require the corresponding cab station in walk view", () =
 import {newSnow, surfaces, solarCover, panelCover} from "../src/snow.ts";
 import {eaveStep, sweepPanels} from "../src/eaveSnow.ts";
 import { Vehicle } from "../src/vehicle.ts";
+import { stepJourney } from "./support/journey.mjs";
+import { Clock } from "../src/clock.ts";
 
 const structure = new Structure(homeship());
 
 test("charging tracks the covered area of each section and recovers after cycling",()=>{
-  const j=new Journey(structure),snow=newSnow(),sun={hours:12,irradiance:1000};
+  const j=new Journey(structure, new Clock()),snow=newSnow(),sun={hours:12,irradiance:1000};
   const panels=snow.filter((_,i)=>surfaces[i].kind==="panel");
   const refresh=()=>j.setSun(sun,solarCover(snow));
   const panel=panels[1];
@@ -287,18 +289,18 @@ test("charging tracks the covered area of each section and recovers after cyclin
   refresh();
   assert.equal(j.solar,1.5);
   const before=j.charge;
-  j.step(1);
+  stepJourney(j, 1);
   assert.ok(Math.abs(j.charge - (before + 1.5 - 2.04 / 50)) < 1e-9);
   for(const d of panels) eaveStep(d,false,1,20,100,0,0);
   refresh();
   assert.equal(j.solar,0);
   j.command("solar");
-  j.step(3);
+  stepJourney(j, 3);
   sweepPanels(snow,1,j.extension);
   refresh();
   assert.equal(j.solar,0);
   j.command("solar");
-  j.step(3);
+  stepJourney(j, 3);
   assert.ok(Math.abs(j.solar-1.2)<1e-9);
   for(const d of panels) eaveStep(d,false,1,0,100,100,0);
   refresh();
@@ -309,7 +311,7 @@ test("infinite power restores an empty pack, respects isolation and can be switc
   const j=stow(readyTruck());
   assert.equal(j.infinitePower,false);
   j.charge=0;
-  j.hour=0;
+  j.clock.hour=0;
   j.infinitePower=true;
   j.command("nav");
   run(j,8);

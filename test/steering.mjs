@@ -6,7 +6,7 @@ import {branch,driveStep,junction,length,mainRoad,roadLabel,viewAt} from "../src
 import {marker} from "../src/mapTable.ts";
 
 function ready() {
-  const j=new Journey(structure);
+  const j=new Journey(structure, new Clock());
   j.stepsRequestedUp=true;
   j.stairLift=1;
   return j;
@@ -24,6 +24,7 @@ function position(j) {
 import {onRoad} from "../src/route.ts";
 import {Obstacles} from "../src/obstacles.ts";
 import { Structure, homeship } from "../src/ship.ts";
+import { Clock } from "../src/clock.ts";
 
 const structure = new Structure(homeship());
 

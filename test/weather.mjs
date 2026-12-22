@@ -39,24 +39,28 @@ test("lightning respects real time cooldown even at accelerated speed", () => {
 });
 
 test("seasonal daylight and local cloud attenuation drive solar charging", () => {
-  const j = new Journey(structure), w = spring();
-  j.hour = 12;
+  const j = new Journey(structure, new Clock()), w = spring();
+  j.clock.hour = 12;
+  j.clock.dayLength = w.local.hours;
   j.setSun(w.local);
   const shaded = j.solar;
   w.cells = [];
+  j.clock.dayLength = w.sample(12,0,0).hours;
   j.setSun(w.sample(12,0,0));
   assert.ok(j.solar > shaded);
   w.climateTime = 1800;
+  j.clock.dayLength = w.sample(12,0,0).hours;
   j.setSun(w.sample(12,0,0));
-  assert.equal(j.sunrise,4);
+  assert.equal(j.clock.sunrise,4);
   assert.equal(j.solar,1.6);
   w.climateTime = 4200;
   const winter = w.sample(12,0,0);
   assert.equal(winter.type,"Snow");
   assert.ok(winter.mm>0);
-  j.hour = 17;
+  j.clock.hour = 17;
+  j.clock.dayLength = w.sample(17,0,0).hours;
   j.setSun(w.sample(17,0,0));
-  assert.equal(j.sunset,15.5);
+  assert.equal(j.clock.sunset,15.5);
   assert.equal(j.solar,0);
 });
 
@@ -71,25 +75,25 @@ test("seeding and fixed weather ticks reproduce a moving field", () => {
 });
 
 test("driver commands work with arrays deployed and emergency stop", () => {
-  const j = new Journey(structure);
-  j.hour = 21;
+  const j = new Journey(structure, new Clock());
+  j.clock.hour = 21;
   j.toggleSteps();
-  j.step(1);
+  stepJourney(j, 1);
   j.manual(1);
-  j.step(1);
+  stepJourney(j, 1);
   assert.ok(j.speed>0);
   j.command("solar");
-  for (let i = 0; i < 360; i++) j.step(1 / 60);
+  for (let i = 0; i < 360; i++) stepJourney(j, 1 / 60);
   assert.ok(j.speed > 0);
   assert.equal(j.extension, 0);
   j.command("nav");
-  j.step(1);
+  stepJourney(j, 1);
   assert.ok(j.autopilot && j.speed > 0);
   j.command("stop");
   assert.equal(j.autopilot, false);
   assert.equal(j.speed, 0);
   j.command("solar");
-  j.step(1);
+  stepJourney(j, 1);
   assert.ok(j.extension > 0);
 });
 
@@ -162,6 +166,8 @@ test("storm cores reopen periodically and a saved field reproduces visibility", 
 
 import { discharge, scenarios } from "../src/severe.ts";
 import { Structure, homeship } from "../src/ship.ts";
+import { stepJourney } from "./support/journey.mjs";
+import { Clock } from "../src/clock.ts";
 
 const structure = new Structure(homeship());
 

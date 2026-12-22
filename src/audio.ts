@@ -393,7 +393,7 @@ function createMixer() {
   function outdoors(j: Journey, w: Weather, openness: number, breeze: number) {
     const now = ctx.currentTime;
     const {hours, surface, type} = w.local;
-    const {birds, chorus, crickets, owls} = wildlife(j.hour, hours, surface.temperature, w.strength, breeze);
+    const {birds, chorus, crickets, owls} = wildlife(j.clock.hour, hours, surface.temperature, w.strength, breeze);
     const exposure = 0.12 + 0.88 * openness;
     if (type === "Snow" && w.strength && now >= nextSnow) {
       hit(2100 + openness * 1900, w.strength * (0.035 + openness * 0.04), 0.31, true, 0, Math.random()*2-1, 0.045);

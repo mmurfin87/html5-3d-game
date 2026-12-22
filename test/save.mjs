@@ -28,15 +28,15 @@ const settings = {
 };
 const spawn = { deck: 1, x: 0, z: 0 };
 function snapshot(w = new Walker({ ...spawn }, new Vehicle(structure))) {
-  const j = new Journey(structure);
+  const j = new Journey(structure, new Clock());
   j.toggleSteps();
-  j.step(1);
+  stepJourney(j, 1);
   Object.assign(j, {requested: false, extension: 0});
   j.command("nav");
-  j.step(0.25);
+  stepJourney(j, 0.25);
   const weather = new Weather();
   weather.seed = 1;
-  weather.seek(600,j.hour,j.distance*1.8);
+  weather.seek(600,j.clock.hour,j.distance*1.8);
   weather.step(1, 1);
   return capture(j, w, weather, { ...settings });
 }
@@ -174,7 +174,7 @@ test("snow depth and mass round-trip and older saves start bare",()=>{
   const w=new Weather();
   w.trigger("Blizzard",0,0);
   w.step(55,1,1,12,0,1);
-  const save=capture(new Journey(structure),new Walker({...spawn}, new Vehicle(structure)),w,{...settings});
+  const save=capture(new Journey(structure, new Clock()),new Walker({...spawn}, new Vehicle(structure)),w,{...settings});
   const loaded=decode(JSON.stringify(save));
   assert.deepEqual(loaded.weather.snow,w.snow);
   w.snow[0].mass=0;
@@ -193,7 +193,7 @@ test("roof tracks persist, invalid columns fail and a uniform older pack remains
   seedRoof(w.snow);
   const roof=w.snow[roofIndex];
   for(let i=0;i<50;i++) tread(roof,0,i*.03,.054);
-  const save=capture(new Journey(structure),new Walker({...spawn}, new Vehicle(structure)),w,{...settings});
+  const save=capture(new Journey(structure, new Clock()),new Walker({...spawn}, new Vehicle(structure)),w,{...settings});
   assert.deepEqual(decode(JSON.stringify(save)).weather.snow[roofIndex],roof);
   const stored=save.weather.snow[roofIndex];
   stored.grid.mass[0]=-1;
@@ -212,7 +212,7 @@ test("stair and deck tracks survive saves and roof-only saves retain ground snow
   seedExterior(w.snow);
   localSnow(w.snow,{deck:-2,x:-1,z:-11},.11,1,0);
   localSnow(w.snow,{deck:0,x:-5,z:1},.11,0,1);
-  const save=capture(new Journey(structure),new Walker({...spawn}, new Vehicle(structure)),w,{...settings});
+  const save=capture(new Journey(structure, new Clock()),new Walker({...spawn}, new Vehicle(structure)),w,{...settings});
   const loaded=decode(JSON.stringify(save));
   assert.deepEqual(loaded.weather.snow,w.snow);
   const stair=zones.find(s=>s.name==="Front flight 1");
@@ -230,7 +230,7 @@ test("stair and deck tracks survive saves and roof-only saves retain ground snow
 test("pre-doorway saves gain dry interior cells without losing exterior tracks",()=>{
   const w=new Weather();
   seedExterior(w.snow);
-  const save=capture(new Journey(structure),new Walker({...spawn}, new Vehicle(structure)),w,{...settings});
+  const save=capture(new Journey(structure, new Clock()),new Walker({...spawn}, new Vehicle(structure)),w,{...settings});
   const snow=save.weather.snow;
   const drift=zones.find(s=>s.name==="Doorway drifts");
   snow.splice(drift.index,1);
@@ -256,7 +256,7 @@ test("single-tile doorway saves preserve centre drifts and start both sides dry"
   const doors=new Walker({...spawn}, new Vehicle(structure)).doors;
   doors.leaves[0].open=1;
   spillDoors(w.snow,doors);
-  const save=capture(new Journey(structure),new Walker({...spawn}, new Vehicle(structure)),w,{...settings});
+  const save=capture(new Journey(structure, new Clock()),new Walker({...spawn}, new Vehicle(structure)),w,{...settings});
   const zone=zones.find(s=>s.name==="Doorway drifts"),d=save.weather.snow[zone.index];
   for(const k of ["mass","depth"]){
     d.grid[k].length=11*64;
@@ -272,7 +272,7 @@ test("mid-snowfall saves include falling powder, pane and panel grids",()=>{
   const w=new Weather();
   w.queueSnow(12,0);
   w.step(1.875,8,1,12,0,1);
-  const save=capture(new Journey(structure),new Walker({...spawn}, new Vehicle(structure)),w,{...settings});
+  const save=capture(new Journey(structure, new Clock()),new Walker({...spawn}, new Vehicle(structure)),w,{...settings});
   const loaded=decode(JSON.stringify(save));
   assert.equal(loaded.weather.powderTicks,5);
   assert.deepEqual(loaded.weather.snow,w.snapshotSnow());
@@ -319,7 +319,7 @@ test("Engineering feeds survive saves and default on in older saves", () => {
   save.journey.circuits.radio = 1;
   assert.throws(() => decode(JSON.stringify(save)));
   delete save.journey.circuits;
-  assert.deepEqual(decode(JSON.stringify(save)).journey.circuits, new Journey(structure).circuits);
+  assert.deepEqual(decode(JSON.stringify(save)).journey.circuits, new Journey(structure, new Clock()).circuits);
 });
 
 test("Legacy packs and reserves preserve loaded magazines", () => {
@@ -457,6 +457,8 @@ import { CabDoors } from "../src/doors.ts";
 import { pens } from "../src/pen.ts";
 import { stepAlone } from "./support/walk.mjs";
 import { Vehicle } from "../src/vehicle.ts";
+import { stepJourney } from "./support/journey.mjs";
+import { Clock } from "../src/clock.ts";
 
 const structure = new Structure(homeship());
 test("Save slots retain the crew, accept older saves and reject corrupted crew state", () => {
@@ -479,7 +481,7 @@ test("temperature and frost are saved independently and older trucks start warm"
   assert.throws(()=>decode(JSON.stringify(save)));
   delete j.rooms;
   delete j.frost;
-  assert.deepEqual(decode(JSON.stringify(save)).journey.rooms,new Journey(structure).rooms);
+  assert.deepEqual(decode(JSON.stringify(save)).journey.rooms,new Journey(structure, new Clock()).rooms);
 });
 
 test("thermostat settings persist, migrate and reject invalid targets",()=>{
@@ -492,7 +494,7 @@ test("thermostat settings persist, migrate and reject invalid targets",()=>{
   delete s.journey.controls;
   delete s.journey.circuits.hvac;
   delete s.journey.trips.hvac;
-  assert.deepEqual(read().controls,new Journey(structure).controls);
+  assert.deepEqual(read().controls,new Journey(structure, new Clock()).controls);
   assert.equal(read().circuits.hvac,true);
 });
 
@@ -587,5 +589,5 @@ test("cab switches persist and default to on in older saves", () => {
   assert.equal(decode(JSON.stringify(save)).journey.switches.cameraRight,true);
   assert.equal(decode(JSON.stringify(save)).journey.switches.scanner, false);
   delete save.journey.switches;
-  assert.deepEqual(decode(JSON.stringify(save)).journey.switches, new Journey(structure).switches);
+  assert.deepEqual(decode(JSON.stringify(save)).journey.switches, new Journey(structure, new Clock()).switches);
 });

@@ -8,6 +8,7 @@ import {capture,decode} from "../src/saves.ts";
 import {Weather} from "../src/weather.ts";
 import { stepAlone } from "./support/walk.mjs";
 import { Vehicle } from "../src/vehicle.ts";
+import { Clock } from "../src/clock.ts";
 
 const structure = new Structure(homeship());
 
@@ -36,7 +37,7 @@ for(const side of [-1,1])test("parked sleeper cab to cargo, save, and return via
     walk(0,-1,200);
     assert.equal(cargoHeight(p,0),cargoFloor);
     const settings={overview:false,fast:false,run:false,seated:false,channel:1,headlights:"Auto",cabLight:false,yaw:0,pitch:-.19};
-    const save=decode(JSON.stringify(capture(new Journey(structure),walker,new Weather(),settings)));
+    const save=decode(JSON.stringify(capture(new Journey(structure, new Clock()),walker,new Weather(),settings)));
     assert.deepEqual(save.player,p);
     walk(0,1,200);
     walk(side,0,Math.round(Math.abs(x)*60/2.9));

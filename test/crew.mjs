@@ -14,6 +14,7 @@ import { Walker, camperVan, bareChassis, fitsFloor, Structure, tile, homeship } 
 import { CabDoors } from "../src/doors.ts";
 import { stepDoors } from "./support/walk.mjs";
 import { Vehicle } from "../src/vehicle.ts";
+import { Clock } from "../src/clock.ts";
 
 const structure = new Structure(homeship());
 
@@ -209,7 +210,7 @@ test("Crew man guns against a real horde, and the player can relieve them", () =
   }
 });
 test("The electrician resets a trip but leaves an isolated circuit alone", () => {
-  const journey = new Journey(structure);
+  const journey = new Journey(structure, new Clock());
   const { crew, advance, who } = fixture({ hour: 18, jobs: () => jobs() });
   const jobs = breakerJobs(crew, journey);
   journey.toggleBreaker("radio");
@@ -226,7 +227,7 @@ test("The electrician resets a trip but leaves an isolated circuit alone", () =>
   assert.equal(jobs().length, 0);
 });
 test("Main power is worth waking the electrician", () => {
-  const journey = new Journey(structure);
+  const journey = new Journey(structure, new Clock());
   const { crew, advance, who } = fixture({ hour: 12, jobs: () => jobs() });
   const jobs = breakerJobs(crew, journey);
   assert.ok(crew.asleep(who("Imogen")));

@@ -2,6 +2,8 @@ import {readFile} from "node:fs/promises";
 import {Scene,Vector3} from "three";
 import assert from "node:assert/strict";
 import { Structure, homeship } from "../src/ship.ts";
+import { stepJourney } from "../test/support/journey.mjs";
+import { Clock } from "../src/clock.ts";
 
 const structure = new Structure(homeship());
 globalThis.location={search:"?route=i4west"};
@@ -23,7 +25,7 @@ const {plan}=new Structure(homeship());
 assert.ok(factoryBody(plan));
 obstacles.configure(false,4.47+elevation(levelCount(plan)),true);
 const {street,distance,goal}=atlas.starts.northbound;
-const j=Object.assign(new Journey(structure),{street,distance,autopilot:true,requested:false,extension:0,stepsRequestedUp:true,stairLift:1,speed:5});
+const j=Object.assign(new Journey(structure, new Clock()),{street,distance,autopilot:true,requested:false,extension:0,stepsRequestedUp:true,stairLift:1,speed:5});
 const drive=beattyDrive(scene,obstacles,land);
 await drive.preload(j);
 const state=await r.requestDestination(j,true,goal);
@@ -35,7 +37,7 @@ const pos=()=>new Vector3().setFromMatrixPosition(r.viewAt(j.distance,j.airportR
 const start=pos();
 for(let i=0;i<500;i++){
   const previous=j.distance;
-  j.step(.2,r.routeSpeed(j,true));
+  stepJourney(j, .2,r.routeSpeed(j,true));
   assert.ok(r.driveStep(j,previous,true,obstacles),JSON.stringify([i,j.blocked,j.clearance]));
   if(i%100===0)await drive.preload(j);
 }

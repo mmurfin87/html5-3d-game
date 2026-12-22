@@ -9,6 +9,7 @@ import { Journey } from "../src/power.ts";
 import { Weather } from "../src/weather.ts";
 import { stepAlone } from "./support/walk.mjs";
 import { Vehicle } from "../src/vehicle.ts";
+import { Clock } from "../src/clock.ts";
 
 const structure = new Structure(homeship());
 
@@ -47,7 +48,7 @@ const settings = {
   pitch: 0,
 };
 function roundTrip(w) {
-  const s = decode(JSON.stringify(capture(new Journey(structure), w, new Weather(), settings)));
+  const s = decode(JSON.stringify(capture(new Journey(structure, new Clock()), w, new Weather(), settings)));
   assert.deepEqual(s.player, w.p);
   assert.deepEqual(s.route, w.route ?? null);
 }

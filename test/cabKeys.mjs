@@ -9,6 +9,7 @@ import {cabControls} from "../src/cabControls.ts";
 import {cab,elevation} from "../src/model.ts";
 import { stepDoors } from "./support/walk.mjs";
 import { Vehicle } from "../src/vehicle.ts";
+import { Clock } from "../src/clock.ts";
 
 const structure = new Structure(homeship());
 
@@ -40,7 +41,7 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   let opened=0;
   controls.cameras={click:()=>opened++};
   const walker = new Walker({deck:0,x:-1,z:-8.2}, new Vehicle(structure));
-  const j = new Journey(structure);
+  const j = new Journey(structure, new Clock());
   const camera = new T.PerspectiveCamera(44,10/7,.06,260);
   const canvas = element();
   let aim = false, armed = false, captured = true, canInteract = true;

@@ -5,6 +5,8 @@ import { instruments } from "../src/devices.ts";
 import { supply, wings } from "../src/electrical.ts";
 import { levelName } from "../src/layout.ts";
 import { Structure, homeship } from "../src/ship.ts";
+import { stepJourney } from "./support/journey.mjs";
+import { Clock } from "../src/clock.ts";
 
 const structure = new Structure(homeship());
 
@@ -14,7 +16,7 @@ test("Engineering is below the Cockpit", () => {
 });
 
 test("PV isolation affects output independently of deployment", () => {
-  const j = new Journey(structure);
+  const j = new Journey(structure, new Clock());
   const full = j.solar;
   assert.ok(full > 0);
   j.circuits[wings[0].sections[0]] = false;
@@ -22,25 +24,25 @@ test("PV isolation affects output independently of deployment", () => {
   j.circuits.solar = false;
   assert.equal(j.solar, 0);
   j.command("solar");
-  j.step(3);
+  stepJourney(j, 3);
   assert.equal(j.extension, 0);
 });
 
 test("traction isolation prevents cab commands from driving", () => {
-  const j = new Journey(structure);
+  const j = new Journey(structure, new Clock());
   j.toggleSteps();
-  j.step(1);
+  stepJourney(j, 1);
   j.circuits.traction = false;
   j.manual(1);
   j.command("nav");
-  j.step(1);
+  stepJourney(j, 1);
   assert.equal(j.speed, 0);
   assert.equal(j.autopilot, false);
   assert.ok(j.solar > 0);
 });
 
 test("radar isolation leaves local sensors powered and preserves faults", () => {
-  const { circuits } = new Journey(structure);
+  const { circuits } = new Journey(structure, new Clock());
   const healthy = instruments(), online = instruments();
   circuits.radar = false;
   supply(circuits, healthy, online);
@@ -55,11 +57,11 @@ test("radar isolation leaves local sensors powered and preserves faults", () => 
 });
 
 test("a game hour debits metered energy and isolated loads stay requested", () => {
-  const j = new Journey(structure);
-  j.hour = 21;
+  const j = new Journey(structure, new Clock());
+  j.clock.hour = 21;
   const start = j.storedKWh;
   assert.equal(j.bus.runtime, start / 2.04);
-  j.step(10);
+  stepJourney(j, 10);
   assert.equal(j.storedKWh, start - 2.04);
   j.circuits.radar = false;
   assert.equal(j.bus.requested.radar, 1.5);
@@ -70,7 +72,7 @@ test("a game hour debits metered energy and isolated loads stay requested", () =
 });
 
 test("disconnecting a fully covered section leaves generation unchanged", () => {
-  const j = new Journey(structure);
+  const j = new Journey(structure, new Clock());
   j.setSun({hours:12, irradiance:1000}, [1,0,0,0,0,0,0,0]);
   assert.equal(j.generationKW, 70);
   j.circuits[wings[0].sections[0]] = false;
@@ -80,18 +82,18 @@ test("disconnecting a fully covered section leaves generation unchanged", () => 
 });
 
 test("reserve prevents repeated restarts and empty trucks can unfold manually", () => {
-  const j = new Journey(structure);
-  j.hour = 10;
+  const j = new Journey(structure, new Clock());
+  j.clock.hour = 10;
   j.charge = j.extension = 0;
   j.setSun({hours:12, irradiance:1000});
-  j.step(3);
+  stepJourney(j, 3);
   assert.equal(j.extension, .2);
   assert.equal(j.bus.auxiliary, false);
-  j.step(12);
-  j.step(.1);
+  stepJourney(j, 12);
+  stepJourney(j, .1);
   assert.ok(j.storedKWh > .5 && j.storedKWh < 2);
   assert.equal(j.bus.auxiliary, false);
-  j.step(.2);
+  stepJourney(j, .2);
   assert.equal(j.bus.auxiliary, true);
   j.charge = 100;
   assert.equal(j.bus.battery, 0);
@@ -100,7 +102,7 @@ test("reserve prevents repeated restarts and empty trucks can unfold manually", 
 });
 
 test("cab selector and Habitat loads use independent breakers and respect a main trip",()=>{
-  const j=new Journey(structure);
+  const j=new Journey(structure, new Clock());
   j.cycleCab();
   assert.equal(j.bus.delivered.dome,.024);
   j.cycleCab();
@@ -123,7 +125,7 @@ test("cab selector and Habitat loads use independent breakers and respect a main
 });
 
 test("cab switches remove demand without overriding faults or breakers", () => {
-  const j = new Journey(structure), online = instruments();
+  const j = new Journey(structure, new Clock()), online = instruments();
   j.switches.scanner = j.switches.radio = j.switches.humidity = false;
   assert.equal(j.bus.requested.radar, 0);
   assert.equal(j.bus.requested.radio, 0);

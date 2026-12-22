@@ -2,6 +2,8 @@ import {readFile} from "node:fs/promises";
 import {Scene,Vector3} from "three";
 import assert from "node:assert/strict";
 import { Structure, homeship } from "../src/ship.ts";
+import { stepJourney } from "../test/support/journey.mjs";
+import { Clock } from "../src/clock.ts";
 
 const structure = new Structure(homeship());
 globalThis.location={search:"?route=i4west"};
@@ -35,7 +37,7 @@ RoadWindow.prototype.move=async function(...args){
 };
 const land=await loadLandscape("i4west"),obstacles=new Obstacles(),scene=new Scene();
 obstacles.configure(true,0,true);
-const j=Object.assign(new Journey(structure),{autopilot:true,requested:false,extension:0,infinitePower:true,stepsRequestedUp:true,stairLift:1});
+const j=Object.assign(new Journey(structure, new Clock()),{autopilot:true,requested:false,extension:0,infinitePower:true,stepsRequestedUp:true,stairLift:1});
 const drive=beattyDrive(scene,obstacles,land);
 await drive.preload(j);
 const {goal}=r.rampDrive("transfer");
@@ -76,7 +78,7 @@ while(!j.arrived){
     }
   }
   const previous=j.distance;
-  j.step(.2,r.routeSpeed(j,true));
+  stepJourney(j, .2,r.routeSpeed(j,true));
   assert.ok(r.driveStep(j,previous,true,obstacles),JSON.stringify([key,state.progress,j.street,j.distance,j.blocked,j.clearance,r.roads[j.street].key,p]));
 }
 assert.ok(lakeland && transfers>0 && windows>250);
