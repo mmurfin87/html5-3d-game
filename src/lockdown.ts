@@ -24,6 +24,7 @@ export class Lockdown {
   onClear?: () => void;
   private doors: CabDoors;
   private time = 0;
+  private commands = 0;
   private until = -Infinity;
   private ours = new Set<Leaf>();
   private released = new Set<Leaf>();
@@ -121,6 +122,12 @@ export class Lockdown {
       return;
     }
     if (!before) this.onAlarm?.();
+    // Auto or Lockdown pressed by the player settles every door for this alarm.
+    else if (this.commands !== this.doors.commands) {
+      this.ours.clear();
+      for (const d of this.exits) this.released.add(d);
+    }
+    this.commands = this.doors.commands;
     for (const d of this.ours) {
       if (!d.secured) {
         this.ours.delete(d);

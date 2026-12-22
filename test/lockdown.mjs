@@ -91,6 +91,30 @@ test("The player can pass a locked door, and the auto switch overrides the crew"
   assert.ok(d.mode === "Manual" && d.manualOpen);
 });
 
+test("One press of Auto lifts a lockdown for good, even during an alarm", () => {
+  for (const pressed of ["first", "after", "never"]) {
+    const f = fixture();
+    // Doors the player shut first were never the crew's to give back.
+    if (pressed === "first") f.doors.lockdown();
+    f.spawn(3, 35, 0);
+    f.run(20, () => f.crew.lockdown.sealed);
+    f.crew.lockdown.seal();
+    if (pressed === "after") f.doors.lockdown();
+    f.run(1);
+    assert.ok(f.doors.locked);
+    f.doors.setAuto(true);
+    f.run(5);
+    assert.ok(f.crew.lockdown.alarm);
+    assert.ok(!f.doors.locked && f.doors.leaves.every((d) => d.mode === "Auto"));
+    // The crew take over again at the next alarm.
+    f.clear();
+    f.run(10);
+    assert.ok(!f.crew.lockdown.alarm);
+    f.spawn(3, 35, 0);
+    assert.ok(f.run(20, () => f.doors.locked));
+  }
+});
+
 test("Crew work doors by hand when automatic opening is off", () => {
   const f = fixture(), i = f.put("Dez", -5, 3);
   f.doors.setAuto(false);

@@ -42,8 +42,12 @@ export class CabDoors {
   get physical() {
     return isVan(this.structure.plan) ? this.cabLeaves : this.leaves;
   }
-  // One switch covers the whole vehicle. Off, every door waits for a press.
+  // The whole vehicle is either in Auto or in lockdown, where every door waits
+  // for a press.
   auto = true;
+  // Counts the player's own Auto and Lockdown commands, which outrank the crew.
+  commands = 0;
+  get locked() { return !this.auto || this.leaves.some(d => d.secured); }
   readonly leaves = entrances.map((door) => ({ ...door, open: 0, hold: 0, mode: "Auto" as Mode, manualOpen: false,
     // Set while the crew have locked this door, to the state it goes back to.
     secured: undefined as "Auto" | "Open" | undefined,
@@ -70,6 +74,7 @@ export class CabDoors {
 
   setAuto(on: boolean) {
     this.auto = on;
+    this.commands++;
     for (const door of this.leaves) door.setMode(on ? "Auto" : "Manual");
   }
 

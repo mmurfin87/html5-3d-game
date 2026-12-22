@@ -400,18 +400,19 @@ export function cabControls(
   }
   cockpit.survivor.status=()=>{
     const doors=walker.doors.physical;
-    return {camper:isVan(walker.structure.plan),total:doors.length, auto:walker.doors.auto, sealed:doors.some(d=>d.secured),
+    return {camper:isVan(walker.structure.plan),total:doors.length, locked:walker.doors.locked,
       open:doors.filter(d=>d.open>0).length};
   };
   bank.panelControl(-.34,.179,"SOLAR",{station:"solar", label:() => "Solar panels",
     powered:() => j.motorOnline && j.charge>0, active:() => j.requested, press:() => j.command("solar")});
   bank.panelControl(-.05,.179,"AUTO DOORS",{station:"solar",
-    label:() => "Auto doors · "+(walker.doors.auto ? "On" : "Off"), active:() => walker.doors.auto,
+    label:() => "Auto doors · Open as you approach", active:() => !walker.doors.locked,
     press:() => {
-      walker.doors.setAuto(!walker.doors.auto);
-      explain(walker.doors.auto ? "Doors open as you approach" : "Auto doors off · Press a door to open or close it");
-    }});
+      walker.doors.setAuto(true);
+      explain("Doors open as you approach");
+    }},"go");
   bank.panelControl(.24,.179,"LOCKDOWN",{station:"solar", label:() => "Lockdown · Close all doors",
+    active:() => walker.doors.locked,
     press:() => {
       walker.doors.lockdown();
       explain("All doors closing · Press a door to open it");

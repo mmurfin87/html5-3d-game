@@ -107,8 +107,8 @@ export function doorPlan(root:HTMLElement, system:CabDoors) {
   }
   const tabs=["Engineering",...decks].map((name,i)=>
     button(get("doorDecks"),name,()=>draw(i-1)));
-  const auto=button(get("allDoors"),"",()=>{system.setAuto(!system.auto);update();});
-  button(get("allDoors"),"Close all doors",()=>{system.lockdown();update();});
+  const auto=button(get("allDoors"),"Auto doors",()=>{system.setAuto(true);update();});
+  const lockdown=button(get("allDoors"),"Lockdown",()=>{system.lockdown();update();});
   let pins:{door:Door; label:HTMLButtonElement; dot:HTMLButtonElement}[]=[];
   function draw(level:number) {
     deck=level;
@@ -143,9 +143,8 @@ export function doorPlan(root:HTMLElement, system:CabDoors) {
         dot.classList.toggle("open",door.open===1);
       }
     }
-    const text="Auto doors: "+(system.auto ? "On" : "Off");
-    if(auto.textContent!==text) auto.textContent=text;
-    auto.setAttribute("aria-pressed",String(system.auto));
+    auto.setAttribute("aria-pressed",String(!system.locked));
+    lockdown.setAttribute("aria-pressed",String(system.locked));
   }
   return {open:()=>draw(deck),update};
 }

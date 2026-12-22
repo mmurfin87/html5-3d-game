@@ -40,8 +40,8 @@ export function vanPanel(root: HTMLElement, system: CabDoors, journey: Journey, 
       text(toggle,door.manualOpen ? "Close" : "Open");
     };
   });
-  const auto = control(get("vanModes"),"",()=>system.setAuto(!system.auto));
-  control(get("vanModes"),"Close all",()=>system.lockdown());
+  const auto = control(get("vanModes"),"Auto doors",()=>system.setAuto(true));
+  const lockdown = control(get("vanModes"),"Lockdown",()=>system.lockdown());
   control(get("vanPower"),"Solar",()=>solar.click()).id = "vanSolar";
 
   function update() {
@@ -53,8 +53,8 @@ export function vanPanel(root: HTMLElement, system: CabDoors, journey: Journey, 
     text(get("vanLoad"),power.load);
     text(get("vanSolar"),journey.requested ? "Retract solar" : "Deploy solar");
     text(get("vanDrive"),journey.motorOnline ? Math.round(journey.extension*100)+"% deployed" : "Drive offline");
-    text(auto,"Auto doors: "+(system.auto ? "On" : "Off"));
-    pressed(auto,system.auto);
+    pressed(auto,!system.locked);
+    pressed(lockdown,system.locked);
     for (const refresh of rows) refresh();
   }
   return {update};

@@ -408,14 +408,31 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   walker.p.x=-1;
   const doors=walker.doors.leaves;
   const allManualClosed=()=>doors.every(d=>d.mode==="Manual" && !d.manualOpen);
-  // One rocker turns automatic doors off and on.
-  click(-1.05);
-  assert.equal(walker.doors.auto,false);
-  assert.equal(notice.textContent,"Auto doors off · Press a door to open or close it");
-  assert.ok(allManualClosed());
-  assert.equal(cockpit.survivor.status().auto,false);
-  click(-1.05);
-  assert.ok(walker.doors.auto && doors.every(d=>d.mode==="Auto"));
+  // AUTO DOORS and LOCKDOWN each do one thing however often they are pressed,
+  // and exactly one of them glows.
+  const glows=()=>{
+    ui.update(false);
+    return [-1.05,-.76].map(x=>{
+      let glow;
+      cockpit.root.children.find(g=>g.position?.y===.746 && Math.abs(g.position.x-x)<.01)
+        .traverse(m=>{if(m.geometry?.parameters?.radiusTop===.043)glow=m.material.emissive.getHex()>0;});
+      return glow;
+    });
+  };
+  for(let i=0;i<2;i++) {
+    click(-.76);
+    assert.ok(allManualClosed());
+    assert.deepEqual(glows(),[false,true]);
+    assert.ok(cockpit.survivor.status().locked);
+  }
+  for(let i=0;i<2;i++) {
+    click(-1.05);
+    assert.ok(walker.doors.auto && doors.every(d=>d.mode==="Auto"));
+    assert.deepEqual(glows(),[true,false]);
+  }
+  doors[0].secured="Auto";
+  assert.deepEqual(glows(),[false,true],"a crew lockdown shows too");
+  doors[0].secured=undefined;
   walker.doors.setAuto(false);
   door.press();
   door.open=1;
