@@ -4,6 +4,7 @@ import { Pack } from "../src/dogs.ts";
 import { restScore, keepSleeping } from "../src/rest.ts";
 import { Structure, homeship } from "../src/ship.ts";
 import { CabDoors } from "../src/doors.ts";
+import { stepDoors } from "./support/walk.mjs";
 
 const structure = new Structure(homeship());
 
@@ -11,7 +12,7 @@ const away = {deck:-2,x:0,z:0};
 function advance(pack, seconds, player=away) {
   for (let i=0;i<seconds*60;i++) {
     pack.step(1/60,player,1);
-    pack.doors.step(player,0,0,1/60);
+    stepDoors(pack.doors, player,0,0,1/60);
   }
 }
 

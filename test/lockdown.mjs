@@ -7,6 +7,7 @@ import { lockdownJobs } from "../src/crewJobs.ts";
 import { horde } from "../src/horde.ts";
 import { CabDoors } from "../src/doors.ts";
 import { Structure, homeship } from "../src/ship.ts";
+import { stepDoors } from "./support/walk.mjs";
 
 const structure = new Structure(homeship());
 
@@ -32,7 +33,7 @@ function fixture() {
       if (!still) h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, undefined, doors,
         undefined, undefined, undefined, crew.prey);
       crew.step(1 / 60, { hour: 14, jobs, defense: h });
-      doors.step(away, 0, 0, 1 / 60);
+      stepDoors(doors, away, 0, 0, 1 / 60);
       if (each?.()) return true;
     }
   }

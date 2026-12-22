@@ -14,6 +14,8 @@ import { homeship, Structure, Walker } from "../src/ship.ts";
 import { canPounce, underside } from "../src/skitter.ts";
 import { Struggle } from "../src/struggle.ts";
 import { CabDoors } from "../src/doors.ts";
+import { stepDoors } from "./support/walk.mjs";
+import { Vehicle } from "../src/vehicle.ts";
 
 globalThis.document = Object.assign(new EventTarget(), {
   getElementById: () => ({ style: {}, addEventListener() {}, classList: { toggle() {}, add() {}, remove() {} } }),
@@ -27,7 +29,7 @@ const names = placements.map((p, i) => `${i} (deck ${p.deck}, ${p.x}, ${p.z})`);
 
 // Mara at one gun, with everyone else out of the way.
 function fixture(index) {
-  const walker = new Walker({ x: 4, z: -10, deck: 0 }, structure), pack = new Pack(new CabDoors(structure)), crew = new Crew(pack);
+  const walker = new Walker({ x: 4, z: -10, deck: 0 }, new Vehicle(structure)), pack = new Pack(new CabDoors(structure)), crew = new Crew(pack);
   const h = horde(new T.Scene(), structure, []);
   const guns = mounts(new T.Group(), Array.from({ length: 5 }, () => new T.Group()), walker, new EventTarget(), new Set(), h);
   const jobs = gunJobs(crew, guns), site = placements[index];
@@ -50,7 +52,7 @@ function step(f, dt = 1 / 60, world = {}) {
   f.crew.tick = -1;
   f.crew.step(dt, { hour: 14, jobs: () => [], defense: f.h, ...world });
   f.crew.tick = tick;
-  f.pack.doors.step({ x: 0, z: -13, deck: -2 }, 0, 0, dt);
+  stepDoors(f.pack.doors, { x: 0, z: -13, deck: -2 }, 0, 0, dt);
 }
 function boarder(f, skitter, spot) {
   f.h.spawnGroup({ x: 0, z: 0, count: 1, heading: 0, skitter });

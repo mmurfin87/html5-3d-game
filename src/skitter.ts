@@ -3,7 +3,8 @@ import type { Point } from "./roaming.ts";
 import { nearbyTarget } from "./roaming.ts";
 import type { approach } from "./zombieNavigation.ts";
 import { shaftGuards } from "./staircase.ts";
-import { entrances, type CabDoors } from "./doors.ts";
+import type { CabDoors, Leaf } from "./doors.ts";
+import { definitionOf } from "./definitions.ts";
 import { interiorStairs, tile, type Layout, type Position } from "./ship.ts";
 import { rise, elevation } from "./model.ts";
 import { roadHeight } from "./exterior.ts";
@@ -94,7 +95,6 @@ type Route = (cell: Position, target?: DeckTarget, anchor?: boolean) => Position
 // Skitters never know how a door is set, only whether it stands open. An
 // automatic one slides back as they come close, as it does for anyone.
 const notice = 3.2;
-type Leaf = CabDoors["leaves"][number];
 // Up against a closed door that will not budge. Remember, and try elsewhere.
 function pushAt(a: Crawler, door: Leaf, dt: number) {
   a.knock = door.open ? 0 : a.knock+dt;
@@ -104,8 +104,8 @@ function pushAt(a: Crawler, door: Leaf, dt: number) {
 }
 function recall(a: Crawler, doors: CabDoors, dt: number) {
   for (const [name,left] of a.stuck) {
-    const door = doors.leaves.find(d=>d.name===name)!;
-    const seen = door.open && levelOf(a.y)===door.deck && Math.hypot(door.x-a.x,door.z-a.z)<notice;
+    const door = doors.leaf(name);
+    const seen = !door || door.open && levelOf(a.y)===door.deck && Math.hypot(door.x-a.x,door.z-a.z)<notice;
     if (seen || left<=dt) a.stuck.delete(name);
     else a.stuck.set(name,left-dt);
   }
@@ -164,7 +164,7 @@ export function canPounce(a: Pick<Crawler,"x"|"y"|"z"|"search">, victim: DeckTar
   for (let i=1;i<=steps;i++) {
     const p = {deck,x:a.x+dx*i/steps,z:a.z+dz*i/steps};
     const nowOut = exposed(p), nowCab = !nowOut && deck===0 && inCab(p);
-    if ((nowOut!==out || nowCab!==cab) && !entrances.some(d=>d.deck===deck &&
+    if ((nowOut!==out || nowCab!==cab) && !definitionOf(plan).doors.some(d=>d.deck===deck &&
       Math.abs((d.axis==="x" ? p.z : p.x)-(d.axis==="x" ? d.z : d.x))<.42 &&
       (before[d.axis]-d[d.axis])*(p[d.axis]-d[d.axis])<=.01)) return false;
     if (!nowOut) {

@@ -7,6 +7,8 @@ import { deck, elevation } from "../src/model.ts";
 import { capture, decode } from "../src/saves.ts";
 import { Journey } from "../src/power.ts";
 import { Weather } from "../src/weather.ts";
+import { stepAlone } from "./support/walk.mjs";
+import { Vehicle } from "../src/vehicle.ts";
 
 const structure = new Structure(homeship());
 
@@ -64,13 +66,13 @@ for (const [d, z, path] of [
         assert.ok(deck(level, structure.plan).children.length);
         for (const c of s.shaft) assert.equal(tile(level, c.x, c.z, structure.plan), "stairs");
       }
-      const w = new Walker({ ...s.landings[0] }, structure);
+      const w = new Walker({ ...s.landings[0] }, new Vehicle(structure));
       for (const sign of [1, -1]) {
         for (const f of sign === 1 ? s.flights : [...s.flights].reverse()) {
           const { x, z } = f.direction;
           const end = sign === 1 ? f.end : f.start;
           for (let i = 0; i < 60; i++) {
-            w.step(x * sign, z * sign, 1 / 60);
+            stepAlone(w, x * sign, z * sign, 1 / 60);
             if (i === 18) {
               assert.ok(w.route);
               assert.ok(elevation(w.height) > elevation(f.start.deck));

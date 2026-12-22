@@ -3,7 +3,8 @@ import { deckRoom } from "./thermal.ts";
 import { axles, axleHeight, tireOffset } from "./tires.ts";
 import { connections, shaftGuards, guards, type Landing, type Staircase, type StairFlight } from "./staircase.ts";
 import { faces, fittings as depths, mount, slots } from "./walls.ts";
-import { entrances, type CabDoors } from "./doors.ts";
+import type { CabDoors } from "./doors.ts";
+import { definitions } from "./definitions.ts";
 import {cabItems,targets,type Target} from "./furniture.ts";
 import {instruments,type SurvivorDisplay} from "./instruments.ts";
 import type {Journey} from "./power.ts";
@@ -972,7 +973,7 @@ function cabWalls() {
   greenhouseDoor.position.y = elevation(2);
   const sideDoors = new T.Group();
   group.add(sideDoors);
-  const leaves = entrances.map(({ x, z, axis, name, deck }) => {
+  const leaves = definitions.homeship.doors.map(({ x, z, axis, name, deck, room, slide }) => {
     const jamb = new T.Group();
     jamb.position.set(x, 0, z);
     if (axis === "x") jamb.rotation.y = -Math.PI / 2;
@@ -1000,7 +1001,7 @@ function cabWalls() {
     }
     const glass = windowPane(panel, 0.78);
     glass.material = pane.clone();
-    glass.material.userData.zone = name === "Port" || name === "Patio" || name === "Cockpit" ? "Cab" : deckRoom(deck);
+    glass.material.userData.zone = room;
     // The exposed edge travels with the door and stays visible at the
     // pocket mouth. The leaf still travels a full cell for collision checks.
     const finish = new T.MeshLambertMaterial();
@@ -1016,15 +1017,16 @@ function cabWalls() {
     strip.position.y = 1.58;
     jamb.add(panel, strip);
     (deck === -1 ? serviceDoor : deck === 2 ? greenhouseDoor : Math.abs(x) === 4.5 ? sideDoors : group).add(jamb);
-    return {panel,finish,glass,edge,top,strip};
+    return {name,slide,panel,finish,glass,edge,top,strip};
   });
   return {
     group, serviceDoor, greenhouseDoor, sideDoors, leaves,
     update(doors: CabDoors, full: boolean) {
       // Lower the walls in the overhead cutaway so the seat and aisle stay visible.
       greenhouseDoor.scale.y = group.scale.y = serviceDoor.scale.y = full ? 1 : 0.26;
-      leaves.forEach(({panel,edge,top,strip}, i) => {
-        const door = doors.leaves[i];
+      leaves.forEach(({name,slide,panel,edge,top,strip}) => {
+        // The model has every homeship door. Others stay shut out of sight.
+        const door = doors.leaf(name) ?? {slide, open:0, mode:"Auto"};
         panel.position.x = door.slide * door.open;
         edge.position.x = -.48*door.slide;
         // In cutaway, expose the door's upper surface above the fixed frame.

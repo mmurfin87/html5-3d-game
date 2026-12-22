@@ -4,22 +4,23 @@ import { Structure, Walker, camperVan, interiorStairs, isVan, fitsFloor, levelCo
 import { Journey } from "../src/power.ts";
 import { Pack } from "../src/dogs.ts";
 import { navigation } from "../src/zombieNavigation.ts";
+import { stepAlone } from "./support/walk.mjs";
+import { Vehicle } from "../src/vehicle.ts";
 
 test("a homeship and a camper van exist at the same time", () => {
   const home = new Structure(homeship()), van = new Structure(camperVan());
-  const upstairs = new Walker({deck: 1, x: 0, z: 0}, home), driver = new Walker({deck: 0, x: 0, z: -7}, van);
+  const upstairs = new Walker({deck: 1, x: 0, z: 0}, new Vehicle(home)), driver = new Walker({deck: 0, x: 0, z: -7}, new Vehicle(van));
   assert.deepEqual([levelCount(home.plan), levelCount(van.plan)], [3, 1]);
   assert.ok(fitsFloor(upstairs.p, home.plan));
   assert.ok(!fitsFloor(upstairs.p, van.plan));
   for (let i = 0; i < 30; i++) {
-    upstairs.step(-1, 0, 1/60);
-    driver.step(0, 1, 1/60);
+    stepAlone(upstairs, -1, 0, 1/60);
+    stepAlone(driver, 0, 1, 1/60);
   }
   assert.equal(upstairs.p.deck, 1);
   assert.ok(upstairs.p.x < -.5);
   assert.ok(driver.p.z > -7);
-  assert.equal(upstairs.doors.physical, upstairs.doors.leaves);
-  assert.notEqual(driver.doors.physical, driver.doors.leaves);
+  assert.deepEqual([upstairs.doors.leaves.length, driver.doors.leaves.length], [12, 3]);
   const truck = new Journey(home), camper = new Journey(van);
   for (const j of [truck, camper]) j.switches.cameraLeft = true;
   assert.ok(truck.enabled.cameraLeft);

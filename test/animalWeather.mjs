@@ -9,6 +9,7 @@ import { coop } from "../src/coop.ts";
 import { Group } from "three";
 import { Structure, homeship } from "../src/ship.ts";
 import { CabDoors } from "../src/doors.ts";
+import { stepDoors } from "./support/walk.mjs";
 
 const structure = new Structure(homeship());
 const rain = { type: "Rain", mm: 2 };
@@ -23,7 +24,7 @@ function outside(i) {
 function run(p, sky, seconds = 0.3, snow) {
   for (let j = 0; j < seconds * 60; j++) {
     p.step(1 / 60, player, 1, undefined, snow, sky);
-    p.doors.step(player, 0, 0, 1 / 60);
+    stepDoors(p.doors, player, 0, 0, 1 / 60);
   }
 }
 test("Shelter keeps out rain and falling snow but not tracked doorway drifts", () => {

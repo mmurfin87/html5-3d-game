@@ -1,5 +1,5 @@
 import { Vector3 } from "three";
-import { entrances } from "./doors.ts";
+import { definitionOf } from "./definitions.ts";
 import { exposed } from "./exposure.ts";
 import { elevation, ridgeRise, rise } from "./model.ts";
 import { roofDeck, tile, type Layout } from "./ship.ts";
@@ -41,6 +41,7 @@ export class Hull {
       if (!["void","walk","patio","road"].includes(tile(deck,x,z,plan)) && !exposed({deck,x,z}))
         this.inside.add([deck,x,z].join());
     const open = this.air();
+    const { doors } = definitionOf(plan);
     const faces = new Map<string, number>();
     for (const key of this.inside) {
       const [deck,x,z] = key.split(",").map(Number);
@@ -60,7 +61,7 @@ export class Hull {
             : [corner(-.5,0),corner(.5,0),corner(.5,.95),corner(-.5,.95)];
           const panel = this.add(deck,x,z,new Vector3(nx,0,nz),corners,wallGap);
           panel.at.y = elevation(deck)+y;
-          if (row) panel.door = entrances.find(d=>d.deck===deck &&
+          if (row) panel.door = doors.find(d=>d.deck===deck &&
             (d.axis==="x" ? nx && d.z===z && Math.abs(d.x-x-nx/2)<.1 : nz && d.x===x && Math.abs(d.z-z-nz/2)<.1))?.name;
           faces.set([deck,x,z,nx,nz,row].join(),panel.id);
         }

@@ -6,6 +6,8 @@ import { deck, rise } from "../src/model.ts";
 import * as T from "three";
 import { mounts, placements, withinReach } from "../src/mounts.ts";
 import { Walker, open, switchback, Structure, homeship } from "../src/ship.ts";
+import { stepDoors } from "./support/walk.mjs";
+import { Vehicle } from "../src/vehicle.ts";
 
 const structure = new Structure(homeship());
 
@@ -45,7 +47,7 @@ function fixture(targets) {
   globalThis.window = new EventTarget();
   const vehicle = new T.Group(),
     camera = new T.PerspectiveCamera(68, 1.6, 0.06, 260);
-  const walker = new Walker({ ...access[0] }, structure),
+  const walker = new Walker({ ...access[0] }, new Vehicle(structure)),
     keys = new Set();
   const guns = mounts(
     vehicle,
@@ -317,7 +319,7 @@ test("top-down weapons fire from the walker and aim at the closest unobstructed 
   const door = walker.doors.leaves.find(d=>d.name==="Cockpit");
   door.setMode("Manual");
   door.press();
-  walker.doors.step(walker.p,0,0,1);
+  stepDoors(walker.doors, walker.p,0,0,1);
   kit.toggleWeapon();
   kit.launch();
   for(let i=0;i<20;i++) kit.step(1/60,0);

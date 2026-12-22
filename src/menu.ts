@@ -24,6 +24,7 @@ import {
   clockwise, rotateStair, cycleStair,
   changeFlight,
 } from "./layout.ts";
+import { definitionOf } from "./definitions.ts";
 import { decode, type capture, type SaveStore } from "./saves.ts";
 
 type Save = ReturnType<typeof capture>;
@@ -596,7 +597,7 @@ export function menu(
     (el("undo") as HTMLButtonElement).disabled = !history.undo.length;
     (el("redo") as HTMLButtonElement).disabled = !history.redo.length;
     message.textContent =
-      van ? (isSemi(draft) ? "Semi" : "Camper van")+" · One level · Use Floor to clear furniture. Keep the cab aisle open." :
+      van ? definitionOf(draft).name+" · One level · Use Floor to clear furniture. Keep the cab aisle open." :
       d === -1 ? "Fixed chassis · Cab and engineering are built in. " + (count ? "Select a level to edit." : "Add Level to start building.") :
       brush === "pen" ? "Paint adjoining tiles to expand the pen. The flock lives in the largest connected pen."
         : brush === "mounts" ? "Choose a perimeter cell. ▤ Furniture · □ Window · Solid clears a fitting."
@@ -695,6 +696,7 @@ export function menu(
       if ((draft.levels !== undefined || isVan(walker.structure.plan)) && !walker.route && !fitsFloor(walker.p,draft,walker.trailerAngle)) {
         Object.assign(walker.p,{deck:0,x:0,z:-7});
         walker.resetInput();
+        walker.doors.settle([walker.doorPosition]);
       }
       apply(draft);
       leaveEditor();

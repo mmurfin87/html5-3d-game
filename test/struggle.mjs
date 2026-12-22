@@ -60,6 +60,7 @@ test("a living attacker can hold the player from any surface, but not while stun
 
 import { CabDoors } from "../src/doors.ts";
 import { Structure, homeship } from "../src/ship.ts";
+import { stepDoors } from "./support/walk.mjs";
 
 const structure = new Structure(homeship());
 
@@ -77,7 +78,7 @@ function patrol(side){
   const player = {deck:0,x:3*side,z:-5};
   const a = enemies.voices[0];
   function tick(){
-    doors.step(player,0,0,1/60);
+    stepDoors(doors, player,0,0,1/60);
     enemies.step(1/60,0,false,undefined,undefined,undefined,undefined,0,player,doors);
   }
   return {doors,a,tick,player};

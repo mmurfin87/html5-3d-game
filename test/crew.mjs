@@ -12,6 +12,8 @@ import { Journey } from "../src/power.ts";
 import { newSnow } from "../src/snow.ts";
 import { Walker, camperVan, bareChassis, fitsFloor, Structure, tile, homeship } from "../src/ship.ts";
 import { CabDoors } from "../src/doors.ts";
+import { stepDoors } from "./support/walk.mjs";
+import { Vehicle } from "../src/vehicle.ts";
 
 const structure = new Structure(homeship());
 
@@ -25,7 +27,7 @@ function fixture({ hour = 14, jobs = () => [], ...world } = {}) {
       clock.hour = (clock.hour + 1 / 600) % 24;
       pack.step(1 / 60, away, 1, world.defense);
       crew.step(1 / 60, { hour: clock.hour, jobs, ...world });
-      pack.doors.step(away, 0, 0, 1 / 60);
+      stepDoors(pack.doors, away, 0, 0, 1 / 60);
       each?.();
     }
   }
@@ -39,7 +41,7 @@ function gunnery(crowd) {
     body: { classList: { add() {}, remove() {} } },
   });
   globalThis.window = new EventTarget();
-  const vehicle = new T.Group(), walker = new Walker({ x: 4, z: -10, deck: 0 }, structure);
+  const vehicle = new T.Group(), walker = new Walker({ x: 4, z: -10, deck: 0 }, new Vehicle(structure));
   return { walker, guns: mounts(vehicle, Array.from({ length: 4 }, () => new T.Group()), walker, new EventTarget(), new Set(), crowd) };
 }
 
@@ -103,7 +105,7 @@ test("Crew stay on walkable floors and vary their day by personality", () => {
     hour = (hour + 1 / 600) % 24;
     pack.step(1 / 60, away, 1);
     crew.step(1 / 60, { hour, jobs: animals });
-    pack.doors.step(away, 0, 0, 1 / 60);
+    stepDoors(pack.doors, away, 0, 0, 1 / 60);
     crew.members.forEach((m, k) => {
       const t = crew.tasks[k];
       if (!t.waypoint || t.waypoint.deck === m.deck) assert.ok(fitsFloor(m, structure.plan), m.name);

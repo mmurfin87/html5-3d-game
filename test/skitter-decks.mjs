@@ -10,6 +10,7 @@ import { interiorStairs, links, Structure, tile, homeship } from "../src/ship.ts
 import { changeFlight, allLevels, validateLayout, addTurn } from "../src/layout.ts";
 import { elevation } from "../src/model.ts";
 import { nearestTarget } from "../src/autoAim.ts";
+import { stepDoors } from "./support/walk.mjs";
 
 const structure = new Structure(homeship());
 
@@ -30,7 +31,7 @@ function hunt(start={deck:0,x:0,z:0}) {
     y:underside(start.deck,start.x), tuck:1});
   function follow(player,check=()=>{}) {
     for(let i=0;i<3200;i++){
-      doors.step(player,0,0,1/60);
+      stepDoors(doors, player,0,0,1/60);
       climb(a,.05,0,undefined,14,player,nav.ceilingRoute,structure.plan,doors);
       check(a);
       if (player.guarded && !a.transit.length && a.deck===player.deck && a.x===player.x && a.z===player.z) return;

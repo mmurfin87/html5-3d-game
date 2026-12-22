@@ -5,6 +5,7 @@ import { Pack } from "../src/dogs.ts";
 import { horde } from "../src/horde.ts";
 import { Structure, homeship } from "../src/ship.ts";
 import { CabDoors } from "../src/doors.ts";
+import { stepDoors } from "./support/walk.mjs";
 
 const structure = new Structure(homeship());
 
@@ -19,7 +20,7 @@ function fixture(count = 1) {
   function advance(seconds) {
     for (let i = 0; i < 60 * seconds; i++) {
       pack.step(1 / 60, player, 1, h);
-      pack.doors.step(player, 0, 0, 1 / 60);
+      stepDoors(pack.doors, player, 0, 0, 1 / 60);
     }
   }
   return { h, pack, alerts, advance, a: h.voices[0] };
@@ -113,7 +114,7 @@ test("A moving zombie reaches the top of the front steps, triggers the alarm and
       pack.doors,
     );
     pack.step(1 / 60, player, 1, h);
-    pack.doors.step(player, 0, 0, 1 / 60);
+    stepDoors(pack.doors, player, 0, 0, 1 / 60);
     if (!a.aboard) assert.equal(alerts.length, 0);
   }
   assert.equal(alerts.length, 1);

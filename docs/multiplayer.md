@@ -18,7 +18,7 @@ This page maps where the code assumes one player or one vehicle, then lists the 
 
 | Where | Assumption | Consequence |
 |---|---|---|
-| `isVan()`, `isSemi()` | Systems ask what type of vehicle they are in: `ship`, `doors`, `power`, `dogRoutes`, `layout`, `cabControls`, `menu`, `main` and the views. For example, the side cameras are off because the vehicle is a van, not because it has none. | Every new type means editing all of them. |
+| `isVan()`, `isSemi()` | Systems ask what type of vehicle they are in: `ship`, `power`, `dogRoutes`, `layout`, `cabControls`, `menu`, `main` and the views. For example, the side cameras are off because the vehicle is a van, not because it has none. | Every new type means editing all of them. |
 | `factoryBody()` | Separates the standard homeship from one built from scratch, which has no factory body or guns. | Those are two definitions, not a special case. |
 | `power.ts` · `Journey` | Mixes vehicle state with the world clock (`hour`, `day`, sunrise). | Two vehicles would keep two clocks. |
 | `weather.ts` · `Weather` | Mixes the sky with one vehicle's snow, wing load and lightning strikes. `local` is a single sample. | Snow must belong to each vehicle, while the storm is shared. |
@@ -29,15 +29,13 @@ This page maps where the code assumes one player or one vehicle, then lists the 
 | `route.ts` · `roads`, `grades`, `nearby`, `installed`, `loadedCenter`, `planRoute` | One loaded map window per process. | On streamed maps, `driveStep` holds any vehicle more than 2.5 tiles from the single center. |
 | `obstacles.ts` · `configure` | Obstacles store the dimensions of the vehicle being tested, chosen by type. | Pass the vehicle's own dimensions to each query instead. |
 | `region.ts`, `elevationTiles.ts` | The map comes from the page URL. Streamed maps use relative `fetch` paths. | Node always gets `highway`. The server needs explicit configuration and a file loader. |
-| `snow.ts`, `walkSnow.ts`, `walls.ts`, `doors.ts`, `mounts.ts`, `exterior.ts`, the front and rear stairs in `ship.ts` | Surfaces, walls, doors, guns, wheels and outside stairs are fixed homeship tables. `skitter.ts` boards at the homeship's wheels. | Fine for several homeships. New vehicle types need their own, in the vehicle definition. |
+| `snow.ts`, `walkSnow.ts`, `walls.ts`, `mounts.ts`, `exterior.ts`, the front and rear stairs in `ship.ts` | Surfaces, walls, guns, wheels and outside stairs are fixed homeship tables. `skitter.ts` boards at the homeship's wheels. | Fine for several homeships. New vehicle types need their own, in the vehicle definition. |
 
 ## One-player assumptions
 
 | Where | Assumption | Consequence |
 |---|---|---|
 | `main.ts` · `player`, `walker` | One of each, referenced throughout input, simulation and drawing. | Replace with a player list plus the ID of the local player. |
-| `ship.ts` · `Walker.doors` | Each walker creates the vehicle's doors. | Two walkers would see different doors. |
-| `doors.ts` · `CabDoors.step` | Senses one player and advances the doors in the same call. | Two calls per tick opened a door in 6 ticks instead of 11. |
 | `Walker.step` | Input is relative to a camera that turns on the side walkways. | The server should receive directions in the vehicle's frame. |
 | `horde.ts` · `prey`, `player`, `deckPlayer` | No `prey` means "the player". Accepts one on the road and one aboard. | Needs a target ID and a list of people. |
 | `struggle.ts` | One struggle, claimed by the first skitter to land a leap. | One per player, started by the skitter that caught them. |
@@ -91,12 +89,12 @@ Do not add new `isVan()`, `isSemi()` or `factoryBody()` checks. Each change belo
 
 Each change keeps single-player behavior and passes `npm test` and `npm run build`.
 
-`test/baseline.mjs` replays seeded runs of the homeship, camper van and semi, and compares the simulation with `test/fixtures/baseline.json` every two seconds. A mismatch names the subsystems that changed and when. Only when a gameplay change is intended, record it again with `RECORD=1 node --test test/baseline.mjs`.
+`test/baseline.mjs` replays seeded runs of the homeship, camper van and semi, and compares the simulation with `test/fixtures/baseline.json` every two seconds. A mismatch names the subsystems that changed and when. Only when a gameplay change is intended, record it again with `RECORD=1 node --test test/baseline.mjs`. Run the whole file: a replay on its own can differ, because some state carries over from the ones before.
 
 ### A. Vehicles own their state
 
 1. **Done.** `Structure` in `ship.ts` holds one vehicle's layout and derived stairs. Geometry functions require a plan, and `Walker`, `CabDoors`, `Journey` and the horde each refer to their vehicle's `Structure`. There is no default vehicle: leaving it out is a type error.
-2. Move doors from `Walker` to a new `Vehicle`. Separate sensing people from advancing the doors. Introduce the four vehicle definitions and take door positions from them.
+2. **Done.** `Vehicle` in `vehicle.ts` owns the structure and doors, and every `Walker` aboard refers to it. Each tick, everyone calls `approach`, the doors `advance` once, then everyone calls `step`. `definitions.ts` holds the four vehicle definitions, so far with their names and doors.
 3. Move the clock from `Journey` to `World`.
 4. Move snow from `Weather` to `Vehicle`.
 5. Put dimensions and wheels in the definitions, and pass them into obstacle queries.

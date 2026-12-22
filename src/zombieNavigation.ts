@@ -1,6 +1,6 @@
 import { factoryBody, tile, fitsFloor, interiorStairs, type Structure, type Position } from "./ship.ts";
 import { directions } from "./staircase.ts";
-import { entrances, type CabDoors } from "./doors.ts";
+import type { CabDoors } from "./doors.ts";
 import { nearbyTarget, type Point } from "./roaming.ts";
 import { frontStairs, ladderFoot, ladderTop, midpoint, roadHeight, wheelStops } from "./exterior.ts";
 import { elevation } from "./model.ts";
@@ -63,14 +63,14 @@ function deckRoutes(structure: Structure, overhead = false) {
     edges.clear();
     searches.clear();
     goals.clear();
-    const cockpit = entrances.find(d=>d.name==="Cockpit")!;
-    const grille = entrances.find(d=>d.name==="Engineering")!;
+    const cockpit = structure.definition.doors.find(d=>d.name==="Cockpit")!;
+    const grille = structure.definition.doors.find(d=>d.name==="Engineering");
     const start = overhead ? {deck:cockpit.deck, x:cockpit.x, z:Math.ceil(cockpit.z)} : ladderTop;
     const key = (p: Position) => p.deck + "," + p.x + "," + p.z;
     const cells = new Map([[key(start), start]]);
     // Engineering has a separate ceiling reached through the grille.
-    const service = {deck:grille.deck,x:grille.x,z:Math.ceil(grille.z)};
-    if (overhead) cells.set(key(service),service);
+    const service = grille && {deck:grille.deck,x:grille.x,z:Math.ceil(grille.z)};
+    if (overhead && service) cells.set(key(service),service);
     for (const cell of cells.values()) {
       const neighbors: Position[] = [];
       edges.set(cell, neighbors);
@@ -88,7 +88,7 @@ function deckRoutes(structure: Structure, overhead = false) {
           // slab above the lower landing, and the greenhouse has its own roof.
           const type = tile(deck,x,z,plan);
           if (type==="void" || type==="wall" || type==="walk" || type==="patio") continue;
-          if (deck===service.deck && (z<service.z || type==="engine")) continue;
+          if (deck===service?.deck && (z<service.z || type==="engine")) continue;
           if (deck===0 && (type==="cab") !== (tile(deck,cell.x,cell.z,plan)==="cab") &&
               (x!==cockpit.x || (z+cell.z)/2!==cockpit.z)) continue;
           if (deck===0 || deck===1) {

@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {Scene} from "three";
 import {hullOf} from "../src/hull.ts";
 import {horde} from "../src/horde.ts";
-import {CabDoors, entrances} from "../src/doors.ts";
+import {CabDoors} from "../src/doors.ts";
+import {definitions} from "../src/definitions.ts";
 import {elevation} from "../src/model.ts";
 import {Structure, homeship, camperVan, semiLayout, bareChassis, tile} from "../src/ship.ts";
 
@@ -15,7 +16,7 @@ test("the homeship's hull is one connected surface with every outside door", () 
   assert.equal(reached(home, home.panels[0]), home.panels.length);
   // The cockpit door is the only one between two rooms.
   assert.deepEqual(home.doors.map(d => d.door).sort(),
-    entrances.map(d => d.name).filter(n => n !== "Cockpit").sort());
+    definitions.homeship.doors.filter(d => !d.to).map(d => d.name).sort());
   // All four sides, the cab roof and the greenhouse roof.
   for (const [p, up] of [[{x: 4.7, y: 3, z: 2}, 0], [{x: -4.7, y: 5, z: 2}, 0], [{x: 1, y: 3, z: 7.7}, 0],
     [{x: 1, y: 3, z: -7.7}, 0], [{x: -2, y: 1.8, z: -9}, 1], [{x: 3, y: 6, z: 0}, .9], [{x: 0, y: 7.1, z: 0}, 1]]) {

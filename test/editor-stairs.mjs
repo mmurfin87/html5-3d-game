@@ -21,6 +21,8 @@ import {
 import { capture, decode } from "../src/saves.ts";
 import { Journey } from "../src/power.ts";
 import { Weather } from "../src/weather.ts";
+import { stepAlone } from "./support/walk.mjs";
+import { Vehicle } from "../src/vehicle.ts";
 
 const structure = new Structure(homeship());
 
@@ -66,8 +68,8 @@ test("express reserves all three decks and saves a reversible climb with no midd
   assert.throws(() => changeFlight({ "2,-1,-2": "plant" }, express, true));
   structure.install(plan);
   try {
-    const w = new Walker({ deck: 0, x: -1, z: 1 }, structure);
-    for (let i = 0; i < 41; i++) w.step(0, -1, 1 / 60);
+    const w = new Walker({ deck: 0, x: -1, z: 1 }, new Vehicle(structure));
+    for (let i = 0; i < 41; i++) stepAlone(w, 0, -1, 1 / 60);
     assert.ok(w.route);
     const data = JSON.stringify(
       capture(new Journey(structure), w, new Weather(), settings),
@@ -75,11 +77,11 @@ test("express reserves all three decks and saves a reversible climb with no midd
     structure.install({});
     const save = decode(data);
     structure.install(save.layout);
-    const back = new Walker(save.player, structure);
+    const back = new Walker(save.player, new Vehicle(structure));
     back.route = save.route;
-    for (let i = 0; i < 42; i++) back.step(0, -1, 1 / 60);
+    for (let i = 0; i < 42; i++) stepAlone(back, 0, -1, 1 / 60);
     assert.equal(back.p.deck, 2);
-    for (let i = 0; i < 84; i++) back.step(0, 1, 1 / 60);
+    for (let i = 0; i < 84; i++) stepAlone(back, 0, 1, 1 / 60);
     assert.equal(back.p.deck, 0);
   } finally {
     structure.install({});
@@ -172,9 +174,9 @@ test("one staircase from any deck connects all decks with a walkable Habitat sto
   assert.deepEqual(plan, allLevels(empty, 2, -1, -2));
   structure.install(plan);
   try {
-    const w = new Walker({ deck: 0, x: -1, z: 2 }, structure);
+    const w = new Walker({ deck: 0, x: -1, z: 2 }, new Vehicle(structure));
     const hold = (x, z, n) => {
-      for (let i = 0; i < n; i++) w.step(x, z, 1 / 60);
+      for (let i = 0; i < n; i++) stepAlone(w, x, z, 1 / 60);
     };
     hold(0, -1, 42);
     assert.equal(w.p.deck, 1);
@@ -189,8 +191,8 @@ test("one staircase from any deck connects all decks with a walkable Habitat sto
     hold(0, -1, 84);
     assert.equal(w.p.deck, 2);
     for (const dir of [-1, 1]) {
-      const mid = new Walker({ deck: 1, x: -1, z: 0 }, structure);
-      mid.step(0, dir, 1 / 60);
+      const mid = new Walker({ deck: 1, x: -1, z: 0 }, new Vehicle(structure));
+      stepAlone(mid, 0, dir, 1 / 60);
       const save = decode(
         JSON.stringify(capture(new Journey(structure), mid, new Weather(), settings)),
       );
@@ -253,16 +255,16 @@ test("rotating a shared platform carries both flights and supports sideways clim
   validateLayout(plan);
   structure.install(plan);
   try {
-    const w = new Walker({ deck: 1, x: 0, z: 0 }, structure);
-    for (let i = 0; i < 20; i++) w.step(1, 0, 1/60);
+    const w = new Walker({ deck: 1, x: 0, z: 0 }, new Vehicle(structure));
+    for (let i = 0; i < 20; i++) stepAlone(w, 1, 0, 1/60);
     assert.ok(w.route);
     const save = decode(JSON.stringify(capture(new Journey(structure), w, new Weather(), settings)));
     structure.install(save.layout);
-    const back = new Walker(save.player, structure);
+    const back = new Walker(save.player, new Vehicle(structure));
     back.route = save.route;
-    for (let i = 0; i < 30; i++) back.step(1, 0, 1/60);
+    for (let i = 0; i < 30; i++) stepAlone(back, 1, 0, 1/60);
     assert.equal(back.p.deck, 2);
-    for (let i = 0; i < 110; i++) back.step(-1, 0, 1/60);
+    for (let i = 0; i < 110; i++) stepAlone(back, -1, 0, 1/60);
     assert.equal(back.p.deck, 0);
   } finally {
     structure.install({});

@@ -6,6 +6,7 @@ import {CabDoors} from "../src/doors.ts";
 import {Struggle} from "../src/struggle.ts";
 import {wallBlocked} from "../src/walls.ts";
 import {Structure, homeship, tile} from "../src/ship.ts";
+import { stepDoors } from "./support/walk.mjs";
 
 const structure = new Structure(homeship());
 const random = Math.random;
@@ -29,7 +30,7 @@ for (const [name, target, auto, seconds, onRoad] of [
   let overlaps = 0, frames = 0;
   for (let i = 0; i < seconds * 60; i++) {
     if (free) target.guarded = grip.active || grip.cooldown > 0;
-    doors.step({deck: -2, x: 0, z: -13}, 0, 0, 1 / 60);
+    stepDoors(doors, {deck: -2, x: 0, z: -13}, 0, 0, 1 / 60);
     h.step(1 / 60, 0, false, undefined, undefined, undefined, onRoad ? target : undefined, 0, onRoad ? undefined : target, doors);
     if (free) grip.step(1 / 60, h.voices, true);
     if (i < 60) continue;

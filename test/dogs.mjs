@@ -4,13 +4,14 @@ import { Pack } from "../src/dogs.ts";
 import { addTurn } from "../src/layout.ts";
 import { fitsFloor, Structure, homeship } from "../src/ship.ts";
 import { CabDoors } from "../src/doors.ts";
+import { stepDoors } from "./support/walk.mjs";
 
 const structure = new Structure(homeship());
 const player = { x: -1, z: -6, deck: 0 };
 const advance = (pack, seconds, p = player) => {
   for (let i = 0; i < seconds * 60; i++) {
     pack.step(1 / 60, p, 1);
-    pack.doors.step(p, 0, 0, 1 / 60);
+    stepDoors(pack.doors, p, 0, 0, 1 / 60);
   }
 };
 test("A call gives a reachable destination and petting rewards the nearest dog once", () => {

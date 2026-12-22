@@ -8,6 +8,7 @@ import { Struggle } from "../src/struggle.ts";
 import { underside } from "../src/skitter.ts";
 import { Structure, homeship } from "../src/ship.ts";
 import { CabDoors } from "../src/doors.ts";
+import { stepDoors } from "./support/walk.mjs";
 
 const structure = new Structure(homeship());
 
@@ -31,7 +32,7 @@ function fixture(name, x = 0, z = -4, fear = 0) {
       h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, player, pack.doors, undefined, undefined, undefined, []);
       struggle.step(1 / 60, h.voices, true);
       crew.step(1 / 60, { player, hour: 14, jobs: () => [], defense: h });
-      pack.doors.step(player, 0, 0, 1 / 60);
+      stepDoors(pack.doors, player, 0, 0, 1 / 60);
       time += 1 / 60;
       if (each?.()) return true;
     }

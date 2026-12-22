@@ -9,6 +9,7 @@ import { underside } from "../src/skitter.ts";
 import { elevation } from "../src/model.ts";
 import { fitsFloor, Structure, homeship } from "../src/ship.ts";
 import { CabDoors } from "../src/doors.ts";
+import { stepDoors } from "./support/walk.mjs";
 
 const structure = new Structure(homeship());
 
@@ -45,7 +46,7 @@ function fixture({ keep = ["Theo"], player, freeze = true } = {}) {
         else Object.assign(crew.members[i], at);
       }
       crew.step(1 / 60, { hour: 14, jobs: () => [], defense: h });
-      pack.doors.step(player ?? away, 0, 0, 1 / 60);
+      stepDoors(pack.doors, player ?? away, 0, 0, 1 / 60);
       if (each?.()) return true;
     }
   }

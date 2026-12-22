@@ -5,7 +5,9 @@ import { footing, snowPace, snowLimit, type Deposit } from "./snow.ts";
 import { exposed, windStep, type Wind } from "./exposure.ts";
 import { type Heading, type Staircase, straight, connections, turns, occupies, type Landing } from "./staircase.ts";
 import { wallBlocked } from "./walls.ts";
-import { CabDoors } from "./doors.ts";
+import type { CabDoors } from "./doors.ts";
+import { definitionOf, type Definition } from "./definitions.ts";
+import type { Vehicle } from "./vehicle.ts";
 import { blocked, consoleEdge } from "./furniture.ts";
 export const decks = ["Cockpit", "Habitat", "Greenhouse", "Roof gangway"];
 export const roofDeck = 3;
@@ -42,13 +44,16 @@ const installed = new WeakMap<Layout, { links: StairLink[]; turns: ReturnType<ty
 // One vehicle's layout. Everything aboard asks its own vehicle for the plan.
 export class Structure {
   #plan!: Layout;
+  #definition!: Definition;
   constructor(plan: Layout) { this.install(plan); }
   get plan() { return this.#plan; }
+  get definition() { return this.#definition; }
   install(next: Layout) {
     const plan = Object.freeze({ ...next });
     const links = stairsFor(plan), switchbacks = turns(plan);
     installed.set(plan, { links, turns: switchbacks, interior: [...links.map(straight), ...switchbacks] });
     this.#plan = plan;
+    this.#definition = definitionOf(plan);
   }
 }
 export function interiorStairs(plan: Layout) {
@@ -322,8 +327,7 @@ export function passage(
 }
 export class Walker {
   trailerAngle=0;
-  readonly structure: Structure;
-  readonly doors: CabDoors;
+  readonly vehicle: Vehicle;
   p: Position;
   route?: Passage;
   // Keep the direction of a held key through a camera cut until the next input.
@@ -332,11 +336,12 @@ export class Walker {
   // Fraction of full walking speed, from how far a thumbstick is pushed.
   effort = 1;
   private frame = 0;
-  constructor(p: Position, structure: Structure) {
+  constructor(p: Position, vehicle: Vehicle) {
     this.p = p;
-    this.structure = structure;
-    this.doors = new CabDoors(structure);
+    this.vehicle = vehicle;
   }
+  get structure() { return this.vehicle.structure; }
+  get doors() { return this.vehicle.doors; }
   get onLadder() {
     return (
       this.route?.start.deck === roadDeck || this.route?.end.deck === roadDeck
@@ -384,13 +389,27 @@ export class Walker {
     this.previous=undefined;
     this.frame=this.side;
     this.running=false;
-    const local = this.doorPosition;
-    for (const door of this.doors.leaves) {
-      door.hold = 0;
-      door.open = local.deck === door.deck && Math.abs(local[door.axis]-door[door.axis]) < .2 &&
-        Math.hypot(local.x-door.x,local.z-door.z) < .74 ? 1 : 0;
+  }
+
+  // Input in the vehicle's frame. The camera keeps its turn for a held key.
+  private heading(horizontal: number, vertical: number) {
+    const last = this.previous;
+    if (!horizontal && !vertical) {
+      this.previous = undefined;
+      this.frame = this.side;
+    } else if (!last || horizontal*last.horizontal + vertical*last.vertical <
+        .76 * Math.hypot(horizontal,vertical) * Math.hypot(last.horizontal,last.vertical)) {
+      this.previous = { horizontal, vertical };
+      this.frame = this.side;
     }
-    this.doors.step(local,0,0,1);
+    return { x: this.frame ? vertical * this.frame : horizontal,
+      z: this.frame ? -horizontal * this.frame : vertical };
+  }
+  // Let the doors know where this player is headed. Each tick, everyone aboard
+  // approaches, then the doors advance once, then everyone steps.
+  approach(horizontal: number, vertical: number) {
+    const { x, z } = this.heading(horizontal, vertical);
+    this.doors.approach(this.doorPosition, x, z);
   }
 
   step(horizontal: number, vertical: number, dt: number, parked = true, run = false, wind?: Wind, snow?: Deposit[]) {
@@ -431,18 +450,7 @@ export class Walker {
       return {x:0,z:0,climbing:false,stride:false};
     };
     const p = this.p;
-    const last = this.previous;
-    if (!horizontal && !vertical) {
-      this.previous = undefined;
-      this.frame = this.side;
-    } else if (!last || horizontal*last.horizontal + vertical*last.vertical <
-        .76 * Math.hypot(horizontal,vertical) * Math.hypot(last.horizontal,last.vertical)) {
-      this.previous = { horizontal, vertical };
-      this.frame = this.side;
-    }
-    const x = this.frame ? vertical * this.frame : horizontal;
-    const z = this.frame ? -horizontal * this.frame : vertical;
-    this.doors.step(this.doorPosition,x,z,dt);
+    const { x, z } = this.heading(horizontal, vertical);
     const pace = snowPace(footing(snow,p));
     if (!this.route && !pace) return stop(p);
     // On flights, apply the destination pace after resolving wind so

@@ -1,7 +1,6 @@
-import type { CabDoors } from "./doors.ts";
+import type { CabDoors, Leaf } from "./doors.ts";
 import { decks, tile, type Layout } from "./ship.ts";
 
-type Door = CabDoors["leaves"][number];
 const ink = "#263c48";
 const colors = { open:"#8d4a12", closed:"#086450" };
 const X = (x:number) => 300 + 22*x;
@@ -13,18 +12,18 @@ const bow: Record<string,number[]> = {
   "Port bow":[94,125], Cockpit:[506,125],
   Engineering:[300,39], Greenhouse:[485,457],
 };
-export function placement(d:Door) {
+export function placement(d:Leaf) {
   const [left,top] = bow[d.name] ?? [d.x<0 ? 94 : 506, Y(d.z)];
   return {left,top,x:X(d.x),y:Y(d.z)};
 }
 
-export function positionText(d:Door) {
+export function positionText(d:Leaf) {
   if (d.open === 0) return "Closed";
   if (d.open === 1) return "Open";
   return d.hold || d.manualOpen ? "Opening" : "Closing";
 }
 
-function sketch(canvas:HTMLCanvasElement, deck:number, doors:Door[], plan:Layout) {
+function sketch(canvas:HTMLCanvasElement, deck:number, doors:Leaf[], plan:Layout) {
   const c = canvas.getContext("2d")!;
   c.setTransform(2,0,0,2,0,0);
   c.clearRect(0,0,600,540);
@@ -109,7 +108,7 @@ export function doorPlan(root:HTMLElement, system:CabDoors) {
     button(get("doorDecks"),name,()=>draw(i-1)));
   const auto=button(get("allDoors"),"Auto doors",()=>{system.setAuto(true);update();});
   const lockdown=button(get("allDoors"),"Lockdown",()=>{system.lockdown();update();});
-  let pins:{door:Door; label:HTMLButtonElement; dot:HTMLButtonElement}[]=[];
+  let pins:{door:Leaf; label:HTMLButtonElement; dot:HTMLButtonElement}[]=[];
   function draw(level:number) {
     deck=level;
     tabs.forEach((b,i)=>b.setAttribute("aria-pressed",String(i-1===deck)));

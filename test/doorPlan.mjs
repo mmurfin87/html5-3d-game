@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { CabDoors } from "../src/doors.ts";
 import { placement, positionText } from "../src/doorPlan.ts";
 import { Structure, homeship } from "../src/ship.ts";
+import { stepDoors } from "./support/walk.mjs";
 
 const structure = new Structure(homeship());
 
@@ -23,7 +24,7 @@ test("deck callouts stay on paper and clear of other labels", () => {
 test("schematic reports physical travel independently of commanded mode", () => {
   const system = new CabDoors(structure);
   const door = system.leaves[0];
-  const step = dt => system.step({x:0,z:0,deck:1},0,0,dt);
+  const step = dt => stepDoors(system, {x:0,z:0,deck:1},0,0,dt);
   door.setMode("Manual");
   door.press();
   assert.equal(positionText(door),"Closed");

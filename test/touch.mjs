@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { push, drive, thumbstick } from "../src/touch.ts";
 import { Walker, Structure, homeship } from "../src/ship.ts";
+import { stepAlone } from "./support/walk.mjs";
+import { Vehicle } from "../src/vehicle.ts";
 
 const structure = new Structure(homeship());
 
@@ -25,19 +27,19 @@ test("driving reaches full throttle and steering together", () => {
 });
 test("partial effort slows the walk", () => {
   const distance=effort=>{
-    const walker=new Walker({x:0,z:0,deck:0}, structure);
+    const walker=new Walker({x:0,z:0,deck:0}, new Vehicle(structure));
     walker.effort=effort;
-    walker.step(0,1,.05);
+    stepAlone(walker, 0,1,.05);
     return walker.p.z;
   };
   assert.ok(Math.abs(distance(.5)-distance(1)/2)<1e-9 && distance(1)>0);
 });
 test("a wavering thumb keeps its direction through the catwalk camera turn", () => {
   const walk=waver=>{
-    const walker=new Walker({x:-3.8,z:0,deck:0}, structure);
+    const walker=new Walker({x:-3.8,z:0,deck:0}, new Vehicle(structure));
     for(let i=0;i<40;i++){
       const a=waver*Math.sin(i);
-      walker.step(-Math.cos(a),Math.sin(a),.05);
+      stepAlone(walker, -Math.cos(a),Math.sin(a),.05);
     }
     return walker.p;
   };
@@ -45,10 +47,10 @@ test("a wavering thumb keeps its direction through the catwalk camera turn", () 
   assert.ok(Math.abs(steady.x)>=4.5,"reaches the catwalk");
   assert.ok(Math.abs(wavering.x-steady.x)<.2 && Math.abs(wavering.z-steady.z)<.4);
   // A deliberate turn adopts the rail-aligned controls.
-  const walker=new Walker({x:-5,z:1.5,deck:0}, structure);
-  walker.step(0,1,.05);
+  const walker=new Walker({x:-5,z:1.5,deck:0}, new Vehicle(structure));
+  stepAlone(walker, 0,1,.05);
   const z=walker.p.z;
-  walker.step(1,0,.05);
+  stepAlone(walker, 1,0,.05);
   assert.notEqual(walker.p.z,z);
 });
 

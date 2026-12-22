@@ -27,7 +27,7 @@ const settings = {
   pitch: -0.19,
 };
 const spawn = { deck: 1, x: 0, z: 0 };
-function snapshot(w = new Walker({ ...spawn }, structure)) {
+function snapshot(w = new Walker({ ...spawn }, new Vehicle(structure))) {
   const j = new Journey(structure);
   j.toggleSteps();
   j.step(1);
@@ -99,16 +99,16 @@ test("stairs resume with their progress and direction", () => {
     [{ x: -4, z: 4, deck: 0 }, 0, -1],
     [{ x: 5, z: 3, deck: 0 }, 0, 1],
   ]) {
-    const w = new Walker({ ...start }, structure);
-    for (let i = 0; i < 20; i++) w.step(dx, dz, 1 / 60);
+    const w = new Walker({ ...start }, new Vehicle(structure));
+    for (let i = 0; i < 20; i++) stepAlone(w, dx, dz, 1 / 60);
     assert.ok(w.route);
     const s = decode(JSON.stringify(snapshot(w)));
-    const resumed = new Walker(s.player, structure);
+    const resumed = new Walker(s.player, new Vehicle(structure));
     resumed.route = s.route;
     assert.equal(resumed.height, w.height);
     for (let i = 0; i < 15; i++) {
-      resumed.step(dx, dz, 1 / 60);
-      w.step(dx, dz, 1 / 60);
+      stepAlone(resumed, dx, dz, 1 / 60);
+      stepAlone(w, dx, dz, 1 / 60);
     }
     assert.deepEqual(resumed.p, w.p);
   }
@@ -123,7 +123,7 @@ test("legacy saves clear only the furniture and fittings in the turret entrances
 
 test("legacy Electronics positions move inboard of the new wheel clearance", () => {
   for (const sign of [-1, 1]) {
-    const save = snapshot(new Walker({ deck: -1, x: sign * 3, z: -8 }, structure));
+    const save = snapshot(new Walker({ deck: -1, x: sign * 3, z: -8 }, new Vehicle(structure)));
     assert.equal(decode(JSON.stringify(save)).player.x, sign * 2.25);
   }
 });
@@ -174,7 +174,7 @@ test("snow depth and mass round-trip and older saves start bare",()=>{
   const w=new Weather();
   w.trigger("Blizzard",0,0);
   w.step(55,1,1,12,0,1);
-  const save=capture(new Journey(structure),new Walker({...spawn}, structure),w,{...settings});
+  const save=capture(new Journey(structure),new Walker({...spawn}, new Vehicle(structure)),w,{...settings});
   const loaded=decode(JSON.stringify(save));
   assert.deepEqual(loaded.weather.snow,w.snow);
   w.snow[0].mass=0;
@@ -193,7 +193,7 @@ test("roof tracks persist, invalid columns fail and a uniform older pack remains
   seedRoof(w.snow);
   const roof=w.snow[roofIndex];
   for(let i=0;i<50;i++) tread(roof,0,i*.03,.054);
-  const save=capture(new Journey(structure),new Walker({...spawn}, structure),w,{...settings});
+  const save=capture(new Journey(structure),new Walker({...spawn}, new Vehicle(structure)),w,{...settings});
   assert.deepEqual(decode(JSON.stringify(save)).weather.snow[roofIndex],roof);
   const stored=save.weather.snow[roofIndex];
   stored.grid.mass[0]=-1;
@@ -212,7 +212,7 @@ test("stair and deck tracks survive saves and roof-only saves retain ground snow
   seedExterior(w.snow);
   localSnow(w.snow,{deck:-2,x:-1,z:-11},.11,1,0);
   localSnow(w.snow,{deck:0,x:-5,z:1},.11,0,1);
-  const save=capture(new Journey(structure),new Walker({...spawn}, structure),w,{...settings});
+  const save=capture(new Journey(structure),new Walker({...spawn}, new Vehicle(structure)),w,{...settings});
   const loaded=decode(JSON.stringify(save));
   assert.deepEqual(loaded.weather.snow,w.snow);
   const stair=zones.find(s=>s.name==="Front flight 1");
@@ -230,7 +230,7 @@ test("stair and deck tracks survive saves and roof-only saves retain ground snow
 test("pre-doorway saves gain dry interior cells without losing exterior tracks",()=>{
   const w=new Weather();
   seedExterior(w.snow);
-  const save=capture(new Journey(structure),new Walker({...spawn}, structure),w,{...settings});
+  const save=capture(new Journey(structure),new Walker({...spawn}, new Vehicle(structure)),w,{...settings});
   const snow=save.weather.snow;
   const drift=zones.find(s=>s.name==="Doorway drifts");
   snow.splice(drift.index,1);
@@ -253,10 +253,10 @@ test("pre-doorway saves gain dry interior cells without losing exterior tracks",
 test("single-tile doorway saves preserve centre drifts and start both sides dry",()=>{
   const w=new Weather();
   seedExterior(w.snow);
-  const doors=new Walker({...spawn}, structure).doors;
+  const doors=new Walker({...spawn}, new Vehicle(structure)).doors;
   doors.leaves[0].open=1;
   spillDoors(w.snow,doors);
-  const save=capture(new Journey(structure),new Walker({...spawn}, structure),w,{...settings});
+  const save=capture(new Journey(structure),new Walker({...spawn}, new Vehicle(structure)),w,{...settings});
   const zone=zones.find(s=>s.name==="Doorway drifts"),d=save.weather.snow[zone.index];
   for(const k of ["mass","depth"]){
     d.grid[k].length=11*64;
@@ -272,7 +272,7 @@ test("mid-snowfall saves include falling powder, pane and panel grids",()=>{
   const w=new Weather();
   w.queueSnow(12,0);
   w.step(1.875,8,1,12,0,1);
-  const save=capture(new Journey(structure),new Walker({...spawn}, structure),w,{...settings});
+  const save=capture(new Journey(structure),new Walker({...spawn}, new Vehicle(structure)),w,{...settings});
   const loaded=decode(JSON.stringify(save));
   assert.equal(loaded.weather.powderTicks,5);
   assert.deepEqual(loaded.weather.snow,w.snapshotSnow());
@@ -346,7 +346,7 @@ test("old saves inherit the active lightning bolt",()=>{
 
 test("per-door modes migrate to one auto switch", () => {
   const load = extra => {
-    const save = {...snapshot(new Walker({...spawn}, structure)), ...extra};
+    const save = {...snapshot(new Walker({...spawn}, new Vehicle(structure))), ...extra};
     delete save.autoDoors;
     delete save.openDoors;
     const loaded = decode(JSON.stringify(save));
@@ -361,7 +361,7 @@ test("per-door modes migrate to one auto switch", () => {
 });
 
 test("the auto switch and doors left open survive saves", () => {
-  const walker = new Walker({...spawn}, structure), {doors} = walker;
+  const walker = new Walker({...spawn}, new Vehicle(structure)), {doors} = walker;
   const load = () => { const s = decode(JSON.stringify(snapshot(walker))); return [s.autoDoors,s.openDoors]; };
   doors.leaves[1].press();
   assert.deepEqual(load(), [true,[]]);
@@ -455,6 +455,8 @@ test("Save slots retain dog learning and reject corrupted dog state", () => {
 import { Crew } from "../src/crew.ts";
 import { CabDoors } from "../src/doors.ts";
 import { pens } from "../src/pen.ts";
+import { stepAlone } from "./support/walk.mjs";
+import { Vehicle } from "../src/vehicle.ts";
 
 const structure = new Structure(homeship());
 test("Save slots retain the crew, accept older saves and reject corrupted crew state", () => {

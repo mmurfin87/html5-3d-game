@@ -9,13 +9,15 @@ import {
   targets,
 } from "../src/furniture.ts";
 import { Walker, tile, Structure, homeship } from "../src/ship.ts";
+import { stepAlone } from "./support/walk.mjs";
+import { Vehicle } from "../src/vehicle.ts";
 
 const structure = new Structure(homeship());
 
 const at = (x, z) => ({ x, z, deck: 0 });
 function walk(w, x, z, n, run = false) {
   for (let i = 0; i < n; i++) {
-    w.step(x, z, 1 / 60, true, run);
+    stepAlone(w, x, z, 1 / 60, true, run);
     assert.ok(!blocked(w.p, 0.2));
   }
 }
@@ -38,7 +40,7 @@ test("0.65 aisle admits continuous travel in both furnished rows, walking and ru
   );
   for (const z of [-8.65, -8.56, -8.45, -8.4])
     for (const run of [false, true]) {
-      const w = new Walker(at(-3, z), structure);
+      const w = new Walker(at(-3, z), new Vehicle(structure));
       for (let x = -3; x <= 0; x++)
         for (const row of [-8, -9]) assert.equal(tile(0, x, row, structure.plan), "cab");
       walk(w, 1, 0, run ? 37 : 62, run);
@@ -49,13 +51,13 @@ test("0.65 aisle admits continuous travel in both furnished rows, walking and ru
   for (const z of [-8.66, -8.39]) assert.ok(blocked(at(-2, z), 0.2));
 });
 test("flush approach to dashboard clears navigation lip and reaches communications", () => {
-  const w = new Walker(at(-3, -8), structure);
+  const w = new Walker(at(-3, -8), new Vehicle(structure));
   walk(w, 0, -1, 25);
   walk(w, 1, 0, 66);
   assert.equal(select(w.p), "map");
 });
 test("walk from Cockpit to port, back across the cab to patio and into Cockpit", () => {
-  const w = new Walker(at(0, -6), structure);
+  const w = new Walker(at(0, -6), new Vehicle(structure));
   walk(w, 0, -1, 60);
   walk(w, -1, 0, 62);
   walk(w, 0, 1, 13);
@@ -123,7 +125,7 @@ test("cab doors admit running from both sides, hold for a pause and close when c
     ["Cockpit", 0, -7.5, 0, 1],
   ])
     for (const sign of [-1, 1]) {
-      const w = new Walker(at(x - dx * sign * 0.82, z - dz * sign * 0.82), structure);
+      const w = new Walker(at(x - dx * sign * 0.82, z - dz * sign * 0.82), new Vehicle(structure));
       const door = w.doors.leaves.find((d) => d.name === name);
       assert.equal(door.open, 0);
       assert.ok(w.doors.blocks(x, z, 0.2));

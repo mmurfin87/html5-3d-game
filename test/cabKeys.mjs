@@ -7,6 +7,8 @@ import {Journey} from "../src/power.ts";
 import {cabItems} from "../src/furniture.ts";
 import {cabControls} from "../src/cabControls.ts";
 import {cab,elevation} from "../src/model.ts";
+import { stepDoors } from "./support/walk.mjs";
+import { Vehicle } from "../src/vehicle.ts";
 
 const structure = new Structure(homeship());
 
@@ -37,7 +39,7 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   const monitor=security(cockpit.overhead, structure,()=>undefined);
   let opened=0;
   controls.cameras={click:()=>opened++};
-  const walker = new Walker({deck:0,x:-1,z:-8.2}, structure);
+  const walker = new Walker({deck:0,x:-1,z:-8.2}, new Vehicle(structure));
   const j = new Journey(structure);
   const camera = new T.PerspectiveCamera(44,10/7,.06,260);
   const canvas = element();
@@ -193,7 +195,7 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   for(const unit of cockpit.overhead.children) unit.rotation.x=-1.05;
   // Every door opens and closes with a press, from both views and with either
   // pointer. The outline stays on the frame while the leaf slides.
-  const rest=()=>walker.doors.step({deck:9,x:0,z:0},0,0,5);
+  const rest=()=>stepDoors(walker.doors, {deck:9,x:0,z:0},0,0,5);
   const tap=["pointerdown","pointerup","click"];
   walker.doors.setAuto(false);
   for(const d of walker.doors.leaves) for(const firstPerson of [true,false]) for(const type of ["mouse","touch"]) {
@@ -249,7 +251,7 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   walker.p.z=camera.position.z=-6.5;
   ui.update(false);
   click(0,-7.5,.9);
-  walker.doors.step(walker.p,0,0,1);
+  stepDoors(walker.doors, walker.p,0,0,1);
   assert.equal(door.open,1);
   rest();
   assert.equal(door.open,0);

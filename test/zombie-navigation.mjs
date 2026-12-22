@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { approach, navigation } from "../src/zombieNavigation.ts";
 import { ladderFoot, ladderTop } from "../src/exterior.ts";
 import { Structure, fitsFloor, homeship } from "../src/ship.ts";
+import { stepDoors } from "./support/walk.mjs";
 
 const structure = new Structure(homeship());
 
@@ -134,7 +135,7 @@ test("boarders cross the patio, open cab doors and follow a moving player while 
     );
     assert.equal(a.y, 0);
     assert.ok(!doors.blocks(a.x, a.z, 0.2));
-    doors.step(player, 0, 0, 1 / 60);
+    stepDoors(doors, player, 0, 0, 1 / 60);
   };
   for (let i = 0; i < 300; i++) tick();
   assert.ok(a.attacking && Math.hypot(a.x, a.z + 5) < 0.86);
@@ -153,7 +154,7 @@ function boarded(spots, prey) {
     for (let t = 0; t < seconds; t += 1 / 60) {
       nav.begin(crowd);
       for (const a of crowd) nav.advance(a, 1 / 60, 0, false, false, 1 / 60, undefined, 70, prey, doors);
-      doors.step(prey ?? { deck: 2, x: 0, z: 0 }, 0, 0, 1 / 60);
+      stepDoors(doors, prey ?? { deck: 2, x: 0, z: 0 }, 0, 0, 1 / 60);
       for (const a of crowd) assert.ok(a.deck !== 0 || fitsFloor({ deck: 0, x: a.x, z: a.z }, structure.plan));
       each?.();
     }

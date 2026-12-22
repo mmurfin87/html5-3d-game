@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CabDoors } from "../src/doors.ts";
 import { Structure, homeship } from "../src/ship.ts";
+import { stepDoors } from "./support/walk.mjs";
 
 const structure = new Structure(homeship());
 
@@ -15,7 +16,7 @@ test("every exit is locally reachable and refuses approach from either side in M
       p[axis] += side * .25;
       assert.equal(doors.nearest(p), door);
       door.setMode("Manual");
-      const approach = () => doors.step(p, axis === "x" ? -side : 0, axis === "z" ? -side : 0, .2);
+      const approach = () => stepDoors(doors, p, axis === "x" ? -side : 0, axis === "z" ? -side : 0, .2);
       approach();
       assert.equal(door.open, 0, door.name);
       assert.ok(doors.blocks(x,z,.2,deck));
@@ -24,9 +25,9 @@ test("every exit is locally reachable and refuses approach from either side in M
       assert.equal(door.open, 1);
       assert.ok(!doors.blocks(x,z,.2,deck));
       door.setMode("Manual");
-      doors.step({x,z,deck},0,0,1);
+      stepDoors(doors, {x,z,deck},0,0,1);
       assert.equal(door.open, 1);
-      doors.step({x:0,z:0,deck:1},0,0,1);
+      stepDoors(doors, {x:0,z:0,deck:1},0,0,1);
       assert.equal(door.open, 0);
     }
   }
@@ -37,28 +38,28 @@ test("the latest individual or group command wins, including after manual operat
   const p = {deck: 0, x: -3.2, z: -8};
   const door = doors.nearest(p);
   doors.lockdown();
-  doors.step(p, -1, 0, 1);
+  stepDoors(doors, p, -1, 0, 1);
   assert.equal(door.open, 0);
   assert.ok(doors.leaves.every(d => d === door || d.mode === "Manual"));
   door.press();
-  doors.step(p, 0, 0, 1);
-  doors.step(p, 0, 0, 1);
+  stepDoors(doors, p, 0, 0, 1);
+  stepDoors(doors, p, 0, 0, 1);
   assert.equal(door.open, 1);
   door.press();
-  doors.step({...p,x:door.x},0,0,1);
+  stepDoors(doors, {...p,x:door.x},0,0,1);
   assert.equal(door.open, 1);
-  doors.step(p, -1, 0, 1);
+  stepDoors(doors, p, -1, 0, 1);
   assert.equal(door.open, 0);
   door.press();
   doors.lockdown();
   assert.equal(door.manualOpen,false);
-  doors.step(p,-1,0,1);
+  stepDoors(doors, p,-1,0,1);
   assert.equal(door.open, 0);
   doors.setAuto(true);
-  doors.step(p,-1,0,1);
+  stepDoors(doors, p,-1,0,1);
   assert.equal(door.open, 1);
   doors.setAuto(false);
-  doors.step(p,-1,0,1);
+  stepDoors(doors, p,-1,0,1);
   assert.equal(door.open, 0);
 });
 
@@ -71,13 +72,13 @@ test("Skitter proximity cannot reverse a manual close", () => {
     p[door.axis] += .17;
     const approach = () => {
       doors.sense(p,-1,-1,true);
-      doors.step(away,0,0,1/60);
+      stepDoors(doors, away,0,0,1/60);
     };
     for(let i=0;i<20;i++) approach();
     assert.equal(door.open,1);
     door.setMode("Manual");
     door.press();
-    doors.step(away,0,0,2);
+    stepDoors(doors, away,0,0,2);
     assert.equal(door.open,1);
     door.press();
     for(let i=0;i<60;i++) approach();
@@ -91,11 +92,11 @@ test("a cockpit door stops a Skitter strike from either side once it slides acro
   const a = {x:0,z:-7.31}, b = {x:0,z:-7.77};
   door.setMode("Manual");
   door.press();
-  doors.step({deck:1,x:0,z:0},0,0,1);
+  stepDoors(doors, {deck:1,x:0,z:0},0,0,1);
   assert.ok(!doors.blocksSkitter(a,b,.12));
   door.press();
   assert.ok(!doors.blocksSkitter(a,b,.12));
-  doors.step({deck:1,x:0,z:0},0,0,.15);
+  stepDoors(doors, {deck:1,x:0,z:0},0,0,.15);
   assert.ok(door.open>0 && doors.blocksSkitter(a,b,.12) && doors.blocksSkitter(b,a,.12));
 });
 
@@ -108,14 +109,14 @@ test("lockdown clears open commands and proximity holds, then closes as threshol
   occupied.open=manual.open=automatic.open=1;
   doors.lockdown();
   assert.ok(doors.leaves.every(d=>d.mode==="Manual" && !d.manualOpen && !d.hold));
-  doors.step(occupied,0,0,1);
+  stepDoors(doors, occupied,0,0,1);
   assert.equal(occupied.open,1);
   assert.equal(manual.open,0);
   assert.equal(automatic.open,0);
-  doors.step({x:0,z:0,deck:1},0,0,1);
+  stepDoors(doors, {x:0,z:0,deck:1},0,0,1);
   assert.ok(doors.leaves.every(d=>d.open===0));
   manual.press();
-  doors.step({x:0,z:0,deck:1},0,0,1);
+  stepDoors(doors, {x:0,z:0,deck:1},0,0,1);
   assert.equal(manual.open,1);
 });
 
@@ -124,21 +125,21 @@ test("a press always opens a shut door", () => {
   for (const door of doors.leaves) {
     // Automatic: open long enough to walk through, then shut.
     door.press();
-    doors.step(away,0,0,1);
+    stepDoors(doors, away,0,0,1);
     assert.equal(door.open,1,door.name);
-    doors.step(away,0,0,2.5);
-    doors.step(away,0,0,1);
+    stepDoors(doors, away,0,0,2.5);
+    stepDoors(doors, away,0,0,1);
     assert.equal(door.open,0,door.name);
     // Locked by the crew: the same, without lifting the lock. Anything can
     // follow while it stands open.
     Object.assign(door,{mode:"Manual",secured:"Auto"});
     door.press();
-    doors.step(away,0,0,1);
+    stepDoors(doors, away,0,0,1);
     assert.equal(door.open,1);
     const through = () => doors.blocksSkitter({x:door.x-.5,z:door.z-.5},{x:door.x+.5,z:door.z+.5},.1,door.deck);
     assert.ok(!through());
-    doors.step(away,0,0,2.5);
-    doors.step(away,0,0,1);
+    stepDoors(doors, away,0,0,2.5);
+    stepDoors(doors, away,0,0,1);
     assert.ok(through());
     assert.equal(door.open,0);
     assert.equal(door.secured,"Auto");
@@ -147,10 +148,10 @@ test("a press always opens a shut door", () => {
   doors.setAuto(false);
   assert.ok(doors.leaves.every(d=>d.mode==="Manual" && !d.secured && !d.manualOpen));
   doors.leaves[0].press();
-  doors.step(away,0,0,60);
+  stepDoors(doors, away,0,0,60);
   assert.equal(doors.leaves[0].open,1);
   doors.leaves[0].press();
-  doors.step(away,0,0,1);
+  stepDoors(doors, away,0,0,1);
   assert.equal(doors.leaves[0].open,0);
 });
 

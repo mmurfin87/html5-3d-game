@@ -443,7 +443,7 @@ function createMixer() {
       }
       if (old && !door.open) hit(112, 0.14 * gain, 0.22, false, 0, pan);
       doors.set(door.name, door.open);
-      if (door.name !== "Cockpit" && door.open * gain * 0.65 > openness) {
+      if (!door.to && door.open * gain * 0.65 > openness) {
         openness = door.open * gain * 0.65;
         doorway = pan;
       }

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { Pack, validPack } from "../src/dogs.ts";
 import { tile, Structure, homeship } from "../src/ship.ts";
 import { CabDoors } from "../src/doors.ts";
+import { stepDoors } from "./support/walk.mjs";
 
 const structure = new Structure(homeship());
 
@@ -10,7 +11,7 @@ const player = { x: 0, z: 0, deck: 1 };
 function run(p, seconds, defense) {
   for (let i = 0; i < seconds * 30; i++) {
     p.step(1 / 30, player, 1, defense);
-    p.doors.step(player, 0, 0, 1 / 30);
+    stepDoors(p.doors, player, 0, 0, 1 / 30);
   }
 }
 test("Three-dog saves gain cats once and retain learning through save and export", () => {

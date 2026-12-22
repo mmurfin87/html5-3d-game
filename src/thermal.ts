@@ -63,11 +63,8 @@ export function advanceRooms(t: Readings, frost: Readings, hull: ReturnType<type
   for (const [a,b] of hull.links) exchange(flow,t,a,b,.048);
   for (const door of doors.leaves) {
     if (!door.open) continue;
-    if (door.name === "Cockpit") exchange(flow,t,"Cab","Storage",door.open*.65);
-    else {
-      const room = door.name === "Port" || door.name === "Patio" ? "Cab" : deckRoom(door.deck);
-      flow[room] += door.open*draft*.82*(outside-t[room]);
-    }
+    if (door.to) exchange(flow,t,door.room,door.to,door.open*.65);
+    else flow[door.room] += door.open*draft*.82*(outside-t[door.room]);
   }
   for (const room of rooms) {
     t[room] += (flow[room]+conditioning[room])*seconds/secondsPerHour/shell[room].capacity;

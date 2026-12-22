@@ -1,31 +1,11 @@
-import { isVan, type Structure, type Position } from "./ship.ts";
-
-// Axis is the direction of travel. Each leaf slides one cell toward the
-// other axis, into the adjoining wall.
-export const entrances = [
-  { deck: 0, name: "Port", x: -3.5, z: -8, axis: "x" },
-  { deck: 0, name: "Patio", x: 0.5, z: -8, axis: "x" },
-  { deck: 0, name: "Cockpit", x: 0, z: -7.5, axis: "z" },
-  { deck: -1, name: "Engineering", x: 0, z: -9.54, axis: "z" },
-  { deck: 0, name: "Port bow", x: -4, z: -7.5, axis: "z" },
-  { deck: 0, name: "Main patio", x: 3, z: -7.5, axis: "z" },
-  { deck: 2, name: "Greenhouse", x: 0, z: 7.5, axis: "z" },
-  ...[-1, 1].flatMap(side => [-5, 0, 5].map((z, i) => ({
-    deck: 0, x: side * 4.5, z, axis: "x" as const,
-    name: (side < 0 ? "Port " : "Starboard ") + ["fore", "mid", "aft"][i],
-  }))).filter(door => door.name !== "Starboard fore"),
-] as const;
+import type { Structure, Position } from "./ship.ts";
+import type { Definition, Door } from "./definitions.ts";
 
 type Mode = "Auto" | "Manual";
 
 // Close enough to push a door without lining up with it first.
 export const doorReach = 1.5;
 const pressOpen = 3; // Seconds a pressed door stays open when it closes itself.
-
-export function doorTitle(door: {name: string}, camper: boolean) {
-  if (!camper) return door.name;
-  return door.name === "Patio" ? "Starboard" : door.name === "Cockpit" ? "Living area" : door.name;
-}
 
 // Looking through the doorway, not just toward it. The Patio and Cockpit doors
 // share a corner, so a bearing alone cannot tell them apart.
@@ -36,19 +16,12 @@ export function faces(p: Pick<Position,"x"|"z">, facing: Pick<Position,"x"|"z">,
   return ahead > 0.7 * Math.hypot(facing.x, facing.z) && Math.abs(door[cross] - p[cross]) < 0.9;
 }
 
-export class CabDoors {
-  readonly structure: Structure;
-  constructor(structure: Structure) { this.structure = structure; }
-  get physical() {
-    return isVan(this.structure.plan) ? this.cabLeaves : this.leaves;
-  }
-  // The whole vehicle is either in Auto or in lockdown, where every door waits
-  // for a press.
-  auto = true;
-  // Counts the player's own Auto and Lockdown commands, which outrank the crew.
-  commands = 0;
-  get locked() { return !this.auto || this.leaves.some(d => d.secured); }
-  readonly leaves = entrances.map((door) => ({ ...door, open: 0, hold: 0, mode: "Auto" as Mode, manualOpen: false,
+const senseHold = 0.32;
+
+function fit(door: Door, auto: boolean) {
+  return { ...door, open: 0, hold: 0, mode: (auto ? "Auto" : "Manual") as Mode, manualOpen: false,
+    // Someone aboard is in or approaching the doorway this tick.
+    wanted: false,
     // Set while the crew have locked this door, to the state it goes back to.
     secured: undefined as "Auto" | "Open" | undefined,
     // Someone ran out in a lockdown and never looked back. Stays open until shut.
@@ -78,15 +51,41 @@ export class CabDoors {
       }
       this.manualOpen = !this.manualOpen;
       this.hold = 0;
-    },
-    slide: door.name === "Port bow" ? 1 : -1 }));
+    } };
+}
+export type Leaf = ReturnType<typeof fit>;
 
-  readonly cabLeaves = this.leaves.filter(d => d.name === "Port" || d.name === "Patio" || d.name === "Cockpit");
+export class CabDoors {
+  readonly structure: Structure;
+  #definition?: Definition;
+  #leaves: Leaf[] = [];
+  #fitted = new Map<Door, Leaf>();
+  constructor(structure: Structure) { this.structure = structure; }
+  // The whole vehicle is either in Auto or in lockdown, where every door waits
+  // for a press.
+  auto = true;
+  // Counts the player's own Auto and Lockdown commands, which outrank the crew.
+  commands = 0;
+  // The doors this vehicle has. An edit can turn it into another type, which
+  // keeps the state of the doors they share.
+  get leaves(): readonly Leaf[] {
+    const { definition } = this.structure;
+    if (definition !== this.#definition) {
+      this.#fitted = new Map(definition.doors.map(d => [d, this.#fitted.get(d) ?? fit(d, this.auto)]));
+      this.#leaves = [...this.#fitted.values()];
+      this.#definition = definition;
+    }
+    return this.#leaves;
+  }
+  leaf(name: string) { return this.leaves.find(d => d.name === name); }
+  title(door: Pick<Door, "name">) { return this.structure.definition.titles?.[door.name] ?? door.name; }
+  get locked() { return !this.auto || this.leaves.some(d => d.secured); }
 
   setAuto(on: boolean) {
+    const { leaves } = this;
     this.auto = on;
     this.commands++;
-    for (const door of this.leaves) door.setMode(on ? "Auto" : "Manual");
+    for (const door of leaves) door.setMode(on ? "Auto" : "Manual");
   }
 
   lockdown() {
@@ -101,8 +100,8 @@ export class CabDoors {
   // Doors can stand side by side, so favor the one the player is facing.
   nearest(p: Position, facing?: Pick<Position,"x"|"z">) {
     let best = Infinity;
-    let nearest: typeof this.leaves[number] | undefined;
-    for (const door of this.physical) {
+    let nearest: Leaf | undefined;
+    for (const door of this.leaves) {
       const distance = Math.hypot(p.x - door.x, p.z - door.z);
       if (door.deck !== p.deck || distance >= doorReach) continue;
       const score = distance * (facing && faces(p, facing, door) ? 0.4 : 1);
@@ -114,11 +113,8 @@ export class CabDoors {
     return nearest;
   }
 
-  sense(p: Position, dx: number, dz: number, skitter = false) {
-    for (const door of this.physical) {
-      // Only Auto responds to a Skitter. The player safety hold must never
-      // reverse a manual close for an approaching creature.
-      if (skitter && door.mode !== "Auto") continue;
+  private *near(p: Position, dx: number, dz: number) {
+    for (const door of this.leaves) {
       const side = door.axis === "x";
       const distance = p[door.axis] - door[door.axis];
       const across = side ? p.z - door.z : p.x - door.x;
@@ -130,21 +126,47 @@ export class CabDoors {
         p.deck === door.deck &&
         Math.abs(across) < 0.72 &&
         ((approaching && door.mode === "Auto") || occupied)
-      ) {
-        door.hold = Math.max(door.hold, 0.32);
-      }
+      ) yield door;
     }
   }
 
-  step(p: Position, dx: number, dz: number, dt: number) {
-    for (const door of this.leaves) door.hold = Math.max(0, door.hold - dt);
-    this.sense(p, dx, dz);
+  // Call for each player every tick, then advance the doors once for all.
+  approach(p: Position, dx: number, dz: number) {
+    for (const door of this.near(p, dx, dz)) door.wanted = true;
+  }
+
+  // Animals, crew and creatures hold a door from the moment they reach it.
+  sense(p: Position, dx: number, dz: number, skitter = false) {
+    for (const door of this.near(p, dx, dz)) {
+      // Only Auto responds to a Skitter. The player safety hold must never
+      // reverse a manual close for an approaching creature.
+      if (skitter && door.mode !== "Auto") continue;
+      door.hold = Math.max(door.hold, senseHold);
+    }
+  }
+
+  advance(dt: number) {
     for (const door of this.leaves) {
+      door.hold = Math.max(0, door.hold - dt);
+      if (door.wanted) door.hold = Math.max(door.hold, senseHold);
+      door.wanted = false;
       door.open = Math.max(
         0,
         Math.min(1, door.open + dt * (door.hold || door.manualOpen ? 6 : -3)),
       );
     }
+  }
+
+  // After a jump in time or place, open only the doors someone stands in.
+  settle(people: Position[]) {
+    for (const door of this.leaves) {
+      door.hold = 0;
+      door.wanted = false;
+      door.open = people.some(p => p.deck === door.deck && Math.abs(p[door.axis] - door[door.axis]) < .2 &&
+        Math.hypot(p.x - door.x, p.z - door.z) < .74) ? 1 : 0;
+    }
+    for (const p of people) this.approach(p, 0, 0);
+    this.advance(1);
   }
 
   // Test the full movement or bite, including commands issued while a leaf
@@ -169,7 +191,7 @@ export class CabDoors {
   }
 
   blocks(x: number, z: number, radius: number, deck = 0) {
-    return this.physical.some((d) => {
+    return this.leaves.some((d) => {
       if (d.deck !== deck) return false;
       const side = d.axis === "x";
       const distance = side ? x - d.x : z - d.z;

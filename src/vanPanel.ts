@@ -1,4 +1,4 @@
-import { doorTitle, type CabDoors } from "./doors.ts";
+import type { CabDoors, Leaf } from "./doors.ts";
 import { positionText } from "./doorPlan.ts";
 import { survivorPower } from "./instruments.ts";
 import type { Journey } from "./power.ts";
@@ -21,8 +21,17 @@ export function vanPanel(root: HTMLElement, system: CabDoors, journey: Journey, 
     return button;
   }
 
-  const rows = system.cabLeaves.map(door => {
-    const name = doorTitle(door,true);
+  let shown: CabDoors["leaves"] | undefined;
+  let rows: (() => void)[] = [];
+  // The vehicle's own doors, listed again whenever it becomes another type.
+  function list() {
+    if (shown === system.leaves) return;
+    shown = system.leaves;
+    get("vanDoors").replaceChildren();
+    rows = shown.map(entry);
+  }
+  function entry(door: Leaf) {
+    const name = system.title(door);
     const row = document.createElement("div");
     row.className = "entry";
     row.setAttribute("role","group");
@@ -39,7 +48,7 @@ export function vanPanel(root: HTMLElement, system: CabDoors, journey: Journey, 
       state.classList.toggle("ajar",door.open>0);
       text(toggle,door.manualOpen ? "Close" : "Open");
     };
-  });
+  }
   const auto = control(get("vanModes"),"Auto doors",()=>system.setAuto(true));
   const lockdown = control(get("vanModes"),"Lockdown",()=>system.lockdown());
   control(get("vanPower"),"Solar",()=>solar.click()).id = "vanSolar";
@@ -55,6 +64,7 @@ export function vanPanel(root: HTMLElement, system: CabDoors, journey: Journey, 
     text(get("vanDrive"),journey.motorOnline ? Math.round(journey.extension*100)+"% deployed" : "Drive offline");
     pressed(auto,!system.locked);
     pressed(lockdown,system.locked);
+    list();
     for (const refresh of rows) refresh();
   }
   return {update};

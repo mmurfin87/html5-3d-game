@@ -5,7 +5,7 @@ const away = { deck: -2, x: 0, z: 0 };
 function run(p, seconds) {
   for (let i = 0; i < seconds * 30; i++) {
     p.step(1 / 30, away, 1);
-    p.doors.step(away, 0, 0, 1 / 30);
+    stepDoors(p.doors, away, 0, 0, 1 / 30);
   }
 }
 test("Miso can finish settling after leaving a territorial dispute", () => {
@@ -79,6 +79,7 @@ import { newFlock, stepFlock } from "../src/chickens.ts";
 import { Structure, homeship } from "../src/ship.ts";
 import { CabDoors } from "../src/doors.ts";
 import { pens } from "../src/pen.ts";
+import { stepDoors } from "./support/walk.mjs";
 
 const structure = new Structure(homeship());
 test("Timid hens choose distance from a disliked neighbor", () => {

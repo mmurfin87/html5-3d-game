@@ -4,7 +4,7 @@ import { formatTemp, roadSpeed } from "./units.ts";
 import { vanPanel } from "./vanPanel.ts";
 import { survivorPower } from "./instruments.ts";
 import { doorTargets } from "./doorTargets.ts";
-import { doorReach } from "./doors.ts";
+import { doorReach, type Leaf } from "./doors.ts";
 import { knobGesture } from "./knob.ts";
 import { tapSlop } from "./touch.ts";
 import { speedAngle, keyBank, type Rotary } from "./cabKeys.ts";
@@ -394,12 +394,12 @@ export function cabControls(
   const bank = keyBank(root,explain);
   const doorways = doorTargets(walker.doors,walls.leaves);
   let doorFocus: ReturnType<typeof doorways.target>;
-  function inReach(door: typeof walker.doors.leaves[number]) {
+  function inReach(door: Leaf) {
     const p = walker.doorPosition;
     return !seated && door.deck === p.deck && Math.hypot(door.x-p.x,door.z-p.z)<doorReach;
   }
   cockpit.survivor.status=()=>{
-    const doors=walker.doors.physical;
+    const doors=walker.doors.leaves;
     return {camper:isVan(walker.structure.plan),total:doors.length, locked:walker.doors.locked,
       open:doors.filter(d=>d.open>0).length};
   };

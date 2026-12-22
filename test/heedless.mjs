@@ -9,6 +9,7 @@ import { horde } from "../src/horde.ts";
 import { elevation } from "../src/model.ts";
 import { CabDoors } from "../src/doors.ts";
 import { Structure, homeship } from "../src/ship.ts";
+import { stepDoors } from "./support/walk.mjs";
 
 const structure = new Structure(homeship());
 const away = { x: 0, z: -13, deck: -2 };
@@ -54,7 +55,7 @@ function fixture({ keep = ["Theo"], pet = "Scout", raiders = 5, skitter = true }
         undefined, undefined, undefined, [...crew.prey, ...hunt.prey]);
       hunt.step(1 / 60, doors, h);
       crew.step(1 / 60, { hour: 14, jobs, defense: h });
-      doors.step(away, 0, 0, 1 / 60);
+      stepDoors(doors, away, 0, 0, 1 / 60);
       if (each?.()) return true;
     }
   }

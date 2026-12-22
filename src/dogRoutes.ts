@@ -6,7 +6,7 @@ import {
   interiorStairs,
   type Position,
 } from "./ship.ts";
-import { CabDoors } from "./doors.ts";
+import { CabDoors, type Leaf } from "./doors.ts";
 
 // Preserve the original deck-zero location keys in older save slots.
 export const key = (p: Position) =>
@@ -18,7 +18,7 @@ export const distance = (a: Position, b: Position) =>
 export function nearest(points: Position[], p: Position) {
   return points.reduce((a, b) => (distance(p, a) <= distance(p, b) ? a : b));
 }
-type Edge = { to: Position; door?: CabDoors["leaves"][number] };
+type Edge = { to: Position; door?: Leaf };
 // The plan is fixed for the life of the graph. A layout change builds another.
 export function floor(doors: CabDoors) {
   const { plan } = doors.structure;

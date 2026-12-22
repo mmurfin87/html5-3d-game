@@ -6,6 +6,8 @@ import {rear,articulate,pin,cargoHeight,cargoFloor} from "../src/trailer.ts";
 import {Journey} from "../src/power.ts";
 import {capture,decode} from "../src/saves.ts";
 import {Weather} from "../src/weather.ts";
+import { stepAlone } from "./support/walk.mjs";
+import { Vehicle } from "../src/vehicle.ts";
 
 const structure = new Structure(homeship());
 
@@ -22,9 +24,9 @@ test("a turning tractor swings the trailer and straight travel settles it",()=>{
 for(const side of [-1,1])test("parked sleeper cab to cargo, save, and return via side "+side,()=>{
   structure.install(semiLayout());
   try{
-    const walker=new Walker({deck:0,x:side<0?-3:0,z:-8}, structure);
+    const walker=new Walker({deck:0,x:side<0?-3:0,z:-8}, new Vehicle(structure));
     const p=walker.p;
-    const walk=(dx,dz,n)=>{for(let i=0;i<n;i++)walker.step(dx,dz,1/60,true)};
+    const walk=(dx,dz,n)=>{for(let i=0;i<n;i++)stepAlone(walker, dx,dz,1/60,true)};
     walk(side,0,80);
     assert.equal(p.deck,-2);
     const x=p.x;
@@ -57,9 +59,9 @@ test("rear boarding steps follow the parked trailer",()=>{
   try{
     const angle=.4,s=Math.sin(angle),c=Math.cos(angle);
     const z=rear+4-pin;
-    const walker=new Walker({deck:-2,x:z*s,z:pin+z*c}, structure);
+    const walker=new Walker({deck:-2,x:z*s,z:pin+z*c}, new Vehicle(structure));
     walker.trailerAngle=angle;
-    for(let i=0;i<180;i++) walker.step(-s,-c,1/60,true);
+    for(let i=0;i<180;i++) stepAlone(walker, -s,-c,1/60,true);
     assert.equal(cargoHeight(walker.p,angle),cargoFloor);
   } finally {structure.install({});}
 });

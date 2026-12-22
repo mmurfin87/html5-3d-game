@@ -23,6 +23,8 @@ import {allLevels} from "../src/layout.ts";
 import {Obstacles} from "../src/obstacles.ts";
 import {driveStep, routeSpeed} from "../src/route.ts";
 import {elevation} from "../src/model.ts";
+import { stepAlone, stepDoors } from "./support/walk.mjs";
+import { Vehicle } from "../src/vehicle.ts";
 
 const file = new URL("./fixtures/baseline.json", import.meta.url);
 const recording = !!process.env.RECORD;
@@ -34,7 +36,7 @@ const digest = (v) => createHash("sha1").update(JSON.stringify(v, round)).digest
 
 function vessel(plan) {
   const structure = new Structure(plan);
-  const walker = new Walker({x: 0, z: 0, deck: 0}, structure), journey = new Journey(structure);
+  const walker = new Walker({x: 0, z: 0, deck: 0}, new Vehicle(structure)), journey = new Journey(structure);
   return {walker, journey, structure, hull: envelope(structure.plan), pack: new Pack(walker.doors),
     change(next) { structure.install(next); this.hull = envelope(next); },
     pen: () => pens(structure.plan)[0], compact: () => isVan(structure.plan), semi: () => isSemi(structure.plan),
@@ -94,9 +96,9 @@ function run({plan = {}, start, legs, edit, zombies = [], storm, parked = false,
         defense: crowd, snow: weather.snow, sky: weather.local, gust: wind});
       let left = time % legs.reduce((n, l) => n + l[2], 0);
       const [dx, dz,, fast] = legs.find(l => (left -= l[2]) < 0) ?? legs[0];
-      if (struggle.active) walker.doors.step(p, 0, 0, dt);
+      if (struggle.active) stepDoors(walker.doors, p, 0, 0, dt);
       else {
-        const moved = walker.step(dx, dz, dt, v.compact() ? journey.canToggleSteps : journey.stairLift === 0 && !journey.speed,
+        const moved = stepAlone(walker, dx, dz, dt, v.compact() ? journey.canToggleSteps : journey.stairLift === 0 && !journey.speed,
           !!fast, {east: surface.east * gust, forward: surface.forward * gust}, weather.snow);
         if ((moved.x || moved.z) && p.deck > -2) leaveTracks(weather.snow, walker.snowPosition, moved.x, moved.z);
       }

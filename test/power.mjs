@@ -242,7 +242,7 @@ for (const mode of ["auto", 1, -1]) {
 import { Walker, Structure, homeship } from "../src/ship.ts";
 test("vehicle commands require the corresponding cab station in walk view", () => {
   const j = readyTruck();
-  const w = new Walker({ x: 0, z: 0, deck: 1 }, structure);
+  const w = new Walker({ x: 0, z: 0, deck: 1 }, new Vehicle(structure));
   j.operate(w, false);
   assert.equal(j.requested, true);
   assert.equal(j.autopilot, false);
@@ -267,6 +267,7 @@ test("vehicle commands require the corresponding cab station in walk view", () =
 
 import {newSnow, surfaces, solarCover, panelCover} from "../src/snow.ts";
 import {eaveStep, sweepPanels} from "../src/eaveSnow.ts";
+import { Vehicle } from "../src/vehicle.ts";
 
 const structure = new Structure(homeship());
 

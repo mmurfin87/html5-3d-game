@@ -19,7 +19,8 @@ import { breath, windowIce } from "./cold.ts";
 import { switchboard } from "./switchboard.ts";
 import {Obstacles} from "./obstacles.ts";
 import {highwayTileLength} from "./exterior.ts";
-import { doorTitle, faces } from "./doors.ts";
+import { faces } from "./doors.ts";
+import { Vehicle } from "./vehicle.ts";
 import {requestDestination,restoreDestination,laneCenter,driveStep,routeSpeed,clearRoute,roadFrame,roadMotion,alignedRoad,pavementLift} from "./route.ts";
 import { Struggle, captor } from "./struggle.ts";
 import { grabView } from "./grabView.ts";
@@ -123,6 +124,7 @@ const tracks=new GroundTracks(footprints);
 const deposits=snowCover(scene,tracks,cars,land);
 // The layout of the vehicle on screen, shared by everything aboard it.
 const structure = new Structure(homeship());
+const craft = new Vehicle(structure);
 const journey = new Journey(structure);
 const departure=atlas?.starts.northbound;
 if(departure){
@@ -365,7 +367,7 @@ function toggleOverview(mouse: boolean) {
 el("view").onclick = (e) => toggleOverview(e.pointerType === "mouse");
 el("time").onclick = () => (fast = !fast);
 const player = { x: -5, z: -8, deck: 0 };
-const walker = new Walker(player, structure);
+const walker = new Walker(player, craft);
 const keys = new Set<string>();
 const chickens=coop(vehicle,structure,title=>cctv.activity(title));
 const dogs = companions(vehicle, walker, chickens.save, (title,i,j)=>cctv.activity(title,i,j));
@@ -689,7 +691,7 @@ const status = document.querySelector("#deck")!,
   speed = document.querySelector("#speed")!;
 const localLock = el("localLock");
 function nearbyDoor() {
-  if (!overview && !guns.active && !cabUI.seated && !walker.route) return walker.doors.nearest(walker.doorPosition,cabUI.facing);
+  if (!overview && !guns.active && !cabUI.seated && !walker.route) return craft.doors.nearest(walker.doorPosition,cabUI.facing);
 }
 // The door in front of the player, when it needs a hand to open or close it.
 function facedDoor() {
@@ -822,7 +824,7 @@ function updatePrompts(door: ReturnType<typeof nearbyDoor>) {
     if (!button.hidden) ready.push({label:withoutKey(button.textContent!).replace(/ · E$/,""),run:()=>button.click()});
   // A closed door in the way comes first. One off to the side is still offered.
   if (door?.mode === "Manual") {
-    const prompt = {label:(door.manualOpen ? "Close " : "Open ")+doorTitle(door,isVan(structure.plan))+" door",run:()=>door.press()};
+    const prompt = {label:(door.manualOpen ? "Close " : "Open ")+craft.doors.title(door)+" door",run:()=>door.press()};
     ready.splice(ready[0]?.dig || door !== facedDoor() ? 1 : 0,0,prompt);
   }
   let second = ready[1];
@@ -865,7 +867,7 @@ function step(dt: number) {
     if(isSemi(structure.plan) && player.deck===-2) journey.command("stop");
     const beforeStep = journey.distance;
     const conditioning=journey.step(dt,routeSpeed(journey,beatty),surface.temperature);
-    advanceRooms(journey.rooms, journey.frost, hull, walker.doors, dt, surface.temperature,
+    advanceRooms(journey.rooms, journey.frost, hull, craft.doors, dt, surface.temperature,
       weather.local.irradiance, Math.hypot(surface.east,surface.forward)*gust, journey.driveKW, conditioning);
     obstacles.configure(isVan(structure.plan),4.47+elevation(levelCount(structure.plan)),beatty,isSemi(structure.plan));
     cabTravel+=travelScale*driveStep(journey,beforeStep,beatty,obstacles);
@@ -943,7 +945,7 @@ function step(dt: number) {
     return obstacles.stops(roadPoint.x,roadPoint.z-(beatty ? 0 : journey.distance),.25/travelScale,pavement);
   };
   zombies.setFigureScale(walkingLook() ? eyeScale : 1);
-  zombies.step(dt, cabTravel, journey.stairLift === 0 && journey.speed === 0,tracks,weather.snow,stats, player.deck === -2 ? quarry : undefined, journey.speed, aboard ? quarry : undefined, walker.doors, {
+  zombies.step(dt, cabTravel, journey.stairLift === 0 && journey.speed === 0,tracks,weather.snow,stats, player.deck === -2 ? quarry : undefined, journey.speed, aboard ? quarry : undefined, craft.doors, {
     ...vortex, cars, gust: wind,
     impact(x) {
       const pan = T.MathUtils.clamp(x/6,-1,1);
@@ -953,7 +955,7 @@ function step(dt: number) {
   },motion,
     overview || walkingLook() || guns.active || walker.side ? Infinity : Math.floor(walker.height),
     crew.prey, obstructed);
-  struggle.step(dt,zombies.voices,catchable,player,walker.doors);
+  struggle.step(dt,zombies.voices,catchable,player,craft.doors);
   // Whatever has caught a gunner drags them off the gun.
   if (struggle.active && guns.active) guns.leave();
   pummelled = Math.max(0,pummelled-dt*2);
@@ -969,7 +971,7 @@ function step(dt: number) {
     // Knocked back a step by the blow, unless there is a gun to hold on to.
     if (guns.active) continue;
     const push = .5/Math.max(.1,range);
-    move(player,(player.x-attacker.x)*push,(player.z-attacker.z)*push,structure.plan,walker.doors);
+    move(player,(player.x-attacker.x)*push,(player.z-attacker.z)*push,structure.plan,craft.doors);
   }
   bruise.style.opacity = String(.8*pummelled**2);
   if(struggle.active)standUp();
@@ -986,7 +988,8 @@ function step(dt: number) {
   crew.step(dt,zombies,weather.snow,weather.local,Math.hypot(surface.east,surface.forward)*gust,walkingLook(),skyBirds.eagles.members);
   arsenal.step(dt, cabTravel);
   if (guns.active || struggle.active) {
-    walker.doors.step(player, 0, 0, dt);
+    craft.doors.approach(player, 0, 0);
+    craft.doors.advance(dt);
     return;
   }
   if (walkingLook() && !cabUI.seated) {
@@ -1015,7 +1018,7 @@ function step(dt: number) {
     const from = walker.doorPosition, to = isVan(structure.plan) ? vanLocal(digging) : digging;
     const dx = to.x-from.x, dz = to.z-from.z;
     // Hold an automatic door open while working through it.
-    walker.doors.sense(from, dx, dz);
+    craft.doors.approach(from, dx, dz);
     if (Math.hypot(dx,dz) > .01) actor.rotation.y = Math.atan2(-dx, -dz);
     if ((scrape -= dt) <= 0) {
       scrape = .7;
@@ -1023,6 +1026,8 @@ function step(dt: number) {
       mixer?.hit(620,.09,.12,true,.38);
     }
   } else scrape = 0;
+  walker.approach(horizontal, vertical);
+  craft.doors.advance(dt);
   const { x, z, climbing } = walker.step(
     horizontal, vertical,
     dt,
@@ -1033,9 +1038,9 @@ function step(dt: number) {
   );
   const walking = x !== 0 || z !== 0;
   movedThisFrame ||= walking || climbing;
-  if (walker.doors.leaves.some(d=>d.open>0)) {
+  if (craft.doors.leaves.some(d=>d.open>0)) {
     const start=performance.now();
-    spillDoors(weather.snow,walker.doors);
+    spillDoors(weather.snow,craft.doors);
     stats.snowPhysicsMs+=performance.now()-start;
   }
   if (walking) {
@@ -1303,7 +1308,7 @@ function render() {
     camera.position.distanceTo(actor.position) + (walker.route ? 2 : 0);
   if(!cctv.panel.open) sky(journey.hour, camera, weather, T.MathUtils.lerp(focusDistance, 1.25, blendSeat), roadRotation);
   setText(el("forecast"),weatherAlert() || (!touchLayout() && (weather.strength || weather.local.sight.metres<100 ) ? weatherReport() : ""));
-  cockpit.walls.update(walker.doors,details.visible);
+  cockpit.walls.update(craft.doors,details.visible);
   van.roof.visible = details.visible;
   van.walls.scale.y = details.visible ? 1 : .18;
   if (compact) details.visible = false;
@@ -1368,14 +1373,14 @@ function render() {
     chickens.render(levels);
     dogs.visibility(levels);
     crew.visibility(levels,camera);
-    cockpit.walls.update(walker.doors,true);
+    cockpit.walls.update(craft.doors,true);
     captureFeeds();
     levels.forEach((level,i)=>level.visible=visible[i]);
     upper.forEach((obj,i)=>obj.visible=state[i]);
     chickens.render(levels);
     dogs.visibility(levels);
     crew.visibility(levels,camera);
-    cockpit.walls.update(walker.doors,details.visible);
+    cockpit.walls.update(craft.doors,details.visible);
     sky(journey.hour,camera,weather,T.MathUtils.lerp(focusDistance,1.25,blendSeat),roadRotation);
   }
   if(cctv.panel.open)cctv.present(renderer,camera.aspect);
@@ -1392,7 +1397,7 @@ function render() {
   mixer?.radio(radio.reception,radio.sound,{
     x:actor.position.x, y:cabUI.seated ? 1.24 : y+1.35, z:actor.position.z,
     rightX:camera.matrixWorld.elements[0], rightZ:camera.matrixWorld.elements[2],
-  },cockpit.speaker,inCab,walker.doors.leaves);
+  },cockpit.speaker,inCab,craft.doors.leaves);
   chickens.listen(listener);
   crew.listen(listener);
   mixer?.update(journey, weather, walker, !shelter.indoors.value, inCab, listener, zombies.voices);
@@ -1447,7 +1452,7 @@ function render() {
   const nearby = cabUI.focusedDoor ?? nearbyDoor();
   localLock.hidden = nearby?.mode !== "Manual";
   if (nearby) {
-    setText(localLock,doorTitle(nearby,isVan(structure.plan))+" door · "+(nearby === facedDoor() ? "E " : "O ")+
+    setText(localLock,craft.doors.title(nearby)+" door · "+(nearby === facedDoor() ? "E " : "O ")+
       (nearby.manualOpen ? "Close" : "Open"));
   }
   if (touchLayout()) updatePrompts(nearby);
@@ -1596,9 +1601,10 @@ const management=menu(new LocalStore(),walker,
     walker.stamina=save.stamina;
     walker.exhausted=save.exhausted;
     walker.recoveryDelay=save.recoveryDelay;
-    walker.doors.setAuto(save.autoDoors);
-    for (const door of walker.doors.leaves) door.manualOpen = save.openDoors.includes(door.name);
+    craft.doors.setAuto(save.autoDoors);
+    for (const door of craft.doors.leaves) door.manualOpen = save.openDoors.includes(door.name);
     walker.resetInput();
+    craft.doors.settle([walker.doorPosition]);
     side=sideTarget=walker.side;
     firstPerson = false;
     overview=save.settings.overview;

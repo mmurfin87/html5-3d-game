@@ -10,6 +10,7 @@ import {Struggle, requiredPresses} from "../src/struggle.ts";
 import {roadHeight} from "../src/exterior.ts";
 import {elevation} from "../src/model.ts";
 import {Structure, homeship} from "../src/ship.ts";
+import { stepDoors } from "./support/walk.mjs";
 
 const structure = new Structure(homeship());
 
@@ -29,7 +30,7 @@ function fixture(pose, player, road = false) {
   // Someone keeps hold of the other end of every door.
   function run(seconds, each) {
     for (let i = 0; i < seconds * 60; i++) {
-      doors.step({deck: -2, x: 0, z: -13}, 0, 0, 1 / 60);
+      stepDoors(doors, {deck: -2, x: 0, z: -13}, 0, 0, 1 / 60);
       h.step(1 / 60, 0, false, undefined, undefined, undefined, road ? player : undefined, 0, road ? undefined : player, doors);
       grip.step(1 / 60, h.voices, !player.guarded);
       if (each?.(i) || grip.active) return true;
@@ -128,7 +129,7 @@ for (const from of [1.5, 3.5]) test("on the hull it takes the nearest open door,
   const f = fixture(hull(4.72, from), {deck: 0, x: 0, z: 1, guarded: true});
   f.doors.setAuto(false);
   for (const name of ["Starboard mid", "Starboard aft"]) f.door(name).press();
-  f.doors.step({deck: -2, x: 0, z: -13}, 0, 0, 1);
+  stepDoors(f.doors, {deck: -2, x: 0, z: -13}, 0, 0, 1);
   let far = 0;
   assert.ok(f.run(8, () => {
     if (f.a.climbing) far = Math.max(far, Math.abs(f.a.z - from));
