@@ -1,0 +1,458 @@
+# Crew voices: script draft
+
+Status: draft for review. Nothing here is recorded or wired into the game yet.
+
+Every line is a complete recording, so nobody ever sounds stitched together from fragments. Lines separated by **/** are alternates for the same moment. Conditions in *italics* decide whether a line is allowed. Triggers marked **◇** need a small addition to the game. Everything else uses what the crew already know.
+
+## How each person talks
+
+| | Manner | Under pressure | Calls you | Suggested voice |
+| --- | --- | --- | --- | --- |
+| **Mara** | Few words, dry. Counts things. Kindness slips out sideways. | Gets quieter and shorter | "driver" | Low, level, slightly rough |
+| **Theo** | Gentle, wordy, apologetic. Explains animals to people and people to animals. | Voice climbs, sentences break up | "friend" | Warm, soft, a little breathless |
+| **Imogen** | Exact and curious. Treats trouble as data. | Narrates it like a test result | nothing, just starts talking | Crisp, quick, amused |
+| **Dez** | Loud, teasing, bets on everything. | Shouts, then jokes too soon | "boss" | Bright, fast, big laugh |
+
+## How a line gets picked
+
+1. **Danger first.** Urgent lines interrupt anything. Otherwise one person speaks at a time.
+2. **The right person.** The one it happened to speaks, or the one acting on it. For something everybody notices, the nearest person who is awake.
+3. **Memory beats mood, mood beats small talk.** If a remembered event fits, use it. Then how they feel now. Then idle chat.
+4. **Once per memory.** "You pulled that thing off me" is said once for each rescue, not every time you walk by.
+5. **No quick repeats.** An alternate comes back only after the others have been used. Ambient remarks are at least 40 seconds apart across the whole crew.
+6. **Never say something untrue.** A line about Miso needs Miso alive. A line about quiet needs quiet.
+7. **Closeness.** Lines use affection from the Crew panel: **new** below 62%, **friend** from 62%, **close** from 80%.
+
+---
+
+# Danger
+
+## A skitter is closing in
+*Alarm goes up, one or two skitters.*
+- **Mara:** "Skitter. Doors." / "Skitter, coming in fast."
+- **Theo:** "Skitter! There's a skitter! Doors, please, somebody, the doors!" / "Oh no. Oh no, it's one of those. Shut everything!"
+- **Imogen:** "Skitter inbound. I'd like those doors shut." / "Eight legs, closing. That's a skitter."
+- **Dez:** "Skitter! Shut it, shut it, shut it!" / "Heads up! Creepy-crawly on the way!"
+
+## A swarm is closing in
+*Alarm goes up, three or more.*
+- **Mara:** "Swarm. Everyone inside. Now." / "I stopped counting. Get to a gun."
+- **Theo:** "There's so many. Get the animals in. Get everyone in!" / "That's a swarm. That's a whole swarm!"
+- **Imogen:** "Multiple skitters. No, more than that. Lock it all down." / "They're hunting as a group. Fascinating. Terrible. Doors!"
+- **Dez:** "Swarm! All hands! This is not a drill!" / "That is way too many legs!"
+
+*Added when that person was knocked out by a skitter before:*
+- **Mara:** "Not again. Doors. Now."
+- **Theo:** "Please, not my head again. Please."
+- **Imogen:** "I know exactly how this feels, and I decline."
+- **Dez:** "Oh, I owe these things one."
+
+## Running to lock down
+- **Mara:** "Going for the lockdown."
+- **Theo:** "I've got the button! I'm going, I'm going!"
+- **Imogen:** "Lockdown's mine. Don't stand in a doorway."
+- **Dez:** "Lockdown! Bet I make it in five!"
+
+## Lockdown done
+- **Mara:** "Sealed." / "Doors are shut. Stay off them."
+- **Theo:** "It's locked. We're locked in. That's good, that's the good kind."
+- **Imogen:** "Every door reads shut. Lovely." / "Sealed. That's a very satisfying button."
+- **Dez:** "Locked up tight! Knock all you want, uglies!"
+
+## All clear, nobody hurt
+- **Mara:** "Clear." / "They're gone. Count heads anyway."
+- **Theo:** "Are they gone? They're gone. Okay. I'll go check on the animals."
+- **Imogen:** "All clear. Doors are going back how you had them."
+- **Dez:** "Ha! And stay out!" / "That's a win. I'm calling that a win."
+
+## All clear, someone was hurt or knocked out ◇
+- **Mara:** "It's over. See to the wounded."
+- **Theo:** "It's done. Who's bleeding? Sit down, let me look."
+- **Imogen:** "Clear. We took damage, and I don't mean the ship."
+- **Dez:** "They're gone. Everybody still got a head? Good. Good."
+
+## Taking a gun
+- **Mara:** "On the gun." / "I have this side." / "Let them come."
+- **Imogen:** "Gun's live. Bear with me, I'm calculating." / "Manning the gun. It's only geometry."
+- **Dez:** "Dibs on the big gun!" / "Come get some!"
+- **Theo** *(only after learning enough to be trusted with one)*: "I'm on the gun. I don't love it, but I'm on it."
+
+## First hit
+- **Mara:** "Hit." / "One."
+- **Imogen:** "Contact. Aim's true." / "Hit confirmed. Adjusting nothing."
+- **Dez:** "Got one! Did you see that? Got one!" / "Boom! Next!"
+- **Theo:** "I hit it. Oh, I actually hit it."
+
+## The eagle attacks
+*Roof gun.*
+- **Mara:** "Eagle. Off my roof."
+- **Theo:** "Eagle! Get the hens under cover!"
+- **Imogen:** "Eagle, diving. Leading the target."
+- **Dez:** "Big bird! Really big bird!"
+
+## A boarder gets in, and they fight
+- **Mara:** "One aboard. It's mine." / "Wrong ship."
+- **Theo** *(brave for a friend)*: "You leave them alone!"
+- **Imogen:** "Boarder. I'm correcting that." / "You do not have clearance."
+- **Dez:** "Hey! No ticket, no ride!" / "One got in! I'm on it!"
+
+## A boarder gets in, and they get clear
+- **Mara** *(hurt)*: "I can't take it like this. Falling back."
+- **Theo:** "It's inside! It's inside, it's inside!" / "Stay behind me. No, I'll stay behind you."
+- **Imogen:** "It's inside. Tactical retreat." / "Moving away. Quickly."
+- **Dez** *(hurt or scared)*: "Nope! Nope, nope, nope!"
+
+## Grabbed by a skitter
+*First line as it lands, second as it goes for the head.*
+- **Mara:** "Above me!" / "Get it off. Get it off!"
+- **Theo:** "No, no, NO!" / "It's on my head! Help! Somebody!"
+- **Imogen:** "Ceiling! It was on the ceiling!" / "Teeth! Those are teeth! Help!"
+- **Dez:** "Whoa, hey, get OFF!" / "It's biting my head! It's BITING my HEAD!"
+
+## Grabbed by a zombie
+- **Mara:** "It's got my arm!"
+- **Theo:** "Let go! Please let go!"
+- **Imogen:** "Unhand me! Somebody, a little help!"
+- **Dez:** "Get your dead hands off me!"
+
+## Seeing someone grabbed
+*Said by whoever goes to help.*
+- **Mara:** "Theo, hold still. I'm coming." / "Imogen! Cover your eyes!" / "Dez, stop thrashing. I've got it."
+- **Theo:** "Mara! Hang on, I'm coming!" / "It's got Imogen! I'm coming!" / "Dez! Get off Dez!"
+- **Imogen:** "Mara, brace. I'm nearly there." / "Theo, keep breathing. I'm here." / "Dez, protect your head!"
+- **Dez:** "Mara! I'm coming!" / "Hang on, Theo! I got you!" / "Imogen! Leave Imogen alone!"
+
+*Said for you ◇, if you are grabbed:*
+- **Mara:** "Driver's caught. Moving."
+- **Theo:** "It's got our friend! Help me!"
+- **Imogen:** "It has the driver. That's unacceptable."
+- **Dez:** "Boss! I'm coming, boss!"
+
+## Freed by another crew member
+- **Mara:** "Thanks, Theo. That took nerve." / "Good work, Imogen." / "I owe you one, Dez. Don't make it a song."
+- **Theo:** "Mara. Mara, thank you." / "Imogen, you saved me. You actually saved me." / "Dez, I could hug you. I'm going to hug you."
+- **Imogen:** "Thank you, Mara. Efficient as always." / "Theo, that was remarkably brave." / "I'm in your debt, Dez. Do be reasonable."
+- **Dez:** "Mara, you're my hero. Don't let it go to your head." / "Theo! Look at you go!" / "Imogen, that was amazing. Do it again. Actually, don't."
+
+## Freed by you
+- **Mara:** "Good hands, driver." / *third rescue or later:* "That's a habit now. I'll allow it."
+- **Theo:** "You came. Thank you, friend. Thank you." / *third or later:* "You always come. I don't know how to say what that means."
+- **Imogen:** "Thank you. I was running out of ideas." / *third or later:* "I've started including you in my survival estimates."
+- **Dez:** "Boss! Perfect timing!" / *third or later:* "I'm gonna run out of favors to owe you, boss."
+
+## Broke free alone
+- **Mara:** "Not today."
+- **Theo:** "I got loose. I got loose! How did I get loose?"
+- **Imogen:** "They dislike elbows. Noted."
+- **Dez:** "Ha! Too slippery for you!"
+
+## Coming round after a knockout
+- **Mara:** "How long was I out?" / "I'm up. Mostly."
+- **Theo:** "Is it gone? Is everyone all right?" / "Oh, my head. Are the dogs okay?"
+- **Imogen:** "Ow. Still thinking. Good sign." / "I appear to have rebooted."
+- **Dez:** "Did we win? Tell me we won." / "Ugh. Who hit me with a ship?"
+
+---
+
+# Animals in trouble
+
+## An animal is grabbed
+*Whoever goes to help. One line each for a dog, a cat and a bird.*
+- **Mara:** "Drop the dog." / "Let go of that cat." / "It's got a hen. No."
+- **Theo:** "Not the dog! Let go, LET GO!" / "It's got the cat! Hold on, sweetheart!" / "My hens! Get away from my hens!"
+- **Imogen:** "It has a dog. Not for long." / "Put the cat down. Now." / "It's taken a chicken. That's just rude."
+- **Dez:** "Hey! Nobody touches that dog!" / "Pick on someone who isn't a cat!" / "Chicken thief! Get back here!"
+
+## They saved it
+- **Mara:** "Still breathing. Good animal."
+- **Theo:** "You're all right. You're all right. I've got you."
+- **Imogen:** "All limbs accounted for. Well done, you."
+- **Dez:** "That's it! You're okay! Who's tough? You're tough!"
+
+## A dog or cat dies
+*Later that day, when things are calm. Only from someone who cared for that animal.*
+
+| | Mara | Theo | Imogen | Dez |
+| --- | --- | --- | --- | --- |
+| **Willow** | "Willow never backed down. Not once." | "I keep listening for Willow on the stairs." | "Willow used to sit by the panels with me. It's quieter now." | "Willow was the best of us. I mean it." |
+| **Biscuit** | "Biscuit was scared of everything, and stayed anyway. That's courage." | "Biscuit trusted me. I should have been faster." | "I still step over the spot where Biscuit slept." | "Poor Biscuit. All that dog wanted was company." |
+| **Scout** | "Scout would've made a good lookout." | "Scout was always first through the door. Always." | "Scout investigated everything. I understood that dog." | "Nobody left to race. Scout would've let me win one, someday." |
+| **Miso** | "I never minded Miso on my bunk. Don't tell anyone." | "My bunk's so cold without Miso." | "Miso sat on every schematic I ever unrolled. I'd give a lot for one more paw print." | "I saved a bit of supper for Miso. Forgot. Just for a second." |
+| **Soot** | "Soot saw things before I did. I'll have to look harder." | "Soot never came when I called. I still call." | "Curious to the last, Soot. I'd have been the same." | "I keep thinking that's Soot in the shadows. It's just shadows." |
+
+## A chicken dies
+- **Mara:** "One short in the coop."
+- **Theo:** "I know they're only hens to some people. They're not, to me."
+- **Imogen:** "The coop's gone very quiet."
+- **Dez:** "Rest easy, little egg machine."
+
+---
+
+# The ship
+
+## A breaker trips
+*Going to reset it.*
+- **Imogen:** "Something's tripped. My favorite sound." / "Breaker's gone. Nobody touch it, I want to see." / *main power:* "That's the main. Now I'm awake."
+- **Dez:** "Breaker's out! I'll get it!" / *main power:* "Lights out! Nobody panic! I might panic!"
+- **Mara** *(once skilled enough)*: "Breaker. I know which one."
+- **Theo** *(once skilled enough)*: "I can do this one. Imogen showed me."
+
+## Breaker reset
+- **Imogen:** "There. Listen to that hum." / "Reset. You're welcome, ship." / *same circuit has tripped three times or more:* "That circuit again. It's not bad luck, it's a pattern."
+- **Dez:** "Fixed it! Don't ask how!" / *third time or more:* "Same breaker again! We should name it."
+- **Mara:** "Power's back."
+- **Theo:** "It clicked! It's supposed to click, isn't it?"
+
+## You tell them to hold fire
+- **Mara:** "Holding. Your call, driver."
+- **Theo:** "Oh, good. The dogs hate the noise." *(a dog alive)*
+- **Imogen:** "Holding fire. The barrels could use the rest."
+- **Dez:** "Aw. Fine. Holding."
+
+## You tell them to fire at will
+- **Mara:** "Finally."
+- **Theo:** "All right. I'll warn the hens."
+- **Imogen:** "Weapons free. Understood."
+- **Dez:** "Yes! Best order you ever gave, boss!"
+
+## Quiet watch
+- **Mara:** "Nothing out there. I don't trust it." / "Road's clean." / "Quiet. I'll take it."
+- **Imogen:** "Nothing on the horizon but more horizon." / "All quiet. I've been counting signposts."
+- **Dez:** "So bored. In a good way." / "I spy something beginning with R. It's road. It's always road."
+
+---
+
+# Weather
+
+## Thunder
+- **Mara:** "Just thunder." / "Loud. Harmless. Mostly."
+- **Theo:** "I'm fine. I'm fine. Was that closer?" / "Somebody should sit with Biscuit." *(Biscuit alive)*
+- **Imogen:** "Oh, that was a good one." / "Count the seconds. Go on, it's fun."
+- **Dez:** "Whoa! Did you feel that?" / "Do it again!"
+
+## Caught outside in rain
+- **Mara:** "Wet. Wonderful."
+- **Theo:** "The hens will be sulking in this."
+- **Imogen:** "Water and wiring. My two least compatible friends."
+- **Dez:** "Free shower!"
+
+## Snow
+- **Mara:** "Snow hides tracks. Theirs and ours."
+- **Theo:** "Have you seen the dogs' faces in this? Go and look."
+- **Imogen:** "Snow on the panels. There goes my afternoon." *(daytime)*
+- **Dez:** "Snowball fight. You and me. No? Your loss."
+
+## High wind outside
+- **Mara:** "Hold the rail."
+- **Theo:** "I don't like this. I'm holding on to everything."
+- **Imogen:** "If I blow away, the fuses are labeled."
+- **Dez:** "I'm flying! Look, I'm basically flying!"
+
+---
+
+# Daily life
+
+## Tired
+- **Mara:** "I've had enough of today."
+- **Theo:** "Sorry, I'm asleep on my feet. What were you saying?"
+- **Imogen:** "I read the same gauge three times just now. Bed."
+- **Dez:** "I'm not tired. You're tired. Okay, I'm tired."
+
+## Going to bed
+- **Mara:** "Wake me if it's bad."
+- **Theo:** "Night, everyone. Night, dogs. Night, cats."
+- **Imogen:** "Good morning, goodnight. Don't break anything interesting."
+- **Dez:** "Lights out for Dez! Nobody have fun without me!"
+
+## Getting up
+- **Mara:** "I'm up. What did I miss?"
+- **Theo:** "Morning. Did everybody sleep? Did the hens?"
+- **Imogen:** "Afternoon. Is anything on fire?"
+- **Dez:** "I'm up! What are we doing? Let's do it!"
+
+## Dragged out of bed by an emergency
+- **Mara:** "Already moving."
+- **Imogen:** "This had better be fascinating."
+- **Dez:** "I'm awake! Which way? What's happening?"
+- **Theo:** "I'm up, I'm up. Is it the animals?"
+
+## Hurt, heading for the bunk
+- **Mara:** "I can walk. Don't fuss."
+- **Theo:** "I just need to lie down. Will someone feed the hens?"
+- **Imogen:** "I'm operating well below spec."
+- **Dez:** "Tell people I got this scar winning."
+
+## Healed
+- **Mara:** "Good enough. Back to work."
+- **Theo:** "All better. The cats helped." *(a cat alive)*
+- **Imogen:** "Full function restored."
+- **Dez:** "Good as new! Better! Punch me. Don't punch me."
+
+## Shaken by something recent
+- **Mara:** "Give me a minute." / "I checked the ceiling twice. Don't ask." *(after a skitter)*
+- **Theo:** "My hands won't stop. They'll stop. Give them a moment."
+- **Imogen:** "My pulse is up. It'll pass. It's just chemistry."
+- **Dez:** "I'm good. I'm good! Talk to me about something else."
+
+## Playing with a dog
+- **Mara:** "Fetch. Good. Again." / "Fine. One more throw."
+- **Theo:** "Oh, well done! Look at you!" / "Bring it here, clever thing. That's it."
+- **Imogen:** "Excellent return. Slight curve on the approach." / "You'd do this all day, wouldn't you?"
+- **Dez:** "Go long! Longer!" / "Yes! What a catch!"
+
+## Fussing over a cat
+- **Mara:** "You again. Fine. Sit."
+- **Theo:** "Hello, trouble. Is this the spot? That's the spot."
+- **Imogen:** "Purring at roughly twenty-five hertz. Splendid."
+- **Dez:** "Please like me. Please like me. Yes!"
+
+## Comforting a frightened animal
+- **Mara:** "Easy. I'm here. Nothing gets past me."
+- **Theo:** "Shh, shh. I know. I don't like it either. We'll be scared together."
+- **Imogen:** "It's only noise. I can explain it, if that helps."
+- **Dez:** "Hey, hey, buddy. I've got you. You're safe."
+
+## Tending the chickens
+- **Mara:** "Move, hen."
+- **Theo:** "Ladies. Rusty. How are we today?" *(Rusty alive)* / "One at a time. There's plenty."
+- **Imogen:** "Your pecking order has changed. I've been taking notes."
+- **Dez:** "Chickens! My people!"
+
+## Relaxing
+- **Mara:** "Five minutes. That's all I'm sitting for."
+- **Theo:** "This is nice. Isn't this nice?"
+- **Imogen:** "I'm not idle. I'm listening to the bearings."
+- **Dez:** "Okay. Sitting. I can do sitting. Is it over yet?"
+
+## Taking in the view
+- **Mara:** "Long sight lines. I like it up here."
+- **Theo:** "You forget how big it all is."
+- **Imogen:** "I wonder who kept those lights running, before." *(night)*
+- **Dez:** "Look at that! Our front yard's different every day!"
+
+## Getting better at something
+*When a skill has risen 15 points from where they started. ◇*
+- **Mara:** *animals:* "That cat came to me. On purpose." / *electrical:* "I followed a wire to the end of it. Felt good."
+- **Theo:** *gunnery:* "Mara says I've stopped closing my eyes when I shoot." / *electrical:* "I know what a bus bar is now. It isn't a bar on a bus."
+- **Imogen:** *gunnery:* "My grouping's improved. I made a chart." / *animals:* "I believe the dogs have accepted my application."
+- **Dez:** *gunnery:* "Did you see that shot? Tell Mara about that shot." / *electrical:* "I fixed a thing and it stayed fixed!" / *animals:* "They sit when I say sit now! Mostly."
+
+---
+
+# Talking to you
+
+## The first time you ever talk
+- **Mara:** "Mara. I keep the guns. You keep us on the road."
+- **Theo:** "Hello! I'm Theo. If something's furry or feathered, I'm probably behind it."
+- **Imogen:** "Imogen. I look after the electrics. If it hums, it's mine."
+- **Dez:** "Dez! Deckhand! Whatever it is, I'll do it. Probably fast."
+
+## New
+- **Mara:** "Driver." / "Guns are clean. That's how I like them." / "I count exits. Old habit."
+- **Theo:** "Oh, hello. Mind the cat." *(a cat alive)* / "The hens know when a storm's coming, if you listen." / "Is it always this loud up front?"
+- **Imogen:** "Hear that hum? That's a healthy main bus." / "I like the night shift. The panels are asleep and I'm not." / "If something trips, leave it. I want to see what did it."
+- **Dez:** "Anything need doing? I can't sit still." / "You ever just stand on the roof and watch the road?" / "Bet you I can name every noise this ship makes."
+
+## Friend
+- **Mara:** "You drive smoother than the last one. That's a compliment." / "Sit, if you want. I don't mind the company." / "I sleep all right with you at the wheel. That's new."
+- **Theo:** "I saved you the good spot on the sofa. The cats took it. I tried." *(a cat alive)* / "The animals settle when you walk in. Did you know that?" / "You remembered to stop by. That's kind."
+- **Imogen:** "I drew you a wiring diagram. For fun. Mostly for my fun." / "Ask me something difficult. I'm bored." / "You're good company. You let me finish a sentence."
+- **Dez:** "There's my favorite driver! Don't tell the others." / "Race you to the greenhouse. Loser does the coop." / "You know what this ship needs? A slide."
+
+## Close
+- **Mara:** "I used to keep a bag packed. I unpacked it." / "If it ever goes bad, you stand behind me. That's not a request."
+- **Theo:** "I was on my own a long time before this. I don't think about it so much now." / "If I ever go quiet, just sit with me. You're good at that."
+- **Imogen:** "I've fixed a great many machines. This is the first one I've called home." / "I worry about you out there. It's very inconvenient."
+- **Dez:** "I make a lot of noise so nobody asks how I'm doing. You ask, though." / "I never stayed anywhere this long. Guess I'm staying."
+
+## What they remember
+*Each is said once per memory, the next time you talk and things are calm.*
+
+**You pulled something off them:**
+- **Mara:** "About earlier. I won't forget it."
+- **Theo:** "I dreamed about it last night. But then you were in the dream, so it was all right." *(after they have slept)*
+- **Imogen:** "I've been over it in my head. Without you, the numbers aren't good."
+- **Dez:** "I told everybody how you saved me. Made you taller in it."
+
+**They were knocked out and nobody came:**
+- **Mara:** "I went down alone. It happens. Let's not have it happen twice."
+- **Theo:** "I called out. I don't think anyone could hear."
+- **Imogen:** "I'd like to propose a buddy system. No particular reason."
+- **Dez:** "Where was everybody? Joking. Kind of joking."
+
+**They saved someone:**
+- **Mara:** "Everyone walked away. That's the job."
+- **Theo:** "I pulled it off with my own hands. Me!"
+- **Imogen:** "One can, it turns out, simply pull them off."
+- **Dez:** "Did you hear about my daring rescue? Sit down, it's long."
+
+**You pulled one of the animals free ◇:**
+- **Mara:** "You went in for the animal. Says something about you."
+- **Theo:** "You saved them. I'll never be able to thank you enough."
+- **Imogen:** "Risking yourself for a pet. Illogical. Well done."
+- **Dez:** "You went full hero for that little furball. Respect."
+
+**The swarm didn't get in ◇:**
+- **Mara:** "They hit every door, and every door held."
+- **Theo:** "I could hear them on the walls. All night, it felt like. But we held."
+- **Imogen:** "That lockdown was textbook. I may write the textbook."
+- **Dez:** "Skitters, zero. Us, one. I'm keeping score."
+
+**You haven't spoken in a long while** *(friend or close, a full day)*:
+- **Mara:** "Thought you'd forgotten the way back here."
+- **Theo:** "There you are. I was starting to worry."
+- **Imogen:** "Oh good, you exist. I'd begun to rely on inference."
+- **Dez:** "Boss! Where've you been? You missed everything!"
+
+---
+
+# Talking to each other
+
+*The first person starts, the second replies. Closer friends unlock warmer exchanges. The last row for each pair belongs to close friends only.*
+
+## Mara and Theo
+- **Mara:** "You flinched again." — **Theo:** "It was a very loud bird."
+- **Theo:** "Do you ever get scared, Mara?" — **Mara:** "Every time. I just aim anyway."
+- *Close.* **Mara:** "Show me that thing you do. With the cats." — **Theo:** "You just wait, and let them decide. You're good at waiting."
+
+## Mara and Imogen
+- **Imogen:** "Your left gun pulls two degrees." — **Mara:** "I know. I aim two degrees right."
+- **Mara:** "You're up late." — **Imogen:** "You're up early. We should form a club."
+- *Close.* **Imogen:** "I rewired your bunk light. It dims now." — **Mara:** "That's the nicest thing anyone's done in a year."
+
+## Mara and Dez
+- **Dez:** "Bet I can outshoot you." — **Mara:** "No."
+- **Mara:** "Do you ever stop talking?" — **Dez:** "I stopped once. Hated it."
+- *Close.* **Dez:** "Admit it. You'd miss me." — **Mara:** "I'd miss the noise."
+
+## Theo and Imogen
+- **Theo:** "Did you eat something today?" — **Imogen:** "Define 'today.'"
+- **Imogen:** "Why do they all follow you?" — **Theo:** "I'm slow, and I have crumbs."
+- *Close.* **Theo:** "Does the humming really help you sleep?" — **Imogen:** "It means everyone's warm. So, yes."
+
+## Theo and Dez
+- **Dez:** "Which one's the fastest? I need to know who to train." — **Theo:** "Please don't race the chickens."
+- **Theo:** "You're bleeding." — **Dez:** "Only a little!" *(Dez hurt)*
+- *Close.* **Dez:** "How come you never yell at me?" — **Theo:** "You get so sad when people do."
+
+## Imogen and Dez
+- **Dez:** "What does this switch do?" — **Imogen:** "It tells me who touched it."
+- **Imogen:** "Did you reset that breaker with a spoon?" — **Dez:** "It was a clean spoon." *(Dez has reset a breaker)*
+- *Close.* **Imogen:** "You learn quickly, you know. When you hold still." — **Dez:** "Nobody ever said that second part so nicely."
+
+## After a loss
+*Any pair, once, after an animal dies. The first line comes from whoever was closest to it.*
+- **Theo:** "I keep setting out the extra bowl." — **Mara:** "Leave it out. I'll sit with you." · **Imogen:** "Then we'll wash it together." · **Dez:** "Come here. Come on. Hug."
+- **Mara:** "Should've been quicker." — **Theo:** "You were quick. It was just quicker." · **Imogen:** "I timed it. Nobody could have." · **Dez:** "Hey. Not on you."
+- **Imogen:** "I don't have a clever thing to say." — **Mara:** "Good. Don't." · **Theo:** "You don't need one." · **Dez:** "Me neither. First time for everything."
+- **Dez:** "I don't feel like joking today." — **Mara:** "Then don't. Sit." · **Theo:** "That's all right. I'll stay." · **Imogen:** "I'll be quiet with you, if you like."
+
+---
+
+# What the game needs to add
+
+- **A few new memories ◇:** surviving a swarm, being hurt in one, you rescuing an animal and a skill improving noticeably. Each is one more entry in the journal the crew already keep.
+- **What they have already said**, so a saved game does not repeat an old thank-you.
+- **Longer memory.** The journal holds the last 24 events, so a routine afternoon can push out a rescue. Big events need to outlast small ones.
+
+The crew currently only ever grow fonder of each other, so there are no arguments or grudges in this script.
