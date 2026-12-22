@@ -35,10 +35,10 @@ test("headshots stop at tracer range, kill once and clear the body", (t) => {
   assert.equal(targets.status, "KILLS 1");
 });
 
-test("leg loss forces a crawl and only headshots kill", (t) => {
+test("losing a leg does not kill, and only headshots do", (t) => {
   const { targets, fire } = fixture(t);
   assert.ok(fire(hip, leg));
-  assert.match(targets.status, /CRIPPLED/);
+  assert.match(targets.status, /LEG OFF/);
   assert.equal(fire(hip, leg), false);
   targets.step(1 / 60, 0);
   for (let i = 0; i < 24; i++) targets.step(1 / 60, 0);
@@ -46,7 +46,7 @@ test("leg loss forces a crawl and only headshots kill", (t) => {
   for (let i = 0; i < 6; i++)
     assert.ok(targets.hit(torso.clone().setY(-2), torso.clone().setY(-5)));
   assert.equal(targets.status, "KILLS 0 · HIT");
-  assert.ok(targets.hit(skull.clone().setZ(41), skull));
+  assert.ok(targets.hit(skull.clone().setZ(skull.z - 2), skull));
   assert.equal(targets.status, "KILLS 1 · HEADSHOT");
 });
 

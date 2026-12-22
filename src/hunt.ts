@@ -56,6 +56,16 @@ export class Hunt {
       victim.seized(hold);
       this.onSeize?.(victim, kind(a));
     }
+    for (const { attacker, victim } of defense?.blows ?? []) {
+      const v = this.animals().find((p) => p === victim);
+      if (!v?.exposed() || this.holds.some((h) => h.victim === v)) continue;
+      v.health = Math.max(0, v.health - 1.6 * v.damage);
+      this.onBite?.(v);
+      if (v.health) continue;
+      v.killed();
+      this.onKill?.(v, kind(attacker));
+      v.finished();
+    }
     this.holds = this.holds.filter((h) => {
       const { victim: v, attacker: a } = h;
       const alive = voices.includes(a) && !a.delay;

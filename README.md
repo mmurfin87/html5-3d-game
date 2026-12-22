@@ -119,11 +119,25 @@ Eagles arrive in groups, three on average, and take turns to dive. Each has 20 h
 
 **Menu → Enemies console** has a switch, an average group size and spawn buttons for each kind of enemy. The defaults are 15 zombies, 7 Skitters and 3 eagles, and each group varies by up to half either way. Turning a kind off removes it from the world. Your browser remembers these settings too.
 
-With enemies on, zombies and Skitters appear along the highway in separate groups, up to 420 at once. Zombie groups come every 10–25 seconds and Skitter groups every 40–80 seconds, sooner while driving. Each zombie chases the nearest detectable target and resumes roaming when both leave range. A player on the road draws attention within 36 world units. A parked truck draws attention within 14 units, rising to 40–70 while driving depending on speed. Each shot reaches 115 units for 12 seconds, then fades over 8 seconds. Zombies stand as tall as you and the crew.
+With enemies on, zombies and Skitters appear along the highway in separate groups, up to 420 at once. Zombie groups come every 10–25 seconds and Skitter groups every 40–80 seconds, sooner while driving. Zombies go for people first, then animals, then the truck, and the nearest comes first among people. You and the crew count the same. They resume roaming when nothing is in range. A player on the road draws attention within 36 world units, even from a zombie beside the truck. A parked truck draws attention within 14 units, rising to 40–70 while driving depending on speed. Each shot reaches 115 units for 12 seconds, then fades over 8 seconds. Zombies stand as tall as you and the crew.
 
-Aim down from a gun and lead moving targets. Headshots and crushed heads kill instantly. Moving tires stamp snow and crush individual body parts in either direction. A crushed torso forces a crawl. Arm loss leaves speed unchanged. Losing either leg forces a crawl. Zombies strike the truck and sometimes climb the lowered front steps while parked. Once aboard, they cross the patio and pursue you on the engineering deck, heading for the cab entrance when you leave that deck. The gun display tracks kills for the session. Attacks do not deal damage.
+Aim down from a gun and lead moving targets. Headshots and crushed heads kill instantly. Moving tires stamp snow and crush individual body parts in either direction. Zombies strike the truck and sometimes climb the lowered front steps while parked. Once aboard, they cross the patio and pursue you on the engineering deck, heading for the cab entrance when you leave that deck. The gun display tracks kills for the session. Their attacks do not damage the truck.
 
-**An injured zombie screams and sprints** toward where the injury came from, whether that was a shot, a bite, a tire or a lightning strike. It heads that way, not after whoever hurt it, so sidestep and it runs past. It stops at scenery, the parked truck, a wall aboard or a person, or after 20 seconds. During its first second, zombies within 3 units join in, and each of those rouses its own neighbors the same way. Only the injured one screams. A crippled zombie scrambles as fast as it can crawl.
+**An injured zombie screams and sprints** toward where the injury came from, whether that was a shot, a bite, a tire or a lightning strike. It heads that way, not after whoever hurt it, until it comes across something to attack: the truck within 14 units, you on the road within 18, or anyone it can reach aboard. Then it goes after that, still sprinting. The sprint ends after 20 seconds, or at scenery or a wall aboard. During its first second, zombies within 3 units join in, and each of those rouses its own neighbors the same way. Only the injured one screams.
+
+**Losing limbs changes how a zombie moves**, and all of them can still sprint:
+
+- **One arm.** It lurches along with its head lolling and the other arm swinging.
+- **Both arms.** It runs bent over, face first.
+- **One leg.** It drops to all fours and bounds like a dog, faster than it ran before. With no arms either, it hops.
+- **Both legs.** It walks on its hands. With one arm left, it drags itself.
+- **All four.** It can only squirm.
+
+A crushed torso forces a crawl.
+
+**A zombie with all its limbs picks up one with none** if it sees it within 9 units and has nobody right in front of it. It carries the body overhead, even at a sprint, and swings it as a club. A blow knocks you back a step, and wounds crew and animals. Shoot off one of its limbs, or kill either of them, and it drops the body.
+
+**Zombies grab you too**, on the road or aboard. One that gets within reach takes hold of your head and bites. Press **E** or tap 8 times within 4 seconds to throw it off, just as with a Skitter. Bites do not harm you.
 
 Sitting in the cockpit frees the cursor for the joystick and dashboard controls. Drag away from the joystick to look around. Standing up restores mouse look if you return to first person. Mounted guns keep mouse look active. Press Esc to free the cursor and click the scenery to resume aiming. Use I/K to look up/down and J/L to look left/right. Tap **Center** or press C to face forward.
 
@@ -278,7 +292,7 @@ Urgent work goes to whoever suits it best:
 
 Lockdown takes about ten seconds, so Skitters that start very close can still get in. Skitters crawl over the whole outside: every wall, the cab roof, the greenhouse glass and the roof. The rear landing and solar wings are in their way, so they go around. They check the doorways and look around in between, until they notice an open door and go in. Automatic doors open for them as they pass, as for anyone, and any door that is standing open will do, even a locked one you have just pressed. They also leap at anyone outside, on the gangways, patio, rear landing or roof. An open door is a way to leap through as well. A leap goes to where you stood when it sprang, and only catches you if you meet it on the way. Keep moving and it misses, then lies dazed for a moment. They spread out rather than pile up, and no more than two at a time leap at the same person. Those locked out roam the hull for about 45 seconds, then climb down, drop off and back away, where the guns can reach them. Gunfire draws them back.
 
-Boarders hunt whoever is closest to reach: you, the crew or the animals. A zombie grabs people face to face. A Skitter crouches wherever it is, on the floor, the ceiling, the outside of the hull or the road, pounces from up to two cells away, wraps its legs around its victim and gnaws at their head. Crew and animals on the move can slip clear of the leap too. The victim struggles free eventually, but every bite costs health. To help:
+Skitters hunt whoever is closest to reach: you, the crew or the animals. Zombies prefer you and the crew, and settle for an animal when they can reach nobody else. A zombie grabs people face to face, locks its arms around them and bites at the neck. A Skitter crouches wherever it is, on the floor, the ceiling, the outside of the hull or the road, pounces from up to two cells away, wraps its legs around its victim and gnaws at their head. Crew and animals on the move can slip clear of the leap too. The victim struggles free eventually, but every bite costs health. To help:
 
 - Stand beside them and press **E** or tap the prompt five times to pull the attacker off.
 - Shoot it. A wound or a lost leg loosens its grip and a kill ends it.

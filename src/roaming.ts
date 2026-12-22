@@ -15,6 +15,7 @@ export function encounter(count: number, near = false, driving = false, skitter 
 
 const truck = { x: 0, z: 0 };
 export const quietRange = 14;
+export const footRange = 36;
 export function hearingRange(speed: number, shotAge: number) {
   const engine = speed ? 40 + 6 * Math.min(5, Math.abs(speed)) : quietRange;
   const report = 115 * Math.min(1, Math.max(0, (20 - shotAge) / 8));
@@ -29,7 +30,7 @@ export function nearbyTarget(
 ) {
   const vehicleDistance = Math.hypot(x, z);
   const onFoot = player ? Math.hypot(x - player.x, z - player.z) : Infinity;
-  if (onFoot <= 36 && (vehicleDistance > range || onFoot < vehicleDistance))
-    return player;
+  // Anyone on foot is a better meal than the truck, however close it is.
+  if (onFoot <= footRange) return player;
   if (vehicleDistance <= range) return truck;
 }

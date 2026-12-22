@@ -3,11 +3,14 @@
 export const sprintSeconds = 20;
 export const rallySeconds = 1;
 export const rallyRange = 3;
+// How close someone has to be to turn a sprinter aside.
+export const notice = 18;
 // After a sprint, only an injury can set a zombie off again. Otherwise a group
 // stopped at a wall would keep rousing itself.
 const restSeconds = 10;
 
-export type Sprint = { heading: number; age: number };
+// Once it has found something to attack it goes after that, still sprinting.
+export type Sprint = { heading: number; age: number; found?: boolean };
 export type Runner = {
   x: number; z: number; yaw: number; speed: number;
   skitter: boolean; aboard: boolean; climbing: boolean; grabbed: boolean;

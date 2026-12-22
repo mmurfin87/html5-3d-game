@@ -87,7 +87,7 @@ test("sprinters past their first second rouse nobody", () => {
   assert.ok(a.sprint && !b.sprint);
 });
 
-test("scenery, the parked truck and a person in the way each stop a sprint", () => {
+test("scenery stops a sprint, while the truck or a person nearby redirects it", () => {
   const wall = fixture([0, 60]);
   wall.shoot(wall.crowd[0], 4, 0);
   wall.run(3, () => assert.ok(wall.crowd[0].x < 8), { obstructed: (x) => x > 8 });
@@ -96,12 +96,22 @@ test("scenery, the parked truck and a person in the way each stop a sprint", () 
   const truck = fixture([0, 14]), a = truck.crowd[0];
   truck.shoot(a, 0, -4);
   truck.run(3, () => assert.ok(a.z >= 7.9));
-  assert.ok(!a.sprint);
+  assert.ok(a.sprint && a.attacking, "it batters the hull, still worked up");
 
   const met = fixture([0, 60]), b = met.crowd[0];
   met.shoot(b, 4, 0);
-  met.run(2, undefined, { player: { x: 6, z: 60 } });
-  assert.ok(!b.sprint && b.x < 6);
+  met.run(0.5);
+  assert.ok(b.x > 2);
+  // Someone behind it, off to one side.
+  const player = { x: -4, z: 70 }, start = Math.hypot(b.x - player.x, b.z - player.z);
+  met.run(1, undefined, { player });
+  assert.ok(start - Math.hypot(b.x - player.x, b.z - player.z) > 0.8 * sprintSpeed(b), "it goes for them at a sprint");
+  met.run(4, undefined, { player });
+  assert.ok(b.sprint && b.attacking);
+  // Out of sight again, it carries on the way it was going.
+  const heading = b.sprint.heading;
+  met.run(1);
+  assert.ok(b.sprint && Math.abs(b.sprint.heading - heading) < 0.01);
 });
 
 test("a stopped group settles instead of rousing itself forever", () => {
@@ -113,13 +123,13 @@ test("a stopped group settles instead of rousing itself forever", () => {
   run(20, () => assert.ok(crowd.every((a) => !a.sprint)), { obstructed });
 });
 
-test("a crippled zombie scrambles, and Skitters never join in", () => {
+test("a zombie with one leg sprints on all fours, and Skitters never join in", () => {
   const { h, crowd, run } = fixture([0, 60], [1, 60, true]);
   const [a, b] = crowd, leg = a.centers[4];
   assert.ok(h.hit(new Vector3(leg.x, leg.y, leg.z + 3), new Vector3(leg.x, leg.y, leg.z - 3)));
   run(1.5, () => assert.ok(!b.sprint));
   assert.ok(a.sprint);
-  assert.ok(a.z > 61 && a.z < 64);
+  assert.ok(a.z > 66);
 });
 
 test("a bitten boarder runs toward the bite until the deck ends, then hunts again", () => {

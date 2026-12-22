@@ -497,6 +497,16 @@ export class Crew {
       this.notice?.("A " + (a.skitter ? "skitter" : "zombie") + " has " + m.name + "!", i);
       this.cue?.(i, a.skitter ? "pounced" : "seized");
     }
+    for (const { victim } of w.defense?.blows ?? []) {
+      const i = this.members.findIndex((m) => m === victim), m = this.members[i];
+      if (!m || this.helpless(i)) continue;
+      m.health = Math.max(0, m.health - 0.12);
+      m.fear = Math.max(m.fear, 0.7);
+      this.bitten?.(i);
+      if (m.health) continue;
+      this.finish(i, false);
+      this.knockOut(i, "zombie");
+    }
     this.holds = this.holds.filter((h) => {
       const m = h.victim, a = h.attacker, i = this.members.indexOf(m), p = this.profile(i);
       const alive = voices.includes(a) && !a.delay;
@@ -506,7 +516,7 @@ export class Crew {
           m.health = Math.max(0, m.health - (a.skitter ? 0.065 : 0.045));
           this.bitten?.(i);
           if (a.skitter) this.cue?.(i, "bitten");
-          if (a.skitter) w.defense!.gnaw(a);
+          w.defense!.gnaw(a);
         }
         if (h.grip > 0 && m.health > 0) return true;
       }
@@ -514,9 +524,7 @@ export class Crew {
       this.spared.set(m.name, this.time + 5);
       const kind = a.skitter ? "skitter" : "zombie";
       if (!m.health) {
-        m.down = 14;
-        this.notice?.(m.name + " is down!", i);
-        record(m.journal, { time: this.time, actor: m.name, kind: "Knocked out", other: "By a " + kind, at: m.anchor, changes: {} });
+        this.knockOut(i, kind);
         return false;
       }
       const k = this.members.findIndex((o) => o.name === h.helper);
@@ -537,17 +545,27 @@ export class Crew {
     // Speak once the grip is really gone.
     for (const c of this.freed.splice(0)) this.cue?.(...c);
   }
-  // Someone has just hauled a skitter off the player.
+  private knockOut(i: number, kind: string) {
+    const m = this.members[i];
+    m.down = 14;
+    this.notice?.(m.name + " is down!", i);
+    record(m.journal, { time: this.time, actor: m.name, kind: "Knocked out", other: "By a " + kind, at: m.anchor, changes: {} });
+  }
+  // Someone has just hauled an attacker off the player.
+  private grabber = "";
   private hero = "";
   private thank() {
     const { struggle: s } = this;
-    if (s?.active) this.hero = s.helper ?? "";
+    if (s?.active) {
+      this.hero = s.helper ?? "";
+      this.grabber = s.attacker!.skitter ? "skitter" : "zombie";
+    }
     else if (this.hero) {
       const i = this.members.findIndex((m) => m.name === this.hero);
       this.hero = "";
       if (i < 0) return;
       this.experience(i, "Player", "Rescued", 0.12);
-      this.notice?.(this.members[i].name + " got the skitter off you", i);
+      this.notice?.(this.members[i].name + " got the " + this.grabber + " off you", i);
       this.cue?.(i, "savedYou");
     }
   }

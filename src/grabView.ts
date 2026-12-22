@@ -1,12 +1,14 @@
 import * as T from "three";
 import { mixer } from "./audio.ts";
+import { ghoul } from "./ghoulView.ts";
 import { Struggle, requiredPresses, escapeWindow } from "./struggle.ts";
 
 // A separate near-field pass keeps the jaws clear of the deck and weapon meshes.
 export function grabView(state: Struggle, onEscape: () => void) {
   const scene = new T.Scene(), eye = new T.PerspectiveCamera(60,1,.025,8);
   const body = new T.Group(), head = new T.Group();
-  scene.add(body, new T.HemisphereLight(0xffd9bf,0x98658a,1.35));
+  const corpse = ghoul();
+  scene.add(body, corpse.root, new T.HemisphereLight(0xffd9bf,0x98658a,1.35));
   body.add(head);
   const rim = new T.DirectionalLight(0x9adfff,3.6);
   rim.position.set(-2,3,1);
@@ -87,19 +89,26 @@ export function grabView(state: Struggle, onEscape: () => void) {
     veil.hidden = !state.active;
     if (!state.active) { previous=-1; return; }
     const t = state.elapsed, thrown = state.thrown;
-    const phase = t*11;
+    const skitter = state.attacker!.skitter;
+    body.visible = skitter;
+    corpse.root.visible = !skitter;
+    // A zombie takes its time between bites.
+    const phase = t*(skitter ? 11 : 5.2);
     const beat = Math.floor(phase/(2*Math.PI));
     const bite = Math.pow(Math.max(0,Math.cos(phase)),6);
     if (beat !== previous) {
       if (previous < 0) {
-        mixer?.shriek();
+        if (skitter) mixer?.shriek(); else mixer?.snarl();
         // Carry on from where the skitter was in the world. This model is
         // larger and further off, but fills the same part of the view.
         from.copy(state.from as T.Vector3).sub(camera.getWorldPosition(way))
-          .applyQuaternion(camera.getWorldQuaternion(new T.Quaternion()).invert()).multiplyScalar(2.8);
+          .applyQuaternion(camera.getWorldQuaternion(new T.Quaternion()).invert()).multiplyScalar(skitter ? 2.8 : 1.6);
         if (from.lengthSq()<1e-4) from.copy(ahead);
       }
-      else if (!thrown) mixer?.bite();
+      else if (!thrown) {
+        mixer?.bite();
+        if (!skitter && beat%2) mixer?.snarl();
+      }
       previous=beat;
     }
     eye.aspect=aspect;
@@ -125,6 +134,8 @@ export function grabView(state: Struggle, onEscape: () => void) {
       leg.rotation.z=s*((1.5-i%4)*.36+.045*Math.sin(t*16+i));
       leg.rotation.y=s*(drop*.86+thrown*.85+.13*state.impact-.34);
     });
+    if (!skitter) corpse.pose({ at: way.multiplyScalar(reach), scale, phase, t, thrown, reduced,
+      impact: state.impact, near: 1-drop, face: state.attacker!.face, missing: state.attacker!.missing });
     red.intensity=1.1+(reduced?0:bite*.47);
     const clear = renderer.autoClear;
     renderer.autoClear=false;

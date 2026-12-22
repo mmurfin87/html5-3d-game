@@ -5,7 +5,7 @@ import { elevation } from "./model.ts";
 import type { Position } from "./ship.ts";
 import { crawlPose, underside } from "./skitter.ts";
 import { exposed } from "./exposure.ts";
-import { throwOff } from "./struggle.ts";
+import { canGrip, throwOff } from "./struggle.ts";
 
 type Boarder = Defense["voices"][number];
 // How a skitter clings to someone, in the frame of the person it is holding.
@@ -18,11 +18,13 @@ const reach = 0.55;
 const chest = new Vector3(0, 0.6, 0.36);
 // A skitter lies along an animal's spine with its head toward theirs.
 const astride = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 1).normalize(), Math.PI);
+// Pets and birds, as opposed to people.
+export const isAnimal = (p: object) => "spine" in p;
 export type Mount = { size: number; spine: number }; // Skitter scale, and height of the back.
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 
 export function seizable(a: Boarder, victim: Position, doors: CabDoors) {
-  if (!a.attacking || a.grabbed || a.delay || a.stun) return false;
+  if (!a.attacking || a.grabbed || a.delay || a.stun || !canGrip(a)) return false;
   // A skitter only attacks once its leap has met them.
   return a.skitter || a.aboard && !a.climbing && a.deck === victim.deck &&
     Math.hypot(a.x - victim.x, a.z - victim.z) <= 1 && !doors.blocksSkitter(a, victim, 0.14, a.deck);
@@ -129,7 +131,8 @@ export class Hold<V extends Position = Position> {
     this.elapsed += dt;
     a.phase += dt * 5;
     if (!a.skitter) {
-      a.strike = 1;
+      a.strike = 0;
+      a.maul = this.snap;
       // Step in until the victim is within arm's reach.
       const dx = this.victim.x - a.x, dz = this.victim.z - a.z, distance = Math.hypot(dx, dz);
       const stride = Math.min(2 * dt, distance - reach);

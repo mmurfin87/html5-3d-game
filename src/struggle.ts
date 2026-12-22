@@ -1,15 +1,24 @@
+import type { CabDoors } from "./doors.ts";
+import { gaitOf } from "./gait.ts";
 import { elevation } from "./model.ts";
+import type { Position } from "./ship.ts";
 export const requiredPresses = 8;
 export const escapeWindow = 4;
 const seizeTime = 0.16; // It is already in mid-leap.
 const recoilTime = 0.32;
+const roadDeck = -2;
 
 type Predator = {
   skitter: boolean; attacking: boolean; surface: number;
   delay: number; grabbed: boolean; grounded: boolean; stun: number;
   deck: number; x: number; y: number; z: number; tuck: number; strike: number;
   prey?: unknown;
+  aboard: boolean; climbing: boolean; missing: number; size: number; face: number; maul: number;
+  club?: unknown; fetch?: unknown; carrier?: unknown;
 };
+// A zombie with its hands full swings what it is holding, and one with no limbs cannot hang on.
+export const canGrip = (a: Pick<Predator, "skitter" | "missing" | "club" | "fetch" | "carrier">) =>
+  a.skitter || (!a.club && !a.fetch && !a.carrier && gaitOf(a.missing) !== "stump");
 
 // Anything clinging to a crew member can be pulled off or shot. One on the
 // player's own face can only be thrown off, and the ceiling is out of reach.
@@ -19,6 +28,7 @@ export const vulnerable = (a: Pick<Predator,"grabbed"|"prey"|"skitter"|"grounded
 // Leave a living attacker dazed on the floor.
 export function throwOff(a: Predator) {
   a.grabbed = false;
+  a.maul = 0;
   if (a.delay) return;
   if (a.skitter) {
     a.grounded = true;
@@ -68,16 +78,25 @@ export class Struggle {
     this.push();
   }
 
-  step(dt: number, crowd: readonly Predator[], available: boolean) {
+  // Skitters have already leapt. A zombie has to be close enough to lay hands on them.
+  private caught(a: Predator, player?: Position, doors?: CabDoors) {
+    if (!a.attacking || a.prey || a.grabbed || a.delay || a.stun || !canGrip(a)) return false;
+    if (a.skitter) return true;
+    const deck = a.aboard ? a.deck : roadDeck;
+    return !!player && !a.climbing && deck === player.deck && Math.hypot(a.x - player.x, a.z - player.z) <= 1 &&
+      !(a.aboard && doors?.blocksSkitter(a, player, 0.14, deck));
+  }
+
+  step(dt: number, crowd: readonly Predator[], available: boolean, player?: Position, doors?: CabDoors) {
     this.cooldown = Math.max(0, this.cooldown-dt);
     this.impact = Math.max(0, this.impact-dt*7);
     if (!this.attacker) {
       if (!available || this.cooldown) return;
-      const a = crowd.find(a => a.skitter && !a.prey && a.attacking && !a.grabbed && !a.delay && !a.stun);
+      const a = crowd.find(a => this.caught(a, player, doors));
       if (!a) return;
       this.attacker = a;
       a.grabbed = true;
-      this.from = { x: a.x, y: a.y, z: a.z };
+      this.from = { x: a.x, y: a.y + (a.skitter ? 0 : 1.6 * a.size), z: a.z };
       this.helper = undefined;
       this.elapsed = this.pried = this.presses = this.retries = this.recoil = this.impact = 0;
       this.remaining = escapeWindow;

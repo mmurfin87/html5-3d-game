@@ -412,10 +412,11 @@ export function shipmates(
       caption.hidden = !voices.now;
       crew.members.forEach((_, i) => pose(i));
       for (const h of [...crew.holds, ...hunt.holds]) {
-        if (!h.attacker.skitter || heard.has(h)) continue;
+        if (heard.has(h)) continue;
         heard.add(h);
         const { victim } = h;
-        if (victim.deck === walker.p.deck && Math.hypot(walker.p.x - victim.x, walker.p.z - victim.z) < 9) mixer?.shriek();
+        if (victim.deck === walker.p.deck && Math.hypot(walker.p.x - victim.x, walker.p.z - victim.z) < 9)
+          h.attacker.skitter ? mixer?.shriek() : mixer?.snarl();
       }
       if (crew.time >= until) toast.hidden = true;
       if (!panel.hidden && crew.time >= refresh) {

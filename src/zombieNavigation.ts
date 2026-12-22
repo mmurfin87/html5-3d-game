@@ -226,7 +226,11 @@ export function navigation(structure: Structure) {
     a.climbing = false;
     a.atFoot = false;
   }
-  // Run in a straight line, whoever is nearby. Returns true once something is in the way.
+  // Pick up the floor graph again after moving freely across a deck.
+  function rejoin(a: Agent) {
+    a.waypoint = route(a.waypoint, a, true) ?? a.waypoint;
+  }
+  // Run in a straight line. Returns true once something is in the way.
   function charge(
     a: Agent,
     heading: number,
@@ -234,7 +238,6 @@ export function navigation(structure: Structure) {
     scroll: number,
     lowered: boolean,
     dt: number,
-    people: readonly Point[],
     doors?: CabDoors,
     obstructed?: (x: number, z: number) => boolean,
   ) {
@@ -243,16 +246,10 @@ export function navigation(structure: Structure) {
     const dx = Math.sin(heading), dz = Math.cos(heading);
     const turn = heading - a.yaw;
     a.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-14 * dt));
-    const met = people.some((p) => {
-      const x = p.x - a.x, z = p.z - a.z;
-      return Math.hypot(x, z) < 0.85 && x * dx + z * dz > 0;
-    });
     if (a.aboard) {
       doors?.sense({ deck: 0, x: a.x, z: a.z }, dx, dz);
       const x = a.x + dx * step, z = a.z + dz * step;
-      if (met || !fitsFloor({ deck: 0, x, z }, structure.plan) || doors?.blocks(x, z, 0.2)) {
-        // Rejoin the floor graph from wherever it ended up.
-        a.waypoint = route(a.waypoint, a, true) ?? a.waypoint;
+      if (!fitsFloor({ deck: 0, x, z }, structure.plan) || doors?.blocks(x, z, 0.2)) {
         return true;
       }
       a.x = x;
@@ -269,7 +266,7 @@ export function navigation(structure: Structure) {
     const inTruck = (x: number, z: number) => Math.abs(x) < 6 && z > front && z < 8;
     // Anything already inside an obstacle may run out of it.
     const entering = (test: (x: number, z: number) => boolean) => test(x, z) && !test(a.x, a.z);
-    if (met || (!scroll && entering(inTruck)) || (obstructed && entering(obstructed))) {
+    if ((!scroll && entering(inTruck)) || (obstructed && entering(obstructed))) {
       a.driftX = a.driftZ = 0;
       a.heading = heading + Math.PI + Math.random() - 0.5;
       a.turnIn = 8;
@@ -454,5 +451,5 @@ export function navigation(structure: Structure) {
     a.yaw +=
       Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-8 * dt));
   }
-  return { begin, advance, charge, release, deckRoute: route, ceilingRoute: deckRoutes(structure, true) };
+  return { begin, advance, charge, rejoin, release, deckRoute: route, ceilingRoute: deckRoutes(structure, true) };
 }

@@ -155,6 +155,24 @@ function createMixer() {
     hit(1730,.21,.29,true,.09,0,.042);
   }
 
+  // A wet, rattling growl that rises as it lunges.
+  function snarl() {
+    const now = ctx.currentTime, pitch = 74 + Math.random()*22;
+    for (const [ratio, volume] of [[1,.2],[1.51,.12],[2.94,.07]]) {
+      const v = voice(false);
+      v.frequency.setValueAtTime(pitch*ratio, now);
+      v.frequency.linearRampToValueAtTime(pitch*ratio*1.7, now+.5);
+      v.frequency.exponentialRampToValueAtTime(pitch*ratio*.7, now+.85);
+      // Flutter the throat so that it gargles.
+      for (let t=0; t<.8; t+=.045)
+        v.gain.linearRampToValueAtTime(volume*(.25+Math.random())*Math.sin(Math.PI*(t+.05)/.9), now+t+.03);
+      v.gain.linearRampToValueAtTime(0, now+.87);
+      v.source.stop(now+.88);
+    }
+    hit(560,.4,.8,true,0,0,.3);
+    hit(1900,.16,.5,true,.2,0,.15);
+  }
+
   let nextTap=0, foot=0;
   const spacing=[.055,.087,.061,.136,.064,.094,.058,.158];
   function skitterFeet(ear: Listener, crowd: readonly Threat[], deck: number, openness:number) {
@@ -530,7 +548,7 @@ function createMixer() {
     hit(snow > 0.01 ? 2850 : metal ? 1600 : deck === -2 ? 2100 : 690, 0.19, snow > 0.01 ? 0.29 : 0.13, true);
     if (metal && snow < 0.01) hit(493, 0.026, 0.23, false, 0.015);
   }
-  return {storm,tornadoAlarm,radio:radioAudio(ctx,world,noise), speech:speechAudio(ctx,output), ctx, output, noise, update, step, hit, bark, meow, purr, poultry, shriek, bite, shot, turn};
+  return {storm,tornadoAlarm,radio:radioAudio(ctx,world,noise), speech:speechAudio(ctx,output), ctx, output, noise, update, step, hit, bark, meow, purr, poultry, shriek, snarl, bite, shot, turn};
 }
 
 export let mixer: ReturnType<typeof createMixer> | undefined;

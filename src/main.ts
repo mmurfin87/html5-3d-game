@@ -51,7 +51,7 @@ import {vanFloorHeight,vanLocal} from "./vanSpace.ts";
 import {camper,vanOffset} from "./camper.ts";
 import {cargoHeight,pin} from "./trailer.ts";
 import {semiTruck} from "./semi.ts";
-import {isSemi,semiLayout,camperVan,homeship,Structure,isVan,factoryBody,levelCount,type Layout} from "./ship.ts";
+import {move,isSemi,semiLayout,camperVan,homeship,Structure,isVan,factoryBody,levelCount,type Layout} from "./ship.ts";
 import {Weather} from "./weather.ts";
 import {storm, windshield} from "./storm.ts";
 import { cabControls } from "./cabControls.ts";
@@ -377,6 +377,8 @@ const zombies = horde(scene,structure,undefined,source=>{
   chickens.gunshot(source);
 },skyBirds.eagles,enemySettings,flares);
 const struggle = new Struggle();
+const bruise = document.getElementById("bruise")!;
+let pummelled = 0;
 const drawGrab = grabView(struggle, captureMouse);
 const guns = mounts(vehicle, levels, walker, canvas, keys, zombies);
 const crew = shipmates(vehicle,walker,dogs.pack,chickens,guns,journey,struggle);
@@ -421,7 +423,8 @@ const enemyPanel = enemyLab(enemySettings,{
 });
 function applyEnemyMode() {
   const enabled = enemyMode.value === "on";
-  if (!enabled || !enemySettings.skitters.enabled) struggle.step(0,zombies.voices,false);
+  if (struggle.attacker && (!enabled || !enemySettings[struggle.attacker.skitter ? "skitters" : "zombies"].enabled))
+    struggle.step(0,zombies.voices,false);
   if (!enabled || !enemySettings.eagles.enabled) {
     scratched = 0;
     talons.style.opacity = "0";
@@ -937,7 +940,22 @@ function step(dt: number) {
     overview || walkingLook() || guns.active || walker.side ? Infinity : Math.floor(walker.height),
     crew.prey, obstructed);
   const heldBefore = struggle.active;
-  struggle.step(dt,zombies.voices,catchable);
+  struggle.step(dt,zombies.voices,catchable,player,walker.doors);
+  pummelled = Math.max(0,pummelled-dt*2);
+  for (const {attacker,victim} of zombies.blows) {
+    const range = Math.hypot(attacker.x-player.x,attacker.z-player.z);
+    if (range<16) {
+      const loud = victim ? .7 : .3/(1+range/5);
+      mixer?.hit(74,loud,.3);
+      mixer?.hit(victim ? 520 : 1100,.6*loud,.16,true,.01);
+    }
+    if (victim!=="player" || !catchable || struggle.active) continue;
+    // Knocked back a step by the blow.
+    pummelled = 1;
+    const push = .5/Math.max(.1,range);
+    move(player,(player.x-attacker.x)*push,(player.z-attacker.z)*push,structure.plan,walker.doors);
+  }
+  bruise.style.opacity = String(.8*pummelled**2);
   if(struggle.active)standUp();
   if (heldBefore !== struggle.active) {
     keys.clear();
