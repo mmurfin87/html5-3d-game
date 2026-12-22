@@ -1238,7 +1238,8 @@ function render() {
   cockpit.update(journey, cabUI.update(touchLayout(),distantControls));
   boards.root.visible = below || !!frontFlight;
   const aim = boards.root.visible ? boards.update(camera, walkingLook() && inEngineering()) : undefined;
-  climate.update(levels,!eyes && !outside,distantControls);
+  climate.update(levels,distantControls,
+    eyes || outside || blendSeat>.5 ? undefined : roomAt(walker.snowPosition),player);
   const zone=thermostat.refresh();
   const rocker=lightSwitch();
   const sofa=loungeSeat();
