@@ -3,7 +3,7 @@ import { enemyDefaults, groupSize, type EnemyKind } from "./enemySettings.ts";
 import { strikeDust } from "./strikeDust.ts";
 import type { Strike } from "./severe.ts";
 import { elevation, personHeight } from "./model.ts";
-import { isVan, tile, type Structure, type Layout, type Position } from "./ship.ts";
+import { factoryBody, isVan, tile, type Structure, type Layout, type Position } from "./ship.ts";
 import { vulnerable } from "./struggle.ts";
 import { isAnimal, type Clasp } from "./holds.ts";
 import { climb, roofSlope, canPounce, crawlPose, type Leap, type Pounce, type DeckTarget, type WallPoint, type Search } from "./skitter.ts";
@@ -105,8 +105,8 @@ function spawn(i: number, group: Encounter, plan: Layout) {
     riders: 0,
     offX: 0,
     offZ: 0,
-    mount: undefined as { t: number; x: number; y: number; z: number } | undefined,
-    haul: undefined as { t: number; x: number; y: number; z: number } | undefined,
+    mount: undefined as { t: number; x: number; y: number; z: number; leap?: number } | undefined,
+    haul: undefined as { t: number; x: number; y: number; z: number; leap?: number } | undefined,
     sprawl: 0,
     vx: 0,
     vy: 0,
@@ -724,7 +724,7 @@ export function horde(
       return a.prey ?? walker;
     }
     const parked = !scroll && !speedNow && !isVan(structure.plan);
-    pile.begin(crowd, parked, dt);
+    pile.begin(crowd, parked, dt, factoryBody(structure.plan));
     nav.begin(crowd.filter((a) => !a.carrier && !a.under && !a.sprawl));
     rally(crowd, dt);
     blows.length = 0;
@@ -825,7 +825,7 @@ export function horde(
         a.driftX = a.driftZ = 0;
         a.lean *= Math.exp(-8 * dt);
         a.strike += (Number(a.attacking) - a.strike) * (1 - Math.exp(-12 * dt));
-        a.phase += dt * (a.mount || a.haul ? 8 : a.attacking || a.sprawl ? 5 : 1.5);
+        a.phase += dt * (a.mount || a.haul ? a.sprint ? 18 : 8 : a.attacking || a.sprawl ? 5 : 1.5);
         continue;
       }
       const rush = a.cycle < 0.58 || (a.cycle > 0.83 && a.cycle < 1.16);

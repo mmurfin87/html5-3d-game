@@ -227,13 +227,13 @@ export function companions(
     toast.hidden = false;
     until = pack.time + 6;
   };
-  pack.alert = (i, deck) => {
+  pack.alert = (i, deck, x) => {
     activity(pack.dogs[i].name+" spots a zombie",i);
     mixer?.bark(i);
     toast.textContent =
       pack.dogs[i].name +
       " barks! Zombie aboard · " +
-      (deck === -1 ? "Engineering" : (decks[deck] ?? "Stairs"));
+      (deck === -1 && Math.abs(x) > 6 ? (x < 0 ? "Port" : "Starboard") + " catwalk" : deck === -1 ? "Engineering" : (decks[deck] ?? "Stairs"));
     toast.hidden = false;
     until = pack.time + 7;
   };

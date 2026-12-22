@@ -267,7 +267,7 @@ export class Pack {
   weatherNotice?:(i:number,r:Reaction)=>void;
   dispute?: (i: number, j: number, kind: string) => void;
   meow?: (i: number) => void;
-  alert?: (i: number, deck: number) => void;
+  alert?: (i: number, deck: number, x: number) => void;
   constructor(doors: CabDoors) {
     this.doors = doors;
     this.reset();
@@ -1044,7 +1044,7 @@ export class Pack {
         );
         this.tasks[i].lastBark = this.lastAlert = this.time;
         this.stats[i].barks++;
-        this.alert?.(i, newcomer.deck);
+        this.alert?.(i, newcomer.deck, newcomer.x);
       }
       this.boarders = aboard;
     }

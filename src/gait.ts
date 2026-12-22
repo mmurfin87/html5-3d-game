@@ -29,7 +29,7 @@ export type Body = {
   grabbed: boolean; maul: number; // How far the jaws are into someone.
   club?: unknown; swing: number;
   // On all fours under someone, and clambering up over others.
-  riders?: number; mount?: unknown; haul?: unknown; brace?: number; scramble?: number;
+  riders?: number; mount?: { leap?: number }; haul?: { leap?: number }; brace?: number; scramble?: number;
 };
 export function ease(a: Body, dt: number) {
   const gait = gaitOf(a.missing);
@@ -41,7 +41,10 @@ export function ease(a: Body, dt: number) {
   }
   if (a.riders && !prone(gait)) [pivot, hunch] = [0.8, 1.45];
   else if (a.mount || a.haul) hunch = 0.35;
-  const rate = 1 - Math.exp(-9 * dt);
+  // Flung headfirst, arms out.
+  const flung = a.mount?.leap !== undefined;
+  if (flung) hunch = 1.15;
+  const rate = 1 - Math.exp(-(flung ? 18 : 9) * dt);
   a.brace = (a.brace ?? 0) + (Number(!!a.riders) - (a.brace ?? 0)) * rate;
   a.scramble = (a.scramble ?? 0) + (Number(!!(a.mount || a.haul)) - (a.scramble ?? 0)) * rate;
   a.pivot += (pivot - a.pivot) * rate;

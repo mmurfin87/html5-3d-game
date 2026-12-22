@@ -1,8 +1,8 @@
-import { tile, fitsFloor, interiorStairs, type Structure, type Position } from "./ship.ts";
+import { factoryBody, tile, fitsFloor, interiorStairs, type Structure, type Position } from "./ship.ts";
 import { directions } from "./staircase.ts";
 import { entrances, type CabDoors } from "./doors.ts";
 import { nearbyTarget, type Point } from "./roaming.ts";
-import { frontStairs, ladderFoot, ladderTop, midpoint, roadHeight } from "./exterior.ts";
+import { frontStairs, ladderFoot, ladderTop, midpoint, roadHeight, wheelStops } from "./exterior.ts";
 import { elevation } from "./model.ts";
 import { gatherPoint, span, type Breach } from "./pile.ts";
 
@@ -104,6 +104,12 @@ function deckRoutes(structure: Structure, overhead = false) {
         if (start.deck < -1) continue;
         if (key(cell)===key(start)) connect(end);
         if (key(cell)===key(end)) connect(start);
+      }
+      // The wheel stairs join each side catwalk to the gangway above it.
+      const side = Math.sign(cell.x);
+      if (!overhead && side && factoryBody(plan) && wheelStops.includes(cell.z)) {
+        if (deck === 0 && cell.x === side * 5) connect({ deck: -1, x: side * 7, z: cell.z });
+        if (deck === -1 && cell.x === side * 7) connect({ deck: 0, x: side * 5, z: cell.z });
       }
       if (overhead) for (const stairs of interiorStairs(plan)) {
         const bottom = stairs.landings[0], top = stairs.landings.at(-1)!;
@@ -264,9 +270,12 @@ export function navigation(structure: Structure) {
     Object.assign(a, { aboard: true, deck, waypoint: at.landing });
     rejoin(a);
   }
-  // Partway along the upper front stairs.
-  const onStairs = (a: Agent) => a.aboard && !a.skitter && a.waypoint.z === ladderTop.z && a.z === ladderTop.z &&
-    a.x > midpoint.x && a.x < ladderTop.x;
+  // Both the upper front stairs and the wheel stairs run two units sideways from the lower level.
+  const rung = (a: Agent) => Math.abs(a.x) > 4.9 ? 7 - Math.abs(a.x) : a.x;
+  // Partway along either, between the landings.
+  const onStairs = (a: Agent) => a.aboard && !a.skitter && a.waypoint.z === a.z &&
+    (a.z === ladderTop.z || (wheelStops.includes(a.z) && Math.abs(a.x) > 4.9)) &&
+    rung(a) > 0 && rung(a) < 2;
   // Pick up the floor graph again after moving freely across a deck.
   function rejoin(a: Agent) {
     a.waypoint = route(a.waypoint, a, true) ?? a.waypoint;
@@ -378,8 +387,7 @@ export function navigation(structure: Structure) {
       if (!blocked)
         walk(a, a.waypoint.x, a.waypoint.z, step);
       if (!a.skitter && a.deck !== undefined && (a.waypoint.deck !== deck || onStairs(a))) {
-        // Between landings on the upper front stairs.
-        const t = clamp(a.x - midpoint.x - 0.5, 0, 1);
+        const t = clamp(rung(a) - 0.5, 0, 1);
         a.y = elevation(midpoint.deck) * (1 - t);
         a.deck = t < 0.5 ? midpoint.deck : ladderTop.deck;
       }
@@ -442,7 +450,9 @@ export function navigation(structure: Structure) {
       return;
     }
     // Only the parked truck blocks approach. Moving tires resolve individual impacts.
-    const side = 6,
+    // Those heaping up at a side catwalk stay clear of its edge.
+    const outside = a.gather?.inward.x && !scroll && Math.abs(a.x) > 7.6 && Math.abs(a.z) < 8;
+    const side = outside ? 7.95 : 6,
       rear = 8,
       front = (lowered || a.gather?.stairs) && Math.abs(a.x) < 2.7 ? -11.9 : -10.6;
     const gathering = a.gather && !scroll && !!target && target !== player;

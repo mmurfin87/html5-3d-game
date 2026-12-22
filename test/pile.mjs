@@ -7,7 +7,7 @@ import { ladderTop, roadHeight } from "../src/exterior.ts";
 import { elevation } from "../src/model.ts";
 import { bearing, down, foes } from "../src/gunner.ts";
 import { horde } from "../src/horde.ts";
-import { bow, layer, span, stern } from "../src/pile.ts";
+import { bow, layer, port, span, starboard, stern } from "../src/pile.ts";
 import { Structure, camperVan, homeship } from "../src/ship.ts";
 import { Weapon } from "../src/weapons.ts";
 
@@ -58,11 +58,47 @@ test("a few zombies are not enough", () => {
   assert.ok(crowd.length === 5 && !crowd.some((a) => a.aboard || a.climbing));
 });
 
-test("those at the side claw at the hull, then go round to the heap", () => {
-  const { crowd, run } = fixture(3, { x: 13, z: 2 });
-  assert.ok(run(20, { until: () => crowd.some((a) => a.attacking) }));
-  assert.ok(crowd.every((a) => !a.gather));
-  assert.ok(run(60, { until: () => crowd.every((a) => span(a) < 2.5) }));
+test("one right against the hull claws at it before going round to the bow", () => {
+  const { crowd: [a], run } = fixture(1, { x: 3, z: -10.7 });
+  assert.ok(run(4, { until: () => a.attacking }) && !a.gather);
+  assert.ok(run(40, { until: () => a.gather === bow && span(a) < 1 }));
+});
+
+for (const [side, x, at] of [["starboard", 12, starboard], ["port", -12, port]])
+  test("the " + side + " catwalk is a way in, up the wheel stairs", () => {
+    const { crowd, run } = fixture(14, { x, z: 1 });
+    assert.ok(run(45, { until: () => crowd.some((a) => a.aboard) }));
+    const a = crowd.find((a) => a.aboard);
+    assert.deepEqual([a.deck, a.x, a.z], [-1, at.landing.x, 0]);
+    assert.ok(crowd.every((b) => !b.under || Math.abs(b.under.x) > 7.6));
+    let last = a.y, climbed = false;
+    assert.ok(run(40, { until: () => {
+      assert.ok(Math.abs(a.y - last) < 0.1);
+      last = a.y;
+      climbed ||= a.y > -1.5 && a.y < -0.5 && Math.abs(a.z) === 3;
+      return a.attacking;
+    } }));
+    assert.ok(climbed && a.deck === 0 && a.y === 0);
+  });
+
+test("sprinters throw themselves over far faster than the rest climb", () => {
+  function trial(sprinting) {
+    const { crowd, run } = fixture(12, { x: 14, z: 0 });
+    if (sprinting) for (const a of crowd) a.sprint = { heading: -Math.PI / 2, age: 0 };
+    let time = 0, leaps = 0;
+    const seen = new Set();
+    run(20, { until: () => {
+      for (const a of crowd) {
+        if (a.aboard) seen.add(a);
+        if (a.mount?.leap > 1.2) leaps++;
+      }
+      if (!seen.size) time += dt;
+    } });
+    return { time, leaps, aboard: seen.size };
+  }
+  const walk = trial(false), sprint = trial(true);
+  assert.ok(sprint.time < 6 && sprint.time < 0.6 * walk.time, sprint.time + " " + walk.time);
+  assert.ok(sprint.leaps && !walk.leaps && sprint.aboard > 2 * walk.aboard);
 });
 
 test("killing one underneath brings down everyone above it, and its body stays", () => {
@@ -114,7 +150,7 @@ test("the open motor catwalk is a way in at the stern, and from there to the cab
   assert.deepEqual([a.deck, a.x, a.z], [-1, 0, stern.landing.z]);
   assert.ok(crowd.every((b) => !b.gather || b.gather === stern));
   let last = a.y;
-  assert.ok(run(30, { until: () => {
+  assert.ok(run(60, { until: () => {
     assert.ok(Math.abs(a.y - last) < 0.1);
     last = a.y;
     return a.attacking;

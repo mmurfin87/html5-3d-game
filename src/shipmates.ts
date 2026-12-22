@@ -143,7 +143,7 @@ export function shipmates(
   function besieged(defense: Defense) {
     // Warn once per heap, as soon as one is standing on another's back.
     const heaped = defense.voices.find((a) => a.under && !a.delay && a.y > roadHeight + 0.9);
-    if (heaped && crew.time > heapSeen + 20) tell("Zombies are piling up at the " + (heaped.z < 0 ? "front steps!" : "motor catwalk!"));
+    if (heaped && crew.time > heapSeen + 20) tell("Zombies are piling up at the " + (Math.abs(heaped.x) > 5 ? (heaped.x < 0 ? "port" : "starboard") + " catwalk!" : heaped.z < 0 ? "front steps!" : "motor catwalk!"));
     if (heaped) heapSeen = crew.time;
     const { lockdown } = crew, struggling = crew.holds.length > 0 || hunt.holds.length > 0;
     // The doors reopen once nothing is outside, but it is not over with one still loose aboard.
