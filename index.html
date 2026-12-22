@@ -78,9 +78,6 @@
         font-weight: bold;
         white-space: nowrap;
       }
-      nav {
-        display: none;
-      }
       @media (pointer: coarse), (max-width: 760px) {
         header,
         aside {
@@ -102,26 +99,6 @@
         }
         footer {
           display: none;
-        }
-        nav {
-          display: grid;
-          position: absolute;
-          bottom: 12px;
-          left: 12px;
-          grid-template-columns: repeat(3, 44px);
-          gap: 3px;
-        }
-        nav button {
-          position: static;
-          padding: 0;
-          height: 44px;
-          font-size: 22px;
-        }
-        nav button:first-child {
-          grid-column: 2;
-        }
-        nav button:nth-child(2) {
-          grid-column: 1;
         }
         #action {
           position: absolute;
@@ -286,7 +263,6 @@
         #clock {
           white-space: normal;
         }
-        nav,
         .game-actions {
           bottom: clamp(16px, 5cqh, 44px);
         }
@@ -318,7 +294,6 @@
         #hint {
           display: none;
         }
-        nav,
         .game-actions {
           bottom: 8px;
         }
@@ -540,7 +515,7 @@
       }
       #stop {background:#942f1d}
       #driver { display:none }
-      .driving > :not(#driver) {display:none!important}
+      .driving > :not(#driver,#stick) {display:none!important}
       .driving #driver {display:block; font:600 clamp(11px,1.4vw,15px) system-ui; font-variant-numeric:tabular-nums}
       #driver div {display:flex; align-items:center; gap:6px; padding:6px; background:#0b1b28ec}
       #driver div span {flex:1; color:#c4e9ed}
@@ -804,7 +779,7 @@
       #fire {right:4%;background:#983b20}
       #reload {left:50%;transform:translateX(-50%)}
       #dismount {left:4%}
-      #mode {right:4%;bottom:calc(6% + 58px);color:#ffd482}
+      #gunnery #mode {right:4%;bottom:calc(6% + 58px);color:#ffd482}
       #grenades {color:#ffdd99}
       @container (max-width:420px) {
         #gunnery button {font-size:12px;padding:12px 7px}
@@ -954,6 +929,91 @@
       #cctv output {background:#101713;border:2px inset #566064;padding:6px;color:#ffce71;font:bold clamp(12px,3.6vw,18px) monospace;text-transform:uppercase;text-shadow:0 0 7px #ffac4066;box-sizing:content-box;width:12ch}
       #feedSource {display:block;font:11px monospace;color:#9fcebb;margin-top:3px}
       #noSignal {position:fixed;inset:38% 0 auto;text-align:center;letter-spacing:.2em}
+      /* Touch layout: the left thumb moves, the right thumb acts, and every
+         control keeps its place between walking, driving and gunnery. */
+      #stick,#act,#also,#camera,#quick,#driveBar,#driveThumb {display:none}
+      @media (pointer:coarse),(max-width:760px) {
+        #controls {--edge:14px;--base:clamp(12px,4cqh,34px)}
+        .game-actions,#controls > :is(#lever,#shovel,#mount),#pets,#crew,#hint,#speed,#pilot,#controls small:not(#clock),#stickHelp,#driver #stand,#gunnery #gunHint {display:none}
+        #controls::after {display:none}
+
+        #stick {display:block;position:absolute;left:0;bottom:0;width:min(47%,230px);height:min(58%,250px);pointer-events:auto}
+        /* Where a drag turns the view, claim only the ring and a small margin. */
+        :is(.looking,.driving) #stick {width:158px;height:calc(var(--base) + 138px)}
+        #stick .ring {position:absolute;left:18px;bottom:var(--base);width:112px;height:112px;border-radius:50%;
+          background:#101c2766;border:2px solid #fff5;box-shadow:0 2px 12px #0004}
+        #stick .knob {position:absolute;inset:28px;border-radius:50%;background:#fff6dacc;box-shadow:0 2px 8px #0007}
+        #stick.held .ring {border-color:#fffa}
+        #stick.running .ring {border-color:#ffca68;box-shadow:0 0 0 5px #ffca6855}
+        #stick.running .knob {background:#ffca68}
+
+        #act:not([hidden]),#also:not([hidden]) {display:block;position:absolute;border-radius:18px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+        #act {right:var(--edge);bottom:var(--base);width:150px;min-height:60px;padding:8px 10px;font-size:15px;background:#ffbf55;color:#1a2532}
+        #also {right:var(--edge);bottom:calc(var(--base) + 70px);max-width:130px;min-height:44px;padding:6px 12px;font-size:12px;color:#ffda82}
+        .armed #also {right:calc(var(--edge) + 64px);bottom:calc(var(--base) + 192px)}
+        #act:active,#also:active,#hands button:active,#gunnery button:active {filter:brightness(1.35)}
+
+        #hands {display:contents}
+        #hands button,#gunnery button {position:absolute;left:auto;transform:none;box-sizing:border-box;width:54px;height:54px;min-height:0;
+          padding:2px;border-radius:50%;font:650 11px/1.15 system-ui}
+        #hands #shoot,#gunnery #fire {right:var(--edge);bottom:calc(var(--base) + 70px);width:86px;height:86px;font-size:17px;border:2px solid #ffb99c}
+        #hands #shells,#gunnery #reload {right:calc(var(--edge) + 94px);bottom:calc(var(--base) + 68px)}
+        #hands #throw,#gunnery #mode {right:calc(var(--edge) + 94px);bottom:calc(var(--base) + 128px)}
+        #hands #holster {right:var(--edge);bottom:calc(var(--base) + 164px)}
+        #hands #personalKills {display:none}
+        #gunnery #mode {width:60px;height:60px;font-size:10px}
+        #gunnery #dismount {right:var(--edge);bottom:var(--base);width:150px;height:56px;border-radius:18px;font-size:15px}
+        #gunnery div {margin-top:8px;padding:6px 12px;gap:3px;font-size:12px}
+
+        header,aside {padding:6px 9px;top:6px}
+        header {left:6px;width:min(150px,calc(100% - 214px));max-width:none}
+        aside {right:6px;max-width:none;width:max-content;display:grid;grid-template-columns:auto auto;align-items:center;column-gap:8px}
+        header strong {font-size:13px}
+        #battery {margin-top:4px}
+        #endurance {margin-top:3px}
+        #endurance #effort {display:none}
+        #endurance #stamina {height:4px;width:100%}
+        #clock {margin:0;white-space:pre-line}
+        #state {grid-row:2;grid-column:1;font-size:12px;max-width:104px}
+        #hudActions {grid-row:1/3;grid-column:2}
+        #hudActions button {margin:0;min-width:46px;min-height:44px;padding:3px}
+        #camera {display:grid;place-items:center;position:static;font-size:10px;line-height:1}
+        #camera svg {width:22px}
+        #forecast {grid-column:1/3;font-size:12px;color:#ffcf78;max-width:190px;justify-self:end}
+        #forecast:not(:empty) {padding-top:4px}
+        #controls #action {left:50%;right:auto;bottom:auto;top:92px;transform:translateX(-50%);padding:6px 10px}
+        #animalFight {top:calc(env(safe-area-inset-top,0px) + 92px);padding:4px 14px;font-size:13px;border-width:1px}
+        #animalFight::before {display:none}
+        #petNotice,#crewNotice {bottom:auto;top:calc(env(safe-area-inset-top,0px) + 128px);padding:6px 14px;font-size:13px;max-width:80vw}
+        #crewNotice:not([hidden]) ~ #petNotice {bottom:auto;top:calc(env(safe-area-inset-top,0px) + 166px)}
+
+        #driver button {min-height:44px}
+        #driver section {position:absolute;display:flex;gap:6px}
+        #driveBar {left:0;right:0;top:0;align-items:center;padding:6px 8px;background:#0b1b28ec}
+        #driveBar #barSpeed {font-size:19px;white-space:nowrap}
+        #driveBar span {font-size:12px;color:#c4e9ed;line-height:1.2}
+        #driveBar #barState {flex:1;color:#ffd482}
+        #driveBar button {padding:4px 11px;border-radius:10px;font-size:13px}
+        #driveThumb {right:var(--edge);bottom:var(--base);flex-direction:column;align-items:flex-end}
+        #driveThumb button {width:150px;border-radius:18px;font-size:14px}
+        #driver #barAuto[aria-pressed=true] {border-color:#7ee8db;color:#7ee8db}
+        #driver #barStop {background:#992e24;min-height:60px;font-size:17px}
+        #driver:not(.open) > :is(div,article),#driver.open > #driveThumb,#driver.open ~ #stick {display:none}
+        #driver.open > div {position:absolute;top:56px;left:0;right:0;flex-wrap:wrap}
+        #driver.open > div button {flex:auto}
+        #driver article {max-height:calc(100% - 158px);overflow:auto;overscroll-behavior:contain}
+        #driver article,#driver article :not(input) {touch-action:pan-y}
+        #driver .cruise {height:34px}
+
+        #quick {display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:8px}
+        #manage #quick button {min-height:44px;margin:0;font-weight:650}
+        #quick p {grid-column:1/-1;margin:4px 0;font-size:12px;line-height:1.5}
+      }
+      @media (pointer:coarse) and (max-height:480px),(max-width:760px) and (max-height:480px) {
+        #driver.open > div #conditions {flex:1}
+        #driver.open > div {flex-wrap:nowrap}
+        #driver article {max-height:calc(100% - 114px)}
+      }
     </style>
   </head>
   <body>
@@ -990,6 +1050,9 @@
             <button id="mode" aria-pressed="false">Switch to grenades</button><button id="fire">Fire</button>
           </div>
           <div id="driver">
+            <section id="driveBar"><strong id="barSpeed"></strong><span id="barCharge"></span><span id="barState"></span>
+              <button id="drivePanels" aria-controls="driver" aria-expanded="false">Panels</button><button id="barStand">Stand</button></section>
+            <section id="driveThumb"><button id="barAuto"></button><button id="barStop">Stop</button></section>
             <div><span id="conditions"></span><button id="cameras">Cameras</button><button id="driverMenu">Menu</button>
               <button id="cabLight" title="B · Cycle Off, White, Red">Cab · Off</button>
               <button id="center" title="C · Face forward">Center</button>
@@ -1017,6 +1080,7 @@
             <div id="hudActions">
               <button id="pets" aria-controls="petInspector" aria-expanded="false">Pets</button>
               <button id="crew" aria-controls="crewInspector" aria-expanded="false" title="Crew (P)">Crew</button>
+              <button id="camera" aria-label="Change camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v12H3z M12 9a4 4 0 1 0 .01 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span id="cameraLabel"></span></button>
               <button id="menu">Menu</button>
             </div>
           </aside>
@@ -1026,10 +1090,8 @@
             <button id="run" aria-pressed="false" title="Toggle running or hold Shift">Run</button>
           </section>
           <footer>WASD or arrows</footer>
-          <nav>
-            <button data-key="w">↑</button><button data-key="a">←</button
-            ><button data-key="s">↓</button><button data-key="d">→</button>
-          </nav>
+          <div id="stick" aria-label="Move"><div class="ring"><div class="knob"></div></div></div>
+          <button id="also" hidden></button><button id="act" hidden></button>
           <div id="action" hidden></div>
         </div>
       </div>
@@ -1184,6 +1246,8 @@
     </dialog>
     <dialog id="manage" aria-label="Game menu">
       <div id="saves">
+        <div id="quick"><button id="quickTime"></button><button id="quickPets">Pets</button><button id="quickCrew">Crew</button>
+          <p id="quickStatus"></p></div>
         <h2>Journey saves</h2>
         <p>Paused · Manual saves on this browser include your layout.</p>
         <label>Sound volume <input id="volume" type="range" min="0" max="100" value="65"></label>

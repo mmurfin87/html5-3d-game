@@ -672,7 +672,22 @@ export function cabControls(
       const node = el(id);
       if (node.textContent !== text) node.textContent = text;
     }
+  // The touch layout keeps driving essentials in view and the rest in a drawer.
+  const driver = el("driver");
+  let drawer = false;
+  function showDrawer(open: boolean) {
+    drawer = open;
+    driver.classList.toggle("open", open);
+    show("drivePanels", open ? "Close" : "Panels");
+    el("drivePanels").setAttribute("aria-expanded", String(open));
+  }
+  el("drivePanels").onclick = () => showDrawer(!drawer);
+  for (const [id, source] of [["barStand","stand"],["barAuto","auto"],["barStop","brake"]])
+    el(id).onclick = () => el(source).click();
   function updateDriver() {
+    show("barSpeed", roadSpeed(j.speed));
+    show("barCharge", (j.infinitePower ? "∞" : j.batteryLabel + "%") + " battery");
+    show("barState", j.faultAlert || (j.stepsUp ? j.state : "Steps down · Open Panels"));
     show("lookHelp", document.pointerLockElement === canvas ? "Esc for cursor" : "Drag to look");
     show("headlights", "Headlights · " + view.headlights);
     show("cabLight", "Cab · " + j.lights.cab);
@@ -700,6 +715,9 @@ export function cabControls(
     (el("auto") as HTMLButtonElement).disabled = !j.stepsUp || !onRoad(j,beatty);
     show("auto", "Autopilot " + (j.autopilot ? "on" : "off"));
     el("auto").setAttribute("aria-pressed", String(j.autopilot));
+    show("barAuto", "Autopilot " + (j.autopilot ? "on" : "off"));
+    el("barAuto").setAttribute("aria-pressed", String(j.autopilot));
+    (el("barAuto") as HTMLButtonElement).disabled = (el("auto") as HTMLButtonElement).disabled;
     show(
       "generation",
       "+" +
@@ -864,6 +882,7 @@ export function cabControls(
         updateDriver();
         return;
       }
+      if (drawer) showDrawer(false);
       const id = doorFocus ? undefined : current();
       button.hidden = !id;
       if (id) {

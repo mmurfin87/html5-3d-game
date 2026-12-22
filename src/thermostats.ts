@@ -134,9 +134,12 @@ export function climatePlant(j:Journey) {
       });
       map.needsUpdate=true;
     }
-    function orient(overhead:boolean) {
-      panel.position.set(0,1.19,overhead ? .39 : .041);
-      panel.rotation.set(overhead?-Math.PI/2:0,0,overhead&&reverse?Math.PI:0);
+    // In reach of the cutaway camera, hinge the panel out from its top edge.
+    // The Cab panel also moves to the back of its plate to face the camera.
+    function orient(close:boolean) {
+      const lean=close ? .65 : 0, back=close && reverse;
+      panel.position.set(0,1.42-.23*Math.cos(lean),(back?-1:1)*(.041+.23*Math.sin(lean)));
+      panel.rotation.set(-lean,back?Math.PI:0,0,"YXZ");
     }
     return {group,room,deck,update,orient,controls,screen,lcd};
   }
@@ -162,12 +165,13 @@ export function climatePlant(j:Journey) {
       if(item)return item;
     }
   }
-  function update(levels:T.Group[],overhead:boolean,wide:boolean) {
+  // Pass the player and their room only in the cutaway view.
+  function update(levels:T.Group[],wide:boolean,room?:Room,player?:{x:number,z:number}) {
     const bus=j.bus;
     for(const s of stations) {
       s.group.visible=s.deck<0 || levels[s.deck].visible;
       if(!s.group.visible)continue;
-      s.orient(overhead);
+      s.orient(!!player && nearby(room,player)===s);
       // Keep the housing and LCD in the distant truck shot. Restore the
       // individual knobs and legends before returning to interactive views.
       for(const item of s.controls)item.base.visible=!wide;

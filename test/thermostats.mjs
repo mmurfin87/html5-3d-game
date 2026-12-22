@@ -14,7 +14,7 @@ test("wall thermostats expose each zone in both views and keep diagnostics on th
   const levels=[0,1,2].map(()=>new T.Group());
   const vent=plant.root.getObjectByName("indicator");
   const color=()=>{
-    plant.update(levels,false,false);
+    plant.update(levels,false);
     return vent.material.color.getHex();
   };
   const roomControl=j.controls.Engineering;
@@ -45,12 +45,14 @@ test("wall thermostats expose each zone in both views and keep diagnostics on th
     player.x=x;player.z=z+side;
     const c=j.controls[room];
     for(const overhead of [false,true]) {
-      plant.update(levels,overhead);
+      plant.update(levels,false,overhead?room:undefined,player);
       aim=armed=!overhead;
       camera.position.set(x,y+(overhead?4:.16),z+(overhead?1.5:side));
       for(const [part,u,v,d] of [["TEMP",.215,.096,.094],["MODE",.351,.096,.094],
         ["VENT",.347,-.09,.068],["",-.135,0,.024]]) {
-        const point=overhead?new T.Vector3(x+u,y+d,z+.39*side-v)
+        // Overhead, every panel faces the camera and leans out from its top edge.
+        const drop=.23-v, sin=Math.sin(.65), cos=Math.cos(.65);
+        const point=overhead?new T.Vector3(x+u,y+.23-drop*cos+d*sin,z+.041+drop*sin+d*cos)
           :new T.Vector3(x+side*u,y+v,z+side*(.041+d));
         camera.lookAt(point);
         camera.updateMatrixWorld();
@@ -72,6 +74,12 @@ test("wall thermostats expose each zone in both views and keep diagnostics on th
         if(!part)assert.equal(opened,room);
       }
       assert.equal(plant.target(camera,room,{x:x+5,z}),undefined);
+      // Out of reach, the panel returns to its upright place on the wall.
+      plant.update(levels,false,room,{x:x+5,z});
+      const lcd=plant.root.children.flatMap(g=>g.children).flatMap(g=>g.children)
+        .filter(m=>m.geometry?.type==="PlaneGeometry")
+        .find(m=>m.getWorldPosition(new T.Vector3()).distanceTo(new T.Vector3(x,y,z))<.3);
+      assert.ok(lcd.getWorldDirection(new T.Vector3()).distanceTo(new T.Vector3(0,0,side))<1e-6);
     }
   }
 });
