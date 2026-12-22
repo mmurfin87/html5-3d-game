@@ -9,7 +9,8 @@ export type Key = {
   press: () => void;
   active?: () => boolean;
   powered?: () => boolean;
-  disabled?: () => boolean;
+  // Why the control cannot act right now, or nothing when it can.
+  refusal?: () => string | undefined;
   rotary?: Rotary;
 };
 
@@ -23,17 +24,35 @@ export type Rotary = {
 
 export const speedAngle=(value:number)=>(value-2.75)*Math.PI/3;
 
-export function keyBank(root: T.Group) {
+export const blinkPeriod = 700;
+
+export function keyBank(root: T.Group, refused: (reason: string) => void = () => {}) {
   const fineControls: T.Group[] = [];
   const keys = new Map<T.Object3D, Key>();
   const draws: (() => void)[] = [];
   let focus: T.Object3D | undefined;
+  const interlocks: {pair: Key[]; waiting: () => boolean}[] = [];
+  // An active control that needs another one first. Both lamps blink until the
+  // requirement is met, or the dependent control is switched off.
+  function interlock(dependent: Key, required: Key, met: () => boolean) {
+    interlocks.push({pair:[dependent,required],waiting:()=>!!dependent.active?.() && !met()});
+  }
+  function lampColor(key: Key, on: boolean, available: boolean) {
+    const dark = performance.now()%blinkPeriod >= blinkPeriod/2 &&
+      interlocks.some(({pair,waiting}) => pair.includes(key) && waiting());
+    return indicatorColor(on,available && !dark);
+  }
   function panelControl(x:number, z:number, title:string, action:Key & {station:Console}, kind:"rocker"|"stop"|(()=>string)="rocker") {
     const base=cabItems[action.station];
     const beam=typeof kind==="function" ? kind : undefined;
-    let until=0;
-    const key={...action, press(){
-      if (action.disabled?.()) return;
+    let until=0, balked=0;
+    const key:Key={...action, press(){
+      const reason=action.refusal?.();
+      if (reason) {
+        balked=performance.now()+180;
+        refused(reason);
+        return;
+      }
       until=performance.now()+160;
       action.press();
     }};
@@ -129,8 +148,9 @@ export function keyBank(root: T.Group) {
       part(.068,.004,.005,0x9caeb0,.014,.022,rocker);
       sync=()=>{
         const on=key.active?.();
-        rocker.rotation.x=on ? -.31 : .31;
-        lamp.material.emissive.setHex(indicatorColor(!!on,key.powered?.() ?? true));
+        // A refused press gives halfway, then springs back.
+        rocker.rotation.x=performance.now()<balked ? 0 : on ? -.31 : .31;
+        lamp.material.emissive.setHex(lampColor(key,!!on,key.powered?.() ?? true));
       };
     }
     draws.push(()=>{
@@ -279,7 +299,7 @@ export function keyBank(root: T.Group) {
     });
     draws.push(()=>{cap.position.z=performance.now()<until ? .006 : .016;});
   }
-  return {fineControls, panelControl, radioDial, receiverControl, radarToggle, powerSwitch, alarmButton, keys, update(target?:T.Object3D) {
+  return {fineControls, interlock, panelControl, radioDial, receiverControl, radarToggle, powerSwitch, alarmButton, keys, update(target?:T.Object3D) {
     focus = target;
     for (const draw of draws) draw();
   }};

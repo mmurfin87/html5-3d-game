@@ -1,4 +1,4 @@
-import { drive, dragFrom, rest, thumbstick, touchLayout, withoutKey } from "./touch.ts";
+import { drive, dragFrom, rest, tapSlop, thumbstick, touchLayout, withoutKey } from "./touch.ts";
 import {horizontalScale} from "./worldScale.ts";
 import {driveUrl} from "./driveUrl.ts";
 import {region,atlas} from "./region.ts";
@@ -445,7 +445,8 @@ el("cameras").onclick=()=>{
 };
 const cabUI = cabControls(walker, journey, cockpit, camera, canvas, () => overview, keys,weatherReport, walkingLook,radio,beatty,
   () => mouseLocked() || hoverLook, () => lab.stopStrike.hidden && !guns.active && !struggle.active,
-  () => arsenal.armed,cctv,station.rx.online);
+  () => arsenal.armed,cctv,station.rx.online,
+  (e,distance) => e.isPrimary && !!animalAt(e,distance));
 
 const controlPanel = document.querySelector<HTMLDialogElement>('dialog[aria-labelledby="panel-title"]')!;
 controlPanel.addEventListener("close", () => {
@@ -578,25 +579,29 @@ function animalTargets():AnimalTarget[]{
 }
 
 // Resolve a tap against the animal meshes, independently of the nearest E target.
-let tapStart: PointerEvent | undefined;
-canvas.addEventListener("pointerdown", e=>{
-  tapStart=e.isPrimary && e.button===0 ? e : undefined;
-},true);
-canvas.addEventListener("pointermove", e=>{
-  if(tapStart && Math.hypot(e.clientX-tapStart.clientX,e.clientY-tapStart.clientY)>9)tapStart=undefined;
-},true);
-canvas.addEventListener("pointercancel",()=>{tapStart=undefined;},true);
-canvas.addEventListener("click", e=>{
-  const start=tapStart;
-  tapStart=undefined;
-  if(!start || e.button!==0 || arsenal.armed || mouseLocked() || e.defaultPrevented) return;
+function animalAt(e:MouseEvent,nearer?:number) {
+  if(arsenal.armed || mouseLocked()) return;
   const targets=animalTargets();
   if(!targets.length)return;
   const rect=canvas.getBoundingClientRect(), ray=new T.Raycaster();
   ray.setFromCamera(new T.Vector2(
     2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height
   ),camera);
-  const animal=pickedAnimal(targets,ray);
+  return pickedAnimal(targets,ray,nearer);
+}
+let tapStart: PointerEvent | undefined;
+canvas.addEventListener("pointerdown", e=>{
+  tapStart=e.isPrimary && e.button===0 ? e : undefined;
+},true);
+canvas.addEventListener("pointermove", e=>{
+  if(tapStart && Math.hypot(e.clientX-tapStart.clientX,e.clientY-tapStart.clientY)>=tapSlop)tapStart=undefined;
+},true);
+canvas.addEventListener("pointercancel",()=>{tapStart=undefined;},true);
+canvas.addEventListener("click", e=>{
+  const start=tapStart;
+  tapStart=undefined;
+  if(!start || e.button!==0 || e.defaultPrevented || cabUI.claimed) return;
+  const animal=animalAt(e);
   if(!animal)return;
   e.preventDefault();
   e.stopImmediatePropagation();
@@ -734,7 +739,7 @@ const stick = thumbstick(el("stick"), p => {
   if (stickMode !== "drive") return;
   const {throttle,steering} = drive(p);
   journey.manual(throttle,steering);
-});
+}, e => cabUI.tapAt(e));
 // A thumb still down from the last activity must not carry into the next one.
 function updateStick() {
   const next = guns.active || struggle.active || document.querySelector("dialog[open]") ? "off"

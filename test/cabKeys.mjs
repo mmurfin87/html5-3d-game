@@ -21,7 +21,9 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   const range=Object.assign(element(),{value:"6000",selectedOptions:[{text:"6 km"}]});
   let changes=0,clears=0;
   for(const input of [mode,range])input.addEventListener("change",()=>changes++);
-  const controls={radarMode:mode,radarRange:range,radarClear:{click:()=>clears++}};
+  const notice=element();
+  t.mock.timers.enable({apis:["setTimeout"]});
+  const controls={controlNotice:notice,radarMode:mode,radarRange:range,radarClear:{click:()=>clears++}};
   const dialog=Object.assign(element(),{showModal(){this.open=true;},close(){this.open=false;}});
   globalThis.document = {...element(),body:element(),createElement:element,getElementById:id=>controls[id]??element(),
     querySelector:s=>s==="dialog[open]" ? null : s.startsWith("dialog") ? dialog : element()};
@@ -275,6 +277,10 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
     assert.equal(knob.rotation.y,-turn);
   }
   door.setMode("Manual");
+  arc(-turn,["pointerdown"],"touch");
+  arc(-turn*.8,["pointermove","pointerup"],"touch");
+  assert.equal(door.mode,"Auto");
+  door.setMode("Manual");
   click(.3,-7.5,.45,["pointermove"]);
   ui.update(false);
   assert.equal(ui.focusedDoor,door);
@@ -466,8 +472,58 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   ui.update(false);
   assert.equal(ui.useFocusedControl(),false);
   walker.p.x=-1.45;
+  // Engaging PILOT with the steps down blinks both lamps until they are up.
+  const lamps=()=>{
+    const colors=[[-2.31,.204],[-1.72,-.22]].map(([x])=>{
+      const group=cockpit.root.children.find(g=>g.position?.y===.746 && Math.abs(g.position.x-x)<.01);
+      let color;
+      group.traverse(m=>{if(m.geometry?.parameters?.width===.074 && m.geometry.parameters.height===.003)color=m.material.emissive.getHex();});
+      return color;
+    });
+    return colors;
+  };
+  const now=t.mock.method(performance,"now",()=>0);
+  const at=ms=>{now.mock.mockImplementation(()=>ms);ui.update(false);return lamps();};
+  const lit=700*10, dark=lit+350, mint=0x76ffbf, amber=0xffa359;
+  assert.deepEqual(at(dark),[amber,amber]);
+  click(-2.31,-8.971);
+  assert.ok(j.pilotWaiting);
+  assert.deepEqual(at(lit),[mint,amber]);
+  assert.deepEqual(at(dark),[0,0]);
+  assert.deepEqual(at(lit+700),[mint,amber]);
+  // Without drive power PILOT is dark, refuses and says why.
+  j.toggleBreaker("traction");
+  assert.deepEqual(at(lit),[0,amber]);
   click(-2.31,-8.971);
   assert.equal(j.autopilot,false);
+  assert.equal(notice.textContent,"No drive power · Check Engineering");
+  assert.equal(notice.hidden,false);
+  t.mock.timers.tick(2600);
+  assert.ok(notice.hidden);
+  assert.deepEqual(at(lit),[0,amber]);
+  j.toggleBreaker("traction");
+  assert.deepEqual(at(dark),[amber,amber]);
+  // Taps survive a rolling finger and a second one, but not a drag.
+  function touch(id,steps) {
+    cockpit.root.updateMatrixWorld(true);
+    const p=new T.Vector3(-2.31,.802,-8.971).project(camera);
+    for(const [type,dx] of steps)
+      canvas.dispatchEvent(Object.assign(new Event(type,{cancelable:true}),{button:0,pointerType:"touch",
+        pointerId:id,clientX:(1+p.x)*500+dx,clientY:(1-p.y)*350}));
+  }
+  touch(1,[["pointerdown",0],["pointermove",10],["pointerup",10]]);
+  assert.ok(j.autopilot);
+  touch(1,[["pointerdown",0],["pointermove",10],["pointerup",10],["click",10]]);
+  assert.equal(j.autopilot,false,"a following click does not press twice");
+  touch(1,[["pointerdown",0],["pointermove",30],["pointermove",0],["pointerup",0],["click",0]]);
+  assert.equal(j.autopilot,false);
+  touch(1,[["pointerdown",300]]);
+  touch(2,[["pointerdown",0],["pointerup",0]]);
+  assert.ok(j.autopilot);
+  touch(1,[["pointercancel",300]]);
+  const under=ui.tapAt({clientX:0,clientY:0});
+  assert.equal(under,undefined);
+  now.mock.restore();
   armed=true;
   click(-1.72,-9.395,.79,["pointermove"]);
   ui.update(false);
@@ -475,8 +531,10 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   armed=false;
   assert.ok(j.stepsRequestedUp);
   j.stairLift=1;
-  click(-2.31,-8.971);
-  assert.ok(j.autopilot);
+  assert.ok(j.autopilot && !j.pilotWaiting);
+  const [steady]=[0,350].map(ms=>{const m=t.mock.method(performance,"now",()=>ms);ui.update(false);m.mock.restore();return lamps();});
+  assert.deepEqual(steady,[0x76ffbf,0x76ffbf]);
+  assert.deepEqual(lamps(),steady);
   click(-1.69,-8.971);
   assert.equal(j.autopilot,false);
   click(-2.345,-9.378,.828);

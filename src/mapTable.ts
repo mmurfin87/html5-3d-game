@@ -87,8 +87,8 @@ function editor(canvas:HTMLCanvasElement,beatty:boolean,getSheet:()=>Sheet) {
     const ready=j.stepsUp && j.driveOnline && j.charge>0 && onRoad(j,beatty);
     start.hidden=!state || j.arrived || toggle.checked;
     clear.hidden=j.destinationRoad<0 || toggle.checked;
-    start.textContent=j.autopilot ? "Stop" : !j.stepsUp ? (j.stepsRequestedUp?"Raising steps…":"Raise steps") : "Start autopilot";
-    start.disabled=!j.autopilot && (!j.stepsUp ? !j.canToggleSteps || j.stepsRequestedUp : !ready);
+    start.textContent=!j.stepsUp ? (j.stepsRequestedUp?"Raising steps…":"Raise steps") : j.autopilot ? "Stop" : "Start autopilot";
+    start.disabled=!j.stepsUp ? !j.canToggleSteps || j.stepsRequestedUp : !j.autopilot && !ready;
     let text="Tap a road to choose a destination.";
     if(state) {
       const name=beatty ? roads[state.goal.road].name : "Highway";
@@ -107,8 +107,8 @@ function editor(canvas:HTMLCanvasElement,beatty:boolean,getSheet:()=>Sheet) {
   }
   start.onclick=()=>{
     if(!journey) return;
-    if(journey.autopilot) journey.command("stop");
-    else if(!journey.stepsUp) journey.toggleSteps();
+    if(!journey.stepsUp) journey.toggleSteps();
+    else if(journey.autopilot) journey.command("stop");
     else if(activeRoute(journey,beatty)) journey.command("nav");
   };
   let selection=0;

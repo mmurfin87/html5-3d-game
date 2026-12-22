@@ -149,6 +149,7 @@ export function doorHardware(doors:CabDoors, leaves:ReturnType<typeof cab>["wall
         if (value!==undefined) thumbturn.rotation.y=-value;
         return gesture.moved;
       },
+      get moved() { return gesture.moved; },
       commit() {
         door.setMode(stops[gesture.angle>0 ? 1 : 0]);
       },

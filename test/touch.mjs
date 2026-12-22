@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { push, drive } from "../src/touch.ts";
+import { push, drive, thumbstick } from "../src/touch.ts";
 import { Walker } from "../src/ship.ts";
 
 test("thumbstick ignores a resting thumb and runs past the ring", () => {
@@ -48,4 +48,34 @@ test("a wavering thumb keeps its direction through the catwalk camera turn", () 
   const z=walker.p.z;
   walker.step(1,0,.05);
   assert.notEqual(walker.p.z,z);
+});
+
+test("the thumbstick passes a quick tap to the control beneath it", t => {
+  globalThis.addEventListener ??= () => {};
+  const part=()=>({style:{},offsetWidth:112,offsetLeft:0,offsetTop:0});
+  const zone=Object.assign(new EventTarget(),{offsetWidth:158,classList:{toggle(){},add(){},remove(){}},
+    querySelector:part,setPointerCapture(){},hasPointerCapture:()=>false,
+    getBoundingClientRect:()=>({left:0,top:0,width:158})});
+  let taps=0, covering=true;
+  const stick=thumbstick(zone,()=>{},()=>covering ? ()=>taps++ : undefined);
+  const e=(x,ms)=>({pointerId:1,button:0,clientX:x,clientY:50,timeStamp:ms});
+  const touch=(dx,ms)=>{
+    zone.onpointerdown(e(50,0));
+    zone.onpointermove(e(50+dx,ms));
+    zone.onpointerup(e(50+dx,ms));
+  };
+  touch(8,120);
+  assert.equal(taps,1);
+  touch(40,120);
+  touch(0,900);
+  zone.onpointerdown(e(50,0));
+  zone.onpointercancel(e(50,50));
+  covering=false;
+  touch(0,100);
+  assert.equal(taps,1);
+  zone.onpointerdown(e(50,0));
+  zone.onpointermove(e(100,50));
+  assert.ok(stick.value.amount>0);
+  zone.onpointerup(e(100,80));
+  assert.equal(stick.value.amount,0);
 });

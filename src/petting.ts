@@ -33,9 +33,9 @@ export type AnimalTarget = {
   prompt?: string;
   pet: () => void;
 };
-export function pickedAnimal(targets: AnimalTarget[], ray: T.Raycaster) {
+export function pickedAnimal(targets: AnimalTarget[], ray: T.Raycaster, nearer = Infinity) {
   let best: AnimalTarget | undefined,
-    depth = Infinity;
+    depth = nearer;
   for (const target of targets) {
     let visible = true;
     target.body.traverseAncestors((o) => {

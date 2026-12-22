@@ -5,6 +5,7 @@ import { Parts, rise } from "./model.ts";
 import type { Journey } from "./power.ts";
 import { modes } from "./hvac.ts";
 import { knobGesture } from "./knob.ts";
+import { tapSlop } from "./touch.ts";
 import type { Room } from "./thermal.ts";
 
 // A vertical trunk behind the cab bulkhead feeds the forward wall of each deck.
@@ -181,7 +182,7 @@ export function climatePlant(j:Journey) {
   function bind(canvas:HTMLCanvasElement,camera:T.Camera,player:{x:number,z:number},
     room:()=>Room|undefined,aim:()=>boolean,armed:()=>boolean,open:(room:Room)=>void) {
     let cursor:MouseEvent|undefined;
-    let held:{id:number,item:Item,gesture?:ReturnType<typeof knobGesture>}|undefined;
+    let held:{id:number,x:number,y:number,item:Item,gesture?:ReturnType<typeof knobGesture>}|undefined;
     let consumed=false;
     function pick(e=cursor) {
       if(aim())return target(camera,room(),player);
@@ -203,7 +204,7 @@ export function climatePlant(j:Journey) {
       if(!item)return;
       const center=item.base.localToWorld(new T.Vector3(0,-.021,.069));
       const gesture=item.dial && knobGesture(center,camera,canvas,e,aim(),item.dial.angle(),-span,span);
-      held={id:e.pointerId,item,gesture};
+      held={id:e.pointerId,x:e.clientX,y:e.clientY,item,gesture};
       consumed=true;
       e.stopImmediatePropagation();
       if(document.pointerLockElement!==canvas)canvas.setPointerCapture(e.pointerId);
@@ -218,9 +219,10 @@ export function climatePlant(j:Journey) {
     for(const event of ["pointerup","pointercancel","lostpointercapture"] as const)
       canvas.addEventListener(event,e=>{
         if(held?.id!==e.pointerId)return;
-        const {item,gesture}=held;
+        const {item,gesture,x,y}=held;
         held=undefined;
-        if(event==="pointerup" && !gesture?.moved && !armed() && pick(e)===item)use(item);
+        if(event==="pointerup" && !gesture?.moved && !armed() &&
+            (pick(e)===item || Math.hypot(e.clientX-x,e.clientY-y)<tapSlop))use(item);
       },true);
     window.addEventListener("blur",()=>{held=undefined;cursor=undefined;});
     canvas.addEventListener("click",e=>{
