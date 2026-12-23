@@ -4,7 +4,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { deck, rise } from "../src/model.ts";
 import * as T from "three";
-import { mounts, placements, withinReach } from "../src/mounts.ts";
+import { mounts } from "../src/mounts.ts";
+import { truckGuns, withinReach } from "../src/gunSites.ts";
 import { Walker, open, switchback, Structure, homeship } from "../src/ship.ts";
 import { stepDoors } from "./support/walk.mjs";
 import { Vehicle } from "../src/vehicle.ts";
@@ -24,12 +25,12 @@ const access = [
 ];
 
 test("Each station has a unique walkable access point on its deck", () => {
-  assert.equal(placements.length, access.length);
+  assert.equal(truckGuns.length, access.length);
   for (const p of access) {
     assert.ok(open(p.deck, p.x, p.z, structure.plan));
-    assert.equal(placements.filter((site) => withinReach(p, site)).length, 1);
+    assert.equal(truckGuns.filter((site) => withinReach(p, site)).length, 1);
   }
-  for (const site of placements) {
+  for (const site of truckGuns) {
     assert.equal(access.filter((p) => withinReach(p, site)).length, 1);
     assert.ok(!withinReach({ ...site, deck: site.deck + 1 }, site));
   }
@@ -53,6 +54,7 @@ function fixture(targets) {
     vehicle,
     Array.from({ length: 4 }, () => new T.Group()),
     walker,
+    { id: "p1", name: "Ann" },
     canvas,
     keys,
     targets,
@@ -114,6 +116,30 @@ test("Conventional shots converge on the sight and quad tracers stay within the 
     }
     guns.leave();
   }
+});
+
+test("a gun in another player's hands is left to them", () => {
+  const { guns, walker } = fixture(), { seats } = walker.vehicle;
+  const patio = truckGuns.findIndex(site => withinReach(access.at(-4), site));
+  Object.assign(walker.p, access.at(-4));
+  const camera = new T.PerspectiveCamera(), gunner = { name: "Mara", step: () => true };
+  assert.ok(seats.take(`gun:${patio}`, "p2"));
+  assert.ok(!guns.posts().some(p => p.index === patio));
+  guns.crew(patio, gunner);
+  assert.equal(seats.occupant(`gun:${patio}`), "p2");
+  guns.render(camera, false);
+  assert.ok(document.getElementById("mount").hidden);
+  assert.ok(!guns.use() && !guns.active);
+  // Leaving hands it to crew, and any player can relieve them.
+  seats.leave(`gun:${patio}`, "p2");
+  guns.crew(patio, gunner);
+  assert.equal(seats.occupant(`gun:${patio}`), "Mara");
+  assert.ok(guns.use());
+  assert.equal(seats.occupant(`gun:${patio}`), "p1");
+  guns.relieve(gunner);
+  assert.equal(seats.occupant(`gun:${patio}`), "p1");
+  guns.leave();
+  assert.equal(seats.occupant(`gun:${patio}`), undefined);
 });
 
 test("locked gun stops firing on mouse release or pointer lock loss", () => {

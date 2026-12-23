@@ -16,6 +16,7 @@ import * as T from "three";
 import { cabItems, select, targets, type Target } from "./furniture.ts";
 import type { Journey } from "./power.ts";
 import { isVan, type Walker } from "./ship.ts";
+import type { Player } from "./player.ts";
 
 function clock(hour: number) {
   const m = Math.round(hour*60);
@@ -23,6 +24,7 @@ function clock(hour: number) {
 }
 export function cabControls(
   walker: Walker,
+  me: Player,
   j: Journey,
   cockpit: ReturnType<typeof import("./model.ts").cab>,
   camera: T.Camera,
@@ -51,8 +53,9 @@ export function cabControls(
   const stop = document.getElementById("stop")!;
   const chart = document.getElementById("chart")!;
   let active: Target | undefined,
-    seated = false,
     channel = 1;
+  const { seats } = walker.vehicle;
+  const driving = () => seats.occupant("driver") === me.id;
   const facing = { x: 0, z: -1 };
   function pilotRefusal() {
     if (j.autopilot) return;
@@ -66,7 +69,7 @@ export function cabControls(
   }
   function current(direct?: Target) {
     if (overview() || walker.route) return;
-    if (seated) return direct ?? "seat";
+    if (driving()) return direct ?? "seat";
     if(!direct && walkingLook() && walk.pitch>.05){
       const aimX=walker.p.x-Math.tan(walk.yaw)*(9.29+walker.p.z);
       if(Math.cos(walk.yaw)>.65){
@@ -74,7 +77,8 @@ export function cabControls(
           if(aimX>=targets[id].left && aimX<=targets[id].right) direct=id;
       }
     }
-    return select(walker.p, facing, direct);
+    const id = select(walker.p, facing, direct);
+    return id === "seat" && seats.taken("driver", me.id) ? undefined : id;
   }
   const panelSteps = panel.querySelector<HTMLButtonElement>("#panelSteps")!;
   const driverSteps = document.querySelector<HTMLButtonElement>("#steps")!;
@@ -88,7 +92,7 @@ export function cabControls(
     if (active === "nav" && current("nav")) j.toggleSteps();
   };
   driverSteps.onclick = () => {
-    if (seated && !overview()) j.toggleSteps();
+    if (driving() && !overview()) j.toggleSteps();
   };
   function refresh() {
     command.classList.toggle("waiting",active === "nav" ? j.pilotAlert : active === "solar" && j.panelsWaiting);
@@ -163,14 +167,15 @@ export function cabControls(
     if (id === "seat") {
       release();
       center();
-      seated = !seated;
+      if (driving()) seats.leave("driver", me.id);
+      else seats.take("driver", me.id);
       return;
     }
     el("navCruise").hidden = id !== "nav";
     el("panelCabLight").hidden = id !== "dash";
     el("manualDrive").hidden = id !== "nav";
     if(document.pointerLockElement===canvas) document.exitPointerLock();
-    if(seated){
+    if(driving()){
       release();
       endPan();
     }
@@ -273,7 +278,7 @@ export function cabControls(
       channel = tune(channel+1);
       return;
     }
-    if (seated && (active === "solar" || active === "nav")) return j.command(active);
+    if (driving() && (active === "solar" || active === "nav")) return j.command(active);
     if (active && current(active)) j.operate(walker, overview(), active);
   };
   stop.onclick = () => {
@@ -288,7 +293,7 @@ export function cabControls(
     ["arrays", "solar"],
   ] as const) {
     el(id).onclick = () => {
-      if (seated && !overview()) {
+      if (driving() && !overview()) {
         if (action !== "solar") {
           release();
           keys.clear();
@@ -301,7 +306,7 @@ export function cabControls(
   const camperPanel = vanPanel(el("vanPanel"),walker.doors,j,command);
   const plan = doorPlan(el("locks"), walker.doors);
   el("stand").onclick = () => {
-    if (seated) use();
+    if (driving()) use();
   };
   const ranges = document.querySelectorAll<HTMLInputElement>(".cruise");
   function syncCruise() {
@@ -326,7 +331,7 @@ export function cabControls(
     headlights: "Auto" as "Auto" | "On" | "Off",
     get cabLight() { return j.lights.cab!=="Off"; },
     move(dx: number, dy: number) {
-      if (!seated) {
+      if (!driving()) {
         walk.yaw -= dx;
         walk.pitch = T.MathUtils.clamp(walk.pitch - dy, -1.4, 1.4);
         return;
@@ -335,7 +340,7 @@ export function cabControls(
       this.pitch = T.MathUtils.clamp(this.pitch - dy, -1.23, 0.95);
     },
     step(dt: number) {
-      if (!seated && !walkingLook()) return;
+      if (!driving() && !walkingLook()) return;
       const axis = (positive: string, negative: string) =>
         Number(keys.has(positive)) - Number(keys.has(negative));
       this.move(axis("l", "j") * dt * 2, axis("k", "i") * dt * 1.5);
@@ -377,7 +382,7 @@ export function cabControls(
       e.altKey
     )
       return;
-    if(!seated) return;
+    if(!driving()) return;
     if(/^Digit[0-9]$/.test(e.code)) channel=Number(e.code.slice(-1)) || channels;
     if (e.code === "KeyC") center();
     if (e.code === "KeyH") el("headlights").click();
@@ -396,7 +401,7 @@ export function cabControls(
   let doorFocus: ReturnType<typeof doorways.target>;
   function inReach(door: Leaf) {
     const p = walker.doorPosition;
-    return !seated && door.deck === p.deck && Math.hypot(door.x-p.x,door.z-p.z)<doorReach;
+    return !driving() && door.deck === p.deck && Math.hypot(door.x-p.x,door.z-p.z)<doorReach;
   }
   cockpit.survivor.status=()=>{
     const doors=walker.doors.leaves;
@@ -554,7 +559,7 @@ export function cabControls(
   function reachableKey(object?: T.Object3D) {
     const key = object && bank.keys.get(object);
     if (!key) return;
-    if (seated || current(key.station)) return key;
+    if (driving() || current(key.station)) return key;
   }
   function canOperate() {
     return !overview() && !walker.route && handsFree() && !document.querySelector("dialog[open]");
@@ -570,7 +575,7 @@ export function cabControls(
     if (leaf) {
       if (!inReach(leaf)) {
         // An automatic door opens on the way there. Others need the hint.
-        if (seated || leaf.mode === "Auto") return;
+        if (driving() || leaf.mode === "Auto") return;
         return {distance:Infinity, handled:true, station:true, run:() => explain("Move closer to the door")};
       }
       // An open or automatic doorway must not take a tap meant for a pet beyond it.
@@ -580,7 +585,7 @@ export function cabControls(
     }
     const key = reachableKey(hit.object);
     if (key) return {distance:hit.distance, handled:true,
-      run:() => { if (seated || current(key.station)) key.press(); }};
+      run:() => { if (driving() || current(key.station)) key.press(); }};
     const receiver = receiverButton(hit);
     if (receiver) return {distance:hit.distance, handled:true,
       run:() => { if (current("radio")) { receiver.press(); showSound(); } }};
@@ -588,7 +593,7 @@ export function cabControls(
     while (node && !node.userData.target) node = node.parent;
     if (!node) return;
     const {target} = node.userData;
-    if (seated && target === "seat") return;
+    if (driving() && target === "seat") return;
     return {distance:Infinity, station:true, run:() => use(target),
       handled:node.name==="weather.receiver" || node.name==="radio.receiver"};
   }
@@ -612,7 +617,7 @@ export function cabControls(
     else presses.delete(e.pointerId);
     if (panelDrag) return;
     lookedAround = false;
-    const hit = handsFree() && (seated || current("nav") || current("radio") || current("solar") || walker.doors.nearest(walker.doorPosition)) ? pick(e) : undefined;
+    const hit = handsFree() && (driving() || current("nav") || current("radio") || current("solar") || walker.doors.nearest(walker.doorPosition)) ? pick(e) : undefined;
     const key=hit && reachableKey(hit.object);
     const control=key?.rotary && dials.find(d=>d.key===key);
     if (hit && control && key?.rotary && !overview() && !walker.route && !pan && drag===undefined) {
@@ -626,7 +631,7 @@ export function cabControls(
     }
     if (document.pointerLockElement === canvas) return;
     const onStick = hit?.object.parent?.parent === stick;
-    if (!seated && !onStick) {
+    if (!driving() && !onStick) {
       if (!walkingLook() || pan || e.pointerType === "mouse") return;
       lookedAround = false;
       pan = { id: e.pointerId, x: e.clientX, y: e.clientY };
@@ -672,7 +677,7 @@ export function cabControls(
       return;
     }
     if (pan?.id === e.pointerId) {
-      if (!seated && !walkingLook()) return endPan();
+      if (!driving() && !walkingLook()) return endPan();
       if (!pan.moving && (press ? !press.moved : Math.hypot(e.clientX-pan.x, e.clientY-pan.y) < 5)) return;
       pan.moving = lookedAround = true;
       const sensitivity =
@@ -729,7 +734,7 @@ export function cabControls(
     const key = e.key.toLowerCase();
     if (
       document.querySelector("dialog[open]") ||
-      !seated ||
+      !driving() ||
       !driveKeys.has(key) ||
       drag !== undefined
     )
@@ -876,13 +881,14 @@ export function cabControls(
     },
     settings() {
       const { headlights, cabLight, yaw, pitch } = view;
-      return { channel, radioSound:{...radio.sound}, seated, headlights, cabLight, yaw, pitch };
+      return { channel, radioSound:{...radio.sound}, seated: driving(), headlights, cabLight, yaw, pitch };
     },
     restore(s: Settings) {
       channel = tune(s.channel);
       Object.assign(radio.sound,s.radioSound ?? defaultRadioSound);
       showSound();
-      seated = s.seated;
+      if (s.seated) seats.take("driver", me.id);
+      else seats.leave("driver", me.id);
       view.headlights = s.headlights as typeof view.headlights;
 
       view.yaw = s.yaw;
@@ -895,7 +901,7 @@ export function cabControls(
     get focusedDoor(){return doorFocus?.door;},
     useFocusedControl() {
       if (panelDrag) return true;
-      if (panelFocus && (seated || current(panelFocus.station)) && canInteract() && !overview() &&
+      if (panelFocus && (driving() || current(panelFocus.station)) && canInteract() && !overview() &&
           !walker.route && !document.querySelector("dialog[open]")) {
         panelFocus.press();
         return true;
@@ -908,15 +914,15 @@ export function cabControls(
     get channel(){return channel;},
     get radarOpen() { return panel.open && active==="weather"; },
     get seated() {
-      return seated;
+      return driving();
     },
     seat: cabItems.seat,
     update(compact: boolean, wide: boolean) {
       // Switches and their labels are subpixel details in the distant truck view.
       // Restore them before picking, including the first frame back in the cab.
       for(const group of bank.fineControls) group.visible=!wide;
-      doorways.place(seated || walkingLook(),overview(),inReach);
-      const near = seated || walker.doors.nearest(walker.doorPosition) || current();
+      doorways.place(driving() || walkingLook(),overview(),inReach);
+      const near = driving() || walker.doors.nearest(walker.doorPosition) || current();
       const ready = near && !overview() && !walker.route && canInteract() && !document.querySelector("dialog[open]");
       const weapon = armed();
       const aiming = walkingLook() && (weapon || mouseAim());
@@ -944,8 +950,8 @@ export function cabControls(
         const value = refresh();
         if (readout.textContent !== value) readout.textContent = value;
       }
-      el("controls").classList.toggle("driving", seated);
-      if (seated) {
+      el("controls").classList.toggle("driving", driving());
+      if (driving()) {
         updateDriver();
         return;
       }

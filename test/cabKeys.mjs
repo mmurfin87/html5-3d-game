@@ -46,7 +46,7 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   const canvas = element();
   let aim = false, armed = false, captured = true, canInteract = true;
   const sound={volume:80,muted:false,auto:true,squelch:30};
-  const ui = cabControls(walker,j,cockpit,camera,canvas,()=>false,
+  const ui = cabControls(walker,{id:"p1",name:"Ann"},j,cockpit,camera,canvas,()=>false,
     new Set(),()=>"",()=>aim,{canvas:element(),sound},false,()=>aim && captured,()=>canInteract,()=>armed,monitor);
   const door = walker.doors.leaves[2];
   function click(x,z=-9.046,y=.802,events=["pointerdown","pointerup","click"],pointerType="mouse") {
@@ -487,8 +487,13 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   walker.doors.setAuto(true);
   aim = false;
   walker.p.x=-1.45;
+  walker.vehicle.seats.take("driver", "p2");
+  ui.use("seat");
+  assert.ok(!ui.seated, "someone else is driving");
+  walker.vehicle.seats.leave("driver", "p2");
   ui.use("seat");
   assert.ok(ui.seated);
+  assert.equal(walker.vehicle.seats.occupant("driver"), "p1");
   camera.position.set(-2,1.24,-8.02);
   for(const node of [monitor.receivers[0].screen,monitor.receivers[0].dial]) {
     const point=node.getWorldPosition(new T.Vector3());

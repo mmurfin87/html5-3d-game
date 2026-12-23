@@ -1,6 +1,6 @@
 import {semiRoadFits,cargoHeight} from "./trailer.ts";
 import { vanDoorway, vanLocal, vanRoad, vanRoadFits } from "./vanSpace.ts";
-import {rearStairs,switchback,roadDeck,frontStairs,ladderFoot,ladderTop,wheelStops} from "./exterior.ts";
+import {rearStairs,switchback,roadDeck,roofDeck,frontStairs,ladderFoot,ladderTop,wheelStops} from "./exterior.ts";
 import { footing, snowPace, snowLimit, type Deposit } from "./snow.ts";
 import { exposed, windStep, type Wind } from "./exposure.ts";
 import { type Heading, type Staircase, straight, connections, turns, occupies, type Landing } from "./staircase.ts";
@@ -10,7 +10,6 @@ import { definitionOf, type Definition } from "./definitions.ts";
 import type { Vehicle } from "./vehicle.ts";
 import { blocked, consoleEdge } from "./furniture.ts";
 export const decks = ["Cockpit", "Habitat", "Greenhouse", "Roof gangway"];
-export const roofDeck = 3;
 export * from "./exterior.ts";
 export const links: StairLink[] = [
   { x: 4, z: -5, from: 0, to: 1, heading: "S" },

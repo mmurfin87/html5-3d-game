@@ -7,7 +7,8 @@ import { gunJobs } from "../src/crewJobs.ts";
 import { Eagle } from "../src/birds.ts";
 import { exposed } from "../src/exposure.ts";
 import { horde } from "../src/horde.ts";
-import { mounts, placements, withinReach } from "../src/mounts.ts";
+import { mounts } from "../src/mounts.ts";
+import { truckGuns, withinReach } from "../src/gunSites.ts";
 import { elevation } from "../src/model.ts";
 import { hullOf } from "../src/hull.ts";
 import { homeship, Structure, Walker } from "../src/ship.ts";
@@ -25,14 +26,14 @@ globalThis.window ??= new EventTarget();
 globalThis.matchMedia ??= () => ({ matches: false });
 
 const structure = new Structure(homeship());
-const names = placements.map((p, i) => `${i} (deck ${p.deck}, ${p.x}, ${p.z})`);
+const names = truckGuns.map((p, i) => `${i} (deck ${p.deck}, ${p.x}, ${p.z})`);
 
 // Mara at one gun, with everyone else out of the way.
 function fixture(index) {
   const walker = new Walker({ x: 4, z: -10, deck: 0 }, new Vehicle(structure)), pack = new Pack(new CabDoors(structure)), crew = new Crew(pack);
   const h = horde(new T.Scene(), structure, []);
-  const guns = mounts(new T.Group(), Array.from({ length: 5 }, () => new T.Group()), walker, new EventTarget(), new Set(), h);
-  const jobs = gunJobs(crew, guns), site = placements[index];
+  const guns = mounts(new T.Group(), Array.from({ length: 5 }, () => new T.Group()), walker, { id: "p1", name: "Ann" }, new EventTarget(), new Set(), h);
+  const jobs = gunJobs(crew, guns), site = truckGuns[index];
   const at = crew.map.nodes.find((n) => withinReach(n, site));
   const i = crew.members.findIndex((m) => m.name === "Mara"), mara = crew.members[i];
   crew.members.forEach((m) => { if (m !== mara) m.down = 1e9; });
@@ -67,7 +68,7 @@ function perch(at) {
 }
 
 test("A skitter drags a crew gunner off any gun", () => {
-  placements.forEach((_, index) => {
+  truckGuns.forEach((_, index) => {
     const f = fixture(index);
     boarder(f, true, perch(f.at));
     for (let n = 0; n < 600 && !f.crew.held(f.i); n++) step(f);
@@ -81,7 +82,7 @@ test("A skitter drags a crew gunner off any gun", () => {
 });
 
 test("A zombie walks up to the guns on the cockpit deck and drags the gunner off", () => {
-  placements.forEach((p, index) => {
+  truckGuns.forEach((p, index) => {
     if (p.deck) return;
     const f = fixture(index);
     boarder(f, false, { x: 3, z: -9, deck: 0, y: elevation(0), waypoint: { deck: 0, x: 3, z: -9 } });
@@ -103,7 +104,7 @@ test("Blows wound a gunner, who keeps the gun until they are knocked out", () =>
 
 test("An eagle plucks a crew gunner from any gun in the open", () => {
   let open = 0;
-  placements.forEach((_, index) => {
+  truckGuns.forEach((_, index) => {
     const f = fixture(index);
     if (!exposed(f.at)) return;
     open++;
@@ -119,7 +120,7 @@ test("An eagle plucks a crew gunner from any gun in the open", () => {
 });
 
 test("The player can be caught at any gun", () => {
-  placements.forEach((site, index) => {
+  truckGuns.forEach((site, index) => {
     const f = fixture(index), player = { ...f.at }, struggle = new Struggle();
     f.mara.down = 1e9;
     boarder(f, true, perch(f.at));
@@ -131,11 +132,11 @@ test("The player can be caught at any gun", () => {
   });
 });
 
-const turrets = placements.flatMap((p, index) => p.deck === 1 ? [index] : []);
+const turrets = truckGuns.flatMap((p, index) => p.deck === 1 ? [index] : []);
 test("Nothing outside can leap through a turret's enclosure", () => {
   const { plan } = structure, hull = hullOf(plan);
   for (const index of turrets) {
-    const site = placements[index], side = Math.sign(site.x);
+    const site = truckGuns[index], side = Math.sign(site.x);
     let near = 0;
     // Everywhere a gunner can stand, and everywhere within a leap of it.
     for (const x of [3.7, 4, 4.3]) for (const z of [-7.2, -7, -6.6]) {

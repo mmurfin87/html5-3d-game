@@ -1,0 +1,34 @@
+import { isPlayer } from "./player.ts";
+import type { Position } from "./ship.ts";
+
+// The driver's seat, a gun by its place in the vehicle's definition, or a sofa.
+export type Seat = "driver" | `gun:${number}` | `sofa:${string}`;
+export function sofaSeat({ deck, x, z }: Position): Seat {
+  return `sofa:${deck},${x},${z}`;
+}
+
+// Who is using what aboard one vehicle. People go by player ID or crew name.
+// Nobody is in two seats, and each seat holds one person.
+export class Seats {
+  private readonly people = new Map<string, Seat>();
+  occupant(seat: Seat) {
+    for (const [who, at] of this.people) if (at === seat) return who;
+  }
+  // Is this seat out of reach because another player has it?
+  taken(seat: Seat, who: string) {
+    const there = this.occupant(seat);
+    return there !== who && isPlayer(there);
+  }
+  // A player relieves crew, but nobody can turn a player out.
+  take(seat: Seat, who: string) {
+    if (this.taken(seat, who)) return false;
+    const there = this.occupant(seat);
+    if (there) this.people.delete(there);
+    this.people.set(who, seat);
+    return true;
+  }
+  // Does nothing if they have already moved to another seat.
+  leave(seat: Seat, who: string) {
+    if (this.people.get(who) === seat) this.people.delete(who);
+  }
+}

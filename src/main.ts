@@ -1,6 +1,7 @@
 import { drive, dragFrom, rest, tapSlop, thumbstick, touchLayout, withoutKey } from "./touch.ts";
 import {horizontalScale} from "./worldScale.ts";
 import {WalkControls} from "./walkControls.ts";
+import {sofaSeat} from "./seats.ts";
 import {driveUrl} from "./driveUrl.ts";
 import {region,atlas} from "./region.ts";
 import {roofCamera,tornadoTarget} from "./roofCamera.ts";
@@ -392,7 +393,7 @@ const struggle = new Struggle();
 const bruise = document.getElementById("bruise")!;
 let pummelled = 0;
 const drawGrab = grabView(struggle, captureMouse);
-const guns = mounts(vehicle, levels, walker, canvas, keys, zombies);
+const guns = mounts(vehicle, levels, walker, me, canvas, keys, zombies);
 const crew = shipmates(vehicle,walker,world,me,dogs.pack,chickens,guns,journey,struggle);
 let firstPerson = false;
 const walkingLook = () => !struggle.active && firstPerson && !overview && !guns.active;
@@ -481,7 +482,7 @@ el("cameras").onclick=()=>{
   releaseMouse();
   cctv.open();
 };
-const cabUI = cabControls(walker, journey, cockpit, camera, canvas, () => overview, keys,weatherReport, walkingLook,radio,beatty,
+const cabUI = cabControls(walker, me, journey, cockpit, camera, canvas, () => overview, keys,weatherReport, walkingLook,radio,beatty,
   () => mouseLocked() || hoverLook, () => lab.stopStrike.hidden && !guns.active && !struggle.active,
   () => arsenal.armed,cctv,station.rx.online,
   (e,distance) => e.isPrimary && !!animalAt(e,distance));
@@ -598,12 +599,15 @@ function standUp(){
   firstPerson=reclining.previous;
   cabUI.walk.yaw=reclining.yaw;
   cabUI.walk.pitch=reclining.pitch;
+  craft.seats.leave(sofaSeat(reclining.seat), me.id);
   reclining=undefined;
   if(!firstPerson)releaseMouse();
 }
 function loungeSeat(){
-  if(!overview&&!walker.route&&!cabUI.seated&&!guns.active&&!struggle.active)
-    return nearbySofa(player, structure.plan);
+  if(!overview&&!walker.route&&!cabUI.seated&&!guns.active&&!struggle.active){
+    const seat=nearbySofa(player, structure.plan);
+    return seat && !craft.seats.taken(sofaSeat(seat), me.id) ? seat : undefined;
+  }
 }
 // A console, gun or breaker within reach keeps E for itself.
 function crewTargets(){
@@ -657,7 +661,7 @@ function useLever() {
     const animal=animalTargets()[0];
     if(animal){animal.pet();return true;}
     const seat=loungeSeat();
-    if(!seat)return false;
+    if(!seat || !craft.seats.take(sofaSeat(seat), me.id))return false;
     reclining={seat,previous:firstPerson,...cabUI.walk};
     firstPerson=true;
     cabUI.walk.yaw=seat.yaw;

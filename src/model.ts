@@ -9,6 +9,8 @@ import {cabItems,targets,type Target} from "./furniture.ts";
 import {instruments,type SurvivorDisplay} from "./instruments.ts";
 import type {Journey} from "./power.ts";
 import * as T from "three";
+import { ridgeRise, rise } from "./exterior.ts";
+export { ridgeRise, rise };
 import {
   tile,
   partition,
@@ -28,7 +30,6 @@ const steel = 0x345057,
   trim = 0xb5c0ae,
   gold = 0xffb532,
   rust = 0xae5033;
-export const rise = 1.9;
 // Bake repeated static parts into one instanced draw per primitive and group.
 export class Parts {
   groups = new Map<T.BufferGeometry, { matrix: T.Matrix4; color: number }[]>();
@@ -63,7 +64,6 @@ export class Parts {
     return g;
   }
 }
-export const ridgeRise = 3.33;
 
 function perimeterWalls(d: number, plan: Layout, parts: Parts, glass: Parts) {
   const height = rise - 0.22;

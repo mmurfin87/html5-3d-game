@@ -40,8 +40,8 @@ This page maps where the code assumes one player or one vehicle, then lists the 
 | `birds.ts` · `step(prey)` | Takes a list of everyone in the open, but only one entry is the player. | Add one entry per player, and give each their own `Struggle`. |
 | `dogs.ts`, `crew.ts`, `conversation.ts`, `chickens.ts`, `voices.ts`, `companions.ts`, `shipmates.ts` | **Done.** Bonds, memories, rescues and speech name each player by ID. The pack still follows and answers only one player. | Take a list of players (item 10). |
 | `dogs.ts` · `step(player)`, `crew.ts` · `World.player` | Following, visiting, blocking and hearing consider one person. | Needs a list and a nearest-person rule. |
-| `mounts.ts` · `active`, `combat.ts` · `kit`, `armed` | One gun is manned by the local player, and one person carries weapons. Projectiles live in meshes. | Guns need an occupant ID. Weapons belong to players and shots to the world. |
-| `cabControls.ts` · `seated`; `main.ts` · `reclining` | Seats are local interface state. | Seats need an occupant ID. |
+| `mounts.ts`, `combat.ts` · `kit`, `armed` | Guns know who is using them, but only the local player can aim or fire one by hand. One person carries weapons. Projectiles live in meshes. | Aim and trigger become commands. Weapons belong to players and shots to the world. |
+| `cabControls.ts`; `main.ts` · `reclining` | **Done.** `Vehicle.seats` records who is in each seat. Only camera state stays local. | Sitting and standing become commands (item 11). |
 | `saves.ts` | One player, one vehicle, and local view settings in one file. Player positions are bounded to the area around the vehicle. | Needs separate world, vehicle and player records. |
 
 ## Browser and world mixed together
@@ -96,13 +96,15 @@ Each change keeps single-player behavior and passes `npm test` and `npm run buil
 3. **Done.** `World` in `world.ts` owns the `Clock`: hour, day and the length of the day. It advances once per tick, before any vehicle steps. Each `Journey` reads it as `journey.clock` and keeps only the sunlight at its own position. Version 1 saves still store the time inside `journey`.
 4. **Done.** `Vehicle` owns a `Snowpack` (`snowpack.ts`): the snow on its surfaces and the ground around it. `Weather.step` returns a reading for each climate second, and each vehicle's `snow.fall` settles it using that vehicle's own wing position. Version 1 saves still store the snow inside `weather`.
 5. **Done.** Each definition has a `body` (dimensions, any trailer and whether it keeps to one lane) and `tires`. `extent()` in `extent.ts` turns the body into road units, and every obstacle query takes it, so `Obstacles` no longer describes a vehicle. The horde, snow tracks and storm debris take the vehicle's tires. The van and semi still use the homeship's tires there, as they always have, although their models have smaller wheels in other places.
-6. Move the rest into the definitions: guns, cameras, power devices, stations, outer walls, outside stairs, snow surfaces, the hull's fittings, driving, wheel sounds and where skitters climb the wheels. Then delete `isVan()`, `isSemi()` and `factoryBody()`.
+6. Move the rest into the definitions: cameras, power devices, stations, outer walls, outside stairs, snow surfaces, the hull's fittings, driving, wheel sounds and where skitters climb the wheels. Then delete `isVan()`, `isSemi()` and `factoryBody()`.
 
 ### B. Players become a list
 
 7. **Done.** `World.join` gives each player a stable ID (`p1`, `p2`, …), and crew, pets and birds use it wherever they remember a player. `World.describe` turns IDs in stored or displayed text into "you" or a name, for whoever is reading. `namePlayer` in `player.ts` converts version 1 saves, whose only player is always `p1`. Version 1 saves do not store the player list.
 8. **Done.** `Walker` takes directions in its vehicle's frame: +x is starboard and +z is aft. `WalkControls` in `walkControls.ts` stays in the browser and turns keys or the thumbstick into them, for the outside camera or first person. It also reports when a key has been held through a camera turn (`Walker.held`), because that must not start a flight of stairs.
-9. Give seats and guns an occupant ID. Give each player their own weapons and struggle.
+9. Give seats, guns, weapons and struggles to individual players.
+   - **Done.** `Seats` in `seats.ts` records who is in the driver's seat, at each gun and on each sofa, by player ID or crew name. Each vehicle has one. A player relieves crew, but nobody can turn a player out. Crew sitting on sofas do not claim them yet. Gun positions moved into the vehicle definitions as `guns`.
+   - Give each player their own weapons and struggle.
 10. Accept lists of people in dogs, crew, birds and the horde.
 
 ### C. One world step

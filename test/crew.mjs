@@ -43,7 +43,7 @@ function gunnery(crowd) {
   });
   globalThis.window = new EventTarget();
   const vehicle = new T.Group(), walker = new Walker({ x: 4, z: -10, deck: 0 }, new Vehicle(structure));
-  return { walker, guns: mounts(vehicle, Array.from({ length: 4 }, () => new T.Group()), walker, new EventTarget(), new Set(), crowd) };
+  return { walker, guns: mounts(vehicle, Array.from({ length: 4 }, () => new T.Group()), walker, { id: "p1", name: "Ann" }, new EventTarget(), new Set(), crowd) };
 }
 
 test("Every crew member claims a separate reachable bunk", () => {

@@ -1,53 +1,18 @@
 import { dragFrom, touchLayout, withoutKey } from "./touch.ts";
 import { mixer } from "./audio.ts";
-import { turretEntries } from "./walls.ts";
 import * as T from "three";
-import { Parts, rise, ridgeRise } from "./model.ts";
-import { factoryBody, roofDeck, switchback, type Position, type Walker } from "./ship.ts";
+import { Parts, rise } from "./model.ts";
+import { roofDeck, type Walker } from "./ship.ts";
+import { definitionOf } from "./definitions.ts";
+import { stationName, truckGuns, withinReach, type GunSite } from "./gunSites.ts";
+import { isPlayer, type Player } from "./player.ts";
+import type { Seat } from "./seats.ts";
 import { Gunner, down, foes, up, type Foe, type Raider } from "./gunner.ts";
 import { Weapon, capacity, reloadSeconds } from "./weapons.ts";
 
 const dark = 0x172934,
   steel = 0x48616a,
   brass = 0xffb535;
-const aft = switchback[1];
-const roofHeight = 2 * rise + ridgeRise;
-export const placements = [
-  { deck: 0, x: 4, y: 0, z: -10.46, yaw: 0 },
-  ...[-1, 1].flatMap((side) => [
-    ...[-5, 5].map((z) => ({
-      deck: 0,
-      x: side * 5.46,
-      y: 0,
-      z,
-      yaw: (-side * Math.PI) / 2,
-    })),
-  ]),
-  ...turretEntries.map(({ x, z }) => ({
-    deck: 1,
-    x: x + Math.sign(x),
-    y: rise,
-    z,
-    yaw: (-Math.sign(x) * Math.PI) / 2,
-  })),
-  {
-    deck: aft.deck,
-    x: aft.x,
-    y: 2 * rise + ridgeRise / 3,
-    z: aft.z + 0.46,
-    yaw: Math.PI,
-  },
-  { deck: roofDeck, x: 0.46, y: roofHeight, z: 2, yaw: -Math.PI / 2 },
-  { deck: roofDeck, x: 0, y: roofHeight, z: -7.46, yaw: 0 },
-];
-
-export function withinReach(p: Position, site: (typeof placements)[number]) {
-  if (p.deck !== site.deck) return false;
-  if (site.deck === 1)
-    return Math.abs(p.x - site.x) <= 1.35 && Math.abs(p.z - site.z) <= 0.45;
-  return Math.hypot(p.x - site.x, p.z - site.z) <= 1.05;
-}
-
 // Sample the tracer in the sight frame frozen at the instant of firing.
 // Remove the barrel offset over the first 12 units, then follow the sight ray.
 export function tracerPoint(out: T.Vector3, muzzle: T.Vector3, travel: number) {
@@ -55,15 +20,7 @@ export function tracerPoint(out: T.Vector3, muzzle: T.Vector3, travel: number) {
   return out.set(muzzle.x * offset, muzzle.y * offset, muzzle.z - travel);
 }
 
-export function stationName(site: (typeof placements)[number]) {
-  if (site.deck === roofDeck) return site.z > 0 ? "quad AA" : "twin flak";
-  const side = site.x < 0 ? "port" : "starboard";
-  if (site.deck === 1) return side + " twin turret";
-  if (site.deck) return "rear stair MG";
-  return site.z < -8 ? "patio MG" : side + (site.z < 0 ? " fore MG" : " aft MG");
-}
-
-function mount(site: (typeof placements)[number]) {
+function mount(site: GunSite, index: number) {
   const twin = site.deck === 1;
   const aa = site.deck===roofDeck ? (site.z>0 ? "quad" : "flak") : undefined;
   const paired = site.deck === 0 && site.z < -8;
@@ -228,13 +185,15 @@ function mount(site: (typeof placements)[number]) {
   const post = { origin: root.position.clone().add(aim.position), yaw: site.yaw, weapon,
     // The patio mount hangs over the rail, to cover the foot of the front steps.
     down: paired ? -1.05 : down };
-  return { site, root, aim, gun, feeds, flashes, weapon, post, gunner: undefined as Gunner | undefined };
+  const seat: Seat = `gun:${index}`;
+  return { site, seat, root, aim, gun, feeds, flashes, weapon, post, gunner: undefined as Gunner | undefined };
 }
 
 export function mounts(
   vehicle: T.Group,
   levels: T.Group[],
   walker: Walker,
+  me: Player,
   canvas: HTMLCanvasElement,
   keys: Set<string>,
   targets?: {
@@ -247,9 +206,13 @@ export function mounts(
     readonly raiders?: readonly Raider[];
   },
 ) {
-  const stations = placements.map(mount);
+  const stations = truckGuns.map(mount);
+  const { seats } = walker.vehicle;
+  // This vehicle's guns. Models stay loaded while the ship is another vehicle.
+  const fitted = (s: (typeof stations)[number]) => definitionOf(walker.structure.plan).guns.includes(s.site);
   for (const station of stations) vehicle.add(station.root);
-  let active: (typeof stations)[number] | undefined;
+  // The gun this player is using.
+  const mine = () => stations.find((s) => seats.occupant(s.seat) === me.id);
   const element = (id: string) => document.getElementById(id)!;
   const enter = element("mount"),
     panel = element("gunnery"),
@@ -304,7 +267,7 @@ export function mounts(
         frame.position.copy(s.root.position).add(s.aim.position);
         frame.quaternion.copy(s.root.quaternion).multiply(s.aim.quaternion);
         flak=s.weapon.aa==="flak";
-        shooter=s===active ? undefined : s.gunner;
+        shooter=s.gunner;
         if(shooter)shooter.shots++;
         tracer.scale.x=tracer.scale.y=flak ? 3.5 : 1;
         tracer.material.color.setHex(flak ? 0xff823e : 0xffdf73);
@@ -358,28 +321,31 @@ export function mounts(
   function nearby() {
     const p = walker.p;
     if (walker.route) return;
-    return stations.find((s) => factoryBody(walker.structure.plan) && withinReach(p, s.site));
+    return stations.find((s) => fitted(s) && withinReach(p, s.site) && !seats.taken(s.seat, me.id));
   }
   function release() {
     trigger = false;
     drag = undefined;
   }
   function leave() {
-    if (active) mixer?.hit(132, 0.12, 0.24);
+    const active = mine();
+    if (active) {
+      mixer?.hit(132, 0.12, 0.24);
+      seats.leave(active.seat, me.id);
+    }
     release();
     keys.clear();
     wasFiring = false;
-    active = undefined;
     panel.hidden = true;
     document.body.classList.remove("mounted");
   }
   function use() {
-    if (active) {
+    if (mine()) {
       leave();
       return true;
     }
-    active = nearby();
-    if (!active) return false;
+    const active = nearby();
+    if (!active || !seats.take(active.seat, me.id)) return false;
     active.gunner = undefined; // The player relieves whoever is on this gun.
     keys.clear();
     mixer?.hit(176, 0.14, 0.19);
@@ -391,18 +357,17 @@ export function mounts(
     element("dismount").textContent=touchLayout() ? "Exit" : "E · Exit";
     element("gunHint").textContent=touchLayout() ? "Drag anywhere to aim · Hold Fire" : aa ? "360° · Mouse, drag or WASD to aim · Hold to fire" :
       "Mouse, drag or WASD to aim · Fire · Right click for grenade";
-    labelReload();
+    labelReload(active.weapon);
     return true;
   }
-  function labelReload() {
-    const w = active!.weapon;
+  function labelReload(w: Weapon) {
     const label = w.twin ? "R · Load grenades" : "R · Reload" + (w.paired && w.spent >= 0 ? w.spent ? " right" : " left" : "");
     const text = touchLayout() ? withoutKey(label) : label;
     if (reload.textContent !== text) reload.textContent = text;
   }
   enter.onclick = use;
   element("dismount").onclick = leave;
-  reload.onclick = () => active?.weapon.replaceCan();
+  reload.onclick = () => mine()?.weapon.replaceCan();
   let alternate = false;
   fire.onpointerdown = (e) => {
     if (alternate) return;
@@ -415,7 +380,7 @@ export function mounts(
   let lastX = 0,
     lastY = 0;
   canvas.addEventListener("pointerdown", (e) => {
-    if (!active || e.button !== 0) return;
+    if (!mine() || e.button !== 0) return;
     if (document.pointerLockElement !== canvas)
       canvas.setPointerCapture(e.pointerId);
     drag = e.pointerId;
@@ -434,6 +399,7 @@ export function mounts(
     });
   document.addEventListener("pointerlockchange", release);
   function aim(dx: number, dy: number) {
+    const active = mine();
     if (!active) return;
     const r = active.aim.rotation;
     r.order = "YXZ";
@@ -463,10 +429,11 @@ export function mounts(
       b.smoke.opacity=Math.max(0,1-b.age/.76);
     }
     for (const shot of shots) shot.advance(dt);
+    const active = mine();
     for (const s of stations) {
       const w = s.weapon;
       const firing = s === active ? trigger || keys.has(" ")
-        : !!s.gunner && factoryBody(walker.structure.plan) && s.gunner.step(dt, s.post, s.aim.rotation, targets?.voices ?? [], targets?.raiders);
+        : !!s.gunner && fitted(s) && s.gunner.step(dt, s.post, s.aim.rotation, targets?.voices ?? [], targets?.raiders);
       const hot = w.overheated, reloads = w.cans.map((c) => c.reload);
       if (w.step(dt, firing)) {
         mixer?.shot(w.twin || !!w.aa || w.paired, w.barrel%2);
@@ -498,8 +465,8 @@ export function mounts(
   }
   function render(camera: T.Camera, busy: boolean) {
     for (const s of stations)
-      s.root.visible = factoryBody(walker.structure.plan) && levels[Math.floor(s.site.deck)].visible;
-    const station = nearby();
+      s.root.visible = fitted(s) && levels[Math.floor(s.site.deck)].visible;
+    const station = nearby(), active = mine();
     enter.hidden = !!active || busy || !station;
     if (station)
       enter.textContent = station.weapon.aa==="quad" ? "E · Quad AA machine gun" :
@@ -512,7 +479,7 @@ export function mounts(
     active.aim.getWorldPosition(camera.position);
     active.aim.getWorldQuaternion(camera.quaternion);
     const w = active.weapon;
-    if (w.paired) labelReload();
+    if (w.paired) labelReload(w);
     if (targets) element("kills").textContent = targets.status;
     meter.value = w.twin || w.aa
       ? w.heat
@@ -539,10 +506,9 @@ export function mounts(
   }
   const heading = new T.Vector3();
   return {
-    // Crew see every station except the one the player is using.
+    // Crew see every station except those players are using.
     posts(limit = 6, approaching: readonly Foe[] = []) {
-      if (!factoryBody(walker.structure.plan)) return [];
-      return stations.flatMap((s, index) => s === active ? [] : [{
+      return stations.flatMap((s, index) => !fitted(s) || isPlayer(seats.occupant(s.seat)) ? [] : [{
         index, site: s.site, name: stationName(s.site), aa: !!s.weapon.aa,
         gunner: s.gunner,
         threats: foes(s.post, targets?.voices ?? [], targets?.raiders, limit).length,
@@ -551,10 +517,14 @@ export function mounts(
       }]);
     },
     crew(index: number, gunner: Gunner) {
-      if (stations[index] !== active) stations[index].gunner = gunner;
+      const s = stations[index];
+      if (seats.take(s.seat, gunner.name)) s.gunner = gunner;
     },
     relieve(gunner: Gunner) {
-      for (const s of stations) if (s.gunner === gunner) s.gunner = undefined;
+      for (const s of stations) if (s.gunner === gunner) {
+        s.gunner = undefined;
+        seats.leave(s.seat, gunner.name);
+      }
     },
     // A point down the barrel, for turning the gunner's body.
     sight(index: number) {
@@ -572,7 +542,7 @@ export function mounts(
     step,
     render,
     get active() {
-      return active;
+      return mine();
     },
   };
 }

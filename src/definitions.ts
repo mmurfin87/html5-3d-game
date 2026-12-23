@@ -1,3 +1,4 @@
+import { truckGuns, type GunSite } from "./gunSites.ts";
 import type { Layout } from "./ship.ts";
 import type { Room } from "./thermal.ts";
 import { truckTires, type Tire } from "./tires.ts";
@@ -34,6 +35,7 @@ export type Definition = {
   readonly id: "homeship" | "scratch" | "van" | "semi";
   readonly name: string;
   readonly doors: readonly Door[];
+  readonly guns: readonly GunSite[];
   readonly body: Body;
   // Where tires meet the road, to press snow and crush whatever is underneath.
   readonly tires: readonly Tire[];
@@ -57,7 +59,7 @@ const side = (name: string, x: number, z: number): Door =>
 
 const truck: Body = { width: 10, length: 22, center: 0, keepsLane: false };
 
-const homeship: Definition = { id: "homeship", name: "Homeship", body: truck, tires: truckTires, doors: [
+const homeship: Definition = { id: "homeship", name: "Homeship", body: truck, tires: truckTires, guns: truckGuns, doors: [
   ...cab, ...bow,
   { name: "Greenhouse", deck: 2, x: 0, z: 7.5, axis: "z", slide: -1, room: "Greenhouse" },
   side("Port fore", -4.5, -5), side("Port mid", -4.5, 0), side("Port aft", -4.5, 5),
@@ -65,13 +67,13 @@ const homeship: Definition = { id: "homeship", name: "Homeship", body: truck, ti
 ] };
 // Built up from the bare chassis, without the catwalks and rear gangway that
 // the other homeship doors open onto.
-const scratch: Definition = { id: "scratch", name: "Custom homeship", body: truck, tires: truckTires, doors: [...cab, ...bow] };
+const scratch: Definition = { id: "scratch", name: "Custom homeship", body: truck, tires: truckTires, guns: [], doors: [...cab, ...bow] };
 const titles = { Patio: "Starboard", Cockpit: "Living area" };
 // The van and semi still press snow and crush zombies where the homeship's
 // tires would be. Their models have smaller wheels in other places.
-const van: Definition = { id: "van", name: "Camper van", doors: cab, titles, tires: truckTires,
+const van: Definition = { id: "van", name: "Camper van", doors: cab, guns: [], titles, tires: truckTires,
   body: { width: camperSize.width, length: camperSize.length, center: 0, height: camperSize.height, keepsLane: true } };
-const semi: Definition = { id: "semi", name: "Semi", doors: cab, titles, tires: truckTires,
+const semi: Definition = { id: "semi", name: "Semi", doors: cab, guns: [], titles, tires: truckTires,
   body: { width: semiSize.width, length: 9.5 - semiSize.front, center: (9.5 + semiSize.front) / 2, height: semiSize.height, keepsLane: true,
     // The closed gate stands .22 behind the box.
     trailer: { front: semiSize.trailerFront, length: semiSize.trailerLength + .22, pin } } };
