@@ -1,5 +1,7 @@
 import { Clock } from "./clock.ts";
 import type { Player } from "./player.ts";
+import { Struggle } from "./struggle.ts";
+import { Loadout } from "./weapons.ts";
 
 // What every vehicle and player shares.
 export class World {
@@ -8,7 +10,7 @@ export class World {
   // The first player in a world is always p1, which is who older saves belong to.
   join(name: string) {
     const last = Math.max(0, ...this.players.map(p => Number(p.id.slice(1))));
-    const player: Player = { id: `p${last + 1}`, name };
+    const player: Player = { id: `p${last + 1}`, name, loadout: new Loadout(), struggle: new Struggle() };
     this.players.push(player);
     return player;
   }

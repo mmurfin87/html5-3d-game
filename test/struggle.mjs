@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Scene } from "three";
 import { horde } from "../src/horde.ts";
-import { Struggle, requiredPresses, escapeWindow } from "../src/struggle.ts";
+import { Struggle, requiredPresses, escapeWindow, stepStruggles } from "../src/struggle.ts";
 
 function fixture() {
   const enemies = horde(new Scene(), structure,[]);
@@ -156,4 +156,36 @@ test("a Skitter cut off by the cockpit bulkhead goes outside and enters the cab"
     if(a.attacking) break;
   }
   assert.ok(outside && a.attacking && a.z< -7.5);
+});
+
+const leaper = (x, more = {}) => ({ skitter: true, attacking: true, surface: 0, delay: 0, grabbed: false, grounded: false, stun: 0,
+  deck: 0, x, y: 1.6, z: 0, tuck: 0, strike: 0, aboard: true, climbing: false, missing: 0, size: 1, face: 0, maul: 0, ...more });
+const person = (x, more = {}) => ({ struggle: new Struggle(), at: { x, z: 0, deck: 0 }, available: true, ...more });
+
+test("a skitter takes the player it landed on, and leaves the others free",()=>{
+  const near=person(0), far=person(4), a=leaper(3.6);
+  stepStruggles(1/60,[a],[near,far]);
+  assert.ok(!near.struggle.active && far.struggle.attacker===a);
+  // A second one can catch the first player at the same time.
+  const b=leaper(.3);
+  stepStruggles(1/60,[a,b],[near,far]);
+  assert.equal(near.struggle.attacker,b);
+  assert.equal(far.struggle.attacker,a);
+  // Fighting one off does not help the other player.
+  for(let i=0;i<requiredPresses;i++) near.struggle.press();
+  for(let i=0;i<60;i++) stepStruggles(1/60,[a,b],[near,far]);
+  assert.ok(!near.struggle.active && far.struggle.active);
+  assert.ok(!b.grabbed && b.stun>0 && a.grabbed);
+  assert.ok(near.struggle.cooldown>0 && !far.struggle.cooldown);
+});
+test("a skitter passes over players on other decks or out of reach",()=>{
+  const above=person(0,{at:{x:0,z:0,deck:1}}), seated=person(0,{available:false}), here=person(1);
+  const a=leaper(0);
+  stepStruggles(1/60,[a],[above,seated,here]);
+  assert.deepEqual([above,seated,here].map(p=>p.struggle.active),[false,false,true]);
+});
+test("two players cannot be held by one attacker",()=>{
+  const people=[person(0),person(0)], a=leaper(0);
+  stepStruggles(1/60,[a],people);
+  assert.equal(people.filter(p=>p.struggle.active).length,1);
 });

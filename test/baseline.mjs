@@ -64,7 +64,7 @@ function run({plan = {}, start, legs, edit, zombies = [], storm, parked = false,
     const flock = newFlock(), struggle = new Struggle(), tracks = new GroundTracks(), obstacles = new Obstacles();
     const crowd = horde(new Scene(), v.structure, zombies);
     const crew = new Crew(pack), hunt = new Hunt(() => pack.prey);
-    Object.assign(crew, {hunt, struggle});
+    Object.assign(crew, {hunt});
     const jobs = [lockdownJobs(crew), breakerJobs(crew, journey)];
     if (v.pen()) settle(flock, v.pen());
     const points = [], dt = 1 / 60;
@@ -96,7 +96,7 @@ function run({plan = {}, start, legs, edit, zombies = [], storm, parked = false,
       if (v.pen()) stepFlock(flock, dt, !journey.clock.daylight, v.pen());
       pack.step(dt, {...walker.snowPosition, name: "p1"}, journey.clock.day, crowd, snow, weather.local);
       hunt.step(dt, walker.doors, crowd);
-      crew.step(dt, {player: p.deck >= -1 ? {id: "p1", at: p} : undefined, hour: journey.clock.hour, jobs: () => jobs.flatMap(j => j()),
+      crew.step(dt, {player: p.deck >= -1 ? {id: "p1", at: p, struggle} : undefined, hour: journey.clock.hour, jobs: () => jobs.flatMap(j => j()),
         defense: crowd, snow, sky: weather.local, gust: wind});
       let left = time % legs.reduce((n, l) => n + l[2], 0);
       const [dx, dz,, fast] = legs.find(l => (left -= l[2]) < 0) ?? legs[0];

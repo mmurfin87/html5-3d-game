@@ -60,6 +60,8 @@ export class Struggle {
   from = { x: 0, y: 0, z: 0 };
 
   get active() { return !!this.attacker; }
+  // Nothing has hold of them, and they have had a moment to recover.
+  get ready() { return !this.attacker && !this.cooldown; }
   get drop() { return Math.min(1, this.elapsed / seizeTime); }
   get thrown() { return this.recoil / recoilTime; }
 
@@ -95,22 +97,28 @@ export class Struggle {
     else this.begin(a, a.p);
   }
 
-  // Skitters have already leapt. A zombie has to be close enough to lay hands on them.
-  private caught(a: Predator, player?: Position, doors?: CabDoors) {
+  // Skitters have already leapt, and take hold of whoever they landed nearest.
+  // A zombie has to be close enough to lay hands on them.
+  private caught(a: Predator, player?: Position, doors?: CabDoors, others: readonly Position[] = []) {
     if (!a.attacking || a.prey || a.grabbed || a.delay || a.stun || !canGrip(a)) return false;
-    if (a.skitter) return true;
+    if (a.skitter) {
+      const deck = a.aboard ? a.deck : roadDeck;
+      const apart = (p: Position) => p.deck === deck ? Math.hypot(a.x - p.x, a.z - p.z) : Infinity;
+      return !player || !others.some(p => apart(p) < apart(player));
+    }
     const deck = a.aboard ? a.deck : roadDeck;
     if (a.y - elevation(deck) > 0.6) return false; // Up on a heap of others.
     return !!player && !a.climbing && deck === player.deck && Math.hypot(a.x - player.x, a.z - player.z) <= 1 &&
       !(a.aboard && doors?.blocksSkitter(a, player, 0.14, deck));
   }
 
-  step(dt: number, crowd: readonly Predator[], available: boolean, player?: Position, doors?: CabDoors) {
+  // `others` are the other players it could have caught instead.
+  step(dt: number, crowd: readonly Predator[], available: boolean, player?: Position, doors?: CabDoors, others?: readonly Position[]) {
     this.cooldown = Math.max(0, this.cooldown-dt);
     this.impact = Math.max(0, this.impact-dt*7);
     if (!this.attacker) {
       if (!available || this.cooldown) return;
-      const a = crowd.find(a => this.caught(a, player, doors));
+      const a = crowd.find(a => this.caught(a, player, doors, others));
       if (!a) return;
       a.grabbed = true;
       this.begin(a, { x: a.x, y: a.y + (a.skitter ? 0 : 1.6 * a.size), z: a.z });
@@ -133,4 +141,12 @@ export class Struggle {
       }
     }
   }
+}
+
+// Everyone who could be caught this tick, each with their own struggle.
+export type Catchable = { readonly struggle: Struggle; readonly at: Position; readonly available: boolean; readonly doors?: CabDoors };
+export function stepStruggles(dt: number, crowd: readonly Predator[], people: readonly Catchable[]) {
+  const free = people.filter(p => p.available && p.struggle.ready);
+  for (const p of people)
+    p.struggle.step(dt, crowd, p.available, p.at, p.doors, free.filter(o => o !== p).map(o => o.at));
 }

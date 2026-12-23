@@ -27,7 +27,7 @@ import { faces } from "./doors.ts";
 import { Vehicle } from "./vehicle.ts";
 import { World } from "./world.ts";
 import {requestDestination,restoreDestination,laneCenter,driveStep,routeSpeed,clearRoute,roadFrame,roadMotion,alignedRoad,pavementLift} from "./route.ts";
-import { Struggle, captor } from "./struggle.ts";
+import { captor, stepStruggles } from "./struggle.ts";
 import { grabView } from "./grabView.ts";
 import { beattyDrive } from "./beattyDrive.ts";
 import { combat } from "./combat.ts";
@@ -389,12 +389,12 @@ const zombies = horde(scene,structure,undefined,source=>{
   dogs.pack.sound("Gunfire",1,source);
   chickens.gunshot(source);
 },skyBirds.eagles,enemySettings,flares);
-const struggle = new Struggle();
+const { struggle } = me;
 const bruise = document.getElementById("bruise")!;
 let pummelled = 0;
 const drawGrab = grabView(struggle, captureMouse);
 const guns = mounts(vehicle, levels, walker, me, canvas, keys, zombies);
-const crew = shipmates(vehicle,walker,world,me,dogs.pack,chickens,guns,journey,struggle);
+const crew = shipmates(vehicle,walker,world,me,dogs.pack,chickens,guns,journey);
 let firstPerson = false;
 const walkingLook = () => !struggle.active && firstPerson && !overview && !guns.active;
 function togglePerspective(mouse: boolean) {
@@ -524,7 +524,7 @@ for (const type of ["pointerdown","mousedown","click"] as const) {
     else journey.lightning(event.target);
   },true);
 }
-const arsenal = combat(scene, structure, camera, canvas, guns, zombies,
+const arsenal = combat(scene, structure, me, camera, canvas, guns, zombies,
   () => !overview && !struggle.active && !cabUI.seated && !document.querySelector("dialog[open]"),
   () => !firstPerson || mouseLocked() || hoverLook,
   {active: () => !firstPerson, walker, actor});
@@ -929,7 +929,7 @@ function step(dt: number) {
     ...crew.quarries,
   ],motion,vortex);
   const heldBefore = struggle.active;
-  const captured = skyBirds.eagles.live.find(e=>e.clutching && e.catch!.kind==="player" && e!==struggle.attacker);
+  const captured = skyBirds.eagles.live.find(e=>e.clutching && e.catch!.victim===player && e!==struggle.attacker);
   if (captured) struggle.seize(captured);
   scratched = Math.max(0,scratched-dt);
   if (strike==="call") {
@@ -968,7 +968,7 @@ function step(dt: number) {
   },motion,
     overview || walkingLook() || guns.active || walker.side ? Infinity : Math.floor(walker.height),
     crew.prey, obstructed);
-  struggle.step(dt,zombies.voices,catchable,player,craft.doors);
+  stepStruggles(dt,zombies.voices,[{struggle,at:player,available:catchable,doors:craft.doors}]);
   // Whatever has caught a gunner drags them off the gun.
   if (struggle.active && guns.active) guns.leave();
   pummelled = Math.max(0,pummelled-dt*2);

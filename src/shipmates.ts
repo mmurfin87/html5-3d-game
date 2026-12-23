@@ -16,7 +16,7 @@ import type { mounts } from "./mounts.ts";
 import type { AnimalTarget } from "./petting.ts";
 import { record } from "./experiences.ts";
 import type { Journey } from "./power.ts";
-import { article, type Struggle } from "./struggle.ts";
+import { article } from "./struggle.ts";
 import type { Eagle, Quarry } from "./birds.ts";
 import type { Snatch } from "./snatch.ts";
 import { decks, type Position, type Walker } from "./ship.ts";
@@ -69,12 +69,10 @@ export function shipmates(
   flock: ReturnType<typeof coop>,
   guns: ReturnType<typeof mounts>,
   journey: Journey,
-  struggle: Struggle,
 ) {
   const crew = new Crew(pack);
   const hunt = new Hunt(() => [...pack.prey, ...flock.prey]);
   crew.hunt = hunt;
-  crew.struggle = struggle;
   const providers = [
     lockdownJobs(crew),
     doorJobs(crew),
@@ -166,7 +164,7 @@ export function shipmates(
     if (!lockdown.alarm && !siege.over) return;
     siege.swarm ||= lockdown.swarm;
     siege.boarded ||= defense.voices.some((a) => a.aboard && a.skitter && !a.delay);
-    siege.harm ||= struggling || struggle.active;
+    siege.harm ||= struggling || world.players.some((p) => p.struggle.active);
   }
   crew.lockdown.onAlarm = () => {
     Object.assign(siege, { swarm: crew.lockdown.swarm, boarded: false, harm: false, over: false });
@@ -426,7 +424,7 @@ export function shipmates(
       eyes = firstPerson;
       hunt.step(dt, walker.doors, defense, eagles);
       crew.step(dt, {
-        player: walker.p.deck >= -1 ? { id: me.id, at: walker.snowPosition } : undefined,
+        player: walker.p.deck >= -1 ? { id: me.id, at: walker.snowPosition, struggle: me.struggle } : undefined,
         hour: journey.clock.hour, jobs: () => providers.flatMap((p) => p()), defense, snow, sky, gust, eagles,
       });
       outside = { snow, sky, gust };

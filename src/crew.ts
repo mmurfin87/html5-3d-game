@@ -145,7 +145,7 @@ export function onShift(i: number, hour: number) {
 export type World = {
   // Omitted while the player is off the ship. Pass the position they move, not a
   // copy, because someone walking over to them keeps following it.
-  player?: { readonly id: PlayerId; readonly at: Position };
+  player?: { readonly id: PlayerId; readonly at: Position; readonly struggle: Struggle };
   hour: number;
   jobs: () => Job[];
   defense?: Defense;
@@ -186,10 +186,9 @@ export class Crew {
   // Animals in trouble are worth helping too.
   hunt?: Hunt;
   // And so is a player, when something has them by the face.
-  struggle?: Struggle;
   private player?: World["player"];
   private get grips(): Grip[] {
-    const { struggle: s, player } = this, attacker = s?.attacker as Captor | undefined;
+    const { player } = this, s = player?.struggle, attacker = s?.attacker as Captor | undefined;
     return [...this.holds, ...(this.hunt?.holds ?? []), ...[...this.snatches, ...(this.hunt?.snatches ?? [])].filter((h) => h.latched), ...(s && attacker && player ? [{
       attacker, victim: { x: player.at.x, z: player.at.z, deck: player.at.deck, name: player.id },
       latched: s.drop === 1, loosen: (_: number, helper: string) => s.pry(helper),
@@ -616,13 +615,13 @@ export class Crew {
     record(m.journal, { time: this.time, actor: m.name, kind: "Knocked out", other: "By " + article(kind), at: m.anchor, changes: {} });
   }
   // Someone has just hauled an attacker off a player.
-  private caught?: PlayerId;
+  private caught?: World["player"];
   private grabber = "";
   private hero = "";
   private thank() {
-    const { struggle: s } = this;
+    const player = this.player ?? this.caught, s = player?.struggle;
     if (s?.active) {
-      this.caught = this.player?.id ?? this.caught;
+      this.caught = player;
       this.hero = s.helper ?? "";
       this.grabber = captor(s.attacker!);
     }
@@ -630,8 +629,8 @@ export class Crew {
       const i = this.members.findIndex((m) => m.name === this.hero);
       this.hero = "";
       if (i < 0 || !this.caught) return;
-      this.experience(i, this.caught, "Rescued", 0.12);
-      this.notice?.(this.members[i].name + " got the " + this.grabber + " off " + this.caught, i);
+      this.experience(i, this.caught.id, "Rescued", 0.12);
+      this.notice?.(this.members[i].name + " got the " + this.grabber + " off " + this.caught.id, i);
       this.cue?.(i, "savedYou");
     }
   }

@@ -1,4 +1,5 @@
 import { combat } from "../src/combat.ts";
+import { Loadout, initialAmmo } from "../src/weapons.ts";
 import { solar } from "../src/solar.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -36,6 +37,7 @@ test("Each station has a unique walkable access point on its deck", () => {
   }
 });
 
+const ann = () => ({ id: "p1", name: "Ann", loadout: new Loadout() });
 function fixture(targets) {
   const canvas = new EventTarget();
   const elements = {};
@@ -210,7 +212,7 @@ test("Right click and touch Launch spend one grenade without firing the MG", () 
   const { guns, canvas, walker, camera } = fixture();
   const blasts = [];
   const targets = { voices: [], gunshot() {}, blast(p) { blasts.push(p.clone()); } };
-  const arsenal = combat(new T.Scene(), structure, camera, canvas, guns, targets, () => false, () => true);
+  const arsenal = combat(new T.Scene(), structure, ann(), camera, canvas, guns, targets, () => false, () => true);
   const button = id => document.getElementById(id);
   const tick = () => {
     guns.step(1/60, 0, 0);
@@ -257,11 +259,27 @@ test("Right click and touch Launch spend one grenade without firing the MG", () 
   assert.equal(arsenal.save().starboard, 5);
 });
 
+test("weapons and ammo belong to the player carrying them", () => {
+  const { guns, canvas, camera } = fixture();
+  const targets = { voices: [], gunshot() {}, hit() {}, shove() {}, status: "" };
+  const [one, two] = [ann(), ann()];
+  const arsenal = combat(new T.Scene(), structure, one, camera, canvas, guns, targets, () => true, () => true);
+  combat(new T.Scene(), structure, two, camera, new EventTarget(), guns, targets, () => true, () => true);
+  arsenal.toggleWeapon();
+  arsenal.shoot();
+  assert.deepEqual([one.loadout.drawn, one.loadout.ammo.shells], ["shotgun", 5]);
+  assert.deepEqual([two.loadout.drawn, two.loadout.ammo], [undefined, initialAmmo]);
+  // Loading a save puts the weapon away and restores its ammo.
+  arsenal.restore({ ...initialAmmo, shells: 2 });
+  assert.deepEqual([one.loadout.drawn, one.loadout.ammo.shells], [undefined, 2]);
+  assert.ok(!arsenal.armed);
+});
+
 test("Wheel and touch cycle through both weapons and empty hands without changing ammo", () => {
   const { guns, canvas, camera } = fixture();
   let shots = 0;
   const targets = { gunshot() { shots++; }, hit() {}, shove() {}, status: "" };
-  const arsenal = combat(new T.Scene(), structure, camera, canvas, guns, targets, () => true, () => true);
+  const arsenal = combat(new T.Scene(), structure, ann(), camera, canvas, guns, targets, () => true, () => true);
   const button = document.getElementById("holster");
   arsenal.render();
   assert.equal(button.textContent, "Draw shotgun");
@@ -296,7 +314,7 @@ test("the rifle keeps firing until the trigger is let go, and the shotgun does n
   const { guns, canvas, camera } = fixture();
   let rays = 0, shoves = 0;
   const targets = { voices: [], gunshot() {}, hit() { rays++; }, shove() { shoves++; }, status: "" };
-  const arsenal = combat(new T.Scene(), structure, camera, canvas, guns, targets, () => true, () => true);
+  const arsenal = combat(new T.Scene(), structure, ann(), camera, canvas, guns, targets, () => true, () => true);
   const mouse = (target, type, button = 0) => target.dispatchEvent(Object.assign(new Event(type), { button }));
   const hold = () => { for (let i = 0; i < 60; i++) arsenal.step(1/60, 0); };
   arsenal.toggleWeapon();
@@ -335,7 +353,7 @@ test("top-down weapons fire from the walker and aim at the closest unobstructed 
     hit(start,end){ shot ??= new T.Ray(start.clone(),end.clone().sub(start).normalize()); },
     blast(p){blast=p.clone();}, shove(){},
   };
-  const kit = combat(scene, structure,camera,canvas,guns,targets,()=>true,()=>true,
+  const kit = combat(scene, structure,ann(),camera,canvas,guns,targets,()=>true,()=>true,
     {actor,walker,active:()=>true});
   kit.toggleWeapon();
   kit.render();

@@ -79,6 +79,7 @@ export class Loadout {
   cooldown = 0;
   loading = 0;
   loadingFor?: Source;
+  drawn?: Handheld; // In hand, or nothing.
 
   shoot(weapon: Handheld) {
     if (weapon === "rifle") {

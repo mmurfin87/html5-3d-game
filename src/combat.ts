@@ -6,6 +6,7 @@ import { mixer } from "./audio.ts";
 import { roadHeight } from "./exterior.ts";
 import { elevation, rise, ridgeRise } from "./model.ts";
 import { open, type Structure, type Walker } from "./ship.ts";
+import type { Player } from "./player.ts";
 import { Loadout, type Ammo, type Handheld, type Source } from "./weapons.ts";
 import type { horde } from "./horde.ts";
 import type { mounts } from "./mounts.ts";
@@ -16,20 +17,18 @@ const weapons: readonly (Handheld | undefined)[] = [undefined, "shotgun", "rifle
 const pellets = 20, pelletSpread = .036;
 const shoveReach = 2 / 1.8; // Two metres, in road units.
 
-export function combat(scene: T.Scene, structure: Structure, camera: T.Camera, canvas: HTMLCanvasElement,
+export function combat(scene: T.Scene, structure: Structure, me: Player, camera: T.Camera, canvas: HTMLCanvasElement,
   guns: ReturnType<typeof mounts>, targets: ReturnType<typeof horde>,
   walking: () => boolean, mouseReady: () => boolean,
   overhead?: { active: () => boolean; walker: Walker; actor: T.Group }) {
   const el = (id: string) => document.getElementById(id)!;
-  let kit = new Loadout();
   let alternate = false;
-  let drawn: Handheld | undefined;
   let trigger = false; // Held down, for the rifle.
   const holster = el("holster");
-  const next = (by: number) => weapons[(weapons.indexOf(drawn) + by + weapons.length) % weapons.length];
+  const next = (by: number) => weapons[(weapons.indexOf(me.loadout.drawn) + by + weapons.length) % weapons.length];
   function toggleWeapon(by = 1) {
     if (!walking() || guns.active) return;
-    drawn = next(by);
+    me.loadout.drawn = next(by);
     trigger = false;
   }
   holster.onclick = () => toggleWeapon();
@@ -46,7 +45,7 @@ export function combat(scene: T.Scene, structure: Structure, camera: T.Camera, c
     const station = guns.active;
     if (station?.weapon.aa) return;
     if (station) return station.weapon.twin ? station.site.x < 0 ? "port" : "starboard" : "rail";
-    if (walking()) return drawn;
+    if (walking()) return me.loadout.drawn;
   }
   function handheld() {
     const from = source();
@@ -148,7 +147,7 @@ export function combat(scene: T.Scene, structure: Structure, camera: T.Camera, c
   }
   function release() { trigger = false; }
   function discharge(weapon: Handheld) {
-    if (!kit.shoot(weapon)) return;
+    if (!me.loadout.shoot(weapon)) return;
     sight();
     targets.gunshot(origin);
     if (weapon === "rifle") {
@@ -173,7 +172,7 @@ export function combat(scene: T.Scene, structure: Structure, camera: T.Camera, c
   function launch() {
     const from = source();
     const round = rounds.find(r => !r.body.visible && !r.blast.visible);
-    if (!from || !round || !kit.launch(from)) return;
+    if (!from || !round || !me.loadout.launch(from)) return;
     round.age = 0;
     round.body.visible = true;
     const target = sight();
@@ -191,7 +190,7 @@ export function combat(scene: T.Scene, structure: Structure, camera: T.Camera, c
   }
   function reload() {
     const from = source();
-    if (from) kit.reload(from);
+    if (from) me.loadout.reload(from);
   }
   canvas.addEventListener("mousedown", e => {
     if (!source() || (!guns.active && !mouseReady())) return;
@@ -231,7 +230,7 @@ export function combat(scene: T.Scene, structure: Structure, camera: T.Camera, c
   function step(dt: number, scroll: number) {
     const from = source();
     if ((!guns.active || guns.active.weapon.aa) && alternate) select(false);
-    kit.step(dt, from);
+    me.loadout.step(dt, from);
     if (from !== "rifle") release();
     if (trigger) discharge("rifle");
     for (const r of rounds) {
@@ -266,7 +265,7 @@ export function combat(scene: T.Scene, structure: Structure, camera: T.Camera, c
   }
 
   function render() {
-    const from = source(), ammo = kit.ammo;
+    const from = source(), kit = me.loadout, { ammo, drawn } = kit;
     const held = handheld();
     gun.visible = !!held;
     marker.visible = false;
@@ -316,12 +315,11 @@ export function combat(scene: T.Scene, structure: Structure, camera: T.Camera, c
   return { step, render, shoot, launch, reload, toggleWeapon,
     objects: [gun, marker, ...rounds.flatMap(({body,blast}) => [body,blast])],
     get armed() { return !!handheld(); },
-    save: () => ({...kit.ammo}),
+    save: () => ({...me.loadout.ammo}),
     restore(ammo?: Ammo) {
-      drawn = undefined;
       trigger = false;
-      kit = new Loadout();
-      if (ammo) kit.ammo = {...ammo};
+      me.loadout = new Loadout();
+      if (ammo) me.loadout.ammo = {...ammo};
       for (const r of rounds) r.body.visible = r.blast.visible = false;
       select(false);
     },

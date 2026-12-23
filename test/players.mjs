@@ -15,6 +15,7 @@ const crewed = () => new Crew(new Pack(new CabDoors(structure)));
 test("a world hands out IDs once each and puts them into words for the reader", () => {
   const world = new World(), ann = world.join("Ann"), bo = world.join("Bo");
   assert.deepEqual([ann.id, bo.id], ["p1", "p2"]);
+  assert.ok(ann.struggle !== bo.struggle && ann.loadout !== bo.loadout);
   const text = "p1 got the skitter off p2";
   assert.equal(world.describe(text, ann), "You got the skitter off Bo");
   assert.equal(world.describe(text, bo), "Ann got the skitter off you");

@@ -1,9 +1,17 @@
 import type { Position } from "./ship.ts";
+import type { Struggle } from "./struggle.ts";
+import type { Loadout } from "./weapons.ts";
 
 // Names a player in bonds and memories. Display names can change or repeat,
 // but an ID stays with one player for the life of the world.
 export type PlayerId = `p${number}`;
-export type Player = { readonly id: PlayerId; name: string };
+export type Player = {
+  readonly id: PlayerId;
+  name: string;
+  // What they carry, and whatever has hold of them.
+  loadout: Loadout;
+  readonly struggle: Struggle;
+};
 // Where a player stands. Crew and animals go by `name`, so an ID stands in for
 // one here.
 export type Presence = Position & { name: PlayerId };

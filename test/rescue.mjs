@@ -16,7 +16,6 @@ const structure = new Structure(homeship());
 function fixture(name, x = 0, z = -4, fear = 0) {
   const pack = new Pack(new CabDoors(structure)), crew = new Crew(pack), h = horde(new Scene(), structure, []);
   const player = { deck: 0, x: 0, z: 0 }, struggle = new Struggle(), said = [], notices = [];
-  crew.struggle = struggle;
   crew.cue = (i, key) => said.push(crew.members[i].name + " " + key);
   crew.notice = (m) => notices.push(m);
   const i = crew.members.findIndex((m) => m.name === name);
@@ -31,7 +30,7 @@ function fixture(name, x = 0, z = -4, fear = 0) {
     for (let k = 0; k < seconds * 60; k++) {
       h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, player, pack.doors, undefined, undefined, undefined, []);
       struggle.step(1 / 60, h.voices, true);
-      crew.step(1 / 60, { player: { id: "p1", at: player }, hour: 14, jobs: () => [], defense: h });
+      crew.step(1 / 60, { player: { id: "p1", at: player, struggle }, hour: 14, jobs: () => [], defense: h });
       stepDoors(pack.doors, player, 0, 0, 1 / 60);
       time += 1 / 60;
       if (each?.()) return true;
