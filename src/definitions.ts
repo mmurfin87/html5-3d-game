@@ -1,5 +1,8 @@
 import type { Layout } from "./ship.ts";
 import type { Room } from "./thermal.ts";
+import { truckTires, type Tire } from "./tires.ts";
+import { pin } from "./trailer.ts";
+import { camperSize, semiSize } from "./worldScale.ts";
 
 // What each type of vehicle has. Plain data, so a server can load it too.
 // Ask the definition what is there instead of which vehicle it is.
@@ -15,10 +18,25 @@ export type Door = {
   readonly room: Room;
   readonly to?: Room; // Only inside doors lead to another room.
 };
+// Outside dimensions in the vehicle's own units. The front faces -z.
+export type Body = {
+  readonly width: number;
+  readonly length: number;
+  readonly center: number; // The middle of its length along z.
+  // From the road to the roof. Left out when it depends on how many decks are built.
+  readonly height?: number;
+  // Narrow enough to drive in one lane rather than along the middle of the road.
+  readonly keepsLane: boolean;
+  // `pin` is where the trailer pivots.
+  readonly trailer?: { readonly front: number; readonly length: number; readonly pin: number };
+};
 export type Definition = {
   readonly id: "homeship" | "scratch" | "van" | "semi";
   readonly name: string;
   readonly doors: readonly Door[];
+  readonly body: Body;
+  // Where tires meet the road, to press snow and crush whatever is underneath.
+  readonly tires: readonly Tire[];
   // Signs that differ from the door's own name.
   readonly titles?: Readonly<Record<string, string>>;
 };
@@ -37,7 +55,9 @@ const bow: readonly Door[] = [
 const side = (name: string, x: number, z: number): Door =>
   ({ name, deck: 0, x, z, axis: "x", slide: -1, room: "Storage" });
 
-const homeship: Definition = { id: "homeship", name: "Homeship", doors: [
+const truck: Body = { width: 10, length: 22, center: 0, keepsLane: false };
+
+const homeship: Definition = { id: "homeship", name: "Homeship", body: truck, tires: truckTires, doors: [
   ...cab, ...bow,
   { name: "Greenhouse", deck: 2, x: 0, z: 7.5, axis: "z", slide: -1, room: "Greenhouse" },
   side("Port fore", -4.5, -5), side("Port mid", -4.5, 0), side("Port aft", -4.5, 5),
@@ -45,10 +65,16 @@ const homeship: Definition = { id: "homeship", name: "Homeship", doors: [
 ] };
 // Built up from the bare chassis, without the catwalks and rear gangway that
 // the other homeship doors open onto.
-const scratch: Definition = { id: "scratch", name: "Custom homeship", doors: [...cab, ...bow] };
+const scratch: Definition = { id: "scratch", name: "Custom homeship", body: truck, tires: truckTires, doors: [...cab, ...bow] };
 const titles = { Patio: "Starboard", Cockpit: "Living area" };
-const van: Definition = { id: "van", name: "Camper van", doors: cab, titles };
-const semi: Definition = { id: "semi", name: "Semi", doors: cab, titles };
+// The van and semi still press snow and crush zombies where the homeship's
+// tires would be. Their models have smaller wheels in other places.
+const van: Definition = { id: "van", name: "Camper van", doors: cab, titles, tires: truckTires,
+  body: { width: camperSize.width, length: camperSize.length, center: 0, height: camperSize.height, keepsLane: true } };
+const semi: Definition = { id: "semi", name: "Semi", doors: cab, titles, tires: truckTires,
+  body: { width: semiSize.width, length: 9.5 - semiSize.front, center: (9.5 + semiSize.front) / 2, height: semiSize.height, keepsLane: true,
+    // The closed gate stands .22 behind the box.
+    trailer: { front: semiSize.trailerFront, length: semiSize.trailerLength + .22, pin } } };
 
 export const definitions = { homeship, scratch, van, semi };
 

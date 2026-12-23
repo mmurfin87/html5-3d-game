@@ -26,7 +26,6 @@ This page maps where the code assumes one player or one vehicle, then lists the 
 | `main.ts` · `roadMotion`, `cabTravel`; `horde`, `birds`, `strikeDust` | Everything outdoors is shifted past a stationary vehicle each tick. | Two moving vehicles need contradictory shifts. |
 | `groundTracks.ts` | One snow window, 144 × 224 cells, scrolling with one vehicle. | Tracks and shoveled snow need world keys. |
 | `route.ts` · `roads`, `grades`, `nearby`, `installed`, `loadedCenter`, `planRoute` | One loaded map window per process. | On streamed maps, `driveStep` holds any vehicle more than 2.5 tiles from the single center. |
-| `obstacles.ts` · `configure` | Obstacles store the dimensions of the vehicle being tested, chosen by type. | Pass the vehicle's own dimensions to each query instead. |
 | `region.ts`, `elevationTiles.ts` | The map comes from the page URL. Streamed maps use relative `fetch` paths. | Node always gets `highway`. The server needs explicit configuration and a file loader. |
 | `snow.ts`, `walkSnow.ts`, `walls.ts`, `mounts.ts`, `exterior.ts`, the front and rear stairs in `ship.ts` | Surfaces, walls, guns, wheels and outside stairs are fixed homeship tables. `skitter.ts` boards at the homeship's wheels. | Fine for several homeships. New vehicle types need their own, in the vehicle definition. |
 
@@ -96,8 +95,8 @@ Each change keeps single-player behavior and passes `npm test` and `npm run buil
 2. **Done.** `Vehicle` in `vehicle.ts` owns the structure and doors, and every `Walker` aboard refers to it. Each tick, everyone calls `approach`, the doors `advance` once, then everyone calls `step`. `definitions.ts` holds the four vehicle definitions, so far with their names and doors.
 3. **Done.** `World` in `world.ts` owns the `Clock`: hour, day and the length of the day. It advances once per tick, before any vehicle steps. Each `Journey` reads it as `journey.clock` and keeps only the sunlight at its own position. Version 1 saves still store the time inside `journey`.
 4. **Done.** `Vehicle` owns a `Snowpack` (`snowpack.ts`): the snow on its surfaces and the ground around it. `Weather.step` returns a reading for each climate second, and each vehicle's `snow.fall` settles it using that vehicle's own wing position. Version 1 saves still store the snow inside `weather`.
-5. Put dimensions and wheels in the definitions, and pass them into obstacle queries.
-6. Move the rest into the definitions: guns, cameras, power devices, stations, outer walls, outside stairs, snow surfaces, the hull's fittings and driving. Then delete `isVan()`, `isSemi()` and `factoryBody()`.
+5. **Done.** Each definition has a `body` (dimensions, any trailer and whether it keeps to one lane) and `tires`. `extent()` in `extent.ts` turns the body into road units, and every obstacle query takes it, so `Obstacles` no longer describes a vehicle. The horde, snow tracks and storm debris take the vehicle's tires. The van and semi still use the homeship's tires there, as they always have, although their models have smaller wheels in other places.
+6. Move the rest into the definitions: guns, cameras, power devices, stations, outer walls, outside stairs, snow surfaces, the hull's fittings, driving, wheel sounds and where skitters climb the wheels. Then delete `isVan()`, `isSemi()` and `factoryBody()`.
 
 ### B. Players become a list
 

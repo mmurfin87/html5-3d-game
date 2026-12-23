@@ -5,7 +5,7 @@ import {Journey} from "../src/power.ts";
 import {Obstacles} from "../src/obstacles.ts";
 import {placeFixture} from "../src/interchange.ts";
 import {loadLandscape} from "../src/relief.ts";
-import { Structure, homeship } from "../src/ship.ts";
+import { Structure, homeship, camperVan } from "../src/ship.ts";
 import { Clock } from "../src/clock.ts";
 
 const structure = new Structure(homeship());
@@ -20,7 +20,8 @@ const r=await import("../src/route.ts");
 const {streamRoads}=await import("../src/streamRoads.ts");
 const {sceneryRenderer}=await import("../src/beattyDrive.ts");
 const land=await loadLandscape("tampa"),obstacles=new Obstacles();
-obstacles.configure(true,0,true);
+const {extent}=await import("../src/extent.ts");
+const size=extent(camperVan(),true);
 const scenery=sceneryRenderer(new Group(),obstacles,land.height,()=>{});
 let windows=0;
 const load=streamRoads(new Group(),()=>new Group(),land,tiles=>{
@@ -45,7 +46,7 @@ let highest=0;
 for(let i=0;i<60000 && !j.arrived;i++){
   const previous=j.distance;
   j.distance+=.2;
-  assert.ok(r.driveStep(j,previous,true,obstacles),"Tampa drive stopped at step "+i+" on road "+r.alignedRoad(j));
+  assert.ok(r.driveStep(j,previous,true,{obstacles,extent:size}),"Tampa drive stopped at step "+i+" on road "+r.alignedRoad(j));
   highest=Math.max(highest,r.pavementLift(r.alignedRoad(j),j.distance));
   if(i%500===0) await load(state.plan.curve.getPointAt(state.progress/state.plan.total));
 }

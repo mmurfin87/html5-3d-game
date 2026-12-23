@@ -1,3 +1,4 @@
+import {truckTires} from "../src/tires.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {Scene,DataTexture} from "three";
@@ -119,11 +120,11 @@ test("flat runs and detailed cells cover each location exactly once",()=>{
 test("tire treads deform two strips, persist after rebasing and fill with snowfall",()=>{
   const tracks=new GroundTracks(), ground={mass:10,depth:.1};
   tracks.update(ground,0);
-  tracks.roll(0);
+  tracks.roll(0,truckTires);
   assert.equal(tracks.depthAt(4,5.1),ground.depth);
   for(const distance of [1,2,3,4,5,6]){
     tracks.update(ground,distance);
-    tracks.roll(1);
+    tracks.roll(1,truckTires);
   }
   for(const x of [-4,4]){
     for(const z of [-5,-3,0,6,9,11]) assert.ok(tracks.depthAt(x,z)<ground.depth);
@@ -134,24 +135,24 @@ test("tire treads deform two strips, persist after rebasing and fill with snowfa
   tracks.update(ground,6);
   assert.equal(tracks.depthAt(4,9),ground.depth);
   tracks.update(ground,4);
-  tracks.roll(-2);
+  tracks.roll(-2,truckTires);
   assert.ok(tracks.depthAt(-4,-7)<ground.depth);
 });
 
 test("repeated tire contact skips uploads until snow changes",()=>{
   const tracks=new GroundTracks(), ground={mass:10,depth:.1};
   tracks.update(ground,0);
-  tracks.roll(.01);
+  tracks.roll(.01,truckTires);
   const near=tracks.near;
   assert.ok(near.dirty);
   const pressed=near.samples.slice();
   near.dirty=false;
-  tracks.roll(.01);
+  tracks.roll(.01,truckTires);
   assert.equal(near.dirty,false);
   ground.mass+=.25;
   tracks.update(ground,0);
   near.dirty=false;
-  tracks.roll(.01);
+  tracks.roll(.01,truckTires);
   assert.ok(near.dirty);
   assert.deepEqual(near.samples,pressed);
 });
@@ -160,7 +161,7 @@ test("sample changes leave the centers buffer alone until a patch moves",()=>{
   const scene=new Scene(),tracks=new GroundTracks(),ground={mass:10,depth:.1};
   const update=groundCover(scene,tracks,new DataTexture());
   tracks.update(ground,0);
-  tracks.roll(.1);
+  tracks.roll(.1,truckTires);
   update(.1,0);
   const near=scene.children[1].geometry.attributes.centerXZ;
   const version=near.version;
@@ -178,7 +179,7 @@ test("cached tire imprints match terrain phase in both directions across detail 
   for(const distance of [-160,0,160]){
     const tracks=new GroundTracks();
     tracks.update({mass:10,depth:.1},distance);
-    tracks.roll(distance<0 ? -90 : 90);
+    tracks.roll(distance<0 ? -90 : 90,truckTires);
     for(const {n,count,centers,samples} of tracks.batches){
       let checked=0;
       for(let i=0;i<count;i++){

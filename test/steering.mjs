@@ -1,3 +1,4 @@
+import {extent} from "../src/extent.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {Vector3} from "three";
@@ -103,7 +104,7 @@ test("a solid obstacle stops travel and mileage, and backing away is possible",(
       const previous=j.distance;
       j.odometer+=Math.abs(travel);
       j.distance+=travel;
-      return driveStep(j,previous,beatty,obstacles);
+      return driveStep(j,previous,beatty,{obstacles,extent:extent(structure.plan,false)});
     }
     j.speed=3;
     assert.equal(tick(.75),.75);

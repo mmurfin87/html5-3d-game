@@ -1,4 +1,4 @@
-import { tires } from "./tires.ts";
+import type { Tire } from "./tires.ts";
 import {shovelFloor} from "./roofSnow.ts";
 import type {Deposit} from "./snow.ts";
 import {highwayTileLength as tileLength} from "./exterior.ts";
@@ -339,7 +339,7 @@ export class GroundTracks {
 
   // Sweep the contact strip between frames. The tread phase is fixed to
   // the terrain so the same chevrons survive rebasing and repeated passes.
-  roll(travel:number) {
+  roll(travel:number,tires:readonly Tire[]) {
     if(!this.ground?.mass || !travel) return;
     for(const tire of tires){
       const center=tire.z-this.scroll;

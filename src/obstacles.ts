@@ -1,54 +1,34 @@
-import {horizontalScale,verticalScale,camperSize,semiSize} from "./worldScale.ts";
-import {pin,rear} from "./trailer.ts";
+import type {Extent} from "./extent.ts";
 import { Matrix4, Vector3 } from "three";
 
-// A capsule around the chassis against round footprints. The same footprints
-// are registered when the matching scenery is built.
+// Capsules around a vehicle against round footprints. The same footprints
+// are registered when the matching scenery is built. Every query is given the
+// vehicle's extent, so any number of vehicles can share the obstacles.
 export class Obstacles {
   private items: {x:number;z:number;radius:number;toX:number;toZ:number}[]=[];
   private period:number;
   private cells=new Map<string,typeof this.items>();
-  vehicleHeight=11.6;
-  vehicleRadius=5;
-  vehicleReach=6;
-  camper=false;
-  semi=false;
-  scale=1;
-  configure(camper:boolean,shipHeight:number,mapped:boolean,semi=false){
-    this.camper=camper;
-    const horizontal=mapped ? horizontalScale : 1;
-    this.semi=semi;
-    this.scale=horizontal;
-    if(semi){
-      this.vehicleHeight=semiSize.height/(mapped ? verticalScale : 1);
-      this.vehicleRadius=semiSize.width/(2*horizontal);
-      this.vehicleReach=(9.5-semiSize.front)/(2*horizontal)-this.vehicleRadius;
-      return;
-    }
-    this.vehicleHeight=(camper ? camperSize.height : shipHeight)/(mapped ? verticalScale : 1);
-    this.vehicleRadius=(camper ? camperSize.width/2 : 5)/horizontal;
-    this.vehicleReach=(camper ? camperSize.length/2-camperSize.width/2 : 6)/horizontal;
-  }
   private spans:{x:number;z:number;cos:number;sin:number;half:number;base:number;top:number}[]=[];
   clearSpans(){this.spans.length=0;}
   span(x:number,z:number,angle:number,half:number,base:number,top:number){
     this.spans.push({x,z,cos:Math.cos(angle),sin:Math.sin(angle),half,base,top});
   }
-  // Project the chassis capsule onto narrow transverse slices of each deck.
-  private sections(x:number,z:number,heading:number,bend:number){
-    const h=pin/this.scale,offset=((semiSize.trailerFront+rear+.22)/2-pin)/this.scale;
+  // The capsules for the body and any trailer, swung by the bend at the pin.
+  private sections(e:Extent,x:number,z:number,heading:number,bend:number){
+    const t=e.trailer;
+    if(!t) return [{x,z,heading,reach:e.reach}];
     const theta=heading-bend;
     return [
-      {x:x-.75*Math.sin(heading)/this.scale,z:z+.75*Math.cos(heading)/this.scale,heading,reach:this.vehicleReach},
-      {x:x-h*Math.sin(heading)-offset*Math.sin(theta),z:z+h*Math.cos(heading)+offset*Math.cos(theta),
-        heading:theta,reach:(semiSize.trailerLength+.22)/(2*this.scale)-this.vehicleRadius}
+      {x:x-t.offset*Math.sin(heading),z:z+t.offset*Math.cos(heading),heading,reach:e.reach},
+      {x:x-t.pin*Math.sin(heading)-t.middle*Math.sin(theta),z:z+t.pin*Math.cos(heading)+t.middle*Math.cos(theta),
+        heading:theta,reach:t.reach}
     ];
   }
-  clearance(x:number,z:number,heading:number,floor:number,bend=0){
-    if(!this.semi) return this.headroom(x,z,heading,floor,this.vehicleReach);
-    return Math.min(...this.sections(x,z,heading,bend).map(s=>this.headroom(s.x,s.z,s.heading,floor,s.reach)));
+  // The lowest free height over any part of a vehicle at this pose.
+  clearance(e:Extent,x:number,z:number,heading:number,floor:number,bend=0){
+    return Math.min(...this.sections(e,x,z,heading,bend).map(s=>this.headroom(s.x,s.z,s.heading,floor,s.reach,e.radius)));
   }
-  private headroom(x:number,z:number,heading:number,floor:number,reach:number){
+  private headroom(x:number,z:number,heading:number,floor:number,reach:number,radius:number){
     let free=Infinity;
     const dx=Math.sin(heading), dz=-Math.cos(heading);
 
@@ -60,7 +40,7 @@ export class Obstacles {
         const a=x+i*dx-s.x,b=z+i*dz-s.z;
         const u=Math.max(0,Math.abs(a*s.cos-b*s.sin)-s.half);
         const v=Math.max(0,Math.abs(a*s.sin+b*s.cos)-.8);
-        if(u*u+v*v<this.vehicleRadius**2) free=Math.min(free,Math.max(0,s.base-floor));
+        if(u*u+v*v<radius**2) free=Math.min(free,Math.max(0,s.base-floor));
       }
     }
     return free;
@@ -114,17 +94,16 @@ export class Obstacles {
         Math.max(0,Math.abs(a*s.sin+b*s.cos)-.47))<radius;
     });
   }
-  blocked(x:number,z:number,heading:number,bend=0) {
-    if(!this.semi) return this.hits(x,z,heading,this.vehicleReach);
-    return this.sections(x,z,heading,bend).some(s=>this.hits(s.x,s.z,s.heading,s.reach));
+  blocked(e:Extent,x:number,z:number,heading:number,bend=0) {
+    return this.sections(e,x,z,heading,bend).some(s=>this.hits(s.x,s.z,s.heading,s.reach,e.radius));
   }
-  private hits(x:number,z:number,heading:number,extent:number){
+  private hits(x:number,z:number,heading:number,extent:number,radius:number){
     const dx=Math.sin(heading), dz=-Math.cos(heading);
 
-    const nearby=this.period || extent+this.vehicleRadius>16 ? this.items :
+    const nearby=this.period || extent+radius>16 ? this.items :
       this.cells.get(Math.floor(x/48)+","+Math.floor(z/48)) ?? [];
     for(const item of nearby) {
-      const reach=this.vehicleRadius+item.radius;
+      const reach=radius+item.radius;
       const a=item.x-x;
       if(Math.abs(a)>reach+extent) continue;
       let b=item.z-z;

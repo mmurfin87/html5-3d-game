@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { Structure, Walker, homeship, bareChassis, camperVan, semiLayout, tile } from "../src/ship.ts";
 import { definitions, definitionOf } from "../src/definitions.ts";
 import { Vehicle } from "../src/vehicle.ts";
+import { Obstacles } from "../src/obstacles.ts";
+import { extent } from "../src/extent.ts";
+import { GroundTracks } from "../src/groundTracks.ts";
 import { Weather } from "../src/weather.ts";
 import { newSnow, surfaces } from "../src/snow.ts";
 
@@ -115,4 +118,43 @@ test("restored snow replaces a vehicle's own, including any still falling", () =
   ship.snow.restore(newSnow());
   ship.snow.flush();
   assert.ok(ship.snow.deposits.every(d => !d.mass));
+});
+
+test("vehicles of different sizes query the same obstacles", () => {
+  const road = new Obstacles(), size = plan => extent(plan, false);
+  const ship = size(homeship()), van = size(camperVan()), semi = size(semiLayout());
+  road.add(4, 0, .1);
+  for (let i = 0; i < 2; i++) {
+    assert.ok(road.blocked(ship, 0, 0, 0));
+    assert.ok(!road.blocked(van, 0, 0, 0));
+  }
+  // A bridge that the van fits under and the others do not.
+  road.span(0, 40, 0, 9, 3.5, 5);
+  assert.deepEqual([ship, van, semi].map(e => road.clearance(e, 0, 40, 0, 0) >= e.height), [false, true, false]);
+  // Only the semi reaches back to a post behind it.
+  const post = new Obstacles();
+  post.add(0, 30, .1);
+  assert.deepEqual([ship, van, semi].map(e => post.blocked(e, 0, 0, 0)), [false, false, true]);
+});
+
+test("a homeship stands as tall as its decks, and the others have a fixed height", () => {
+  const height = levels => extent({ ...bareChassis(), levels }, false).height;
+  assert.ok(height("1") < height("2") && height("2") < height("3"));
+  assert.equal(height("3"), extent(homeship(), false).height);
+  for (const id of ["van", "semi"]) assert.ok(definitions[id].body.height > 0);
+  assert.deepEqual(Object.values(definitions).filter(d => d.body.trailer).map(d => d.id), ["semi"]);
+  const road = extent(semiLayout(), true), model = extent(semiLayout(), false);
+  assert.ok(Math.abs(road.radius * road.scale - model.radius) < 1e-12);
+  assert.ok(Math.abs(road.trailer.pin * road.scale - model.trailer.pin) < 1e-12);
+});
+
+test("snow is pressed by the tires it is given", () => {
+  function pressed(tires) {
+    const tracks = new GroundTracks(), ground = { mass: 10, depth: .1 };
+    tracks.update(ground, 0);
+    tracks.roll(1, tires);
+    return tracks.depthAt(4, 5.1) < ground.depth;
+  }
+  assert.ok(pressed(definitions.homeship.tires));
+  assert.ok(!pressed([]));
 });

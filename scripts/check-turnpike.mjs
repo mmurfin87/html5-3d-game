@@ -1,7 +1,7 @@
 import {readFile} from "node:fs/promises";
 import {Scene,Vector3} from "three";
 import assert from "node:assert/strict";
-import { Structure, homeship } from "../src/ship.ts";
+import { Structure, homeship, factoryBody } from "../src/ship.ts";
 import { stepJourney } from "../test/support/journey.mjs";
 import { Clock } from "../src/clock.ts";
 
@@ -19,13 +19,12 @@ const {loadLandscape}=await import("../src/relief.ts");
 globalThis.document={createElement:()=>({style:{}}),body:{append(){}}};
 const land=await loadLandscape("i4west"),obstacles=new Obstacles(),scene=new Scene();
 const {atlas}=await import("../src/region.ts");
-const {levelCount,factoryBody,Structure}=await import("../src/ship.ts");
-const {elevation}=await import("../src/model.ts");
+const {extent}=await import("../src/extent.ts");
 const {plan}=new Structure(homeship());
 assert.ok(factoryBody(plan));
-obstacles.configure(false,4.47+elevation(levelCount(plan)),true);
+const size=extent(plan,true);
 const {street,distance,goal}=atlas.starts.northbound;
-const j=Object.assign(new Journey(structure, new Clock()),{street,distance,autopilot:true,requested:false,extension:0,stepsRequestedUp:true,stairLift:1,speed:5});
+const j=Object.assign(new Journey(structure, new Clock()),{street,distance,autopilot:true,infinitePower:true,requested:false,extension:0,stepsRequestedUp:true,stairLift:1,speed:5});
 const drive=beattyDrive(scene,obstacles,land);
 await drive.preload(j);
 const state=await r.requestDestination(j,true,goal);
@@ -38,7 +37,7 @@ const start=pos();
 for(let i=0;i<500;i++){
   const previous=j.distance;
   stepJourney(j, .2,r.routeSpeed(j,true));
-  assert.ok(r.driveStep(j,previous,true,obstacles),JSON.stringify([i,j.blocked,j.clearance]));
+  assert.ok(r.driveStep(j,previous,true,{obstacles,extent:size}),JSON.stringify([i,j.blocked,j.clearance]));
   if(i%100===0)await drive.preload(j);
 }
 console.log(start,pos());

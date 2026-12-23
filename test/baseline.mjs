@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFileSync, writeFileSync, existsSync} from "node:fs";
 import {Scene} from "three";
-import {Walker, Structure, camperVan, semiLayout, isVan, isSemi, levelCount} from "../src/ship.ts";
+import {Walker, Structure, camperVan, semiLayout, isVan} from "../src/ship.ts";
 import {Journey} from "../src/power.ts";
 import {Weather} from "../src/weather.ts";
 import {Pack} from "../src/dogs.ts";
@@ -22,7 +22,8 @@ import {sectionCover, wingLoad, leaveTracks} from "../src/snow.ts";
 import {allLevels} from "../src/layout.ts";
 import {Obstacles} from "../src/obstacles.ts";
 import {driveStep, routeSpeed} from "../src/route.ts";
-import {elevation} from "../src/model.ts";
+import {extent} from "../src/extent.ts";
+import {definitionOf} from "../src/definitions.ts";
 import { stepAlone, stepDoors } from "./support/walk.mjs";
 import { snowfall } from "./support/snow.mjs";
 import { Vehicle } from "../src/vehicle.ts";
@@ -42,8 +43,7 @@ function vessel(plan) {
   const walker = new Walker({x: 0, z: 0, deck: 0}, new Vehicle(structure)), journey = new Journey(structure, new Clock());
   return {walker, journey, structure, hull: envelope(structure.plan), pack: new Pack(walker.doors),
     change(next) { structure.install(next); this.hull = envelope(next); },
-    pen: () => pens(structure.plan)[0], compact: () => isVan(structure.plan), semi: () => isSemi(structure.plan),
-    floors: () => levelCount(structure.plan)};
+    pen: () => pens(structure.plan)[0], compact: () => isVan(structure.plan)};
 }
 
 // Each leg holds one direction until its time is up.
@@ -85,10 +85,9 @@ function run({plan = {}, start, legs, edit, zombies = [], storm, parked = false,
       const before = journey.distance;
       const air = stepJourney(journey, dt, routeSpeed(journey, false), surface.temperature);
       advanceRooms(journey.rooms, journey.frost, v.hull, walker.doors, dt, surface.temperature, irradiance, wind, journey.driveKW, air);
-      obstacles.configure(v.compact(), 4.47 + elevation(v.floors()), false, v.semi());
-      const travel = driveStep(journey, before, false, obstacles);
+      const travel = driveStep(journey, before, false, {obstacles, extent: extent(v.structure.plan, false)});
       tracks.update(snow.at(-1), journey.distance);
-      tracks.roll(travel);
+      tracks.roll(travel, definitionOf(v.structure.plan).tires);
       const aboard = p.deck >= -1 && p.deck <= 2 && Number.isInteger(p.deck);
       crowd.step(dt, travel, journey.stairLift === 0 && !journey.speed, tracks, snow, undefined,
         p.deck === -2 ? p : undefined, journey.speed, aboard ? p : undefined, walker.doors, undefined, undefined, Infinity, crew.prey);

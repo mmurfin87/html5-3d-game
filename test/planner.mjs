@@ -1,3 +1,4 @@
+import {extent} from "../src/extent.ts";
 import {streets} from "../src/beatty.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -20,7 +21,7 @@ function ready(distance=0) {
 function tick(j,dt=.1,beatty=true,obstacles) {
   const previous=j.distance;
   stepJourney(j, dt,routeSpeed(j,beatty));
-  driveStep(j,previous,beatty,obstacles);
+  driveStep(j,previous,beatty,obstacles && {obstacles,extent:extent(structure.plan,false)});
 }
 
 test("plans between interior positions, respects one-way roads and rejects disconnected tracks",()=>{

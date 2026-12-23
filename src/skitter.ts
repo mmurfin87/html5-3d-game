@@ -1,4 +1,4 @@
-import { tires, axles, axleHeight, tireRadius } from "./tires.ts";
+import { truckTires, axles, axleHeight, tireRadius } from "./tires.ts";
 import type { Point } from "./roaming.ts";
 import { nearbyTarget } from "./roaming.ts";
 import type { approach } from "./zombieNavigation.ts";
@@ -14,7 +14,7 @@ import { wallBlocked } from "./walls.ts";
 import { Matrix4, Quaternion, Vector3 } from "three";
 
 const ceiling = rise - 0.22;
-const edge = tires[1].maxX + 0.55;
+const edge = truckTires[1].maxX + 0.55;
 export { edge as tireEdge };
 export type Leap = {elapsed:number; startX:number; startY?:number; run:number; rolling:boolean};
 // Where it is on the hull: the panel it is on or making for, and the way there.

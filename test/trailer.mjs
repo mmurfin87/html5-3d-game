@@ -1,3 +1,4 @@
+import {extent} from "../src/extent.ts";
 import {Obstacles} from "../src/obstacles.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -49,10 +50,10 @@ for(const side of [-1,1])test("parked sleeper cab to cargo, save, and return via
 
 test("swinging trailer picks up obstacles outside the tractor path",()=>{
   const o=new Obstacles();
-  o.configure(true,0,true,true);
+  const semi=extent(semiLayout(),true);
   o.add(4,8,.15);
-  assert.equal(o.blocked(0,0,0),false);
-  assert.ok(o.blocked(0,0,0,.55));
+  assert.equal(o.blocked(semi,0,0,0),false);
+  assert.ok(o.blocked(semi,0,0,0,.55));
 });
 
 test("rear boarding steps follow the parked trailer",()=>{

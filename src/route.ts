@@ -443,7 +443,10 @@ function follow(j:Journey, beatty:boolean, travel:number, camper:boolean, blocke
   return next-progress;
 }
 
-export function driveStep(j:Journey,previous:number,beatty:boolean,obstacles?:import("./obstacles.ts").Obstacles) {
+// Leave out the surroundings to drive through everything.
+export function driveStep(j:Journey,previous:number,beatty:boolean,
+    surroundings?:{obstacles:import("./obstacles.ts").Obstacles; extent:import("./extent.ts").Extent}) {
+  const obstacles=surroundings?.obstacles, extent=surroundings?.extent;
   const travel=j.distance-previous;
   if(!travel) return 0;
   j.distance=previous;
@@ -461,29 +464,29 @@ export function driveStep(j:Journey,previous:number,beatty:boolean,obstacles?:im
     j.command("stop");
     return 0;
   }
-  const before=obstacles?.semi ? poseAt(j,previous,beatty) : undefined;
+  const before=extent?.trailer ? poseAt(j,previous,beatty) : undefined;
   const blocked=(p:T.Vector3,heading:number)=>{
-    if(!obstacles) return false;
+    if(!obstacles || !extent) return false;
     const floor=pavementLift(alignedRoad(j),j.distance-j.spurOrigin);
-    const bend=before ? articulate(before,{p,heading},j.trailerAngle,obstacles.scale) : 0;
-    const free=obstacles.clearance(p.x,p.z,heading,floor,bend);
-    if(Math.abs(bend)<=maxBend && free>=obstacles.vehicleHeight && !obstacles.blocked(p.x,p.z,heading,bend)){
+    const bend=before ? articulate(before,{p,heading},j.trailerAngle,extent.scale) : 0;
+    const free=obstacles.clearance(extent,p.x,p.z,heading,floor,bend);
+    if(Math.abs(bend)<=maxBend && free>=extent.height && !obstacles.blocked(extent,p.x,p.z,heading,bend)){
       j.trailerAngle=bend;
       return false;
     }
-    j.clearance=free<obstacles.vehicleHeight ? free*1.8 : 0;
+    j.clearance=free<extent.height ? free*1.8 : 0;
     j.odometer=Math.max(0,j.odometer-Math.abs(travel));
     j.command("stop");
     j.blocked=true;
     return true;
   };
   j.blocked=false;
-  if(j.autopilot && j.destinationRoad>=0 && travel>0) return follow(j,beatty,travel,!!obstacles?.camper,blocked);
+  if(j.autopilot && j.destinationRoad>=0 && travel>0) return follow(j,beatty,travel,!!extent?.keepsLane,blocked);
   if(j.autopilot && !j.turnStart) {
     // Ease onto the selected centerline, then follow its exact tangent.
     const {lateral,longitudinal,yaw}=j;
     const fraction=Math.min(1,Math.abs(travel)*.16);
-    const target=obstacles?.camper && beatty ? laneCenter(alignedRoad(j),j.distance-j.spurOrigin) : center(j,beatty);
+    const target=extent?.keepsLane && beatty ? laneCenter(alignedRoad(j),j.distance-j.spurOrigin) : center(j,beatty);
     j.lateral=T.MathUtils.lerp(lateral,target,fraction);
     j.longitudinal*=1-fraction;
     j.yaw*=1-fraction;

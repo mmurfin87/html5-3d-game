@@ -11,7 +11,8 @@ import { queued, spread, stepOff, stepOn } from "./spacing.ts";
 import { exposed, windStep, windThreshold } from "./exposure.ts";
 import { wind, touchdown, projectile, obstacle, type Flight, type Storm } from "./tornadoPhysics.ts";
 import type { CabDoors } from "./doors.ts";
-import { tires, underTire } from "./tires.ts";
+import { underTire, type Tire } from "./tires.ts";
+import { definitionOf } from "./definitions.ts";
 import {
   footRange,
   hearingRange,
@@ -158,6 +159,7 @@ export function horde(
   flares?: Flares,
 ) {
   const nav = navigation(structure);
+  let tires = definitionOf(structure.plan).tires;
   const crowd: Zombie[] = [];
   const pile = heap<Zombie>({ claim: (a, at) => nav.claim(a as Zombie, at), land: (a, at) => nav.land(a as Zombie, at) });
   let enemies = true, figureScale = 1;
@@ -284,7 +286,7 @@ export function horde(
       boxes.setColorAt(boxes.count++,tint.setHex(color));
       if (index < 0) return;
       a.centers[index].setFromMatrixPosition(pose.matrix);
-      if (scroll && !a.delay && underTire(pose.matrix.elements, scroll)) {
+      if (scroll && !a.delay && underTire(tires, pose.matrix.elements, scroll)) {
         burst(a.centers[index], downward, 8);
         if (index < 2) kill(a, "RUN OVER");
         else a.missing |= 1 << index;
@@ -445,14 +447,14 @@ export function horde(
       if (index >= 0) a.centers[index].set(x, y + height, z);
       if (index >= 0 && a.crushed & (1 << index)) return;
       box(x, y + height, z, w * size, h * size, d * size, color, yaw, pitch, roll);
-      if (index >= 0 && checkTires && underTire(pose.matrix.elements, scroll)) {
+      if (index >= 0 && checkTires && underTire(tires, pose.matrix.elements, scroll)) {
         boxes.count--;
         a.crushed |= 1 << index;
         a.missing |= 1 << index;
         burst(a.centers[index], downward, 8);
         if (index === 1 && !a.delay) kill(a, "RUN OVER");
         else {
-          const away = (t: typeof tires[number]) => Math.hypot(t.x - a.x, t.z - a.z);
+          const away = (t: Tire) => Math.hypot(t.x - a.x, t.z - a.z);
           const tire = tires.reduce((near, t) => away(t) < away(near) ? t : near);
           provoke(a.carrier ?? a, tire.x - a.x, tire.z - a.z);
         }
@@ -606,7 +608,7 @@ export function horde(
         v.y -= 15*dt/steps;
         p.addScaledVector(v,dt/steps);
         p.z += scroll/steps;
-        const surface = obstacle(p,storm);
+        const surface = obstacle(p,storm,tires);
         if (surface) {
           if (surface === "vehicle") storm.impact(p.x);
           burst(p,v.normalize().negate(),6,new vector(.08,.09,.23),
@@ -684,6 +686,7 @@ export function horde(
     crew: Position[] = [],
     obstructed?: (x: number, z: number) => boolean,
   ) {
+    tires = definitionOf(structure.plan).tires;
     if (motion) moveGround(motion,scroll);
     dust.step(dt,scroll,motion);
     shotAge += dt;
@@ -1012,7 +1015,7 @@ export function horde(
         f.angle,
         f.spin ? f.angle : 0,
       );
-      if (scroll && f.limb && underTire(pose.matrix.elements, scroll)) {
+      if (scroll && f.limb && underTire(tires, pose.matrix.elements, scroll)) {
         boxes.count--;
         f.limb = false;
         f.spin = 0;

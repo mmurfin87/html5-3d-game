@@ -5,7 +5,7 @@ import {radioAudio} from "./radioAudio.ts";
 import { speechAudio } from "./speechAudio.ts";
 import { roadRoughness, airLevels, locate, movingSkitter, nearbyVoice, nextScream, type Listener, type Threat } from "./acoustics.ts";
 import { Chorus, scream, screamShapes } from "./scream.ts";
-import { tires, axleHeight } from "./tires.ts";
+import { truckTires, axleHeight } from "./tires.ts";
 import type { Journey } from "./power.ts";
 import type { Weather } from "./weather.ts";
 import type { Walker } from "./ship.ts";
@@ -235,7 +235,7 @@ function createMixer() {
   const doors = new Map<string, number>();
   let moving = false, nextDrop = 0, nextJoint = 0, nextStep = 0;
 
-  const wheels = tires.map(t => ({...t, y: axleHeight, roll: layer()}));
+  const wheels = truckTires.map(t => ({...t, y: axleHeight, roll: layer()}));
   const servo = layer(true, 12), runoff = layer(), whistle = layer(true, 7);
   let nextVoice = 0, nextRattle = 0, wetUntil = 0, turningUntil = 0;
   let lastShot = -1;

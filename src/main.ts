@@ -18,6 +18,8 @@ import { advanceRooms, envelope, roomAt } from "./thermal.ts";
 import { breath, windowIce } from "./cold.ts";
 import { switchboard } from "./switchboard.ts";
 import {Obstacles} from "./obstacles.ts";
+import {extent} from "./extent.ts";
+import {definitionOf} from "./definitions.ts";
 import {highwayTileLength} from "./exterior.ts";
 import { faces } from "./doors.ts";
 import { Vehicle } from "./vehicle.ts";
@@ -874,8 +876,7 @@ function step(dt: number) {
     const conditioning=journey.step(dt,routeSpeed(journey,beatty),surface.temperature);
     advanceRooms(journey.rooms, journey.frost, hull, craft.doors, dt, surface.temperature,
       weather.local.irradiance, Math.hypot(surface.east,surface.forward)*gust, journey.driveKW, conditioning);
-    obstacles.configure(isVan(structure.plan),4.47+elevation(levelCount(structure.plan)),beatty,isSemi(structure.plan));
-    cabTravel+=travelScale*driveStep(journey,beforeStep,beatty,obstacles);
+    cabTravel+=travelScale*driveStep(journey,beforeStep,beatty,{obstacles,extent:extent(structure.plan,beatty)});
     if(journey.extension<extension){
       const start=performance.now();
       craft.snow.retract(extension,journey.extension);
@@ -901,7 +902,7 @@ function step(dt: number) {
   if(horizontal||vertical)standUp();
   const trackStart=performance.now();
   tracks.update(craft.snow.deposits.at(-1)!,(journey.reversed ? -1 : 1)*travelScale*journey.distance);
-  tracks.roll(cabTravel);
+  tracks.roll(cabTravel,definitionOf(structure.plan).tires);
   const trackMs=performance.now()-trackStart;
   stats.groundTrackMs+=trackMs;
   stats.snowPhysicsMs+=trackMs;

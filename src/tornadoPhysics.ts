@@ -1,5 +1,5 @@
 import { shelter, type Wind } from "./exposure.ts";
-import { tires } from "./tires.ts";
+import type { Tire } from "./tires.ts";
 import { Vector3 } from "three";
 import type { CarSurface } from "./highway.ts";
 import { highwayTileLength, roadHeight } from "./exterior.ts";
@@ -80,7 +80,7 @@ export function projectile(core: NonNullable<Core>, angle: number, seed: number)
 }
 
 // Test in the vehicle frame, folding roadside geometry onto its repeating tile.
-export function obstacle(p: Vector3, storm: Storm) {
+export function obstacle(p: Vector3, storm: Storm, tires: readonly Tire[]) {
   const h = p.y-roadHeight;
   if (h <= .12) return "ground";
   if (Math.abs(p.x)<5.6 && p.z>-10 && p.z<8) {

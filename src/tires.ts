@@ -1,9 +1,16 @@
-// Shared by the chassis mesh, snow contact patches and collision checks.
+// The homeship's tires, shared by its chassis mesh, snow contact patches and
+// collision checks. A vehicle's definition says which tires it has.
 export const axles = [-5.36, 5.1];
 export const axleHeight = -2.36;
 export const tireOffset = 4;
 export const tireRadius = 2.09;
-export const tires = axles.flatMap((z) =>
+export type Tire = {
+  readonly x: number; readonly z: number;
+  readonly minX: number; readonly maxX: number;
+  readonly minY: number; readonly maxY: number;
+  readonly minZ: number; readonly maxZ: number;
+};
+export const truckTires: readonly Tire[] = axles.flatMap((z) =>
   [-tireOffset, tireOffset].map((x) => ({
     x,
     z,
@@ -18,7 +25,7 @@ export const tires = axles.flatMap((z) =>
 
 // The pose transforms a unit box. Sum projected half axes to bound the
 // animated part, then sweep the tire through this tick's road displacement.
-export function underTire(m: ArrayLike<number>, scroll: number) {
+export function underTire(tires: readonly Tire[], m: ArrayLike<number>, scroll: number) {
   const half = (i: number) =>
     (Math.abs(m[i]) + Math.abs(m[i + 4]) + Math.abs(m[i + 8])) / 2;
   const x = m[12],

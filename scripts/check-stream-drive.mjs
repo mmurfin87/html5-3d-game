@@ -6,7 +6,7 @@ import {Group} from "three";
 import {Obstacles} from "../src/obstacles.ts";
 import {placeFixture} from "../src/interchange.ts";
 import {Journey} from "../src/power.ts";
-import { Structure, homeship } from "../src/ship.ts";
+import { Structure, homeship, camperVan, semiLayout } from "../src/ship.ts";
 import { Clock } from "../src/clock.ts";
 
 const structure = new Structure(homeship());
@@ -28,7 +28,8 @@ globalThis.fetch=async url=>{
 const r=await import("../src/route.ts");
 const {streamRoads}=await import("../src/streamRoads.ts");
 const obstacles=new Obstacles();
-obstacles.configure(true,0,true,true);
+const {extent}=await import("../src/extent.ts");
+let size=extent(semiLayout(),true);
 let windowCount=0;
 const load=streamRoads(new Group(),()=>new Group(),undefined,tiles=>{
   windowCount++;
@@ -48,7 +49,7 @@ for(const name of ["offramp","onramp"]){
   for(let i=0;i<30000 && !j.arrived;i++){
     const start=j.distance;
     j.distance+=.1;
-    assert.ok(r.driveStep(j,start,true,obstacles));
+    assert.ok(r.driveStep(j,start,true,{obstacles,extent:size}));
     if(i%100===0) await load(position());
   }
   assert.ok(j.arrived);
@@ -70,7 +71,7 @@ assert.ok(!requests.includes("network.json"));
 
 // Force the Turnpike transfer instead of the direct surface-street route.
 const trip=Object.assign(new Journey(structure, new Clock()),{autopilot:true});
-obstacles.configure(true,0,true);
+size=extent(camperVan(),true);
 const begin=requests.length;
 const {plan}=await r.downtownViaTurnpike(trip);
 const fetched=requests.slice(begin).filter(p=>p.startsWith("route_"));
@@ -84,7 +85,7 @@ assert.ok(plan.total*1.8>35000 && plan.total*1.8<37000);
 for(let i=0;i<25000 && !trip.arrived;i++){
   const previous=trip.distance;
   trip.distance+=1;
-  assert.ok(r.driveStep(trip,previous,true,obstacles),"Drive stopped at step "+i);
+  assert.ok(r.driveStep(trip,previous,true,{obstacles,extent:size}),"Drive stopped at step "+i);
   if(i%100===0) await load(plan.curve.getPointAt(Math.min(1,(i+1)/plan.total)));
 }
 assert.ok(trip.arrived);

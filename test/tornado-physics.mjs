@@ -1,3 +1,4 @@
+import {truckTires} from "../src/tires.ts";
 import { birds } from "../src/birds.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -48,7 +49,7 @@ test("an ejected fragment still hits a zombie after the funnel lifts", t => {
 
 test("debris strikes the vehicle and tiled roadside geometry", () => {
   const road = {...storm,cars:[{x:14,y:1,z:5,width:1.7,length:3}],distance:163};
-  const at = (x,h,z) => obstacle(new Vector3(x,h+roadHeight,z),road);
+  const at = (x,h,z) => obstacle(new Vector3(x,h+roadHeight,z),road,truckTires);
   assert.equal(at(4,5,0),"vehicle");
   assert.equal(at(4,1,5),"vehicle");
   assert.equal(at(14,.8,8),"wreck");
