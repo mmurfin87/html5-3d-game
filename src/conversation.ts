@@ -2,6 +2,7 @@ import { hurt, type Crew } from "./crew.ts";
 import type { Outcome } from "./breach.ts";
 import { crewLines } from "./crewLines.ts";
 import { record } from "./experiences.ts";
+import { isPlayer } from "./player.ts";
 
 export type Turn = { i: number; key: string };
 type Part = { turns: Turn[]; learn?: () => void };
@@ -66,12 +67,12 @@ export class Conversations {
       // Straight to their face, or behind their back. Clearing the air mends a little.
       else if (kind === "breach" && who === b.name) tell(2, "scold", "sorry", "that opening the door was reckless",
         () => crew.experience(i, who, "Cleared the air with", 0.04, 0.08));
-      else if (kind === "breach" && who !== a.name && by !== b.name) tell(2, "newsBreach:" + who, "judge", who + " had broken a lockdown for " + (by === "Player" ? "you" : by),
+      else if (kind === "breach" && who !== a.name && by !== b.name) tell(2, "newsBreach:" + who, "judge", who + " had broken a lockdown for " + by,
         () => crew.breaches.judge(b.name, who, by, outcome as Outcome, end === "saved", 0.5));
       // First-hand accounts only. A good word goes a long way.
       else if (kind === "saved" && who === a.name && by !== b.name) tell(3,
-        by === "Player" ? "newsDriver" : "newsSavedBy:" + by, by === "Player" ? "impressed" : "proud",
-        (by === "Player" ? "you" : by) + " had saved " + a.name, () => crew.experience(j, by, "Heard good things", 0.08));
+        isPlayer(by) ? "newsDriver" : "newsSavedBy:" + by, isPlayer(by) ? "impressed" : "proud",
+        by + " had saved " + a.name, () => crew.experience(j, by, "Heard good things", 0.08));
     }
     return parts.sort((p, q) => p.rank - q.rank);
   }

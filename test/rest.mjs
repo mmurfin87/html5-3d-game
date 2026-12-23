@@ -8,7 +8,7 @@ import { stepDoors } from "./support/walk.mjs";
 
 const structure = new Structure(homeship());
 
-const away = {deck:-2,x:0,z:0};
+const away = {deck:-2,x:0,z:0, name: "p1"};
 function advance(pack, seconds, player=away) {
   for (let i=0;i<seconds*60;i++) {
     pack.step(1/60,player,1);
@@ -65,7 +65,7 @@ test("exhausted dogs sleep through the old timers, recover, and respond to calls
   assert.equal(t.action,"Rest");
   assert.ok(d.energy<.95);
   pack.sound("Call");
-  advance(pack,.25,{deck:0,x:-1,z:-6});
+  advance(pack,.25,{deck:0,x:-1,z:-6,name:"p1"});
   assert.equal(t.target,"Call");
   assert.equal(t.arrived,0);
   pack.reset();

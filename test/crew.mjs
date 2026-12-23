@@ -18,7 +18,7 @@ import { Clock } from "../src/clock.ts";
 
 const structure = new Structure(homeship());
 
-const away = { x: 0, z: -13, deck: -2 };
+const away = { x: 0, z: -13, deck: -2, name: "p1" };
 function fixture({ hour = 14, jobs = () => [], ...world } = {}) {
   const pack = new Pack(new CabDoors(structure)), crew = new Crew(pack);
   if (hour !== 14) crew.reset(undefined, hour);
@@ -257,11 +257,11 @@ test("Talking builds a bond, and sleepers are left alone", () => {
   const lines = [];
   crew.onGreet = (i) => lines.push([crew.members[i].name]);
   const mara = who("Mara");
-  crew.talk({ ...crew.members[mara] }, mara);
-  crew.talk({ ...crew.members[who("Imogen")] }, who("Imogen"));
+  crew.talk({ ...crew.members[mara], name: "p1" }, mara);
+  crew.talk({ ...crew.members[who("Imogen")], name: "p1" }, who("Imogen"));
   assert.equal(lines.length, 1);
   assert.equal(lines[0][0], "Mara");
-  assert.ok(crew.members[mara].bonds.Player.affection > 0.5);
+  assert.ok(crew.members[mara].bonds.p1.affection > 0.5);
 });
 test("Crew skip snowed-in posts and turn back when a walkway closes", () => {
   const snow = newSnow();

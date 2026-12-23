@@ -5,6 +5,7 @@ import { spar } from "./animalDisplay.ts";
 import { fade, clucks } from "./affection.ts";
 import { inReach, type AnimalTarget } from "./petting.ts";
 import type { Position, Structure, Walker } from "./ship.ts";
+import type { Player } from "./player.ts";
 import type { CabDoors } from "./doors.ts";
 import * as T from "three";
 import { Parts, elevation } from "./model.ts";
@@ -79,7 +80,7 @@ function chicken(color: number, rooster = false) {
   body.add(head);
   return { body, head };
 }
-export function coop(vehicle: T.Group, structure: Structure, activity?:(title:string)=>void) {
+export function coop(vehicle: T.Group, structure: Structure, me: Player, activity?:(title:string)=>void) {
   const root = new T.Group(),
     egg = new T.Mesh(
       new T.SphereGeometry(0.075, 12, 8),
@@ -286,7 +287,7 @@ export function coop(vehicle: T.Group, structure: Structure, activity?:(title:st
           distance: Math.hypot(walker.p.x - x, walker.p.z - z),
           pet: () => {
             const strength = birdResponse(flock, id);
-            if (!petBird(flock, id)) return;
+            if (!petBird(flock, id, me.id)) return;
             pets.set(id, { start: flock.elapsed, strength });
             sound("cluck", { x, z }, strength);
             heart(name);

@@ -11,9 +11,10 @@ const structure = new Structure(homeship());
 
 test("A targeted pet reaches the selected companion and respects range and shelter", () => {
   const p = new Pack(new CabDoors(structure)),
-    player = { deck: 1, x: 0, z: 0 };
-  Object.assign(p.dogs[0], player);
-  Object.assign(p.dogs[3], player, { x: 1 });
+    at = { deck: 1, x: 0, z: 0 },
+    player = { ...at, name: "p1" };
+  Object.assign(p.dogs[0], at);
+  Object.assign(p.dogs[3], at, { x: 1 });
   assert.equal(p.pet(player, 3), "Miso");
   assert.equal(p.stats[0].pets, 0);
   assert.equal(p.pet(player, 3), undefined);
@@ -32,8 +33,8 @@ test("Reach allows a low pen fence but blocks partitions", (t) => {
   structure.install({ "2,2,3": "wall" });
   assert.ok(!inReach(a, b, doors, true));
   const f = newFlock();
-  assert.equal(petBird(f, 0), "Poppy");
-  assert.equal(f.journal.counts["Poppy / Pet / Player"], 1);
+  assert.equal(petBird(f, 0, "p1"), "Poppy");
+  assert.equal(f.journal.counts["Poppy / Pet / p1"], 1);
   assert.ok(f.birds[0].social > f.birds[0].innate.social);
 });
 test("Tapping selects the front visible animal under the pointer", () => {

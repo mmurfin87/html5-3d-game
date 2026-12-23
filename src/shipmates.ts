@@ -20,6 +20,8 @@ import { article, type Struggle } from "./struggle.ts";
 import type { Eagle, Quarry } from "./birds.ts";
 import type { Snatch } from "./snatch.ts";
 import { decks, type Position, type Walker } from "./ship.ts";
+import { isPlayer, type Player } from "./player.ts";
+import type { World } from "./world.ts";
 import { exposed } from "./exposure.ts";
 import { captionOnly } from "./crewLines.ts";
 import { Voices } from "./voices.ts";
@@ -61,6 +63,8 @@ function stepLeg({ leg }: Limb, angle: number) {
 export function shipmates(
   vehicle: T.Group,
   walker: Walker,
+  world: World,
+  me: Player,
   pack: Pack,
   flock: ReturnType<typeof coop>,
   guns: ReturnType<typeof mounts>,
@@ -87,8 +91,9 @@ export function shipmates(
   const panel = field("Inspector"), toast = field("Notice"), toggle = document.getElementById("crew")!;
   const hold = document.getElementById("holdFire")!;
   let selected = roster[0].name, until = 0, refresh = 0, eyes = false;
+  const say = (text: string) => world.describe(text, me);
   function tell(text: string, seconds = 5) {
-    toast.textContent = text;
+    toast.textContent = say(text);
     toast.hidden = false;
     until = crew.time + seconds;
   }
@@ -120,7 +125,7 @@ export function shipmates(
     else mixer?.speech.play(clip);
   };
   crew.cue = (i, key, tags) => { voices.say(i, key, tags); };
-  crew.onGreet = (i, away) => voices.greet(i, away);
+  crew.onGreet = (i, player, away) => voices.greet(i, player, away);
   crew.onTalk = (i, j, chat) => voices.converse(i, j, chat.turns) ? chat.seconds : 5;
   // For something the whole ship notices, whoever is awake nearest you.
   const anyone = (key: string) => voices.say(voices.witness(walker.p), key);
@@ -178,14 +183,14 @@ export function shipmates(
   hunt.onSeize = (a, by) => tell((by === "eagle" ? "An " : "A ") + by + " has " + a.name + "!");
   hunt.onBite = (a) => { if (close(a)) mixer?.bite(); };
   hunt.onFree = (a, by, helper) => {
-    tell(helper ? (helper === "Player" ? "You" : helper) + " saved " + a.name : a.name + " got away from the " + by);
+    tell(helper ? helper + " saved " + a.name : a.name + " got away from the " + by);
     const k = crew.members.findIndex((m) => m.name === helper);
     if (k >= 0) {
       crew.experience(k, a.name, "Rescued", 0.12);
       voices.say(k, "petSaved");
     }
-    if (helper === "Player") for (const m of crew.members)
-      record(m.journal, { time: crew.time, actor: m.name, kind: "Saw you save", other: "You saved " + a.name, at: m.anchor, changes: {} });
+    if (isPlayer(helper)) for (const m of crew.members)
+      record(m.journal, { time: crew.time, actor: m.name, kind: "Saw a rescue", other: helper + " saved " + a.name, at: m.anchor, changes: {} });
   };
   hunt.onTaken = (a) => tell("An eagle carried " + a.name + " off!", 8);
   hunt.onHome = (a) => tell(a.name + " is back aboard");
@@ -247,7 +252,7 @@ export function shipmates(
       return;
     }
     const t = crew.tasks[i], bed = crew.bed(i)!;
-    text(field("Activity"), activity(i));
+    text(field("Activity"), say(activity(i)));
     field("Activity").classList.toggle("alert", !!t.job?.critical || crew.helpless(i));
     text(field("Nearby"), "Bunk · " + place(bed.deck) + " (" + bed.x + "," + bed.z + ") · Sleeps " + clock(r.bed) + "–" + clock(r.wake));
     [m.health, m.energy, m.fear, m.social, m.explore, m.play, m.duty].forEach((v, j) => meters[j](v));
@@ -256,12 +261,12 @@ export function shipmates(
     fillRows(field("Traits"), traits.map((s) => [title(s), pct(r[s])]));
     const bonds = Object.entries(m.bonds).sort((a, b) => b[1].affection - a[1].affection);
     fillRows(field("Bonds"), bonds.length ? [["Name", "Affection", "Trust"],
-      ...bonds.map(([n, b]) => [n === "Player" ? "You" : n, pct(b.affection), pct(b.trust)])] : [["Still getting to know everyone"]]);
+      ...bonds.map(([n, b]) => [say(n), pct(b.affection), pct(b.trust)])] : [["Still getting to know everyone"]]);
     const events = m.journal.recent.slice(-6).reverse();
     fillRows(field("Events"), events.length ? events.map((e) => [
-      Object.keys(e.changes).length ? e.kind + " · " + (e.other === "Player" ? "You" : e.other) : e.other,
+      Object.keys(e.changes).length ? e.kind + " · " + say(e.other) : say(e.other),
       Math.round(crew.time - e.time) + " s ago"]) : [["Nothing to report"]]);
-    fillRows(field("Scores"), t.choices.map((c) => [c.label, c.score.toFixed(2)]));
+    fillRows(field("Scores"), t.choices.map((c) => [say(c.label), c.score.toFixed(2)]));
   }
   function show(open: boolean) {
     panel.hidden = !open;
@@ -421,7 +426,7 @@ export function shipmates(
       eyes = firstPerson;
       hunt.step(dt, walker.doors, defense, eagles);
       crew.step(dt, {
-        player: walker.p.deck >= -1 ? walker.snowPosition : undefined,
+        player: walker.p.deck >= -1 ? { id: me.id, at: walker.snowPosition } : undefined,
         hour: journey.clock.hour, jobs: () => providers.flatMap((p) => p()), defense, snow, sky, gust, eagles,
       });
       outside = { snow, sky, gust };
@@ -455,7 +460,7 @@ export function shipmates(
     targets(urgent = false): AnimalTarget[] {
       if (crew.holds.length || hunt.holds.length || crew.snatches.length || hunt.snatches.length) {
         const pull = (h: Hold | Snatch) => {
-          h.loosen(0.2, "Player");
+          h.loosen(0.2, me.id);
           mixer?.hit(170, 0.14, 0.12);
           mixer?.hit(900, 0.12, 0.09, true);
         };
@@ -471,7 +476,7 @@ export function shipmates(
           name: m.name, body: models.get(m.name)!.actor, distance: 0,
           prompt: "Pull the " + crew.held(i)!.kind + " off " + m.name + " · " + pct(crew.held(i)!.grip),
           pet: () => {
-            crew.rescue(walker.p, i);
+            crew.rescue({ ...walker.p, name: me.id }, i);
             mixer?.hit(170, 0.14, 0.12);
             mixer?.hit(900, 0.12, 0.09, true);
           },
@@ -482,7 +487,7 @@ export function shipmates(
         name: m.name, prompt: "Talk to " + m.name, body: models.get(m.name)!.actor,
         distance: Math.hypot(walker.p.x - m.x, walker.p.z - m.z),
         pet: () => {
-          crew.talk(walker.p, i);
+          crew.talk({ ...walker.p, name: me.id }, i);
           mixer?.hit(420, 0.04, 0.1);
         },
       }] : []);

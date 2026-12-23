@@ -38,7 +38,7 @@ This page maps where the code assumes one player or one vehicle, then lists the 
 | `horde.ts` · `prey`, `player`, `deckPlayer` | No `prey` means "the player". Accepts one on the road and one aboard. | Needs a target ID and a list of people. |
 | `struggle.ts` | One struggle, claimed by the first skitter to land a leap. | One per player, started by the skitter that caught them. |
 | `birds.ts` · `step(prey)` | Takes a list of everyone in the open, but only one entry is the player. | Add one entry per player, and give each their own `Struggle`. |
-| `dogs.ts`, `crew.ts`, `conversation.ts`, `chickens.ts`, `voices.ts`, `companions.ts`, `shipmates.ts` | The name `"Player"` identifies you in bonds, memories, rescues and speech. | Use stable player IDs, and convert existing saves. |
+| `dogs.ts`, `crew.ts`, `conversation.ts`, `chickens.ts`, `voices.ts`, `companions.ts`, `shipmates.ts` | **Done.** Bonds, memories, rescues and speech name each player by ID. The pack still follows and answers only one player. | Take a list of players (item 10). |
 | `dogs.ts` · `step(player)`, `crew.ts` · `World.player` | Following, visiting, blocking and hearing consider one person. | Needs a list and a nearest-person rule. |
 | `mounts.ts` · `active`, `combat.ts` · `kit`, `armed` | One gun is manned by the local player, and one person carries weapons. Projectiles live in meshes. | Guns need an occupant ID. Weapons belong to players and shots to the world. |
 | `cabControls.ts` · `seated`; `main.ts` · `reclining` | Seats are local interface state. | Seats need an occupant ID. |
@@ -100,7 +100,7 @@ Each change keeps single-player behavior and passes `npm test` and `npm run buil
 
 ### B. Players become a list
 
-7. Add player IDs. Replace `"Player"` in bonds and memories, with a save conversion.
+7. **Done.** `World.join` gives each player a stable ID (`p1`, `p2`, …), and crew, pets and birds use it wherever they remember a player. `World.describe` turns IDs in stored or displayed text into "you" or a name, for whoever is reading. `namePlayer` in `player.ts` converts version 1 saves, whose only player is always `p1`. Version 1 saves do not store the player list.
 8. Send `Walker` directions in the vehicle's frame and leave camera handling in the browser.
 9. Give seats and guns an occupant ID. Give each player their own weapons and struggle.
 10. Accept lists of people in dogs, crew, birds and the horde.

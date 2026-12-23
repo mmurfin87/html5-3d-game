@@ -49,10 +49,10 @@ test("a death is news to whoever was not there, and passes from person to person
 });
 test("word of a rescue raises your standing, first hand only", () => {
   const { m, talk } = fixture();
-  m("Imogen").facts = { "saved:Imogen:Player": 990, "saved:Imogen:Dez": 991 };
+  m("Imogen").facts = { "saved:Imogen:p1": 990, "saved:Imogen:Dez": 991 };
   const heard = talk("Mara", "Imogen");
   assert.ok(heard.includes("Imogen newsDriver") && heard.includes("Imogen newsSavedBy:Dez") && heard.includes("Mara impressed"));
-  assert.ok(m("Mara").bonds.Player.affection > 0.5 && m("Mara").bonds.Dez.affection > 0.5);
+  assert.ok(m("Mara").bonds.p1.affection > 0.5 && m("Mara").bonds.Dez.affection > 0.5);
   assert.ok(!talk("Mara", "Theo").some((t) => /news(Driver|Saved)/.test(t)));
   // Nobody tells their rescuer the news.
   assert.ok(!talk("Imogen", "Dez").includes("Imogen newsSavedBy:Dez"));

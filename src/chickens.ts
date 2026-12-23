@@ -4,6 +4,7 @@ import { adjust, journal, record, validJournal } from "./experiences.ts";
 import { keepSleeping, restScore } from "./rest.ts";
 import { pens, type Run } from "./pen.ts";
 import type { Layout } from "./ship.ts";
+import { isPlayer } from "./player.ts";
 
 export function penIntact(plan: Layout) {
   return pens(plan).length > 0;
@@ -141,7 +142,7 @@ function experience(
   kind: string,
   quality: number,
   courage: number,
-  who = kind === "Pet" ? "Player" : "",
+  who = "",
 ) {
   const social = b.social,
     bold = b.bold;
@@ -186,13 +187,15 @@ function experience(
 // Journal totals survive saves, including pets from before clucking was added.
 export function birdResponse(f: Flock, id: number) {
   const b = f.birds[id];
-  const count =
-    f.journal.counts[(id === -1 ? "Rooster" : names[id]) + " / Pet / Player"] ??
-    0;
+  // Petting from any player counts. Birds do not tell players apart.
+  const petted = (id === -1 ? "Rooster" : names[id]) + " / Pet / ";
+  let count = 0;
+  for (const [key, n] of Object.entries(f.journal.counts))
+    if (key.startsWith(petted) && isPlayer(key.slice(petted.length))) count += n;
   const trust = 1 - 0.65 * Math.pow(0.8, count);
   return response(b?.social ?? 0.55, b?.bold ?? 0.9, trust);
 }
-export function petBird(f: Flock, id: number, who = "Player") {
+export function petBird(f: Flock, id: number, who: string) {
   if (id === -1) {
     record(
       f.journal,

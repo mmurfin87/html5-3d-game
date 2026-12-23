@@ -7,7 +7,7 @@ import { stepDoors } from "./support/walk.mjs";
 
 const structure = new Structure(homeship());
 
-const player = { x: 0, z: 0, deck: 1 };
+const player = { x: 0, z: 0, deck: 1, name: "p1" };
 function run(p, seconds, defense) {
   for (let i = 0; i < seconds * 30; i++) {
     p.step(1 / 30, player, 1, defense);
@@ -21,7 +21,7 @@ test("Three-dog saves gain cats once and retain learning through save and export
   assert.ok(validPack(legacy));
   p.reset(legacy);
   assert.deepEqual(p.dogs.slice(0, 3), legacy.dogs);
-  assert.equal(p.pet({ ...p.dogs[3] }), "Miso");
+  assert.equal(p.pet({ ...p.dogs[3], name: "p1" }), "Miso");
   const save = JSON.parse(JSON.stringify(p.save()));
   assert.ok(validPack(save));
   p.reset(save);
@@ -31,7 +31,7 @@ test("Three-dog saves gain cats once and retain learning through save and export
     report.cats.map((c) => c.state.name),
     ["Miso", "Soot"],
   );
-  assert.ok(report.cats[0].state.bonds.Player.affection > 0.5);
+  assert.ok(report.cats[0].state.bonds.p1.affection > 0.5);
   assert.equal(report.cats[0].state.journal.recent.at(-1).kind, "Pet");
 });
 test("Cats watch from outside the active pen and learn from it", (t) => {

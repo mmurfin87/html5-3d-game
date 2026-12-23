@@ -446,7 +446,7 @@ import { Pack } from "../src/dogs.ts";
 test("Save slots retain dog learning and reject corrupted dog state", () => {
   const save = snapshot();
   const pack = new Pack(new CabDoors(structure));
-  pack.pet({x:-2,z:-6,deck:0});
+  pack.pet({x:-2,z:-6,deck:0,name:"p1"});
   save.dogs = pack.save();
   assert.deepEqual(decode(JSON.stringify(save)).dogs, save.dogs);
   save.dogs.dogs[0].energy = 5;
@@ -469,6 +469,23 @@ test("Save slots retain the crew, accept older saves and reject corrupted crew s
   assert.deepEqual(decode(JSON.stringify(save)).crew, save.crew);
   save.crew.members[0].skills.gunnery = 7;
   assert.throws(() => decode(JSON.stringify(save)));
+});
+
+test("Older saves give everyone's memories of their only player to the first one", () => {
+  const save = snapshot(), crew = new Crew(new Pack(new CabDoors(structure)));
+  crew.reset(undefined, 18);
+  crew.pack.pet({ ...crew.pack.dogs[0], name: "Player" }, 0);
+  crew.experience(0, "Player", "Rescued by", 0.1);
+  Object.assign(crew.members[0], { said: { met: 1, "memory:saved": 1, grief: 2 }, facts: { "saved:Mara:Player": 1 } });
+  save.dogs = crew.pack.save();
+  save.crew = crew.save();
+  const loaded = decode(JSON.stringify(save)), [m] = loaded.crew.members;
+  assert.doesNotMatch(JSON.stringify(loaded), /\bPlayer\b/);
+  assert.deepEqual(m.bonds.p1, crew.members[0].bonds.Player);
+  assert.deepEqual(m.said, { "met:p1": 1, "memory:saved:p1": 1, grief: 2 });
+  assert.deepEqual(m.facts, { "saved:Mara:p1": 1 });
+  assert.deepEqual(loaded.dogs.dogs[0].bonds.p1, crew.pack.dogs[0].bonds.Player);
+  assert.deepEqual(decode(JSON.stringify(loaded)), loaded);
 });
 
 test("temperature and frost are saved independently and older trucks start warm",()=>{

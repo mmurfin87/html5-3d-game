@@ -7,7 +7,7 @@ import { CabDoors } from "../src/doors.ts";
 import { stepDoors } from "./support/walk.mjs";
 
 const structure = new Structure(homeship());
-const player = { x: -1, z: -6, deck: 0 };
+const player = { x: -1, z: -6, deck: 0, name: "p1" };
 const advance = (pack, seconds, p = player) => {
   for (let i = 0; i < seconds * 60; i++) {
     pack.step(1 / 60, p, 1);
@@ -23,7 +23,7 @@ test("A call gives a reachable destination and petting rewards the nearest dog o
   assert.equal(pack.pet(player), "Willow");
   assert.equal(pack.pet(player), undefined);
   const d = pack.dogs[0];
-  assert.ok(d.bonds.Player.affection > 0.5);
+  assert.ok(d.bonds.p1.affection > 0.5);
   advance(pack, 3);
   assert.deepEqual(d.values["Investigate Call"], { reward: 0.625, count: 1 });
   assert.equal(
@@ -113,15 +113,15 @@ test("All five pets come to onboard walkways, the cab and every deck, including 
     [0, 0, 5],
   ]) {
     p.sound("Call");
-    meet(p, { deck, x, z });
-    advance(p, 1.25, { deck, x, z });
+    meet(p, { deck, x, z, name: "p1" });
+    advance(p, 1.25, { deck, x, z, name: "p1" });
   }
 });
 test("A called dog follows a departing player upstairs without another call", () => {
   const p = new Pack(new CabDoors(structure));
   p.sound("Call");
   advance(p, 1);
-  const upstairs = { deck: 1, x: -2, z: 0 };
+  const upstairs = { deck: 1, x: -2, z: 0, name: "p1" };
   advance(p, 0.5, upstairs);
   assert.equal(p.tasks[0].action, "Follow");
   advance(p, 9, upstairs);
@@ -130,7 +130,7 @@ test("A called dog follows a departing player upstairs without another call", ()
 });
 test("A closed greenhouse exit holds a call until manual opening", () => {
   const p = new Pack(new CabDoors(structure)),
-    roof = { deck: 3, x: 0, z: 0 };
+    roof = { deck: 3, x: 0, z: 0, name: "p1" };
   const door = p.doors.leaves.find((d) => d.name === "Greenhouse");
   door.setMode("Manual");
   p.sound("Call");
@@ -144,7 +144,7 @@ test("A closed greenhouse exit holds a call until manual opening", () => {
 });
 test("Automatic doors open for dogs and a closed Manual door diverts the pack", () => {
   const p = new Pack(new CabDoors(structure)),
-    target = { deck: 0, x: 3, z: -9 };
+    target = { deck: 0, x: 3, z: -9, name: "p1" };
   p.sound("Call");
   const door = p.doors.leaves.find((d) => d.name === "Main patio");
   for (let j = 0; j < 300 && door.open === 0; j++) advance(p, 1 / 60, target);
@@ -156,7 +156,7 @@ test("An edited switchback supports continuous stair heights and mid-flight save
   t.after(() => structure.install({}));
   structure.install(addTurn({}, { deck: 0, x: -1, z: -1 }, "SEN"));
   const p = new Pack(new CabDoors(structure)),
-    target = { deck: 1, x: 1, z: -1 };
+    target = { deck: 1, x: 1, z: -1, name: "p1" };
   p.sound("Call");
   let saved = false;
   for (let j = 0; j < 1200; j++) {

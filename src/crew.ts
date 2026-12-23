@@ -1,6 +1,7 @@
 import { Conversations, notice, type Chat } from "./conversation.ts";
 import { Breaches, sight } from "./breach.ts";
 import { conditionsAt, type Sky } from "./animalWeather.ts";
+import { isPlayer, type PlayerId, type Presence } from "./player.ts";
 import { distance, flat, key, nearest } from "./dogRoutes.ts";
 import { isCat, type Defense, type Pack } from "./dogs.ts";
 import { adjust, journal, record, validJournal } from "./experiences.ts";
@@ -142,7 +143,9 @@ export function onShift(i: number, hour: number) {
 }
 
 export type World = {
-  player?: Position; // Omitted while the player is off the ship.
+  // Omitted while the player is off the ship. Pass the position they move, not a
+  // copy, because someone walking over to them keeps following it.
+  player?: { readonly id: PlayerId; readonly at: Position };
   hour: number;
   jobs: () => Job[];
   defense?: Defense;
@@ -162,11 +165,12 @@ export class Crew {
   lockdown: Lockdown;
   // Moments worth a word, spoken aloud by voices.ts.
   cue?: (i: number, key: string, tags?: string[]) => void;
-  onGreet?: (i: number, away: number) => void;
+  onGreet?: (i: number, player: PlayerId, away: number) => void;
   // Returns how long to stand and talk when the player can hear it.
   onTalk?: (i: number, j: number, chat: Chat) => number;
   readonly breaches = new Breaches(this);
   readonly talks = new Conversations(this);
+  // Messages and memories name players by ID. World.describe puts them into words.
   notice?: (message: string, i: number) => void;
   bitten?: (i: number) => void;
   private pack: Pack;
@@ -181,13 +185,13 @@ export class Crew {
   snatches: Snatch<Member>[] = [];
   // Animals in trouble are worth helping too.
   hunt?: Hunt;
-  // And so is the player, when something has them by the face.
+  // And so is a player, when something has them by the face.
   struggle?: Struggle;
-  private player?: Position;
+  private player?: World["player"];
   private get grips(): Grip[] {
     const { struggle: s, player } = this, attacker = s?.attacker as Captor | undefined;
     return [...this.holds, ...(this.hunt?.holds ?? []), ...[...this.snatches, ...(this.hunt?.snatches ?? [])].filter((h) => h.latched), ...(s && attacker && player ? [{
-      attacker, victim: { x: player.x, z: player.z, deck: player.deck, name: "Player" },
+      attacker, victim: { x: player.at.x, z: player.at.z, deck: player.at.deck, name: player.id },
       latched: s.drop === 1, loosen: (_: number, helper: string) => s.pry(helper),
     }] : [])];
   }
@@ -420,7 +424,7 @@ export class Crew {
     for (const node of this.map.nodes) {
       const seat = nearbySofa(node, this.map.plan);
       if (!seat || busy("sofa:" + key(node)) ||
-        (w.player && w.player.deck === node.deck && flat(w.player, node) < 0.7)) continue;
+        (w.player && w.player.at.deck === node.deck && flat(w.player.at, node) < 0.7)) continue;
       jobs.push({
         id: "sofa:" + key(node), kind: "Relax", label: "Relaxing on a sofa", cue: "relax",
         at: node, face: { x: node.x, z: node.z * 2 - seat.z, deck: node.deck },
@@ -454,14 +458,15 @@ export class Crew {
         },
       });
     });
-    if (w.player && w.player.deck === m.deck && distance(m, w.player) < 7 &&
-      this.bond(m, "Player").nextVisit <= this.time)
+    const { id, at } = w.player ?? {};
+    if (id && at && at.deck === m.deck && distance(m, at) < 7 &&
+      this.bond(m, id).nextVisit <= this.time)
       jobs.push({
-        id: "talk:Player", kind: "Talk", label: "Talking with you",
-        near: w.player, reach: 1.7, face: w.player,
-        urgency: 0.1 + 0.3 * p.sociability + 0.5 * (this.bond(m, "Player").affection - 0.5),
+        id: "talk:" + id, kind: "Talk", label: "Talking with " + id,
+        near: at, reach: 1.7, face: at,
+        urgency: 0.1 + 0.3 * p.sociability + 0.5 * (this.bond(m, id).affection - 0.5),
         need: "social", seconds: 4,
-        start: () => this.greet(i),
+        start: () => this.greet(i, id),
       });
     return jobs;
   }
@@ -472,10 +477,10 @@ export class Crew {
     m.fear = Math.min(1, m.fear + 0.4 * love);
     if (love > 0.5) this.experience(i, name, "Lost", 0);
   }
-  private greet(i: number) {
-    const b = this.bond(this.members[i], "Player");
-    this.onGreet?.(i, b.nextVisit ? this.time - (b.nextVisit - 75) : 0);
-    if (b.nextVisit <= this.time) this.experience(i, "Player", "Talked", 0.06);
+  private greet(i: number, player: PlayerId) {
+    const b = this.bond(this.members[i], player);
+    this.onGreet?.(i, player, b.nextVisit ? this.time - (b.nextVisit - 75) : 0);
+    if (b.nextVisit <= this.time) this.experience(i, player, "Talked", 0.06);
     b.nextVisit = this.time + 75;
   }
   private converse(i: number, j: number) {
@@ -596,14 +601,13 @@ export class Crew {
       this.experience(i, helper, "Rescued by", 0.25);
       if (k >= 0) this.experience(k, m.name, "Rescued", 0.12);
     } else record(m.journal, { time: this.time, actor: m.name, kind: "Escaped", other: "Escaped " + article(kind), at: m.anchor, changes: {} });
-    const hero = helper === "Player" ? "You" : helper;
-    this.notice?.(hero ? hero + " got the " + kind + " off " + m.name : m.name + " is free of the " + kind, i);
+    this.notice?.(helper ? helper + " got the " + kind + " off " + m.name : m.name + " is free of the " + kind, i);
     const facts = (m.facts ??= {});
     if (helper) facts["saved:" + m.name + ":" + helper] = this.time;
     // Getting loose teaches the knack of it.
     if (kind === "skitter") facts.tip ??= this.time;
-    const saves = m.journal.counts[m.name + " / Rescued by / Player"] ?? 0;
-    this.freed.push([i, helper === "Player" ? "freedByYou" : helper ? "freedBy:" + helper : "escaped", saves > 2 ? ["again"] : []]);
+    const saves = m.journal.counts[m.name + " / Rescued by / " + helper] ?? 0;
+    this.freed.push([i, isPlayer(helper) ? "freedByYou" : helper ? "freedBy:" + helper : "escaped", saves > 2 ? ["again"] : []]);
   }
   private knockOut(i: number, kind: string) {
     const m = this.members[i];
@@ -611,36 +615,38 @@ export class Crew {
     this.notice?.(m.name + " is down!", i);
     record(m.journal, { time: this.time, actor: m.name, kind: "Knocked out", other: "By " + article(kind), at: m.anchor, changes: {} });
   }
-  // Someone has just hauled an attacker off the player.
+  // Someone has just hauled an attacker off a player.
+  private caught?: PlayerId;
   private grabber = "";
   private hero = "";
   private thank() {
     const { struggle: s } = this;
     if (s?.active) {
+      this.caught = this.player?.id ?? this.caught;
       this.hero = s.helper ?? "";
       this.grabber = captor(s.attacker!);
     }
     else if (this.hero) {
       const i = this.members.findIndex((m) => m.name === this.hero);
       this.hero = "";
-      if (i < 0) return;
-      this.experience(i, "Player", "Rescued", 0.12);
-      this.notice?.(this.members[i].name + " got the " + this.grabber + " off you", i);
+      if (i < 0 || !this.caught) return;
+      this.experience(i, this.caught, "Rescued", 0.12);
+      this.notice?.(this.members[i].name + " got the " + this.grabber + " off " + this.caught, i);
       this.cue?.(i, "savedYou");
     }
   }
-  // The player pulls at whatever is holding someone nearby.
+  // A player pulls at whatever is holding someone nearby.
   canRescue(player: Position, i: number) {
     const h = this.held(i), m = this.members[i];
     return !!h?.latched && player.deck === m.deck && flat(player, m) < 1.7 &&
       !this.pack.doors.blocksSkitter(player, m, 0.15, m.deck);
   }
-  rescue(player: Position, i: number) {
-    if (this.canRescue(player, i)) this.held(i)!.loosen(0.2, "Player");
+  rescue(player: Presence, i: number) {
+    if (this.canRescue(player, i)) this.held(i)!.loosen(0.2, player.name);
   }
   // Animal people will face a great deal for an animal, and anyone will for the driver.
   private mettle(i: number, friend: string) {
-    return friend === "Player" ? 0.2 : this.members.some((m) => m.name === friend) ? 0 : 0.35 * this.members[i].skills.animals;
+    return isPlayer(friend) ? 0.2 : this.members.some((m) => m.name === friend) ? 0 : 0.35 * this.members[i].skills.animals;
   }
   // How much further they would go for someone they trust, or less for someone they do not.
   private faith(i: number, name: string) {
@@ -649,7 +655,7 @@ export class Crew {
   // Love against good sense. Above zero they stop counting what it costs everyone else.
   heedless(i: number, victim: { name: string; health?: number }) {
     const m = this.members[i], p = this.profile(i);
-    const person = victim.name === "Player" || this.members.some((o) => o.name === victim.name);
+    const person = isPlayer(victim.name) || this.members.some((o) => o.name === victim.name);
     const pull = 0.5 * (m.bonds[victim.name]?.affection ?? 0.5) + (person ? 0.25 : 0.6 * m.skills.animals ** 2) +
       0.1 * (1 - (victim.health ?? 1));
     const restraint = 0.32 + 0.35 * p.diligence + 0.2 * m.fear + 0.3 * (1 - m.health) +
@@ -671,7 +677,7 @@ export class Crew {
       });
       if (best < 0) continue;
       const job = this.fight(best, attacker, w);
-      orders.set(best, { ...job, heedless: true, label: "Running out to save " + (victim.name === "Player" ? "you" : victim.name) });
+      orders.set(best, { ...job, heedless: true, label: "Running out to save " + victim.name });
     }
   }
   private burst(i: number, door: CabDoors["leaves"][number], w: World) {
@@ -681,7 +687,7 @@ export class Crew {
     if (!victim) return this.lockdown.admit(door);
     if (!this.lockdown.breach(door) || !this.breaches.begin(m.name, victim, door, w.defense?.voices ?? [])) return;
     this.breaches.note(i, victim, door);
-    this.notice?.(m.name + " left the " + door.name + " door open to save " + (victim === "Player" ? "you" : victim) + "!", i);
+    this.notice?.(m.name + " left the " + door.name + " door open to save " + victim + "!", i);
     const [k] = this.members.map((_, k) => k)
       .filter((k) => k !== i && this.members[k].deck === door.deck && flat(this.members[k], door) < sight && !this.asleep(k) && !this.helpless(k))
       .sort((a, b) => flat(this.members[a], door) - flat(this.members[b], door));
@@ -697,8 +703,8 @@ export class Crew {
     const target = (hold?.victim ?? enemy) as Position, reach = hold ? 1.5 : 1.05;
     return {
       id: "boarder:" + this.boarders.get(enemy), kind: "Defend", critical: true,
-      cue: !hold ? "fight" : hold.victim.name === "Player" ? "rescue:You" : this.members.includes(hold.victim as Member) ? "rescue:" + hold.victim.name : "petGrabbed:" + this.species(hold.victim.name),
-      label: hold ? "Pulling " + article(captor(enemy)) + " off " + (hold.victim.name === "Player" ? "you" : hold.victim.name) : "Fighting off a boarder",
+      cue: !hold ? "fight" : isPlayer(hold.victim.name) ? "rescue:You" : this.members.includes(hold.victim as Member) ? "rescue:" + hold.victim.name : "petGrabbed:" + this.species(hold.victim.name),
+      label: hold ? "Pulling " + article(captor(enemy)) + " off " + hold.victim.name : "Fighting off a boarder",
       near: { x: target.x, z: target.z, deck: target.deck }, reach: hold ? reach : 0.95, face: target, beside: !!hold,
       urgency: hold ? 2.6 : 3, seconds: Infinity,
       work: () => {
@@ -706,7 +712,7 @@ export class Crew {
           this.pack.doors.blocksSkitter(m, target, 0.14, m.deck)) return;
         this.strikes[i] = this.time;
         // Small animals have seconds to live, so go for the grip rather than the fight.
-        const pet = hold && hold.victim.name !== "Player" && !this.members.includes(hold.victim as Member);
+        const pet = hold && !isPlayer(hold.victim.name) && !this.members.includes(hold.victim as Member);
         hold?.loosen(pet || eagle ? 0.3 : 0.06, m.name);
         if (eagle) return;
         w.defense!.bite(enemy, "CREW", m);
@@ -967,13 +973,13 @@ export class Crew {
     return !!m && !this.asleep(i) && !this.helpless(i) && player.deck === m.deck && flat(player, m) < 1.4 &&
       !this.pack.doors.blocksSkitter(player, m, 0.15, m.deck);
   }
-  talk(player: Position, i: number) {
+  talk(player: Presence, i: number) {
     if (!this.canTalk(player, i)) return;
     const t = this.tasks[i];
     t.paused = this.time + 3;
     t.facing = { ...player };
     this.members[i].social *= 0.6;
-    this.greet(i);
+    this.greet(i, player.name);
   }
 }
 

@@ -199,7 +199,7 @@ test("cached tire imprints match terrain phase in both directions across detail 
 });
 
 test("dogs and cats compress snow only while moving on the patio and roof",()=>{
-  const pack=new Pack(new CabDoors(structure)), snow=newSnow(), player={deck:0,x:0,z:0};
+  const pack=new Pack(new CabDoors(structure)), snow=newSnow(), player={deck:0,x:0,z:0,name:"p1"};
   seedExterior(snow);
   for(const [i,start,end] of [[0,"3,-9","3,-8"],[3,"3:0,1","3:0,2"]]){
     const animal=pack.dogs[i];
@@ -222,7 +222,7 @@ test("dogs and cats use the player's snow pace and stop at the same depth",()=>{
       const animal=pack.dogs[i], from=pack.map.cells.get(start);
       Object.assign(animal,from,{anchor:start});
       pack.tasks[i].waypoint=pack.map.cells.get(end);
-      pack.step(.05,{deck:0,x:0,z:0},1,undefined,snow);
+      pack.step(.05,{deck:0,x:0,z:0,name:"p1"},1,undefined,snow);
       return animal.z-from.z;
     }
     const clear=distance(0);

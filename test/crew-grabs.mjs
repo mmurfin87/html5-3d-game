@@ -13,7 +13,7 @@ import { stepDoors } from "./support/walk.mjs";
 
 const structure = new Structure(homeship());
 
-const away = { x: 0, z: -13, deck: -2 };
+const away = { x: 0, z: -13, deck: -2, name: "p1" };
 // The crew, a horde and nobody else, stepped in the same order as the game.
 function fixture({ keep = ["Theo"], player, freeze = true } = {}) {
   const pack = new Pack(new CabDoors(structure)), crew = new Crew(pack), h = horde(new T.Scene(), structure, []);
@@ -122,10 +122,10 @@ test("The player and crewmates can both pull a skitter off", () => {
   f.boarder(true, 0, -2);
   f.run(6, () => f.crew.held(i)?.latched);
   assert.ok(!f.crew.canRescue({ deck: 1, x: 0, z: 1 }, i));
-  for (let k = 0; k < 5; k++) f.crew.rescue({ deck: 0, x: 0, z: 1 }, i);
+  for (let k = 0; k < 5; k++) f.crew.rescue({ deck: 0, x: 0, z: 1, name: "p1" }, i);
   f.run(0.1);
   assert.ok(!f.crew.held(i));
-  assert.ok(theo.bonds.Player.affection > 0.5 && theo.health > 0.8);
+  assert.ok(theo.bonds.p1.affection > 0.5 && theo.health > 0.8);
 
   const g = fixture({ keep: ["Theo", "Mara"] }), j = g.who("Theo");
   g.put("Theo", 0, 0);

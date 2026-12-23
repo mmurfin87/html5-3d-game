@@ -1,4 +1,5 @@
 import { hurt, roster, skills, type Crew } from "./crew.ts";
+import { isPlayer, type PlayerId } from "./player.ts";
 import type { Turn } from "./conversation.ts";
 import { crewLines, type Line } from "./crewLines.ts";
 
@@ -58,9 +59,11 @@ export class Voices {
 
   // Which events someone has already brought up survives in their save.
   private said(i: number) { return (this.crew.members[i].said ??= {}); }
+  // How often something happened, with anyone or with whoever `other` starts by naming.
   times(i: number, kind: string, other = "") {
     const m = this.crew.members[i], start = [m.name, kind, other].join(" / ");
-    return Object.entries(m.journal.counts).reduce((n, [k, v]) => n + (k.startsWith(start) ? v : 0), 0);
+    return Object.entries(m.journal.counts).reduce((n, [k, v]) =>
+      n + (k === start || k.startsWith(other ? start + " " : start) ? v : 0), 0);
   }
   private true(i: number, need: string, tags: string[]) {
     const { crew, around } = this, m = crew.members[i];
@@ -70,7 +73,7 @@ export class Voices {
       case "night": return around.night();
       case "pets": return around.alive("dog") && around.alive("cat");
       case "slept": {
-        const last = [...m.journal.recent].reverse().find((e) => e.kind === "Rescued by" && e.other === "Player");
+        const last = [...m.journal.recent].reverse().find((e) => e.kind === "Rescued by" && isPlayer(e.other));
         return !last || (this.said(i).slept ?? -1) > last.time;
       }
       case "skitter": return m.journal.recent.some((e) => e.other.endsWith("a skitter"));
@@ -119,36 +122,41 @@ export class Voices {
   }
 
   // Things worth raising when it is calm: grief first, then gratitude and pride.
-  private memory(i: number, grief = false) {
+  // Without a listener, only grief is worth saying aloud.
+  private memory(i: number, to?: PlayerId) {
     const m = this.crew.members[i], said = this.said(i);
     if (m.fear > uneasy || this.crew.lockdown.alarm) return;
     const lost = Object.keys(m.journal.counts).filter((k) => k.startsWith(m.name + " / Lost / ")).map((k) => k.split(" / ")[2]);
     const pets = lost.filter((n) => crewLines[m.name]["lost:" + n]).map((n) => ["lost:" + n, 1] as const);
-    const all: (readonly [string, number])[] = grief ? pets : [
+    const all: (readonly [string, number, PlayerId?])[] = !to ? pets : [
       ...pets,
-      ["memory:saved", this.times(i, "Rescued by", "Player")],
+      ["memory:saved", this.times(i, "Rescued by", to), to],
       ["memory:alone", this.times(i, "Knocked out")],
       ["memory:hero", this.times(i, "Rescued")],
-      ["memory:petRescue", this.times(i, "Saw you save")],
+      ["memory:petRescue", this.times(i, "Saw a rescue", to), to],
       ["memory:held", this.times(i, "Held off")],
     ];
     if (lost.length > pets.length) all.push(["lostHen", lost.length - pets.length]);
-    for (const [key, count] of all)
-      if (count > (said[key] ?? 0) && this.options(i, key, []).length)
-        return { key, done: () => { said[key] = count; } };
+    // Thanks are owed to each player separately.
+    for (const [key, count, owed] of all) {
+      const told = owed ? key + ":" + owed : key;
+      if (count > (said[told] ?? 0) && this.options(i, key, []).length)
+        return { key, done: () => { said[told] = count; } };
+    }
   }
-  // The player has walked up to someone.
-  greet(i: number, away: number) {
+  // A player has walked up to someone.
+  greet(i: number, player: PlayerId, away: number) {
     if (this.now?.i === i || this.queue.some((c) => c.i === i)) return;
     const { crew } = this, m = crew.members[i], said = this.said(i), job = crew.tasks[i].job?.kind;
     const say = (key: string, done?: () => void) => this.say(i, key, [], { level: direct, done });
     const busy = ({ Gun: "gun", Defend: "fight", Shelter: "flee", Lockdown: "lockdown", Breaker: "breaker" } as Record<string, string>)[job ?? ""];
     if (busy) { say(busy); return; }
-    if (!said.met && !this.times(i, "Talked", "Player")) { say("meet", () => { said.met = 1; }); return; }
+    const met = "met:" + player;
+    if (!said[met] && !this.times(i, "Talked", player)) { say("meet", () => { said[met] = 1; }); return; }
     if (m.health < hurt) { say("hurt"); return; }
-    const memory = this.memory(i);
+    const memory = this.memory(i, player);
     if (memory) { say(memory.key, memory.done); return; }
-    const fond = m.bonds.Player?.affection ?? 0.5;
+    const fond = m.bonds[player]?.affection ?? 0.5;
     const lately = (key: string) => this.clock - (this.spoke.get(key + m.name) ?? -Infinity) < 60;
     for (const [key, fits] of [
       ["memory:missed", fond >= friend && away > day],
@@ -247,7 +255,7 @@ export class Voices {
     const { crew } = this;
     crew.members.forEach((m, i) => {
       if (!this.able(i, ambient) || crew.tasks[i].job?.critical || crew.lockdown.alarm) return;
-      const memory = this.memory(i, true);
+      const memory = this.memory(i);
       if (memory && this.say(i, memory.key, [], { done: memory.done })) return;
       const innate = roster.find((r) => r.name === m.name)!.skills, said = this.said(i);
       for (const s of skills)

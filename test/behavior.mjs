@@ -8,7 +8,7 @@ const structure = new Structure(homeship());
 
 test("behavior report covers the pack and keeps session observations out of saves", () => {
   const pack = new Pack(new CabDoors(structure));
-  const player = { deck: 0, x: -1, z: -6 };
+  const player = { deck: 0, x: -1, z: -6, name: "p1" };
   pack.sound("Call");
   for (let i = 0; i < 60; i++) pack.step(1 / 60, player, 1);
   pack.pet(player);

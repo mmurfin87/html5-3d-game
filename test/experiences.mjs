@@ -13,7 +13,7 @@ import { pens } from "../src/pen.ts";
 
 const structure = new Structure(homeship());
 
-const away = { deck: -2, x: 0, z: 0 };
+const away = { deck: -2, x: 0, z: 0, name: "p1" };
 function neighbors() {
   const p = new Pack(new CabDoors(structure));
   for (const [i, key] of ["-2,6", "-1,6"].entries())
@@ -77,10 +77,10 @@ test("Sharing space alone builds familiarity, shared sleep builds trust and repa
 test("Scares leave individual memories and comforting a frightened dog is recorded", () => {
   const p = new Pack(new CabDoors(structure));
   p.sound("Gunfire");
-  p.pet({ ...p.dogs[1] });
+  p.pet({ ...p.dogs[1], name: "p1" });
   for (let i = 0; i < 300; i++) p.step(1 / 60, away, 1);
   assert.ok(p.dogs[1].sounds.Gunfire.danger > p.dogs[0].sounds.Gunfire.danger);
-  assert.equal(p.dogs[1].journal.counts["Biscuit / Comforted / Player"], 1);
+  assert.equal(p.dogs[1].journal.counts["Biscuit / Comforted / p1"], 1);
 });
 
 test("Birds remember both sides of a scuffle, keep chicks safe and export bounded learning histories", () => {

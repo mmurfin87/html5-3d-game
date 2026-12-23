@@ -3,6 +3,7 @@ import { modes as climateModes } from "./hvac.ts";
 import {validFlock,type Flock} from "./chickens.ts";
 import {validPack} from "./dogs.ts";
 import {validCrew,type Crew} from "./crew.ts";
+import {namePlayer} from "./player.ts";
 import { priorities, validTrip } from "./protection.ts";
 import {legacyLength,legacyStreets} from "./legacyRoads.ts";
 import {length,roads} from "./route.ts";
@@ -273,6 +274,12 @@ function reverseExpress(save: Save) {
 export function decode(raw: string): Save {
   const s: Save & {locks?:string[]; windows?:unknown; manualDoors?:{name:string; open:boolean}[]} = JSON.parse(raw);
   check(s?.version === 1 && within(s.savedAt, 0, 8.64e15));
+  // A version 1 save has one player, who is always the first in the world.
+  for(const part of ["flock","dogs","crew"] as const)
+    if(s[part]) Object.assign(s,{[part]:namePlayer(s[part],"p1")});
+  if(Array.isArray(s.crew?.members)) for(const m of s.crew.members) if(m?.said && typeof m.said==="object")
+    m.said=Object.fromEntries(Object.entries(m.said).map(([key,count])=>
+      [["met","memory:saved","memory:petRescue"].includes(key) ? key+":p1" : key,count]));
   if(s.flock!==undefined) check(validFlock(s.flock));
   if(s.dogs!==undefined) check(validPack(s.dogs));
   if(s.crew!==undefined) check(validCrew(s.crew));

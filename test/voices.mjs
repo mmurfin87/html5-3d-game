@@ -76,10 +76,10 @@ test("nobody repeats the same scream with every bite", () => {
 test("a rescue is remembered once, even through a save", () => {
   const { crew, voices, wait, who, last } = fixture();
   const mara = who("Mara");
-  const meet = () => { voices.greet(mara, 0); wait(8); };
+  const meet = () => { voices.greet(mara, "p1", 0); wait(8); };
   meet();
   assert.equal(last(), "mara-meet-1");
-  crew.experience(mara, "Player", "Rescued by", 0.1);
+  crew.experience(mara, "p1", "Rescued by", 0.1);
   meet();
   assert.equal(last(), "mara-memory-saved-1");
   meet();
@@ -90,7 +90,7 @@ test("a rescue is remembered once, even through a save", () => {
   crew.tasks.forEach((t) => { t.job = undefined; });
   meet();
   assert.match(last(), /^mara-new-/);
-  crew.experience(mara, "Player", "Rescued by", 0.1);
+  crew.experience(mara, "p1", "Rescued by", 0.1);
   meet();
   assert.equal(last(), "mara-memory-saved-1");
   assert.ok(!validCrew({ ...save, members: save.members.map((m) => ({ ...m, said: { met: -1 } })) }));
@@ -99,12 +99,12 @@ test("a rescue is remembered once, even through a save", () => {
 test("friendship and state change what you hear", () => {
   const { crew, voices, wait, who, last } = fixture();
   const i = who("Imogen"), m = crew.members[i];
-  m.said = { met: 1 };
-  const hear = () => { voices.greet(i, 0); wait(8); return last(); };
+  m.said = { "met:p1": 1 };
+  const hear = () => { voices.greet(i, "p1", 0); wait(8); return last(); };
   assert.match(hear(), /-new-/);
-  m.bonds.Player = { affection: 0.7, trust: 0.5, nextVisit: 0 };
+  m.bonds.p1 = { affection: 0.7, trust: 0.5, nextVisit: 0 };
   assert.match(hear(), /-friend-/);
-  m.bonds.Player.affection = 0.85;
+  m.bonds.p1.affection = 0.85;
   assert.match(hear(), /-close-/);
   m.fear = 0.6;
   assert.match(hear(), /-shaken-/);
@@ -114,8 +114,8 @@ test("friendship and state change what you hear", () => {
 test("nobody mentions a pet that is gone, except to mourn it", () => {
   const { crew, voices, spoken, wait, who } = fixture({ alive: (n) => !["Biscuit", "cat", "Miso", "Soot"].includes(n) });
   const theo = who("Theo");
-  crew.members[theo].said = { met: 1 };
-  for (let k = 0; k < 6; k++) { voices.greet(theo, 0); wait(8); voices.reset(); voices.say(theo, "thunder", [], { level: 1 }); wait(8); }
+  crew.members[theo].said = { "met:p1": 1 };
+  for (let k = 0; k < 6; k++) { voices.greet(theo, "p1", 0); wait(8); voices.reset(); voices.say(theo, "thunder", [], { level: 1 }); wait(8); }
   assert.ok(spoken.length > 8);
   assert.ok(spoken.every((s) => !/Biscuit|cat/i.test(s.text)));
   crew.experience(theo, "Biscuit", "Lost", 0);

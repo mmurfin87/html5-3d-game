@@ -5,7 +5,7 @@ import { Structure, homeship } from "../src/ship.ts";
 import { CabDoors } from "../src/doors.ts";
 
 const structure = new Structure(homeship());
-const player = { deck: 1, x: 0, z: 3 };
+const player = { deck: 1, x: 0, z: 3, name: "p1" };
 function run(p, seconds) {
   for (let i = 0; i < seconds * 30; i++) p.step(1 / 30, player, 1);
 }

@@ -31,7 +31,7 @@ function fixture(name, x = 0, z = -4, fear = 0) {
     for (let k = 0; k < seconds * 60; k++) {
       h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, player, pack.doors, undefined, undefined, undefined, []);
       struggle.step(1 / 60, h.voices, true);
-      crew.step(1 / 60, { player, hour: 14, jobs: () => [], defense: h });
+      crew.step(1 / 60, { player: { id: "p1", at: player }, hour: 14, jobs: () => [], defense: h });
       stepDoors(pack.doors, player, 0, 0, 1 / 60);
       time += 1 / 60;
       if (each?.()) return true;
@@ -48,9 +48,9 @@ for (const name of ["Mara", "Theo", "Imogen", "Dez"])
     assert.ok(!f.a.grabbed && f.a.stun > 0);
     f.run(0.2);
     assert.ok(f.said.includes(name + " rescue:You") && f.said.includes(name + " savedYou"), f.said.join());
-    assert.ok(f.notices.includes(name + " got the skitter off you"));
-    assert.equal(f.crew.members[f.i].journal.counts[name + " / Rescued / Player"], 1);
-    assert.ok(f.crew.members[f.i].bonds.Player.affection > 0.5);
+    assert.ok(f.notices.includes(name + " got the skitter off p1"));
+    assert.equal(f.crew.members[f.i].journal.counts[name + " / Rescued / p1"], 1);
+    assert.ok(f.crew.members[f.i].bonds.p1.affection > 0.5);
     assert.ok(validCrew(f.crew.save()));
   });
 test("help adds to your own effort, and escaping alone thanks nobody", () => {

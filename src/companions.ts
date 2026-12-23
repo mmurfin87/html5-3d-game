@@ -13,6 +13,8 @@ import { mixer } from "./audio.ts";
 import { isCat, Pack, type Defense } from "./dogs.ts";
 import type { Deposit } from "./snow.ts";
 import { decks, type Walker } from "./ship.ts";
+import type { Player } from "./player.ts";
+import type { World } from "./world.ts";
 import type { Strike } from "./severe.ts";
 import { strikeDistance } from "./thunder.ts";
 
@@ -142,6 +144,8 @@ function model(i: number) {
 export function companions(
   vehicle: T.Group,
   walker: Walker,
+  world: World,
+  me: Player,
   flock: () => import("./chickens.ts").Flock,
   activity:(title:string,pet:number,partner?:number)=>void=()=>{},
 ) {
@@ -253,7 +257,7 @@ export function companions(
           pack.sound("Call");
           message = "Called the dogs and cats";
         } else {
-          const name = pack.pet(player, index);
+          const name = pack.pet({ ...player, name: me.id }, index);
           const pet = pack.dogs.findIndex((d) => d.name === name);
           if (isCat(pet)) mixer?.purr(pack.tasks[pet].delight);
           message = name
@@ -285,7 +289,7 @@ export function companions(
   }
   const change = (n: number) =>
     n === 0 ? "No change" : (n > 0 ? "+" : "") + (n * 100).toFixed(2) + " pts";
-  const who = (name: string) => (name === "Player" ? "You" : name);
+  const who = (text: string) => world.describe(text, me);
   function inspect() {
     const i = selected,
       d = pack.dogs[i],
@@ -313,8 +317,7 @@ export function companions(
     field("Deck").textContent =
       (isCat(i) ? "Cat · " : "Dog · ") +
       (d.dead ? "Remembered" : d.deck === -1 ? "Engineering" : (decks[d.deck] ?? "Stairs"));
-    const target = t.target === "Player" ? "you" : t.target;
-    const activity = {
+    const activity = who({
       Rest: t.arrived
         ? pillowAt(d, pack.map.plan)
           ? "Napping on a pillow"
@@ -329,8 +332,8 @@ export function companions(
       Hide: "Hiding under a table",
       Watch: t.arrived ? "Watching the chickens" : "Heading to the chicken pen",
       Wander: "Exploring the ship",
-      Approach: (t.arrived ? "Relaxing with " : "Walking over to ") + target,
-      Follow: "Following " + target,
+      Approach: (t.arrived ? "Relaxing with " : "Walking over to ") + t.target,
+      Follow: "Following " + t.target,
       Investigate:
         t.target === "Call"
           ? t.arrived
@@ -339,7 +342,7 @@ export function companions(
           : "Checking out gunfire",
       Retreat: t.defending ? "Backing away from a zombie" : "Moving to safety",
       Attack: "Defending against a zombie",
-    }[t.action];
+    }[t.action]);
     field("Activity").textContent =
       d.dead ? "Killed by a boarder" : t.held ? t.held.kind === "eagle" && !t.held.latched ? "Carried off by an eagle" : "Caught by " + article(t.held.kind) + "!"
         : pack.time < t.displayUntil
@@ -377,7 +380,7 @@ export function companions(
       .slice(0, 5)
       .map((h) => [
         h.action === "Pet"
-          ? "Affection for you"
+          ? who("Affection for " + h.target)
           : h.action === "Habituate"
             ? "Fear of " + h.target.toLowerCase()
             : h.action === "Rest"
@@ -430,7 +433,7 @@ export function companions(
     }
     last = strike;
     if(generation!==pack.tasks){trail.clear();generation=pack.tasks;}
-    pack.step(dt, walker.snowPosition, day, defense, snow,sky);
+    pack.step(dt, { ...walker.snowPosition, name: me.id }, day, defense, snow,sky);
     models.forEach(({ body, legs, tail }, i) => {
       const d = pack.dogs[i],
         t = pack.tasks[i];

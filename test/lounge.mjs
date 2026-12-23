@@ -36,7 +36,7 @@ test("Tired dogs can choose each pillow for rest", () => {
       social: 0,
       explore: 0,
     });
-    for (let i = 0; i < 30; i++) pack.step(1 / 60, { deck: 1, x: 0, z: 0 }, 1);
+    for (let i = 0; i < 30; i++) pack.step(1 / 60, { deck: 1, x: 0, z: 0, name: "p1" }, 1);
     assert.equal(pack.tasks[0].action, "Rest");
     assert.equal(pack.tasks[0].target, key(pad));
   }

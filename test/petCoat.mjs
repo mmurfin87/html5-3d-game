@@ -9,7 +9,7 @@ import { CabDoors } from "../src/doors.ts";
 
 const structure = new Structure(homeship());
 
-const player = { deck: 0, x: 0, z: 0 };
+const player = { deck: 0, x: 0, z: 0, name: "p1" };
 for (const [i, type] of [
   [0, "Rain"],
   [3, "Snow"],

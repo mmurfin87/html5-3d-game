@@ -14,7 +14,7 @@ import { stepDoors } from "./support/walk.mjs";
 const structure = new Structure(homeship());
 const rain = { type: "Rain", mm: 2 };
 const flakes = { type: "Snow", mm: 6 };
-const player = { deck: 0, x: 0, z: 0 };
+const player = { deck: 0, x: 0, z: 0, name: "p1" };
 function outside(i) {
   const pack = new Pack(new CabDoors(structure)),
     anchor = "3:0,0";

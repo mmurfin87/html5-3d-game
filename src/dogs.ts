@@ -16,6 +16,7 @@ import { adjust, journal, record, validJournal } from "./experiences.ts";
 import { footing, type Deposit } from "./snow.ts";
 import { beside, flightHeight, settleTraveler, travel as walk } from "./travel.ts";
 import { tile, fitsFloor, type Position } from "./ship.ts";
+import { isPlayer, type Presence } from "./player.ts";
 import { keepSleeping, restScore } from "./rest.ts";
 import { CabDoors } from "./doors.ts";
 import { distance, flat, key, nearest, floor } from "./dogRoutes.ts";
@@ -485,7 +486,7 @@ export class Pack {
       if (
         !this.able(i) ||
         !["Wander", "Approach", "Follow"].includes(t.action) ||
-        t.target === "Player" ||
+        isPlayer(t.target) ||
         t.signal ||
         t.defending ||
         t.truce > this.time ||
@@ -605,8 +606,8 @@ export class Pack {
     });
   }
   // Evaluate both perspectives before the dogs move. A dispute locks both participants.
-  interactions(player: Position) {
-    const companions = [...this.dogs, { ...player, name: "Player" }, ...this.people];
+  interactions(player: Presence) {
+    const companions = [...this.dogs, player, ...this.people];
     this.dogs.forEach((d, i) => {
       const t = this.tasks[i];
       if (!this.able(i)) return;
@@ -646,7 +647,7 @@ export class Pack {
           this.time >= u.truce &&
           (visiting || distance(d, a) < 0.7) &&
           u.target !== "Call" &&
-          u.target !== "Player" &&
+          !isPlayer(u.target) &&
           !u.waypoint
         ) {
           const home = this.territory(i);
@@ -894,7 +895,7 @@ export class Pack {
       inReach(player, this.dogs[i], this.doors)
     );
   }
-  pet(player: Position, index?: number) {
+  pet(player: Presence, index?: number) {
     const candidates = this.dogs.filter((_, j) => this.able(j) && !this.tasks[j].shelter);
     if (!candidates.length) return;
     const i = index ?? this.dogs.indexOf(nearest(candidates, player) as Dog);
@@ -907,13 +908,13 @@ export class Pack {
     t.delight = response(
       personality.sociability,
       personality.confidence,
-      bond(d, "Player").trust,
+      bond(d, player.name).trust,
       d.fear,
     );
     const scared = d.fear > 0.25;
     this.experience(
       i,
-      "Player",
+      player.name,
       scared ? "Comforted" : "Pet",
       scared ? 0.26 : 0.2,
       scared ? 2 : 0.15,
@@ -921,7 +922,7 @@ export class Pack {
     d.social *= 0.5;
     d.fear *= 0.6;
 
-    if (t.target === "Player" || t.target === "Call")
+    if (isPlayer(t.target) || t.target === "Call")
       reinforce(d, t.action, t.target, 1);
     this.stats[i].pets++;
     return d.name;
@@ -935,7 +936,7 @@ export class Pack {
       !t.defending &&
       !t.signal &&
       t.target !== "Call" &&
-      !(t.target === "Player" && t.action === "Follow") &&
+      !(isPlayer(t.target) && t.action === "Follow") &&
       !["Chase", "Escape", "Retreat"].includes(t.action) &&
       !(t.action === "Rest" && t.arrived > 0) &&
       this.time >= t.displayUntil &&
@@ -1026,7 +1027,7 @@ export class Pack {
       }
       if (
         ["Approach", "Follow", "Investigate"].includes(t.action) &&
-        !(t.pet && (t.target === "Player" || t.target === "Call"))
+        !(t.pet && (isPlayer(t.target) || t.target === "Call"))
       )
         reinforce(d, t.action, t.target, clamp(0.65 - t.peak));
     }
@@ -1034,7 +1035,7 @@ export class Pack {
   height(i: number) {
     return flightHeight(this.map, this.dogs[i], this.tasks[i].waypoint);
   }
-  step(dt: number, player: Position, day: number, defense?: Defense, snow?: Deposit[],sky?:Sky) {
+  step(dt: number, player: Presence, day: number, defense?: Defense, snow?: Deposit[],sky?:Sky) {
     this.time += dt;
     this.tick += dt;
     const sample = this.tick >= 0.25 - 1e-8;
@@ -1060,7 +1061,7 @@ export class Pack {
       this.pursuit();
       this.interactions(player);
     }
-    const actors = [{ ...player, name: "Player" }, ...this.dogs, ...this.people];
+    const actors = [player, ...this.dogs, ...this.people];
     this.dogs.forEach((d, i) => {
       if (d.dead) return;
       if (day !== this.day) {
@@ -1375,12 +1376,12 @@ export class Pack {
     const hops = this.map.routes(here, false, travel);
     const tracking =
       t.target === "Call" ||
-      (t.target === "Player" &&
+      (isPlayer(t.target) &&
         (t.action === "Follow" || t.action === "Approach"));
     const playerMoved =
       this.previous[0] && distance(actors[0], this.previous[0]) > 0.05;
     if (tracking && onDeck && playerMoved) {
-      if (t.target === "Player") t.action = "Follow";
+      if (isPlayer(t.target)) t.action = "Follow";
       if (t.target !== "Call") t.arrived = 0;
     }
     const busy = (n: Position) =>
@@ -1496,7 +1497,7 @@ export class Pack {
     for (const a of near) targets.set(a.name, a);
     if (onDeck) {
       targets.set("Call", actors[0]);
-      if (tracking) targets.set("Player", actors[0]);
+      if (tracking) targets.set(actors[0].name, actors[0]);
     }
     if (t.shot) targets.set("Gunfire", t.shot);
     let old = targets.get(t.target);
@@ -1504,7 +1505,7 @@ export class Pack {
     if (responding && onDeck) {
       if (!t.pet) reinforce(d, "Investigate", "Call", 0.65);
       t.action = "Follow";
-      t.target = "Player";
+      t.target = actors[0].name;
       t.pet = false;
       t.arrived = 0;
       old = actors[0];
@@ -1810,7 +1811,7 @@ export class Pack {
       t.goal = null;
       t.moving = false;
       t.arrived = 0;
-      t.waiting = t.target === "Call" || t.target === "Player";
+      t.waiting = t.target === "Call" || isPlayer(t.target);
       if (!t.waiting) t.age = 29;
       return;
     }

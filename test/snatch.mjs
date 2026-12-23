@@ -89,9 +89,9 @@ test("the player can pull an eagle off in time", (t) => {
   const f = fixture();
   f.grip();
   f.run(0.5);
-  for (let k = 0; k < 4; k++) f.crew.rescue(f.at, 0);
+  for (let k = 0; k < 4; k++) f.crew.rescue({ ...f.at, name: "p1" }, 0);
   f.run(0.1);
-  assert.ok(f.notes.includes("You got the eagle off Mara"));
+  assert.ok(f.notes.includes("p1 got the eagle off Mara"));
   assert.ok(f.eagle.phase === "climb" && !f.crew.held(0));
 });
 

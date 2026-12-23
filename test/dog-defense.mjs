@@ -16,7 +16,7 @@ function fixture(count = 1) {
     Object.assign(z, { x: 0, z: -6, y: 0, climbing: false, aboard: false });
   const alerts = [];
   pack.alert = (i, deck) => alerts.push([i, deck]);
-  const player = { x: 0, z: 4, deck: 1 };
+  const player = { x: 0, z: 4, deck: 1, name: "p1" };
   function advance(seconds) {
     for (let i = 0; i < 60 * seconds; i++) {
       pack.step(1 / 60, player, 1, h);
@@ -99,7 +99,7 @@ test("Defenders route across decks and cannot bite through closed greenhouse doo
 test("A moving zombie reaches the top of the front steps, triggers the alarm and can be intercepted", () => {
   const { a, h, pack, alerts } = fixture();
   Object.assign(a, { x: -2, z: -11, climbing: true, atFoot: true, speed: 2 });
-  const player = { x: 0, z: 0, deck: 0 };
+  const player = { x: 0, z: 0, deck: 0, name: "p1" };
   for (let i = 0; i < 540 && !a.delay; i++) {
     h.step(
       1 / 60,

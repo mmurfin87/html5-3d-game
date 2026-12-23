@@ -372,9 +372,10 @@ el("view").onclick = (e) => toggleOverview(e.pointerType === "mouse");
 el("time").onclick = () => (fast = !fast);
 const player = { x: -5, z: -8, deck: 0 };
 const walker = new Walker(player, craft);
+const me = world.join("Driver");
 const keys = new Set<string>();
-const chickens=coop(vehicle,structure,title=>cctv.activity(title));
-const dogs = companions(vehicle, walker, chickens.save, (title,i,j)=>cctv.activity(title,i,j));
+const chickens=coop(vehicle,structure,me,title=>cctv.activity(title));
+const dogs = companions(vehicle, walker, world, me, chickens.save, (title,i,j)=>cctv.activity(title,i,j));
 let savedEnemies: string | null = null;
 try { savedEnemies = localStorage.getItem("homeship-enemy-groups"); } catch {}
 const enemySettings = readEnemySettings(savedEnemies);
@@ -390,7 +391,7 @@ const bruise = document.getElementById("bruise")!;
 let pummelled = 0;
 const drawGrab = grabView(struggle, captureMouse);
 const guns = mounts(vehicle, levels, walker, canvas, keys, zombies);
-const crew = shipmates(vehicle,walker,dogs.pack,chickens,guns,journey,struggle);
+const crew = shipmates(vehicle,walker,world,me,dogs.pack,chickens,guns,journey,struggle);
 let firstPerson = false;
 const walkingLook = () => !struggle.active && firstPerson && !overview && !guns.active;
 function togglePerspective(mouse: boolean) {

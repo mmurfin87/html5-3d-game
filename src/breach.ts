@@ -79,6 +79,6 @@ export class Breaches {
   }
   note(i: number, victim: string, door: Leaf) {
     const m = this.crew.members[i];
-    record(m.journal, { time: this.crew.time, actor: m.name, kind: "Broke lockdown", other: "Left the " + door.name + " door open for " + (victim === "Player" ? "you" : victim), at: m.anchor, changes: {} });
+    record(m.journal, { time: this.crew.time, actor: m.name, kind: "Broke lockdown", other: "Left the " + door.name + " door open for " + victim, at: m.anchor, changes: {} });
   }
 }

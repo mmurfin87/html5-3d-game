@@ -107,7 +107,7 @@ test("They would do it for a dear friend too, but not for an acquaintance", () =
   crew.bond(crew.members[mara], "Dez").affection = 0.95;
   assert.ok(crew.heedless(mara, { name: "Dez" }) > 0);
   assert.ok(crew.heedless(mara, { name: "Imogen" }) < 0);
-  assert.ok(crew.heedless(mara, { name: "Player" }) < 0);
+  assert.ok(crew.heedless(mara, { name: "p1" }) < 0);
 });
 
 test("A zombie holding a dog is reason enough, in the player's own lockdown", () => {

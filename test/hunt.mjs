@@ -17,7 +17,7 @@ const structure = new Structure(homeship());
 
 globalThis.document ??= { getElementById: () => ({ closest: () => null }) };
 const { coop } = await import("../src/coop.ts");
-const away = { x: 0, z: -13, deck: -2 };
+const away = { x: 0, z: -13, deck: -2, name: "p1" };
 
 function fixture({ birds = false } = {}) {
   const pack = new Pack(new CabDoors(structure)), h = horde(new T.Scene(), structure, []), flock = coop(new T.Group(), structure);
@@ -91,11 +91,11 @@ test("Pulling a skitter off in time saves a pet", () => {
   f.skitter(0, -2);
   f.run(6, () => f.hunt.holds[0]?.latched);
   f.run(1);
-  for (let k = 0; k < 5; k++) f.hunt.holds[0].loosen(0.2, "Player");
+  for (let k = 0; k < 5; k++) f.hunt.holds[0].loosen(0.2, "p1");
   f.run(0.1);
-  assert.deepEqual(f.log, ["freed Miso Player"]);
+  assert.deepEqual(f.log, ["freed Miso p1"]);
   assert.ok(f.pack.able(i) && f.pack.dogs[i].health < 1);
-  assert.ok(f.pack.dogs[i].bonds.Player.affection > 0.5);
+  assert.ok(f.pack.dogs[i].bonds.p1.affection > 0.5);
   assert.ok(!f.hunt.prey.length, "a moment's grace");
 });
 
