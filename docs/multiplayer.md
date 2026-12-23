@@ -20,7 +20,7 @@ This page maps where the code assumes one player or one vehicle, then lists the 
 |---|---|---|
 | `isVan()`, `isSemi()` | Systems ask what type of vehicle they are in: `ship`, `power`, `dogRoutes`, `layout`, `cabControls`, `menu`, `main` and the views. For example, the side cameras are off because the vehicle is a van, not because it has none. | Every new type means editing all of them. |
 | `factoryBody()` | Separates the standard homeship from one built from scratch, which has no factory body or guns. | Those are two definitions, not a special case. |
-| `weather.ts` · `Weather` | Mixes the sky with one vehicle's snow, wing load and lightning strikes. `local` is a single sample. | Snow must belong to each vehicle, while the storm is shared. |
+| `weather.ts` · `Weather` | Lightning strikes and the storm's position follow one vehicle. `local` is a single sample. | The storm is shared, but each vehicle needs its own sample and strikes. |
 | `weather.ts` · `sample`, `evolve`, `strikeAt` | Position is distance along the current road, not a map position. | Vehicles on different roads cannot be placed under the same storm. |
 | `roaming.ts` · `truck`; `horde.ts` culling at 125 units | The vehicle is at the origin, and enemies far from it are removed. | Only one vehicle can attract or meet zombies. |
 | `main.ts` · `roadMotion`, `cabTravel`; `horde`, `birds`, `strikeDust` | Everything outdoors is shifted past a stationary vehicle each tick. | Two moving vehicles need contradictory shifts. |
@@ -95,7 +95,7 @@ Each change keeps single-player behavior and passes `npm test` and `npm run buil
 1. **Done.** `Structure` in `ship.ts` holds one vehicle's layout and derived stairs. Geometry functions require a plan, and `Walker`, `CabDoors`, `Journey` and the horde each refer to their vehicle's `Structure`. There is no default vehicle: leaving it out is a type error.
 2. **Done.** `Vehicle` in `vehicle.ts` owns the structure and doors, and every `Walker` aboard refers to it. Each tick, everyone calls `approach`, the doors `advance` once, then everyone calls `step`. `definitions.ts` holds the four vehicle definitions, so far with their names and doors.
 3. **Done.** `World` in `world.ts` owns the `Clock`: hour, day and the length of the day. It advances once per tick, before any vehicle steps. Each `Journey` reads it as `journey.clock` and keeps only the sunlight at its own position. Version 1 saves still store the time inside `journey`.
-4. Move snow from `Weather` to `Vehicle`.
+4. **Done.** `Vehicle` owns a `Snowpack` (`snowpack.ts`): the snow on its surfaces and the ground around it. `Weather.step` returns a reading for each climate second, and each vehicle's `snow.fall` settles it using that vehicle's own wing position. Version 1 saves still store the snow inside `weather`.
 5. Put dimensions and wheels in the definitions, and pass them into obstacle queries.
 6. Move the rest into the definitions: guns, cameras, power devices, stations, outer walls, outside stairs, snow surfaces, the hull's fittings and driving. Then delete `isVan()`, `isSemi()` and `factoryBody()`.
 

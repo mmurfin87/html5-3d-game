@@ -1,40 +1,14 @@
 import { formatSpeed } from "./units.ts";
-import {sweepPanels} from "./eaveSnow.ts";
-import {solarPose} from "./solarGeometry.ts";
-import { newSnow, snowSample, applySnow, type SnowSample } from "./snow.ts";
 import { discharge, disturbance, strikeModel, type Scenario } from "./severe.ts";
 import {stormBase, stormDefaults, type StormSettings} from "./stormSettings.ts";
-import { conditions, evolve, type Cell } from "./fronts.ts";
+import { conditions, evolve, type Cell, type Conditions } from "./fronts.ts";
 
-type SnowStats={snowPhysicsMs:number; snowTicks:number};
+// What fell in one climate second. Powder is snow queued from the weather console.
+export type Precipitation={air:Conditions; powder:boolean};
 
 export const boltLimit = 4;
 
 export class Weather {
-  #pending:SnowSample[]=[];
-  retract(before:number,after:number){
-    // Pending climate samples must not repopulate an already swept strip.
-    const slide=solarPose(after).slide;
-    for(const sample of this.#pending) sample.panelSlide=Math.min(sample.panelSlide,slide);
-    sweepPanels(this.snow,before,after);
-  }
-  flushSnow(stats?:SnowStats) {
-    if(!this.#pending.length) return;
-    const start=stats ? performance.now() : 0;
-    applySnow(this.snow,this.#pending);
-    this.#pending.length=0;
-    if(stats){
-      stats.snowPhysicsMs+=performance.now()-start;
-      stats.snowTicks++;
-    }
-  }
-  // A save captures any partial group without changing live simulation timing.
-  snapshotSnow(){
-    const copy=structuredClone(this.snow);
-    applySnow(copy,this.#pending);
-    return copy;
-  }
-
   powderTicks=0;
   queueSnow(hour:number,road:number){
     this.powderTicks+=20;
@@ -47,7 +21,6 @@ export class Weather {
   stormSeed = this.seed;
   tuning:StormSettings = {...stormDefaults};
   cells: Cell[] = [];
-  snow = newSnow();
   drift = 0;
   strike = {...strikeModel};
   flash = 0;
@@ -129,7 +102,6 @@ export class Weather {
   // Developer scrubbing replaces the active population. Replay one maximum
   // lifetime at this location so previews don't inherit another season's cells.
   seek(time: number, hour: number, road: number) {
-    this.flushSnow();
     this.climateTime = time;
     this.stormSeed = this.seed;
     this.cells = [];
@@ -152,10 +124,9 @@ export class Weather {
     }
     return source;
   }
-  step(dt: number, rate: number, climateRate = 1, hour = 14, road = 0, extension = 0,
-       stats?: SnowStats) {
-    const group=rate===8 ? 4 : 1;
-    if(group===1 || !climateRate) this.flushSnow(stats);
+  // Returns a reading for each climate second that passed, for vehicles to collect snow from.
+  step(dt: number, rate: number, climateRate = 1, hour = 14, road = 0, extension = 0) {
+    const readings:Precipitation[]=[];
     const sim = dt*rate;
     this.elapsed += sim;
     const start = Math.floor(this.climateTime);
@@ -173,9 +144,8 @@ export class Weather {
       evolve(this.cells,this.seed,t,hour,road,this.#random,this.tuning);
       const powder=this.powderTicks>0;
       const air=this.sample(hour,0,road,t);
-      this.#pending.push(snowSample(air,extension,powder));
+      readings.push({air,powder});
       if(powder) this.powderTicks--;
-      if(this.#pending.length===group) this.flushSnow(stats);
       // Physical strikes use climate time. Flash limits use real seconds.
       if (this.strike.time>=0 && t-this.strike.time<9) continue;
       const source=this.#chargedCell(road);
@@ -210,5 +180,6 @@ export class Weather {
     }
     this.refresh(hour,road);
     this.drift += this.wind*dt;
+    return readings;
   }
 }

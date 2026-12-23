@@ -417,7 +417,7 @@ infinitePower.onchange=()=>{
 };
 const enemyMode = document.getElementById("enemies") as HTMLSelectElement;
 try { enemyMode.value = localStorage.getItem("homeship-enemies") === "on" ? "on" : "off"; } catch {}
-const lab = weatherLab(weather, journey,healthy);
+const lab = weatherLab(weather, craft.snow, journey,healthy);
 const enemyPanel = enemyLab(enemySettings,{
   enabled: () => enemyMode.value === "on",
   count: zombies.count,
@@ -460,8 +460,8 @@ function weatherReport(detail = false) {
   return conditions + " · " + air.climate.season + " · " + Math.round(air.irradiance) + " W/m²"
     + (wind?.bearing===undefined?"\nWind vane offline":"\nWind toward "+Math.round(wind.bearing*180/Math.PI+360)%360+"° · 0° road ahead")
     + (online.scanner?"\nUpper · "+reading(air.upper).replace("↦","toward"):"")
-    + "\n" + snowReport(weather.snow)
-    + "\nRoof " + Math.round(weather.snow[roofIndex].depth*100) + " cm · Solar cover " + Math.round(solarCover(weather.snow)*100) + "%";
+    + "\n" + snowReport(craft.snow.deposits)
+    + "\nRoof " + Math.round(craft.snow.deposits[roofIndex].depth*100) + " cm · Solar cover " + Math.round(solarCover(craft.snow.deposits)*100) + "%";
 }
 const radio=radioReceiver(weather);
 let broadcastTime=0;
@@ -674,7 +674,7 @@ function buriedCell() {
   if (!target || overview || cabUI.seated || reclining || guns.active || struggle.active ||
       document.querySelector("dialog[open]")) return;
   // A stroke continues below the walking limit until the cell is clear.
-  if (shovelHeld || footing(weather.snow, target) >= snowLimit) return target;
+  if (shovelHeld || footing(craft.snow.deposits, target) >= snowLimit) return target;
 }
 function startShoveling() {
   if (!buriedCell()) return false;
@@ -854,7 +854,8 @@ function step(dt: number) {
   for (let i = 0; i < steps; i++) {
     const weatherStart=performance.now();
     const previousStrike = weather.strike, previousBolt = weather.visibleStrike;
-    weather.step(dt/steps,steps,lab.rate(),world.clock.hour,journey.distance*1.8,journey.extension,stats);
+    const readings=weather.step(dt/steps,steps,lab.rate(),world.clock.hour,journey.distance*1.8,journey.extension);
+    craft.snow.fall(readings,journey.extension,steps,lab.rate(),stats);
     if (weather.strike !== previousStrike) {
       journey.lightning(weather.strike.target);
       zombies.groundStrike(weather.strike,journey.distance);
@@ -862,10 +863,10 @@ function step(dt: number) {
     if (weather.visibleStrike !== previousBolt && weather.visibleStrike !== weather.strike)
       zombies.groundStrike(weather.visibleStrike,journey.distance);
     const { surface, gust } = weather.local;
-    journey.setWingLoad(wingLoad(weather.snow), Math.hypot(surface.east, surface.forward) * gust);
+    journey.setWingLoad(wingLoad(craft.snow.deposits), Math.hypot(surface.east, surface.forward) * gust);
     stats.weatherMs+=performance.now()-weatherStart;
     world.clock.dayLength=weather.local.hours;
-    journey.setSun(weather.local,sectionCover(weather.snow, panelSnow));
+    journey.setSun(weather.local,sectionCover(craft.snow.deposits, panelSnow));
     const extension=journey.extension;
     if(isSemi(structure.plan) && player.deck===-2) journey.command("stop");
     const beforeStep = journey.distance;
@@ -877,7 +878,7 @@ function step(dt: number) {
     cabTravel+=travelScale*driveStep(journey,beforeStep,beatty,obstacles);
     if(journey.extension<extension){
       const start=performance.now();
-      weather.retract(extension,journey.extension);
+      craft.snow.retract(extension,journey.extension);
       stats.snowPhysicsMs+=performance.now()-start;
     }
   }
@@ -899,7 +900,7 @@ function step(dt: number) {
   walker.effort = thumb.effort;
   if(horizontal||vertical)standUp();
   const trackStart=performance.now();
-  tracks.update(weather.snow.at(-1)!,(journey.reversed ? -1 : 1)*travelScale*journey.distance);
+  tracks.update(craft.snow.deposits.at(-1)!,(journey.reversed ? -1 : 1)*travelScale*journey.distance);
   tracks.roll(cabTravel);
   const trackMs=performance.now()-trackStart;
   stats.groundTrackMs+=trackMs;
@@ -949,7 +950,7 @@ function step(dt: number) {
     return obstacles.stops(roadPoint.x,roadPoint.z-(beatty ? 0 : journey.distance),.25/travelScale,pavement);
   };
   zombies.setFigureScale(walkingLook() ? eyeScale : 1);
-  zombies.step(dt, cabTravel, journey.stairLift === 0 && journey.speed === 0,tracks,weather.snow,stats, player.deck === -2 ? quarry : undefined, journey.speed, aboard ? quarry : undefined, craft.doors, {
+  zombies.step(dt, cabTravel, journey.stairLift === 0 && journey.speed === 0,tracks,craft.snow.deposits,stats, player.deck === -2 ? quarry : undefined, journey.speed, aboard ? quarry : undefined, craft.doors, {
     ...vortex, cars, gust: wind,
     impact(x) {
       const pan = T.MathUtils.clamp(x/6,-1,1);
@@ -987,9 +988,9 @@ function step(dt: number) {
   }
   flares.step(dt);
   guns.step(dt, horizontal, vertical);
-  chickens.step(dt,!world.clock.daylight,weather.snow,weather.local);
-  dogs.step(dt,world.clock.day,weather.strike,journey.distance*1.8,zombies,weather.snow,weather.local);
-  crew.step(dt,zombies,weather.snow,weather.local,Math.hypot(surface.east,surface.forward)*gust,walkingLook(),skyBirds.eagles.members);
+  chickens.step(dt,!world.clock.daylight,craft.snow.deposits,weather.local);
+  dogs.step(dt,world.clock.day,weather.strike,journey.distance*1.8,zombies,craft.snow.deposits,weather.local);
+  crew.step(dt,zombies,craft.snow.deposits,weather.local,Math.hypot(surface.east,surface.forward)*gust,walkingLook(),skyBirds.eagles.members);
   arsenal.step(dt, cabTravel);
   if (guns.active || struggle.active) {
     craft.doors.approach(player, 0, 0);
@@ -1017,7 +1018,7 @@ function step(dt: number) {
   if (digging) {
     horizontal = vertical = 0;
     const start = performance.now();
-    if (!shovel(weather.snow, digging, dt*.6)) walker.snowTarget = undefined;
+    if (!shovel(craft.snow.deposits, digging, dt*.6)) walker.snowTarget = undefined;
     stats.snowPhysicsMs += performance.now()-start;
     const from = walker.doorPosition, to = isVan(structure.plan) ? vanLocal(digging) : digging;
     const dx = to.x-from.x, dz = to.z-from.z;
@@ -1038,24 +1039,24 @@ function step(dt: number) {
     isVan(structure.plan) ? journey.canToggleSteps : journey.stairLift === 0 && journey.speed === 0,
     thumb.amount ? thumb.run : runEnabled || keys.has("shift"),
     cabUI.seated || digging ? undefined : wind,
-    weather.snow,
+    craft.snow.deposits,
   );
   const walking = x !== 0 || z !== 0;
   movedThisFrame ||= walking || climbing;
   if (craft.doors.leaves.some(d=>d.open>0)) {
     const start=performance.now();
-    spillDoors(weather.snow,craft.doors);
+    spillDoors(craft.snow.deposits,craft.doors);
     stats.snowPhysicsMs+=performance.now()-start;
   }
   if (walking) {
     const start=performance.now();
     if(player.deck===-2 && !walker.route && (isVan(structure.plan) || player.z < -11.5)) tracks.step(player,x,z);
-    else leaveTracks(weather.snow,walker.snowPosition,x,z);
+    else leaveTracks(craft.snow.deposits,walker.snowPosition,x,z);
     stats.snowPhysicsMs+=performance.now()-start;
   }
   if (walking || climbing) {
     if (walking) actor.rotation.y = Math.atan2(-x, -z);
-    if (horizontal || vertical) mixer?.step(walker, footing(weather.snow, walker.snowPosition));
+    if (horizontal || vertical) mixer?.step(walker, footing(craft.snow.deposits, walker.snowPosition));
     phase += dt * (walker.running ? 20 : 13);
   }
   for (const { leg, arm, s } of limbs) {
@@ -1150,7 +1151,7 @@ function render() {
     (eyes || outside || rearFlight || (d === 2 && Math.abs(x) > 1.25));
   const roadRotation = road(journey.distance,journey);
   const snowStart=performance.now();
-  stats.groundPrepMs=deposits(weather.snow,journey.extension,(journey.reversed ? -1 : 1)*travelScale*journey.distance,canopy.visible,levels[0].visible,rear.base.visible,rear.top.visible,stairs.scale.y,frameSeconds);
+  stats.groundPrepMs=deposits(craft.snow.deposits,journey.extension,(journey.reversed ? -1 : 1)*travelScale*journey.distance,canopy.visible,levels[0].visible,rear.base.visible,rear.top.visible,stairs.scale.y,frameSeconds);
   stats.snowPrepMs=performance.now()-snowStart;
   wheels.forEach((w) => (w.rotation.x = (journey.reversed ? 1 : -1)*travelScale*journey.distance / tireRadius));
   const light = daylightFactor(world.clock.hour, weather.local.hours) * (1-.45*weather.local.cloud);
@@ -1301,7 +1302,7 @@ function render() {
     x: overview ? 0 : actor.position.x, y: overview ? 2 : actor.position.y, z: overview ? 0 : actor.position.z,
     rightX: camera.matrixWorld.elements[0], rightZ: camera.matrixWorld.elements[2],
   };
-  precipitation(weather,frameSeconds,journey.distance,shelter.indoors.value && !eyes && !cabUI.seated, listener, camera);
+  precipitation(weather,craft.snow.deposits.at(-1)!.depth,frameSeconds,journey.distance,shelter.indoors.value && !eyes && !cabUI.seated, listener, camera);
   const room = cabUI.seated ? "Cab" : roomAt(walker.snowPosition);
   const degrees = room ? journey.rooms[room] : weather.local.surface.temperature;
   ice.update(journey.frost);
@@ -1348,7 +1349,7 @@ function render() {
   shovelButton.hidden=!bank;
   if(bank) {
     lever.hidden=true;
-    setText(shovelButton,shovelHeld ? "Shoveling · "+Math.ceil(footing(weather.snow,bank)*100)+" cm"
+    setText(shovelButton,shovelHeld ? "Shoveling · "+Math.ceil(footing(craft.snow.deposits,bank)*100)+" cm"
       : touchLayout() ? "Hold · Shovel snow" : "Hold E · Shovel snow");
   }
   climate.root.visible = !compact;
@@ -1432,7 +1433,7 @@ function render() {
               (decks[link.end.deck] ?? "Wheel gangway"),
     );
   if (eyes && link) setText(action, "Follow the stairs to climb");
-  const depth = footing(weather.snow,walker.snowPosition);
+  const depth = footing(craft.snow.deposits,walker.snowPosition);
   const pace = snowPace(depth);
   const location = tractor && overview ? "Hitch · "+Math.round(Math.abs(journey.trailerAngle)*180/Math.PI)+"°"
     : onTrailer ? "Trailer" : frontFlight ? "Front stairs"
@@ -1593,16 +1594,17 @@ const management=menu(new LocalStore(),walker,
     }
     if(mappedRoad?.preload) restoreDestination(journey,mappedRoad.preload(journey));
     if (!beatty) Object.assign(journey,{airportRoad:false,street:0,turnStart:0,spurOrigin:0,longitudinal:0});
-    weather.flushSnow();
     weather.clearBoltTails();
-    Object.assign(weather,save.weather);
+    const {snow,...climate}=save.weather;
+    craft.snow.restore(snow);
+    Object.assign(weather,climate);
     crew.release();
     chickens.restore(save.flock);
     dogs.restore(save.dogs,weather.strike);
     crew.restore(save.crew);
     weather.refresh(world.clock.hour,journey.distance*1.8);
     world.clock.dayLength=weather.local.hours;
-    journey.setSun(weather.local,sectionCover(weather.snow, panelSnow));
+    journey.setSun(weather.local,sectionCover(craft.snow.deposits, panelSnow));
     Object.assign(player,save.player);
     walker.route=save.route??undefined;
     walker.stamina=save.stamina;

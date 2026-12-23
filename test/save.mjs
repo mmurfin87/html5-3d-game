@@ -14,6 +14,7 @@ import {
 import { validateLayout } from "../src/layout.ts";
 import { Journey } from "../src/power.ts";
 import { Weather } from "../src/weather.ts";
+import {snowfall} from "./support/snow.mjs";
 
 const settings = {
   overview: false,
@@ -37,7 +38,7 @@ function snapshot(w = new Walker({ ...spawn }, new Vehicle(structure))) {
   const weather = new Weather();
   weather.seed = 1;
   weather.seek(600,j.clock.hour,j.distance*1.8);
-  weather.step(1, 1);
+  snowfall(weather, w.vehicle.snow, 1, 1);
   return capture(j, w, weather, { ...settings });
 }
 test("save slots round-trip independently with travel, storm and custom deck", async () => {
@@ -171,13 +172,13 @@ test("rotation and strikes survive reload, older cells migrate without rotation"
 });
 
 test("snow depth and mass round-trip and older saves start bare",()=>{
-  const w=new Weather();
+  const w=new Weather(),craft=new Vehicle(structure),pack=craft.snow;
   w.trigger("Blizzard",0,0);
-  w.step(55,1,1,12,0,1);
-  const save=capture(new Journey(structure, new Clock()),new Walker({...spawn}, new Vehicle(structure)),w,{...settings});
+  snowfall(w,pack,55,1,1,12,0,1);
+  const save=capture(new Journey(structure, new Clock()),new Walker({...spawn}, craft),w,{...settings});
   const loaded=decode(JSON.stringify(save));
-  assert.deepEqual(loaded.weather.snow,w.snow);
-  w.snow[0].mass=0;
+  assert.deepEqual(loaded.weather.snow,pack.deposits);
+  pack.deposits[0].mass=0;
   assert.ok(save.weather.snow[0].mass>0);
   save.weather.snow[0].depth=-1;
   assert.throws(()=>decode(JSON.stringify(save)));
@@ -189,11 +190,11 @@ import {seedRoof,roofIndex} from "../src/snow.ts";
 import {tread} from "../src/roofSnow.ts";
 
 test("roof tracks persist, invalid columns fail and a uniform older pack remains usable",()=>{
-  const w=new Weather();
-  seedRoof(w.snow);
-  const roof=w.snow[roofIndex];
+  const w=new Weather(),craft=new Vehicle(structure),pack=craft.snow;
+  seedRoof(pack.deposits);
+  const roof=pack.deposits[roofIndex];
   for(let i=0;i<50;i++) tread(roof,0,i*.03,.054);
-  const save=capture(new Journey(structure, new Clock()),new Walker({...spawn}, new Vehicle(structure)),w,{...settings});
+  const save=capture(new Journey(structure, new Clock()),new Walker({...spawn}, craft),w,{...settings});
   assert.deepEqual(decode(JSON.stringify(save)).weather.snow[roofIndex],roof);
   const stored=save.weather.snow[roofIndex];
   stored.grid.mass[0]=-1;
@@ -208,13 +209,13 @@ test("roof tracks persist, invalid columns fail and a uniform older pack remains
 import {seedExterior} from "../src/snow.ts";
 import {localSnow,zones,spillDoors} from "../src/walkSnow.ts";
 test("stair and deck tracks survive saves and roof-only saves retain ground snow",()=>{
-  const w=new Weather();
-  seedExterior(w.snow);
-  localSnow(w.snow,{deck:-2,x:-1,z:-11},.11,1,0);
-  localSnow(w.snow,{deck:0,x:-5,z:1},.11,0,1);
-  const save=capture(new Journey(structure, new Clock()),new Walker({...spawn}, new Vehicle(structure)),w,{...settings});
+  const w=new Weather(),craft=new Vehicle(structure),pack=craft.snow;
+  seedExterior(pack.deposits);
+  localSnow(pack.deposits,{deck:-2,x:-1,z:-11},.11,1,0);
+  localSnow(pack.deposits,{deck:0,x:-5,z:1},.11,0,1);
+  const save=capture(new Journey(structure, new Clock()),new Walker({...spawn}, craft),w,{...settings});
   const loaded=decode(JSON.stringify(save));
-  assert.deepEqual(loaded.weather.snow,w.snow);
+  assert.deepEqual(loaded.weather.snow,pack.deposits);
   const stair=zones.find(s=>s.name==="Front flight 1");
   save.weather.snow[stair.index].grid.depth.pop();
   assert.throws(()=>decode(JSON.stringify(save)));
@@ -224,13 +225,13 @@ test("stair and deck tracks survive saves and roof-only saves retain ground snow
   const older=decode(JSON.stringify(save)).weather.snow;
   assert.equal(older.at(-1).depth,.2);
   assert.equal(older[stair.index].depth,0);
-  assert.deepEqual(older[roofIndex],w.snow[roofIndex]);
+  assert.deepEqual(older[roofIndex],pack.deposits[roofIndex]);
 });
 
 test("pre-doorway saves gain dry interior cells without losing exterior tracks",()=>{
-  const w=new Weather();
-  seedExterior(w.snow);
-  const save=capture(new Journey(structure, new Clock()),new Walker({...spawn}, new Vehicle(structure)),w,{...settings});
+  const w=new Weather(),craft=new Vehicle(structure),pack=craft.snow;
+  seedExterior(pack.deposits);
+  const save=capture(new Journey(structure, new Clock()),new Walker({...spawn}, craft),w,{...settings});
   const snow=save.weather.snow;
   const drift=zones.find(s=>s.name==="Doorway drifts");
   snow.splice(drift.index,1);
@@ -251,12 +252,12 @@ test("pre-doorway saves gain dry interior cells without losing exterior tracks",
 });
 
 test("single-tile doorway saves preserve centre drifts and start both sides dry",()=>{
-  const w=new Weather();
-  seedExterior(w.snow);
-  const doors=new Walker({...spawn}, new Vehicle(structure)).doors;
+  const w=new Weather(),craft=new Vehicle(structure),pack=craft.snow;
+  seedExterior(pack.deposits);
+  const doors=craft.doors;
   doors.leaves[0].open=1;
-  spillDoors(w.snow,doors);
-  const save=capture(new Journey(structure, new Clock()),new Walker({...spawn}, new Vehicle(structure)),w,{...settings});
+  spillDoors(pack.deposits,doors);
+  const save=capture(new Journey(structure, new Clock()),new Walker({...spawn}, craft),w,{...settings});
   const zone=zones.find(s=>s.name==="Doorway drifts"),d=save.weather.snow[zone.index];
   for(const k of ["mass","depth"]){
     d.grid[k].length=11*64;
@@ -269,13 +270,13 @@ test("single-tile doorway saves preserve centre drifts and start both sides dry"
 });
 
 test("mid-snowfall saves include falling powder, pane and panel grids",()=>{
-  const w=new Weather();
+  const w=new Weather(),craft=new Vehicle(structure),pack=craft.snow;
   w.queueSnow(12,0);
-  w.step(1.875,8,1,12,0,1);
-  const save=capture(new Journey(structure, new Clock()),new Walker({...spawn}, new Vehicle(structure)),w,{...settings});
+  snowfall(w,pack,1.875,8,1,12,0,1);
+  const save=capture(new Journey(structure, new Clock()),new Walker({...spawn}, craft),w,{...settings});
   const loaded=decode(JSON.stringify(save));
   assert.equal(loaded.weather.powderTicks,5);
-  assert.deepEqual(loaded.weather.snow,w.snapshotSnow());
+  assert.deepEqual(loaded.weather.snow,pack.snapshot());
   delete save.weather.powderTicks;
   assert.equal(decode(JSON.stringify(save)).weather.powderTicks,0);
   save.weather.snow[10].grid.depth.pop();

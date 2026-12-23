@@ -24,9 +24,9 @@ export function storm(scene: T.Scene) {
   scene.add(drops);
   const m = new T.Matrix4();
   let fall = 0;
-  return (w: Weather, dt: number, travel: number, cutaway: boolean, ear: Listener, camera: T.Camera) => {
+  return (w: Weather, groundSnow: number, dt: number, travel: number, cutaway: boolean, ear: Listener, camera: T.Camera) => {
     drops.visible = w.strength > 0;
-    severe(w,travel*1.8,reduced.matches,ear,dt,camera);
+    severe(w,travel*1.8,reduced.matches,groundSnow,ear,dt,camera);
     if (!drops.visible) return;
     const snow = w.local.type === "Snow", sleet = w.local.type === "Sleet";
     fall += dt * (snow ? 2 : w.hail ? 20 : sleet ? 9 : 14);

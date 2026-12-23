@@ -2,6 +2,7 @@ import { formatSpeed, formatTemp } from "./units.ts";
 import {stormDefaults, stormKeys, minScale, maxScale} from "./stormSettings.ts";
 import {devices,labels,type Device} from "./devices.ts";
 import { panelCover, snowReport, surfaces, snowPace } from "./snow.ts";
+import type { Snowpack } from "./snowpack.ts";
 import { scenarios, type Scenario } from "./severe.ts";
 import { reading, seasons, spacing, year } from "./atmosphere.ts";
 import type { Conditions } from "./fronts.ts";
@@ -19,7 +20,7 @@ function layers(air: Conditions) {
     `Dew ${formatTemp(air.dew)} · Ground ${formatTemp(air.ground)} · Δ ${air.tendency.toFixed(1)} hPa/15s\nCharge ${Math.round(air.charge*100)}% · Shear ${formatSpeed(air.shear)}`;
 }
 
-export function weatherLab(w: Weather, j: Journey, online:Record<Device,boolean>) {
+export function weatherLab(w: Weather, snow: Snowpack, j: Journey, online:Record<Device,boolean>) {
   const panel = document.createElement("dialog");
   panel.id = "weather-lab";
   panel.setAttribute("aria-label","Weather console");
@@ -184,7 +185,7 @@ export function weatherLab(w: Weather, j: Journey, online:Record<Device,boolean>
     const recent = w.strike.time>=0 && w.climateTime-w.strike.time<30
       ? " · Strike: "+w.strike.target+" ("+Math.round(w.climateTime-w.strike.time)+"s ago)" : "";
     const storm = vehicleWeather(air)+recent;
-    const loads=snowReport(w.snow);
+    const loads=snowReport(snow.deposits);
     if (!panel.open) {
       hud.textContent = `${c.season} · ${storm}\n${layers(air)}\n${loads}`;
       return;
@@ -202,7 +203,7 @@ export function weatherLab(w: Weather, j: Journey, online:Record<Device,boolean>
     panel.querySelector(".remaining")!.textContent=w.powderTicks
       ? w.powderTicks+" cm left · 1 cm per climate second" : "";
     const index=panel.querySelector<HTMLSelectElement>(".loads select")!.selectedIndex;
-    const deposit=w.snow[index];
+    const deposit=snow.deposits[index];
     const pace=snowPace(deposit.depth);
     const map=deposit.grid?.depth;
     const walkable=["ground","deck"].includes(surfaces[index].kind);
@@ -260,6 +261,7 @@ export function weatherLab(w: Weather, j: Journey, online:Record<Device,boolean>
   };
   layer.onchange = update;
   function seek(t: number) {
+    snow.flush();
     w.seek(Math.floor(w.climateTime/year)*year+t,j.clock.hour,j.distance*1.8);
     update();
   }

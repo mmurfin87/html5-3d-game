@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { Structure, Walker, homeship, bareChassis, camperVan, semiLayout, tile } from "../src/ship.ts";
 import { definitions, definitionOf } from "../src/definitions.ts";
 import { Vehicle } from "../src/vehicle.ts";
+import { Weather } from "../src/weather.ts";
+import { newSnow, surfaces } from "../src/snow.ts";
 
 const dt = 1 / 60;
 const vehicle = (plan) => new Vehicle(new Structure(plan));
@@ -82,4 +84,35 @@ test("changing the type of vehicle keeps the doors both have", () => {
   // Doors fitted later follow the vehicle's lockdown.
   assert.ok(doors.leaves.every(d => d.mode === "Manual"));
   assert.equal(doors.title(doors.leaf("Patio")), "Patio");
+});
+
+test("each vehicle collects the same weather on its own wings, and sheds only its own", () => {
+  const weather = new Weather(), out = vehicle(homeship()), folded = vehicle(homeship());
+  weather.queueSnow(12, 0);
+  for (let i = 0; i < 20; i++) {
+    const readings = weather.step(1, 1, 1, 12);
+    assert.equal(readings.length, 1);
+    out.snow.fall(readings, 1, 1, 1);
+    folded.snow.fall(readings, 0, 1, 1);
+  }
+  const wing = surfaces.findIndex(s => s.name === "Port solar 2");
+  assert.ok(out.snow.deposits[wing].mass > 0);
+  assert.equal(folded.snow.deposits[wing].mass, 0);
+  assert.equal(out.snow.deposits.at(-1).mass, folded.snow.deposits.at(-1).mass);
+  const other = structuredClone(folded.snow.deposits);
+  out.snow.retract(1, 0);
+  assert.equal(out.snow.deposits[wing].mass, 0);
+  assert.deepEqual(folded.snow.deposits, other);
+  assert.ok(!("snow" in weather));
+});
+
+test("restored snow replaces a vehicle's own, including any still falling", () => {
+  const weather = new Weather(), ship = vehicle(homeship());
+  weather.queueSnow(12, 0);
+  // Three of the four seconds in an 8× group, so nothing has settled yet.
+  ship.snow.fall(weather.step(3 / 8, 8, 1, 12, 0, 1), 1, 8, 1);
+  assert.ok(ship.snow.snapshot().at(-1).mass > 0);
+  ship.snow.restore(newSnow());
+  ship.snow.flush();
+  assert.ok(ship.snow.deposits.every(d => !d.mass));
 });

@@ -2,6 +2,8 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {newSnow, surfaces, snowStep} from "../src/snow.ts";
 import {Weather} from "../src/weather.ts";
+import {Snowpack} from "../src/snowpack.ts";
+import {snowfall} from "./support/snow.mjs";
 
 const calm = {
   type:"Snow",mm:12,ground:-10,irradiance:0,gust:1,
@@ -62,23 +64,23 @@ test("wind moves powder leeward, sunshine and warm air melt it",()=>{
 });
 
 test("batched blizzard retains snowfall and stays close to normal depth across clock rates",()=>{
-  const a=new Weather(), b=new Weather();
+  const a=new Weather(), b=new Weather(), one=new Snowpack(), eight=new Snowpack();
   for(const w of [a,b]){
     w.seed=w.stormSeed=123;
     w.trigger("Blizzard",0,0);
   }
-  a.step(60,1,1,12,0,1);
-  for(let i=0;i<60;i++) b.step(.125,8,1,12,0,1);
-  assert.ok(Math.abs(a.snow.at(-1).mass-b.snow.at(-1).mass)<1e-9);
+  snowfall(a,one,60,1,1,12,0,1);
+  for(let i=0;i<60;i++) snowfall(b,eight,.125,8,1,12,0,1);
+  assert.ok(Math.abs(one.deposits.at(-1).mass-eight.deposits.at(-1).mass)<1e-9);
   // Fewer slope, wind and compaction passes change the local distribution.
   for(const i of [0,roofIndex,at("Patio"),at("Ground")]){
-    assert.ok(a.snow[i].depth>.03);
-    assert.ok(Math.abs(a.snow[i].depth-b.snow[i].depth)<.002);
+    assert.ok(one.deposits[i].depth>.03);
+    assert.ok(Math.abs(one.deposits[i].depth-eight.deposits[i].depth)<.002);
   }
-  const before=structuredClone(b.snow);
+  const before=structuredClone(eight.deposits);
   b.seek(600,12,0);
-  b.step(10,1,0,12,0,1);
-  assert.deepEqual(before,b.snow);
+  snowfall(b,eight,10,1,0,12,0,1);
+  assert.deepEqual(before,eight.deposits);
 });
 
 import { Walker, midpoint, Structure, homeship } from "../src/ship.ts";
@@ -237,10 +239,10 @@ test("a buried step stops ascent before the midpoint and allows a retreat",()=>{
 import {applySnow,snowSample} from "../src/snow.ts";
 test("8× applies four seconds per pass at the half-second and second boundaries",()=>{
   for(const climateRate of [1,60]){
-    const w=new Weather(),stats={snowTicks:0,snowPhysicsMs:0};
+    const w=new Weather(),pack=new Snowpack(),stats={snowTicks:0,snowPhysicsMs:0};
     const frames=60/climateRate;
     for(let i=1;i<=frames*8;i++){
-      w.step(1/480,8,climateRate,12,0,1,stats);
+      snowfall(w,pack,1/480,8,climateRate,12,0,1,stats);
       assert.equal(stats.snowTicks,Math.floor(i/(frames*4)));
     }
     assert.equal(w.climateTime,8);
@@ -261,17 +263,17 @@ test("a batch includes every precipitation sample, including bursts and lulls",(
 
 test("partial groups survive snapshots, speed changes, pauses and scrubbing",()=>{
   for(const mode of ["normal","pause","seek"]){
-    const w=new Weather(),stats={snowTicks:0,snowPhysicsMs:0};
-    seedExterior(w.snow);
-    w.step(3/8,8,1,12,0,1,stats);
+    const w=new Weather(),pack=new Snowpack(),stats={snowTicks:0,snowPhysicsMs:0};
+    seedExterior(pack.deposits);
+    snowfall(w,pack,3/8,8,1,12,0,1,stats);
     assert.equal(stats.snowTicks,0);
-    const saved=w.snapshotSnow();
-    assert.equal(saved[roofIndex].grid.revision,w.snow[roofIndex].grid.revision+1);
-    if(mode==="seek") w.seek(600,12,0);
-    else w.step(.01,mode==="pause"?8:1,mode==="pause"?0:1,12,0,1,stats);
-    assert.deepEqual(w.snow,saved);
-    w.flushSnow();
-    assert.deepEqual(w.snow,saved);
+    const saved=pack.snapshot();
+    assert.equal(saved[roofIndex].grid.revision,pack.deposits[roofIndex].grid.revision+1);
+    if(mode==="seek") { pack.flush(); w.seek(600,12,0); }
+    else snowfall(w,pack,.01,mode==="pause"?8:1,mode==="pause"?0:1,12,0,1,stats);
+    assert.deepEqual(pack.deposits,saved);
+    pack.flush();
+    assert.deepEqual(pack.deposits,saved);
   }
 });
 
@@ -376,36 +378,36 @@ test("overlapping leaves bank, shed and stay clear after redeployment on both wi
 
 test("queued powder falls across the climate over time, respecting shelter and batching",()=>{
   for(const rate of [1,8]){
-    const w=new Weather(),stats={snowPhysicsMs:0,snowTicks:0};
+    const w=new Weather(),pack=new Snowpack(),stats={snowPhysicsMs:0,snowTicks:0};
     w.seed=w.stormSeed=123;
     const sight=w.sample(12,0,0).sight;
     w.queueSnow(12,0);
     assert.deepEqual(w.local.sight,sight);
     assert.equal(w.local.type,"Snow");
     assert.equal(w.sample(12,3000,-3000).mm,120);
-    assert.ok(w.snow.every(d=>!d.mass));
-    w.step(4/rate,rate,1,12,0,0,stats);
+    assert.ok(pack.deposits.every(d=>!d.mass));
+    snowfall(w,pack,4/rate,rate,1,12,0,0,stats);
     assert.equal(w.powderTicks,16);
-    assert.ok(w.snow.at(-1).depth>0 && w.snow.at(-1).depth<=.04);
-    assert.equal(w.snow[at("Port solar 2")].depth,0);
+    assert.ok(pack.deposits.at(-1).depth>0 && pack.deposits.at(-1).depth<=.04);
+    assert.equal(pack.deposits[at("Port solar 2")].depth,0);
     w.queueSnow(12,0);
     assert.equal(w.powderTicks,36);
-    w.step(36/rate,rate,1,12,0,1,stats);
+    snowfall(w,pack,36/rate,rate,1,12,0,1,stats);
     assert.equal(w.powderTicks,0);
     assert.equal(stats.snowTicks,rate===8 ? 10 : 40);
-    assert.ok(w.snow.at(-1).depth>.25);
-    assert.ok(w.snow.every((d,i)=>i===drifts.index || d.mass>0));
+    assert.ok(pack.deposits.at(-1).depth>.25);
+    assert.ok(pack.deposits.every((d,i)=>i===drifts.index || d.mass>0));
   }
 });
 
 test("retraction clears pending powder during an accelerated weather group",()=>{
-  const w=new Weather();
+  const w=new Weather(),pack=new Snowpack();
   w.queueSnow(12,0);
-  w.step(.375,8,1,12,0,1);
-  w.retract(1,0);
-  w.step(.125,8,1,12,0,0);
-  assert.ok(w.snow[at("Port solar 1")].mass>0);
-  assert.equal(w.snow[at("Port solar 2")].mass,0);
+  snowfall(w,pack,.375,8,1,12,0,1);
+  pack.retract(1,0);
+  snowfall(w,pack,.125,8,1,12,0,0);
+  assert.ok(pack.deposits[at("Port solar 1")].mass>0);
+  assert.equal(pack.deposits[at("Port solar 2")].mass,0);
 });
 
 test("gangway ends and middle stair platform taper without cutting shared edges",()=>{

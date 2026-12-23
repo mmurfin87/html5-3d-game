@@ -72,7 +72,7 @@ export function funnel(scene:T.Scene) {
   curtain.mesh.scale.setScalar(funnelHeight/70);
   group.add(debris,dust.mesh,curtain.mesh);
   const shadow=tornadoShadow(group);
-  return (w:Weather,road:number,reduced:boolean)=>{
+  return (w:Weather,road:number,reduced:boolean,groundSnow:number)=>{
     const {funnel:v, sight}=w.local;
     group.visible=false;
     if(!v) return;
@@ -91,7 +91,7 @@ export function funnel(scene:T.Scene) {
     // Sample the storm's core even when the observer is in clear air.
     const core=w.sample(w.local.hour,v.x,v.y);
     const wet=core.type==="Snow" ? 0 : Math.min(1,Math.sqrt(core.mm/24));
-    const snow=T.MathUtils.smoothstep(w.snow.at(-1)!.depth,0,.04);
+    const snow=T.MathUtils.smoothstep(groundSnow,0,.04);
     const strength=v.power*(.45+.55*T.MathUtils.smoothstep(core.shear,40,110));
     const clock=reduced ? 0 : w.climateTime;
     const plume=v.dust*(1-T.MathUtils.smoothstep(distance,950,1800)) /
@@ -185,8 +185,8 @@ export function boltField(scene:T.Scene) {
 export function hazards(scene:T.Scene) {
   const wind=funnel(scene), sound=stormAudio(), renderBolts=boltField(scene);
   const shocks:{age:number, impulse:number}[]=[];
-  return (w:Weather,road:number,reduced:boolean,ear:Listener,dt:number,camera:T.Camera)=>{
-    wind(w,road,reduced);
+  return (w:Weather,road:number,reduced:boolean,groundSnow:number,ear:Listener,dt:number,camera:T.Camera)=>{
+    wind(w,road,reduced,groundSnow);
     const fresh=renderBolts(w.bolts,road,reduced);
     sound(w.local.nearest,ear,road,fresh);
     for (const shock of shocks) shock.age+=dt;

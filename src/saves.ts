@@ -84,7 +84,8 @@ export function capture(
     journey: { ...j, switches:{...j.switches}, lights:structuredClone(j.lights), controls: structuredClone(j.controls), rooms: {...j.rooms}, frost: {...j.frost}, trips: {...j.trips}, circuits: {...j.circuits}, throttle: 0, steering: 0,
       // Version 1 keeps the world's time with its only vehicle.
       hour: j.clock.hour, day: j.clock.day },
-    weather: { ...weather, tuning:{...weather.tuning}, snow: weather.snapshotSnow(), strike: {...weather.strike}, cells: structuredClone(weather.cells) },
+    // Version 1 keeps its only vehicle's snow with the weather.
+    weather: { ...weather, tuning:{...weather.tuning}, snow: w.vehicle.snow.snapshot(), strike: {...weather.strike}, cells: structuredClone(weather.cells) },
     settings,
     ...(flock ? {flock} : {}),
     ...(dogs ? { dogs } : {}),
@@ -388,7 +389,7 @@ export function decode(raw: string): Save {
     s.weather.arcDelay=0;
   }
   if(s.weather && !Object.hasOwn(s.weather,"tuning")) s.weather.tuning={...stormDefaults};
-  fields(s.weather, new Weather());
+  fields(s.weather, {...new Weather(), snow: []});
   fields(s.weather.tuning,stormDefaults);
   for(const key of stormKeys) check(within(s.weather.tuning[key],minScale,maxScale));
   fields(s.weather.visibleStrike,strikeModel);
