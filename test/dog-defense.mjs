@@ -6,6 +6,7 @@ import { horde } from "../src/horde.ts";
 import { Structure, homeship } from "../src/ship.ts";
 import { CabDoors } from "../src/doors.ts";
 import { stepDoors } from "./support/walk.mjs";
+import { people } from "./support/people.mjs";
 
 const structure = new Structure(homeship());
 
@@ -101,18 +102,7 @@ test("A moving zombie reaches the top of the front steps, triggers the alarm and
   Object.assign(a, { x: -2, z: -11, climbing: true, atFoot: true, speed: 2 });
   const player = { x: 0, z: 0, deck: 0, name: "p1" };
   for (let i = 0; i < 540 && !a.delay; i++) {
-    h.step(
-      1 / 60,
-      0,
-      true,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      0,
-      player,
-      pack.doors,
-    );
+    h.step(1 / 60, 0, true, undefined, undefined, undefined, people(undefined, player), 0, pack.doors);
     pack.step(1 / 60, player, 1, h);
     stepDoors(pack.doors, player, 0, 0, 1 / 60);
     if (!a.aboard) assert.equal(alerts.length, 0);

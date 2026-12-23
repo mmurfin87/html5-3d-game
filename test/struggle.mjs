@@ -13,7 +13,7 @@ function fixture() {
   const grip = new Struggle();
   function tick(n=1) {
     for(let i=0;i<n;i++) {
-      enemies.step(1/60,0,false,undefined,undefined,undefined,undefined,0,{x:0,z:0});
+      enemies.step(1/60, 0, false, undefined, undefined, undefined, people(undefined, {x:0,z:0}), 0);
       grip.step(1/60,enemies.voices,true);
     }
   }
@@ -61,6 +61,7 @@ test("a living attacker can hold the player from any surface, but not while stun
 import { CabDoors } from "../src/doors.ts";
 import { Structure, homeship } from "../src/ship.ts";
 import { stepDoors } from "./support/walk.mjs";
+import { people } from "./support/people.mjs";
 
 const structure = new Structure(homeship());
 
@@ -79,7 +80,7 @@ function patrol(side){
   const a = enemies.voices[0];
   function tick(){
     stepDoors(doors, player,0,0,1/60);
-    enemies.step(1/60,0,false,undefined,undefined,undefined,undefined,0,player,doors);
+    enemies.step(1/60, 0, false, undefined, undefined, undefined, people(undefined, player), 0, doors);
   }
   return {doors,a,tick,player};
 }

@@ -11,6 +11,7 @@ import { changeFlight, allLevels, validateLayout, addTurn } from "../src/layout.
 import { elevation } from "../src/model.ts";
 import { nearestTarget } from "../src/autoAim.ts";
 import { stepDoors } from "./support/walk.mjs";
+import { people } from "./support/people.mjs";
 
 const structure = new Structure(homeship());
 
@@ -124,7 +125,7 @@ test("upper deck grabs, shots and stun stay on the player's floor",()=>{
   const {a,enemies,doors} = hunt(p);
   const grip = new Struggle();
   function tick(){
-    enemies.step(1/60,0,false,undefined,undefined,undefined,undefined,0,p,doors);
+    enemies.step(1/60, 0, false, undefined, undefined, undefined, people(undefined, p), 0, doors);
     grip.step(1/60,enemies.voices,true);
   }
   for(let i=0;i<60 && !grip.active;i++) tick();

@@ -89,8 +89,7 @@ function run({plan = {}, start, legs, edit, zombies = [], storm, parked = false,
       tracks.update(snow.at(-1), journey.distance);
       tracks.roll(travel, definitionOf(v.structure.plan).tires);
       const aboard = p.deck >= -1 && p.deck <= 2 && Number.isInteger(p.deck);
-      crowd.step(dt, travel, journey.stairLift === 0 && !journey.speed, tracks, snow, undefined,
-        p.deck === -2 ? p : undefined, journey.speed, aboard ? p : undefined, walker.doors, undefined, undefined, Infinity, crew.prey);
+      crowd.step(dt, travel, journey.stairLift === 0 && !journey.speed, tracks, snow, undefined, aboard || p.deck === -2 ? [{...p, id: "p1"}] : [], journey.speed, walker.doors, undefined, undefined, Infinity, crew.prey);
       struggle.step(dt, crowd.voices, aboard && !walker.route && !walker.side);
       if (struggle.active && tick % 12 === 0) struggle.press();
       if (v.pen()) stepFlock(flock, dt, !journey.clock.daylight, v.pen());

@@ -17,6 +17,7 @@ import { Struggle } from "../src/struggle.ts";
 import { CabDoors } from "../src/doors.ts";
 import { stepDoors } from "./support/walk.mjs";
 import { Vehicle } from "../src/vehicle.ts";
+import { people } from "./support/people.mjs";
 
 globalThis.document = Object.assign(new EventTarget(), {
   getElementById: () => ({ style: {}, addEventListener() {}, classList: { toggle() {}, add() {}, remove() {} } }),
@@ -47,7 +48,7 @@ function fixture(index) {
   return { crew, h, mara, i, at, pack, gunner };
 }
 function step(f, dt = 1 / 60, world = {}) {
-  f.h.step(dt, 0, false, undefined, undefined, undefined, undefined, 0, undefined, f.pack.doors, undefined, undefined, undefined, f.crew.prey);
+  f.h.step(dt, 0, false, undefined, undefined, undefined, undefined, 0, f.pack.doors, undefined, undefined, undefined, f.crew.prey);
   // Keep her at her post. Only the job's own end can take her off the gun.
   const { tick } = f.crew;
   f.crew.tick = -1;
@@ -125,7 +126,7 @@ test("The player can be caught at any gun", () => {
     f.mara.down = 1e9;
     boarder(f, true, perch(f.at));
     for (let n = 0; n < 600 && !struggle.active; n++) {
-      f.h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, player, f.pack.doors);
+      f.h.step(1 / 60, 0, false, undefined, undefined, undefined, people(undefined, player), 0, f.pack.doors);
       struggle.step(1 / 60, f.h.voices, true, player, f.pack.doors);
     }
     assert.ok(struggle.active, names[index]);
@@ -169,8 +170,7 @@ test("Skitters on the hull cannot take a turret gunner while the ship is shut", 
       { ...p.at, deck: 1, climbing: true, surface: Math.PI / 2, waypoint: { ...at } }));
     let clinging = 0;
     for (let n = 0; n < 1800; n++) {
-      f.h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, player ? at : undefined, f.pack.doors,
-        undefined, undefined, undefined, f.crew.prey);
+      f.h.step(1 / 60, 0, false, undefined, undefined, undefined, people(undefined, player ? at : undefined), 0, f.pack.doors, undefined, undefined, undefined, f.crew.prey);
       f.crew.tick = -1;
       f.crew.step(1 / 60, { hour: 14, jobs: () => [], defense: f.h });
       if (player) struggle.step(1 / 60, f.h.voices, true, at, f.pack.doors);

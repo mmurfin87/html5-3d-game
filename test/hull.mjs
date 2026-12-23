@@ -7,6 +7,7 @@ import {CabDoors} from "../src/doors.ts";
 import {definitions} from "../src/definitions.ts";
 import {elevation} from "../src/model.ts";
 import {Structure, homeship, camperVan, semiLayout, bareChassis, tile} from "../src/ship.ts";
+import { people } from "./support/people.mjs";
 
 const plan = (layout) => new Structure(layout).plan;
 const home = hullOf(plan(homeship()));
@@ -83,7 +84,7 @@ test("skitters shut out roam every side, turn smoothly, and reach people anywher
       const h = horde(new Scene(), structure, [-4, 0, 4].flatMap(z => [-6, 6].map(x => ({x, z, heading: 0, count: 1, skitter: true}))));
       const all = [...h.voices];
       for (let i = 0; i < seconds * 60; i++) {
-        h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, target, doors);
+        h.step(1 / 60, 0, false, undefined, undefined, undefined, people(undefined, target), 0, doors);
         if (all.map(each).every(Boolean)) return true;
       }
     }

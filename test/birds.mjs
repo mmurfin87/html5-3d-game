@@ -327,3 +327,18 @@ test("an eagle carries its catch clear of the hull while the truck drives on",()
     assert.equal(eagle.phase,"nest");
   }
 });
+
+test("crows mob the nearest player, and say whom they pecked",()=>{
+  const sky=single(new Scene()), {eagle}=sky, other={};
+  until(sky,()=>eagle.phase==="circle",roof);
+  // The eagle circles, so hold it over the second player.
+  const list=[...prey(new V(0,7.13,-6)),...prey(new V(0,7.13,6),"player",other)];
+  const seen=new Set();
+  for(let i=0;i<1800;i++) {
+    eagle.p.set(0,20,12);
+    const event=sky.step(1/60,list);
+    if(event==="peck") for(const p of sky.pecked) seen.add(p);
+    else if(!event) assert.equal(sky.pecked.size,0);
+  }
+  assert.ok(seen.has(other) && !seen.has(player));
+});

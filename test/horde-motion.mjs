@@ -18,8 +18,7 @@ function fixture(j,beatty) {
     j.distance+=amount;
     const travel=driveStep(j,before.distance,beatty);
     // Freeze gait to isolate vehicle motion.
-    group.step(0,travel,false,undefined,undefined,undefined,
-      undefined,0,undefined,undefined,undefined,roadMotion(before,j,beatty));
+    group.step(0, travel, false, undefined, undefined, undefined, undefined, 0, undefined, undefined, roadMotion(before,j,beatty));
     assert.deepEqual([rider.x,rider.z],[1,-3]);
   }
   return {walker,move};

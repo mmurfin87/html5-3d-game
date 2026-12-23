@@ -51,8 +51,7 @@ function fixture({ keep = ["Theo"], pet = "Scout", raiders = 5, skitter = true }
   // Without a horde step the raiders hold their ground.
   function run(seconds, each, live = false) {
     for (let i = 0; i < seconds * 60; i++) {
-      if (live) h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, undefined, doors,
-        undefined, undefined, undefined, [...crew.prey, ...hunt.prey]);
+      if (live) h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, doors, undefined, undefined, undefined, [...crew.prey, ...hunt.prey]);
       hunt.step(1 / 60, doors, h);
       crew.step(1 / 60, { hour: 14, jobs, defense: h });
       stepDoors(doors, away, 0, 0, 1 / 60);

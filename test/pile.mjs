@@ -11,6 +11,7 @@ import { bow, layer, port, span, starboard, stern } from "../src/pile.ts";
 import { Structure, camperVan, homeship } from "../src/ship.ts";
 import { Weapon } from "../src/weapons.ts";
 import { stepDoors } from "./support/walk.mjs";
+import { people } from "./support/people.mjs";
 
 const random = Math.random, dt = 1 / 60;
 test.beforeEach(() => {
@@ -26,7 +27,7 @@ function fixture(count, { x = 0, z = -17, plan = homeship() } = {}) {
   const doors = new CabDoors(structure), crowd = h.voices;
   function run(seconds, { until, scroll = 0, lowered = false, player, prey = { deck: 0, x: 0, z: -5 } } = {}) {
     for (let i = 0; i < seconds / dt; i++) {
-      h.step(dt, scroll, lowered, undefined, undefined, undefined, player, undefined, prey, doors);
+      h.step(dt, scroll, lowered, undefined, undefined, undefined, people(player, prey), undefined, doors);
       stepDoors(doors, { deck: 2, x: 0, z: 0 }, 0, 0, dt);
       for (const a of crowd) assert.ok(Number.isFinite(a.x + a.y + a.z));
       if (until?.()) return true;

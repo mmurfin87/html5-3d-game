@@ -11,6 +11,7 @@ import { horde } from "../src/horde.ts";
 import { Hunt } from "../src/hunt.ts";
 import { Structure, homeship } from "../src/ship.ts";
 import { Struggle, requiredPresses } from "../src/struggle.ts";
+import { people } from "./support/people.mjs";
 
 const structure = new Structure(homeship());
 const dt = 1 / 60, limbless = 4 | 8 | 16 | 32;
@@ -28,7 +29,7 @@ function fixture(...places) {
   const doors = new CabDoors(structure);
   function run(seconds, { each, player, deckPlayer, crew = [] } = {}) {
     for (let i = 0; i < Math.round(seconds / dt); i++) {
-      h.step(dt, 0, true, undefined, undefined, undefined, player, 0, deckPlayer, doors, undefined, undefined, Infinity, crew);
+      h.step(dt, 0, true, undefined, undefined, undefined, people(player, deckPlayer), 0, doors, undefined, undefined, Infinity, crew);
       if (each?.()) return true;
     }
   }

@@ -18,8 +18,7 @@ const structure = new Structure(homeship());
 const samples = [0,.9,0];
 const strike = discharge({x:54,y:180,radius:100,charge:1},1,180,0,()=>samples.shift());
 const at = (x,skitter=false)=>({x,z:0,count:1,heading:0,skitter});
-const tick = group => group.step(1/60,0,true,undefined,undefined,undefined,undefined,0,
-  undefined,undefined,{distance:100,cars:[],impact() {}});
+const tick = group => group.step(1/60, 0, true, undefined, undefined, undefined, undefined, 0, undefined, {distance:100,cars:[],impact() {}});
 
 test("ground blasts scatter a group, with lethal, severing and outer zones",t=>{
   t.mock.method(Math,"random",()=>.5);

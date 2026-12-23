@@ -13,7 +13,7 @@ const structure = new Structure(homeship());
 const storm = { distance: 160, cars: [], impact() {},
   funnel: { x: 54, y: 288, depth: 1, power: 1 } };
 function tick(group, weather, dt=1/60) {
-  group.step(dt,0,true,undefined,undefined,undefined,undefined,0,undefined,undefined,weather);
+  group.step(dt, 0, true, undefined, undefined, undefined, undefined, 0, undefined, weather);
 }
 
 test("only touchdown captures, with inward and rotating winds outside the core", () => {

@@ -8,6 +8,14 @@ import { stepDoors } from "./support/walk.mjs";
 
 const structure = new Structure(homeship());
 
+// Wandering has some chance in it. Give each test the same luck every time.
+const random = Math.random;
+test.beforeEach(() => {
+  let seed = 7;
+  Math.random = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
+});
+test.after(() => { Math.random = random; });
+
 test("flocking separates close pairs, attracts distant neighbors and follows headings", () => {
   const nav = navigation(structure);
   function steer(dx, yaw) {

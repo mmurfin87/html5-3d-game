@@ -11,6 +11,7 @@ import {roadHeight} from "../src/exterior.ts";
 import {elevation} from "../src/model.ts";
 import {Structure, homeship} from "../src/ship.ts";
 import { stepDoors } from "./support/walk.mjs";
+import { people } from "./support/people.mjs";
 
 const structure = new Structure(homeship());
 
@@ -31,7 +32,7 @@ function fixture(pose, player, road = false) {
   function run(seconds, each) {
     for (let i = 0; i < seconds * 60; i++) {
       stepDoors(doors, {deck: -2, x: 0, z: -13}, 0, 0, 1 / 60);
-      h.step(1 / 60, 0, false, undefined, undefined, undefined, road ? player : undefined, 0, road ? undefined : player, doors);
+      h.step(1 / 60, 0, false, undefined, undefined, undefined, people(road ? player : undefined, road ? undefined : player), 0, doors);
       grip.step(1 / 60, h.voices, !player.guarded);
       if (each?.(i) || grip.active) return true;
     }
@@ -183,7 +184,7 @@ test("it goes out through a door after someone on the gangway", () => {
   f.grip.cooldown = 0;
   let clung = false;
   for (let i = 0; i < 400 && !clung; i++) {
-    f.h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, {deck: 0, x: 0, z: 0, guarded: true}, f.doors);
+    f.h.step(1 / 60, 0, false, undefined, undefined, undefined, people(undefined, {deck: 0, x: 0, z: 0, guarded: true}), 0, f.doors);
     f.grip.step(1 / 60, f.h.voices, true);
     clung = f.a.climbing && f.a.y > .5;
   }
@@ -205,7 +206,7 @@ test("crew are grabbed from the floor and from the hull", () => {
     const theo = crew.members.find(m => m.name === "Theo");
     let height;
     for (let i = 0; i < 180 && !crew.holds[0]?.latched; i++) {
-      h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, undefined, pack.doors, undefined, undefined, undefined, crew.prey);
+      h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, pack.doors, undefined, undefined, undefined, crew.prey);
       crew.step(1 / 60, {hour: 14, jobs: () => [], defense: h});
       if (crew.holds[0]) height ??= a.y;
       else Object.assign(theo, {x, z, anchor: x + "," + z, transit: ""}); // Rooted to the spot.

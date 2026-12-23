@@ -7,6 +7,7 @@ import { midpoint, roadHeight } from "../src/exterior.ts";
 import { elevation } from "../src/model.ts";
 import { stern } from "../src/pile.ts";
 import { fitsFloor, Structure, homeship } from "../src/ship.ts";
+import { people } from "./support/people.mjs";
 
 const structure = new Structure(homeship());
 // Heights of body parts above the road.
@@ -175,7 +176,7 @@ for (const side of [-1, 1]) test("Skitter climbs side " + side + ", lurks overhe
   const a = targets.voices[0];
   const player = {x:0,z:0,guarded:true};
   const above = () => a.surface===Math.PI && Math.hypot(a.x-player.x,a.z-player.z)<.01;
-  const tick = (scroll=0) => targets.step(1/60,scroll,false,undefined,undefined,undefined,undefined,0,player);
+  const tick = (scroll=0) => targets.step(1/60, scroll, false, undefined, undefined, undefined, people(undefined, player), 0);
   let wall = false;
   for (let i=0; i<900 && !above(); i++) {
     tick();
@@ -275,7 +276,7 @@ test("a blast swats a skitter out of its leap and off the ceiling", () => {
   const cell = { deck: 0, x: 0, z: -5 };
   const player = { ...cell, z: -4 };
   Object.assign(a, { ...cell, y: 1.6, surface: Math.PI, aboard: true, climbing: false, waypoint: { ...cell } });
-  const step = () => targets.step(1 / 60, 0, true, undefined, undefined, undefined, undefined, 0, player);
+  const step = () => targets.step(1 / 60, 0, true, undefined, undefined, undefined, people(undefined, player), 0);
   for (let i = 0; i < 60 && !(a.pounce && a.z !== a.pounce.from.z); i++) step();
   assert.ok(a.pounce, "leaping");
   const from = new Vector3(player.x, .95, player.z);

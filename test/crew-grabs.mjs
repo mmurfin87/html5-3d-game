@@ -10,6 +10,7 @@ import { elevation } from "../src/model.ts";
 import { fitsFloor, Structure, homeship } from "../src/ship.ts";
 import { CabDoors } from "../src/doors.ts";
 import { stepDoors } from "./support/walk.mjs";
+import { people } from "./support/people.mjs";
 
 const structure = new Structure(homeship());
 
@@ -39,8 +40,7 @@ function fixture({ keep = ["Theo"], player, freeze = true } = {}) {
   }
   function run(seconds, each) {
     for (let i = 0; i < seconds * 60; i++) {
-      h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, player, pack.doors,
-        undefined, undefined, undefined, crew.prey);
+      h.step(1 / 60, 0, false, undefined, undefined, undefined, people(undefined, player), 0, pack.doors, undefined, undefined, undefined, crew.prey);
       for (const [i, at] of frozen) {
         if (crew.held(i) || crew.members[i].down) frozen.delete(i);
         else Object.assign(crew.members[i], at);
@@ -58,12 +58,11 @@ test("Boarders go for whoever is nearest, player or crew", () => {
   const f = fixture({ player });
   const theo = f.put("Theo", 0, 0);
   const zombie = f.boarder(false, 0, -4), skitter = f.boarder(true, 3, 3);
-  f.h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, player, f.pack.doors,
-    undefined, undefined, undefined, f.crew.prey);
+  f.h.step(1 / 60, 0, false, undefined, undefined, undefined, people(undefined, player), 0, f.pack.doors, undefined, undefined, undefined, f.crew.prey);
   assert.equal(zombie.prey, theo);
   assert.equal(skitter.prey, undefined);
   // With nobody else about, everything is after the player.
-  f.h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, player, f.pack.doors);
+  f.h.step(1 / 60, 0, false, undefined, undefined, undefined, people(undefined, player), 0, f.pack.doors);
   assert.equal(zombie.prey, undefined);
 });
 

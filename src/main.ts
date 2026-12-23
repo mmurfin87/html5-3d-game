@@ -915,7 +915,6 @@ function step(dt: number) {
   stats.snowPhysicsMs+=trackMs;
   const {surface,gust} = weather.local;
   const wind = {east:surface.east*gust,forward:surface.forward*gust};
-  const aboard = player.deck>=-1 && Number.isInteger(player.deck);
   const motion = roadMotion(previousRoad,journey,beatty);
   if(motion){
     motion.elements[12]*=travelScale;
@@ -935,7 +934,7 @@ function step(dt: number) {
   if (strike==="call") {
     mixer?.hit(1380,.085,.7,false,0,0,.07);
     mixer?.hit(2150,.21,.65,true,.045);
-  } else if (strike==="peck") {
+  } else if (strike==="peck" && skyBirds.pecked.has(player)) {
     scratched=Math.max(scratched,.24);
     mixer?.hit(2600,.18,.13,true);
     mixer?.hit(490,.14,.09,false,.04);
@@ -949,7 +948,7 @@ function step(dt: number) {
   // In the driver's seat, on stairs or in a menu, there is nobody to pounce on. A gun is no shelter.
   const catchable = Number.isInteger(player.deck) && !walker.route &&
     !cabUI.seated && !document.querySelector("dialog[open]");
-  const quarry = {...player,guarded:!catchable || struggle.active || struggle.cooldown>0};
+  const quarry = {...player,id:me.id,guarded:!catchable || struggle.active || struggle.cooldown>0};
   // Zombies move in truck coordinates and the scenery is registered on the map.
   toRoad.copy(roadFrame(journey,beatty).view).invert();
   const pavement = beatty ? pavementLift(alignedRoad(journey),journey.distance-journey.spurOrigin) : 0;
@@ -958,7 +957,7 @@ function step(dt: number) {
     return obstacles.stops(roadPoint.x,roadPoint.z-(beatty ? 0 : journey.distance),.25/travelScale,pavement);
   };
   zombies.setFigureScale(walkingLook() ? eyeScale : 1);
-  zombies.step(dt, cabTravel, journey.stairLift === 0 && journey.speed === 0,tracks,craft.snow.deposits,stats, player.deck === -2 ? quarry : undefined, journey.speed, aboard ? quarry : undefined, craft.doors, {
+  zombies.step(dt, cabTravel, journey.stairLift === 0 && journey.speed === 0,tracks,craft.snow.deposits,stats, Number.isInteger(player.deck) ? [quarry] : [], journey.speed, craft.doors, {
     ...vortex, cars, gust: wind,
     impact(x) {
       const pan = T.MathUtils.clamp(x/6,-1,1);
@@ -979,7 +978,7 @@ function step(dt: number) {
       mixer?.hit(74,loud,.3);
       mixer?.hit(victim ? 520 : 1100,.6*loud,.16,true,.01);
     }
-    if (victim!=="player" || !catchable || struggle.active) continue;
+    if (victim!==me.id || !catchable || struggle.active) continue;
     pummelled = 1;
     // Knocked back a step by the blow, unless there is a gun to hold on to.
     if (guns.active) continue;

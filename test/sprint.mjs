@@ -8,6 +8,7 @@ import { horde, zombieScale } from "../src/horde.ts";
 import { Obstacles } from "../src/obstacles.ts";
 import { Structure, homeship } from "../src/ship.ts";
 import { rallyRange, sprintSpeed } from "../src/sprint.ts";
+import { people } from "./support/people.mjs";
 
 const structure = new Structure(homeship());
 const dt = 1 / 60;
@@ -22,8 +23,7 @@ function fixture(...places) {
   const crowd = h.voices;
   const run = (seconds, each, options = {}) => {
     for (let i = 0; i < Math.round(seconds / dt); i++) {
-      h.step(dt, 0, true, undefined, undefined, undefined, options.player, 0, options.deckPlayer, undefined,
-        undefined, undefined, Infinity, [], options.obstructed);
+      h.step(dt, 0, true, undefined, undefined, undefined, people(options.player, options.deckPlayer), 0, undefined, undefined, undefined, Infinity, [], options.obstructed);
       each?.();
     }
   };

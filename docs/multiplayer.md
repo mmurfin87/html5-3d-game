@@ -35,9 +35,9 @@ This page maps where the code assumes one player or one vehicle, then lists the 
 |---|---|---|
 | `main.ts` · `player`, `walker` | One of each, referenced throughout input, simulation and drawing. | Replace with a player list plus the ID of the local player. |
 | `Walker.step` | **Done.** Takes directions in the vehicle's frame. Camera handling is in `walkControls.ts`. | Send the direction in a command (item 11). |
-| `horde.ts` · `prey`, `player`, `deckPlayer` | No `prey` means "the player". Accepts one on the road and one aboard. | Needs a target ID and a list of people. |
-| `struggle.ts` | One struggle, claimed by the first skitter to land a leap. | One per player, started by the skitter that caught them. |
-| `birds.ts` · `step(prey)` | Takes a list of everyone in the open, but only one entry is the player. | Add one entry per player, and match each eagle's catch to its player. Each player has their own `Struggle`. |
+| `horde.ts` | **Done.** Takes a list of players. Each enemy keeps the ID of the one it is after as `mark`. An attacker holding any player is still hidden and cannot be shot, because the one being held sees it close up. | Hide it only from the player it holds, and let others shoot or pull it off. |
+| `struggle.ts` | **Done.** One struggle per player. | |
+| `birds.ts` · `step(prey)` | **Done.** Takes a list of everyone in the open, and says whom it pecked. `main.ts` still adds only the local player. | Add one entry per player (item 12). |
 | `dogs.ts`, `crew.ts`, `conversation.ts`, `chickens.ts`, `voices.ts`, `companions.ts`, `shipmates.ts` | **Done.** Bonds, memories, rescues and speech name each player by ID. The pack still follows and answers only one player. | Take a list of players (item 10). |
 | `dogs.ts` · `step(player)`, `crew.ts` · `World.player` | Following, visiting, blocking and hearing consider one person. | Needs a list and a nearest-person rule. |
 | `mounts.ts`, `combat.ts` · `kit`, `armed` | Guns know who is using them, but only the local player can aim or fire one by hand. Each player has their own `Loadout`. Projectiles live in meshes. | Aim and trigger become commands. Shots belong to the world. |
@@ -106,6 +106,8 @@ Each change keeps single-player behavior and passes `npm test` and `npm run buil
    - `Seats` in `seats.ts` records who is in the driver's seat, at each gun and on each sofa, by player ID or crew name. Each vehicle has one. A player relieves crew, but nobody can turn a player out. Crew sitting on sofas do not claim them yet. Gun positions moved into the vehicle definitions as `guns`.
    - Each `Player` has a `loadout` (ammo, reloads and the weapon in hand) and a `struggle`. `stepStruggles` steps everyone's struggles, and a skitter takes whichever player it landed nearest. Turret grenades are still counted in each player's `Loadout`, and the crew only rescue the local player until item 10.
 10. Accept lists of people in dogs, crew, birds and the horde.
+   - **Done** for the horde, eagles and crows. An enemy goes for the closest player it can reach, passing over anyone driving, struggling or in a menu while someone else is available. It changes its mind only for someone clearly closer, and never in mid-leap.
+   - Dogs, cats, chickens and crew still know one player.
 
 ### C. One world step
 

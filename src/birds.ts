@@ -460,6 +460,7 @@ export function birds(scene:T.Scene, setting?:GroupSetting) {
     }
   }
   let peckDelay=0;
+  const pecked=new Set<object>(); // Players struck this tick.
   // Move and draw one group. Only a group with a target attacks.
   function fly(group:Crow[],dt:number,goal:T.Vector3,target?:T.Vector3,cruise=8) {
     let peck=false;
@@ -541,17 +542,23 @@ export function birds(scene:T.Scene, setting?:GroupSetting) {
       scene.add(mesh);
     }
     mesh.count=0;
+    pecked.clear();
     let peck=fly(calm,dt,goal);
     for (const eagle of eagles.members) {
       for (const c of eagle.crows) if (sweep(c,core,dt)==="landed") c.gone=40;
       if (eagle.hp) {
-        // Crows mob the player if they can, or else whoever is nearest.
-        const mobbed=eagle.sent && !eagle.flight && eagle.phase!=="nest" ? prey.find(q=>q.kind==="player") ?? prey.reduce<Quarry|undefined>((a,b)=>
-          a && a.feet.distanceToSquared(eagle.p)<=b.feet.distanceToSquared(eagle.p) ? a : b,undefined) : undefined;
+        // Crows mob the nearest player if they can, or else whoever is nearest.
+        const nearest=(from:readonly Quarry[])=>from.reduce<Quarry|undefined>((a,b)=>
+          a && a.feet.distanceToSquared(eagle.p)<=b.feet.distanceToSquared(eagle.p) ? a : b,undefined);
+        const mobbed=eagle.sent && !eagle.flight && eagle.phase!=="nest" ?
+          nearest(prey.filter(q=>q.kind==="player")) ?? nearest(prey) : undefined;
         const target=mobbed?.feet.clone().add(new V(0,mobbed.kind==="animal" ? .5 : 1.42,0));
         for (const c of eagle.crows) c.phase=target ? "attack" : "escort";
         const struck=fly(eagle.crows.filter(c=>!c.gone),dt,target ?? eagle.p,target,15);
-        peck||=struck && mobbed?.kind==="player";
+        if (struck && mobbed?.kind==="player") {
+          peck=true;
+          pecked.add(mobbed.victim);
+        }
       } else {
         // Without their eagle the Crows scatter and are gone.
         for (const c of eagle.crows) {
@@ -572,5 +579,5 @@ export function birds(scene:T.Scene, setting?:GroupSetting) {
     return event ?? (peck ? "peck" : undefined);
   }
   mesh.count=0;
-  return {step,eagles};
+  return {step,eagles,pecked:pecked as ReadonlySet<object>};
 }
