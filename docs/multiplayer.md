@@ -34,7 +34,7 @@ This page maps where the code assumes one player or one vehicle, then lists the 
 | Where | Assumption | Consequence |
 |---|---|---|
 | `main.ts` · `player`, `walker` | One of each, referenced throughout input, simulation and drawing. | Replace with a player list plus the ID of the local player. |
-| `Walker.step` | Input is relative to a camera that turns on the side walkways. | The server should receive directions in the vehicle's frame. |
+| `Walker.step` | **Done.** Takes directions in the vehicle's frame. Camera handling is in `walkControls.ts`. | Send the direction in a command (item 11). |
 | `horde.ts` · `prey`, `player`, `deckPlayer` | No `prey` means "the player". Accepts one on the road and one aboard. | Needs a target ID and a list of people. |
 | `struggle.ts` | One struggle, claimed by the first skitter to land a leap. | One per player, started by the skitter that caught them. |
 | `birds.ts` · `step(prey)` | Takes a list of everyone in the open, but only one entry is the player. | Add one entry per player, and give each their own `Struggle`. |
@@ -101,7 +101,7 @@ Each change keeps single-player behavior and passes `npm test` and `npm run buil
 ### B. Players become a list
 
 7. **Done.** `World.join` gives each player a stable ID (`p1`, `p2`, …), and crew, pets and birds use it wherever they remember a player. `World.describe` turns IDs in stored or displayed text into "you" or a name, for whoever is reading. `namePlayer` in `player.ts` converts version 1 saves, whose only player is always `p1`. Version 1 saves do not store the player list.
-8. Send `Walker` directions in the vehicle's frame and leave camera handling in the browser.
+8. **Done.** `Walker` takes directions in its vehicle's frame: +x is starboard and +z is aft. `WalkControls` in `walkControls.ts` stays in the browser and turns keys or the thumbstick into them, for the outside camera or first person. It also reports when a key has been held through a camera turn (`Walker.held`), because that must not start a flight of stairs.
 9. Give seats and guns an occupant ID. Give each player their own weapons and struggle.
 10. Accept lists of people in dogs, crew, birds and the horde.
 

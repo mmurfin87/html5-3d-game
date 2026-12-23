@@ -1,5 +1,6 @@
 import { drive, dragFrom, rest, tapSlop, thumbstick, touchLayout, withoutKey } from "./touch.ts";
 import {horizontalScale} from "./worldScale.ts";
+import {WalkControls} from "./walkControls.ts";
 import {driveUrl} from "./driveUrl.ts";
 import {region,atlas} from "./region.ts";
 import {roofCamera,tornadoTarget} from "./roofCamera.ts";
@@ -373,6 +374,7 @@ el("time").onclick = () => (fast = !fast);
 const player = { x: -5, z: -8, deck: 0 };
 const walker = new Walker(player, craft);
 const me = world.join("Driver");
+const walkControls = new WalkControls();
 const keys = new Set<string>();
 const chickens=coop(vehicle,structure,me,title=>cctv.activity(title));
 const dogs = companions(vehicle, walker, world, me, chickens.save, (title,i,j)=>cctv.activity(title,i,j));
@@ -897,8 +899,8 @@ function step(dt: number) {
     introSeconds = null;
     overview = false;
   }
-  let horizontal = cabUI.seated ? 0 : thumb.x || held("d", "right") - held("a", "left");
-  let vertical = cabUI.seated ? 0 : thumb.y || held("s", "down") - held("w", "up");
+  const horizontal = cabUI.seated ? 0 : thumb.x || held("d", "right") - held("a", "left");
+  const vertical = cabUI.seated ? 0 : thumb.y || held("s", "down") - held("w", "up");
   walker.effort = thumb.effort;
   if(horizontal||vertical)standUp();
   const trackStart=performance.now();
@@ -999,26 +1001,23 @@ function step(dt: number) {
     craft.doors.advance(dt);
     return;
   }
-  if (walkingLook() && !cabUI.seated) {
-    const sin = Math.sin(cabUI.walk.yaw), cos = Math.cos(cabUI.walk.yaw);
-    cabUI.facing.x = -sin;
-    cabUI.facing.z = -cos;
-    const dx = horizontal * cos + vertical * sin;
-    const dz = vertical * cos - horizontal * sin;
-    // The walker expects camera-relative inputs on the side catwalks.
-    const sideFrame = walker.side;
-    horizontal = sideFrame ? -dz * sideFrame : dx;
-    vertical = sideFrame ? dx * sideFrame : dz;
-  } else if (horizontal || vertical) {
-    cabUI.facing.x = horizontal;
-    cabUI.facing.z = vertical;
+  const eyes = walkingLook() && !cabUI.seated;
+  if (eyes) {
+    cabUI.facing.x = -Math.sin(cabUI.walk.yaw);
+    cabUI.facing.z = -Math.cos(cabUI.walk.yaw);
+  }
+  // From here on, directions are in the vehicle's frame.
+  let heading = eyes ? walkControls.look(horizontal, vertical, cabUI.walk.yaw) : walkControls.follow(horizontal, vertical, walker.side);
+  if (!eyes && (heading.x || heading.z)) {
+    cabUI.facing.x = heading.x;
+    cabUI.facing.z = heading.z;
   }
   walker.trailerAngle=journey.trailerAngle;
   // Digging takes both hands. Brace in place until the cell is clear or E is
   // released, then any held direction carries on into the opening.
   const digging = shovelHeld ? buriedCell() : undefined;
   if (digging) {
-    horizontal = vertical = 0;
+    heading = walkControls.follow(0, 0, walker.side);
     const start = performance.now();
     if (!shovel(craft.snow.deposits, digging, dt*.6)) walker.snowTarget = undefined;
     stats.snowPhysicsMs += performance.now()-start;
@@ -1033,10 +1032,11 @@ function step(dt: number) {
       mixer?.hit(620,.09,.12,true,.38);
     }
   } else scrape = 0;
-  walker.approach(horizontal, vertical);
+  walker.held = heading.held;
+  walker.approach(heading.x, heading.z);
   craft.doors.advance(dt);
   const { x, z, climbing } = walker.step(
-    horizontal, vertical,
+    heading.x, heading.z,
     dt,
     isVan(structure.plan) ? journey.canToggleSteps : journey.stairLift === 0 && journey.speed === 0,
     thumb.amount ? thumb.run : runEnabled || keys.has("shift"),
@@ -1058,7 +1058,7 @@ function step(dt: number) {
   }
   if (walking || climbing) {
     if (walking) actor.rotation.y = Math.atan2(-x, -z);
-    if (horizontal || vertical) mixer?.step(walker, footing(craft.snow.deposits, walker.snowPosition));
+    if (heading.x || heading.z) mixer?.step(walker, footing(craft.snow.deposits, walker.snowPosition));
     phase += dt * (walker.running ? 20 : 13);
   }
   for (const { leg, arm, s } of limbs) {
@@ -1082,8 +1082,8 @@ function step(dt: number) {
       leg.position.setZ(-0.22);
       leg.position.y = 0.41;
     }
-  } else if (player.deck === 0 && player.z < -7.5 && !walker.side && (horizontal || vertical))
-    actor.rotation.y = Math.atan2(-horizontal, -vertical);
+  } else if (player.deck === 0 && player.z < -7.5 && !walker.side && (heading.x || heading.z))
+    actor.rotation.y = Math.atan2(-heading.x, -heading.z);
   // Ease into the catwalk orbit as well as out of it, including reversals.
   const follow=1-Math.exp(-dt*8);
   sideTarget+=(walker.side-sideTarget)*follow;
@@ -1615,6 +1615,7 @@ const management=menu(new LocalStore(),walker,
     craft.doors.setAuto(save.autoDoors);
     for (const door of craft.doors.leaves) door.manualOpen = save.openDoors.includes(door.name);
     walker.resetInput();
+    walkControls.reset();
     craft.doors.settle([walker.doorPosition]);
     side=sideTarget=walker.side;
     firstPerson = false;

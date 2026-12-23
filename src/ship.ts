@@ -330,12 +330,11 @@ export class Walker {
   readonly vehicle: Vehicle;
   p: Position;
   route?: Passage;
-  // Keep the direction of a held key through a camera cut until the next input.
-  // A thumbstick never holds perfectly still, so only a real turn counts as new.
-  private previous?: { horizontal: number; vertical: number };
   // Fraction of full walking speed, from how far a thumbstick is pushed.
   effort = 1;
-  private frame = 0;
+  // The player's view has turned since they chose this direction. They keep
+  // going the same way, but must choose again before starting down a flight.
+  held = false;
   constructor(p: Position, vehicle: Vehicle) {
     this.p = p;
     this.vehicle = vehicle;
@@ -386,38 +385,23 @@ export class Walker {
   resetInput(){
     this.snowBlocked=false;
     this.snowTarget=undefined;
-    this.previous=undefined;
-    this.frame=this.side;
+    this.held=false;
     this.running=false;
   }
 
-  // Input in the vehicle's frame. The camera keeps its turn for a held key.
-  private heading(horizontal: number, vertical: number) {
-    const last = this.previous;
-    if (!horizontal && !vertical) {
-      this.previous = undefined;
-      this.frame = this.side;
-    } else if (!last || horizontal*last.horizontal + vertical*last.vertical <
-        .76 * Math.hypot(horizontal,vertical) * Math.hypot(last.horizontal,last.vertical)) {
-      this.previous = { horizontal, vertical };
-      this.frame = this.side;
-    }
-    return { x: this.frame ? vertical * this.frame : horizontal,
-      z: this.frame ? -horizontal * this.frame : vertical };
-  }
   // Let the doors know where this player is headed. Each tick, everyone aboard
-  // approaches, then the doors advance once, then everyone steps.
-  approach(horizontal: number, vertical: number) {
-    const { x, z } = this.heading(horizontal, vertical);
+  // approaches, then the doors advance once, then everyone steps. Directions are
+  // in the vehicle's frame: +x is starboard and +z is aft.
+  approach(x: number, z: number) {
     this.doors.approach(this.doorPosition, x, z);
   }
 
-  step(horizontal: number, vertical: number, dt: number, parked = true, run = false, wind?: Wind, snow?: Deposit[]) {
+  step(x: number, z: number, dt: number, parked = true, run = false, wind?: Wind, snow?: Deposit[]) {
     this.snowBlocked = false;
-    const canRun = run && !this.exhausted && !!(horizontal || vertical);
-    const result = this.travel(horizontal, vertical, dt, parked, canRun, this.exposed ? wind : undefined, snow);
+    const canRun = run && !this.exhausted && !!(x || z);
+    const result = this.travel(x, z, dt, parked, canRun, this.exposed ? wind : undefined, snow);
     const from = this.snowFrom;
-    if (!this.snowBlocked && (horizontal || vertical) && (result.x || result.z || result.climbing) ||
+    if (!this.snowBlocked && (x || z) && (result.x || result.z || result.climbing) ||
         from && (from.deck !== this.p.deck || Math.hypot(this.p.x-from.x,this.p.z-from.z) > .6))
       this.snowTarget = this.snowFrom = undefined;
     // Only actual strides on flat ground cost stamina.
@@ -438,19 +422,20 @@ export class Walker {
     return result;
   }
 
-  private travel(horizontal: number, vertical: number, dt: number, parked: boolean, run: boolean, wind?: Wind, snow?: Deposit[]) {
+  private travel(x: number, z: number, dt: number, parked: boolean, run: boolean, wind?: Wind, snow?: Deposit[]) {
     const { plan } = this.structure;
     const stop = (at: Position) => {
       this.snowBlocked = true;
       // Wind alone can press the player against a bank without them asking.
-      if (horizontal || vertical) {
+      if (x || z) {
         this.snowTarget = {deck:at.deck,x:at.x,z:at.z};
         this.snowFrom = {...this.p};
       }
       return {x:0,z:0,climbing:false,stride:false};
     };
     const p = this.p;
-    const { x, z } = this.heading(horizontal, vertical);
+    // Straight flights run fore and aft inside, and outboard from the walkways.
+    const { side } = this, onward = side ? x * side : z;
     const pace = snowPace(footing(snow,p));
     if (!this.route && !pace) return stop(p);
     // On flights, apply the destination pace after resolving wind so
@@ -458,14 +443,14 @@ export class Walker {
     const elapsed = this.route ? dt : dt*pace;
     const scale = (elapsed * 2.9 * this.effort) / Math.max(1, Math.hypot(x, z));
     const distance = run ? scale * 1.7 : scale;
-    if (!isVan(plan) && !this.route && this.frame === this.side) {
+    if (!isVan(plan) && !this.route && !this.held) {
       const options = Math.round(p.z) === ladderTop.z ? frontPassages(p)
         : p.deck >= 2 && p.z >= 7.5 ? rearPassages(p) : customPassages(p, plan);
       const candidate = options.length
         ? options.find(({ direction: dir }) =>
-            dir.x * horizontal + dir.z * vertical > 0.5)
-        : passage(p, plan, Math.sign(vertical));
-      if (candidate && (candidate.direction || vertical * candidate.sign > 0.5)) {
+            dir.x * x + dir.z * z > 0.5)
+        : passage(p, plan, Math.sign(onward));
+      if (candidate && (candidate.direction || onward * candidate.sign > 0.5)) {
         const { start, end } = candidate;
         const road = start.deck === roadDeck || end.deck === roadDeck;
         if (!parked && road) return { x: 0, z: 0, climbing: false, stride: false };
@@ -499,12 +484,9 @@ export class Walker {
       const length = Math.abs(span);
       const before = { ...p };
       const inputAlong = direction
-        ? horizontal * direction.x + vertical * direction.z
-        : vertical * r.sign;
-      // The cab and wheel cameras map Left/Right to the width of the flight.
-      let inputAcross = horizontal;
-      if (direction && alongX) inputAcross = vertical;
-      else if (alongX) inputAcross = -horizontal * this.side;
+        ? x * direction.x + z * direction.z
+        : onward * r.sign;
+      const inputAcross = alongX ? z : x;
       const run = length - 1;
       // Keep a firm grip on stair rails. Wind changes the climb speed
       // along the flight, but cannot initiate a climb or knock us sideways.
@@ -596,7 +578,7 @@ export class Walker {
     // Center a doorway crossing on the narrow gangway.
     if (p.deck === -1 && this.side) p.x = Math.sign(p.x) * 7;
     if (p.deck >= 0) {
-      if (!this.frame && this.side && Math.abs(p.x) > 5) p.x = 5 * this.side;
+      if (this.held && this.side && Math.abs(p.x) > 5) p.x = 5 * this.side;
     }
     if (footing(snow,p)>=snowLimit) {
       const buried = {...p};
