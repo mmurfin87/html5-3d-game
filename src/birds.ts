@@ -459,6 +459,7 @@ export function birds(scene:T.Scene, setting?:GroupSetting) {
       for (let j=0;j<4;j++) part(rust,0,.18-j*.022,.23-j*.087,.05,.155,.066,0,-.6);
     }
   }
+  let viewer:object|undefined;
   let peckDelay=0;
   const pecked=new Set<object>(); // Players struck this tick.
   // Move and draw one group. Only a group with a target attacks.
@@ -571,13 +572,14 @@ export function birds(scene:T.Scene, setting?:GroupSetting) {
     for (const body of visible) draw(body.p,body.heading,0,fallen,true);
     for (const eagle of eagles.members) {
       eagle.wings+=dt*(["climb","carry"].includes(eagle.phase) ? 9 : eagle.phase==="grip" ? 13 : eagle.phase==="dive" ? 1.6 : 5);
-      // The one on the player's own head has a close-up of its own.
-      if (eagle.p.y>-5 && !(eagle.clutching && eagle.catch?.kind==="player")) draw(eagle.p,eagle.v,eagle.wings,eagle,!eagle.hp,!eagle.hp && !eagle.grounded);
+      // The one on this player's own head has a close-up of its own.
+      if (eagle.p.y>-5 && !(viewer && eagle.clutching && eagle.catch?.victim===viewer)) draw(eagle.p,eagle.v,eagle.wings,eagle,!eagle.hp,!eagle.hp && !eagle.grounded);
     }
     mesh.instanceMatrix.needsUpdate=true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate=true;
     return event ?? (peck ? "peck" : undefined);
   }
   mesh.count=0;
-  return {step,eagles,pecked:pecked as ReadonlySet<object>};
+  return {step,eagles,pecked:pecked as ReadonlySet<object>,
+    set viewer(player:object) { viewer=player; }}; // Whoever is at this screen.
 }

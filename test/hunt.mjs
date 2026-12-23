@@ -47,7 +47,7 @@ function fixture({ birds = false } = {}) {
       h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, pack.doors, undefined, undefined, undefined, hunt.prey);
       hunt.step(1 / 60, pack.doors, h);
       flock.step(1 / 60, false);
-      if (animals) pack.step(1 / 60, away, 1, h);
+      if (animals) pack.step(1 / 60, [away], 1, h);
       if (each?.()) return true;
     }
   }

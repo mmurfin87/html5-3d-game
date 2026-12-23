@@ -16,7 +16,7 @@ import { adjust, journal, record, validJournal } from "./experiences.ts";
 import { footing, type Deposit } from "./snow.ts";
 import { beside, flightHeight, settleTraveler, travel as walk } from "./travel.ts";
 import { tile, fitsFloor, type Position } from "./ship.ts";
-import { isPlayer, type Presence } from "./player.ts";
+import { isPlayer, type PlayerId, type Presence } from "./player.ts";
 import { keepSleeping, restScore } from "./rest.ts";
 import { CabDoors } from "./doors.ts";
 import { distance, flat, key, nearest, floor } from "./dogRoutes.ts";
@@ -203,6 +203,7 @@ function task() {
     held: undefined as Hold<Animal> | Snatch<Animal> | undefined,
     shot: null as Position | null,
     signal: "" as Sound | "",
+    caller: undefined as PlayerId | undefined, // Who last called them.
     quiet: { Thunder: 0, Gunfire: 0, Call: 0 },
     contact: {} as Record<string, number>,
     truce: 0,
@@ -258,10 +259,10 @@ export class Pack {
   tick = 0;
   recordingStart = 0;
   stats = traits.map(observations);
-  previous: Position[] = [];
+  previous = new Map<string, Position>(); // Where everyone was, by name.
   doors: CabDoors;
   boarders: Boarder[] = [];
-  // Crew the pets can notice, befriend and follow, like the player.
+  // Crew the pets can notice, befriend and follow, like the players.
   people: (Position & { name: string })[] = [];
   heard?: (s: Sound, intensity: number) => void;
   lastAlert = -Infinity;
@@ -284,7 +285,7 @@ export class Pack {
     this.stats = traits.map(observations);
     this.boarders = [];
     this.lastAlert = -Infinity;
-    this.previous = [];
+    this.previous.clear();
     this.tasks = traits.map(task);
     const { spots, nodes } = this.map;
     this.chase = undefined;
@@ -606,8 +607,8 @@ export class Pack {
     });
   }
   // Evaluate both perspectives before the dogs move. A dispute locks both participants.
-  interactions(player: Presence) {
-    const companions = [...this.dogs, player, ...this.people];
+  interactions(players: readonly Presence[]) {
+    const companions = [...this.dogs, ...players, ...this.people];
     this.dogs.forEach((d, i) => {
       const t = this.tasks[i];
       if (!this.able(i)) return;
@@ -858,12 +859,14 @@ export class Pack {
     s: Sound,
     intensity = 1,
     source?: { x: number; z: number; deck?: number },
+    caller?: PlayerId, // Without one, they come to the nearest player.
   ) {
     this.heard?.(s, intensity);
     this.dogs.forEach((d, i) => {
       if (!this.able(i)) return;
       const t = this.tasks[i],
         p = this.personality(i);
+      if (s === "Call") t.caller = caller;
       if (t.quiet[s] <= 0) {
         if (s !== "Call")
           d.fear = clamp(
@@ -1035,7 +1038,7 @@ export class Pack {
   height(i: number) {
     return flightHeight(this.map, this.dogs[i], this.tasks[i].waypoint);
   }
-  step(dt: number, player: Presence, day: number, defense?: Defense, snow?: Deposit[],sky?:Sky) {
+  step(dt: number, players: readonly Presence[], day: number, defense?: Defense, snow?: Deposit[],sky?:Sky) {
     this.time += dt;
     this.tick += dt;
     const sample = this.tick >= 0.25 - 1e-8;
@@ -1059,9 +1062,9 @@ export class Pack {
     }
     if (sample) {
       this.pursuit();
-      this.interactions(player);
+      this.interactions(players);
     }
-    const actors = [player, ...this.dogs, ...this.people];
+    const actors = [...players, ...this.dogs, ...this.people];
     this.dogs.forEach((d, i) => {
       if (d.dead) return;
       if (day !== this.day) {
@@ -1100,7 +1103,7 @@ export class Pack {
       if (sample) {
         const previous = t.action;
         const entering = soak(d.coat,d,t.moving,.25,snow,sky);
-        this.observe(i, actors, player.deck >= -1, defense,snow,sky);
+        this.observe(i, actors, players, defense,snow,sky);
         if (entering && Number.isInteger(d.deck) && (!t.waypoint || t.waypoint.deck===d.deck)
             && !t.defending && !t.shelter && this.time>=t.displayUntil
             && !["Chase","Escape","Retreat"].includes(t.action)
@@ -1203,8 +1206,7 @@ export class Pack {
         ["Approach", "Wander", "Follow", "Rest", "Watch", "Lookout"].includes(
           t.action,
         ) &&
-        player.deck === d.deck &&
-        distance(d, player) < 1.35
+        players.some((p) => p.deck === d.deck && distance(d, p) < 1.35)
       ) {
         t.moving = false;
         return;
@@ -1234,7 +1236,7 @@ export class Pack {
       }
     });
     if (sample)
-      this.previous = actors.map(({ x, z, deck }) => ({ x, z, deck }));
+      this.previous = new Map(actors.map(({ name, x, z, deck }) => [name, { x, z, deck }]));
     this.day = day;
   }
   defend(i: number, hops: Map<Position, Position>, defense: Defense) {
@@ -1358,7 +1360,7 @@ export class Pack {
   observe(
     i: number,
     actors: (Position & { name: string })[],
-    onDeck: boolean,
+    players: readonly Presence[], // They come first among the actors.
     defense?: Defense,snow?:Deposit[],sky?:Sky,
   ) {
     const d = this.dogs[i],
@@ -1378,8 +1380,13 @@ export class Pack {
       t.target === "Call" ||
       (isPlayer(t.target) &&
         (t.action === "Follow" || t.action === "Approach"));
-    const playerMoved =
-      this.previous[0] && distance(actors[0], this.previous[0]) > 0.05;
+    const aboard = players.filter((a) => a.deck >= -1);
+    const caller = players.find((a) => a.name === t.caller) ?? (aboard.length ? nearest(aboard, d) as Presence : undefined);
+    // Whoever they are following, or coming to.
+    const leader = isPlayer(t.target) ? players.find((a) => a.name === t.target) : caller;
+    const onDeck = !!leader && leader.deck >= -1;
+    const last = leader && this.previous.get(leader.name);
+    const playerMoved = last && distance(leader, last) > 0.05;
     if (tracking && onDeck && playerMoved) {
       if (isPlayer(t.target)) t.action = "Follow";
       if (t.target !== "Call") t.arrived = 0;
@@ -1389,10 +1396,9 @@ export class Pack {
     const near = actors.filter(
       (a, j) =>
         a !== d &&
-        !this.tasks[j - 1]?.shelter &&
-        !(j > 0 && j <= this.dogs.length && !this.able(j - 1)) &&
+        !this.tasks[j - players.length]?.shelter &&
+        !(j >= players.length && j < players.length + this.dogs.length && !this.able(j - players.length)) &&
         a.deck === d.deck &&
-        (j !== 0 || onDeck) &&
         distance(a, d) < 7,
     );
     t.noticed = near.map((a) => a.name);
@@ -1495,20 +1501,18 @@ export class Pack {
       t.avoidUntil > this.time && t.signal !== "Call" && t.target !== "Call";
     const targets = new Map<string, Position>(spots.map((n) => [key(n), n]));
     for (const a of near) targets.set(a.name, a);
-    if (onDeck) {
-      targets.set("Call", actors[0]);
-      if (tracking) targets.set(actors[0].name, actors[0]);
-    }
+    if (caller && caller.deck >= -1) targets.set("Call", caller);
+    if (onDeck && tracking) targets.set(leader.name, leader);
     if (t.shot) targets.set("Gunfire", t.shot);
     let old = targets.get(t.target);
     const responding = t.target === "Call" && t.arrived > 0 && playerMoved;
     if (responding && onDeck) {
       if (!t.pet) reinforce(d, "Investigate", "Call", 0.65);
       t.action = "Follow";
-      t.target = actors[0].name;
+      t.target = leader.name;
       t.pet = false;
       t.arrived = 0;
-      old = actors[0];
+      old = leader;
     }
     if (
       old &&
@@ -1738,14 +1742,14 @@ export class Pack {
       }
       for (const a of near) {
         const b = bond(d, a.name),
-          prev = this.previous[actors.indexOf(a)];
+          prev = this.previous.get(a.name);
         if (
           (yielding && a.name === t.avoid) ||
           wary.includes(a) ||
           !hops.has(nearest(nodes, a))
         )
           continue;
-        const other = this.tasks[actors.indexOf(a) - 1];
+        const other = this.tasks[actors.indexOf(a) - players.length];
         const asleep = other?.action === "Rest" && other.arrived > 0;
         const appeal =
           d.social * 0.65 +
@@ -1768,7 +1772,7 @@ export class Pack {
         if (b.trust > 0.55)
           offer("Retreat", a.name, 2 * d.fear + 0.4 * b.trust - 0.22);
       }
-      if (t.signal === "Call" && onDeck)
+      if (t.signal === "Call" && targets.has("Call"))
         offer("Investigate", "Call", 3 + p.sociability * 0.6);
       if (!isCat(i) && t.signal === "Gunfire" && t.shot) {
         offer(

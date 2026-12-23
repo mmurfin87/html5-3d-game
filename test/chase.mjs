@@ -7,7 +7,7 @@ import { CabDoors } from "../src/doors.ts";
 const structure = new Structure(homeship());
 const player = { deck: 1, x: 0, z: 3, name: "p1" };
 function run(p, seconds) {
-  for (let i = 0; i < seconds * 30; i++) p.step(1 / 30, player, 1);
+  for (let i = 0; i < seconds * 30; i++) p.step(1 / 30, [player], 1);
 }
 function nearby(z) {
   const p = new Pack(new CabDoors(structure));

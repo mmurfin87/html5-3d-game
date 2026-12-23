@@ -254,7 +254,7 @@ export function companions(
       let message = "Return aboard to interact with your pets";
       if (player.deck >= -1) {
         if (code === "KeyJ") {
-          pack.sound("Call");
+          pack.sound("Call", 1, undefined, me.id);
           message = "Called the dogs and cats";
         } else {
           const name = pack.pet({ ...player, name: me.id }, index);
@@ -433,7 +433,7 @@ export function companions(
     }
     last = strike;
     if(generation!==pack.tasks){trail.clear();generation=pack.tasks;}
-    pack.step(dt, { ...walker.snowPosition, name: me.id }, day, defense, snow,sky);
+    pack.step(dt, [{ ...walker.snowPosition, name: me.id }], day, defense, snow,sky);
     models.forEach(({ body, legs, tail }, i) => {
       const d = pack.dogs[i],
         t = pack.tasks[i];

@@ -4,7 +4,7 @@ import { Pack } from "../src/dogs.ts";
 const away = { deck: -2, x: 0, z: 0, name: "p1" };
 function run(p, seconds) {
   for (let i = 0; i < seconds * 30; i++) {
-    p.step(1 / 30, away, 1);
+    p.step(1 / 30, [away], 1);
     stepDoors(p.doors, away, 0, 0, 1 / 30);
   }
 }
@@ -41,7 +41,7 @@ test("Cats climb voluntarily and respond to calls while perched", () => {
   assert.equal(p.tasks[3].action, "Lookout");
   assert.equal(p.tasks[3].shelter.kind, "tree");
   p.sound("Call");
-  for (let i = 0; i < 10; i++) p.step(1 / 30, { deck: 2, x: 0, z: 0, name: "p1" }, 1);
+  for (let i = 0; i < 10; i++) p.step(1 / 30, [{ deck: 2, x: 0, z: 0, name: "p1" }], 1);
   assert.equal(p.tasks[3].shelter, null);
   assert.equal(p.tasks[3].target, "Call");
 });

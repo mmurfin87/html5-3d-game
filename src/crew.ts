@@ -142,10 +142,11 @@ export function onShift(i: number, hour: number) {
   return bed < wake ? hour < bed || hour >= wake : hour < bed && hour >= wake;
 }
 
+export type Passenger = { readonly id: PlayerId; readonly at: Position; readonly struggle: Struggle };
 export type World = {
-  // Omitted while the player is off the ship. Pass the position they move, not a
-  // copy, because someone walking over to them keeps following it.
-  player?: { readonly id: PlayerId; readonly at: Position; readonly struggle: Struggle };
+  // Players aboard the ship. Pass the position they move, not a copy, because
+  // someone walking over to them keeps following it.
+  players?: readonly Passenger[];
   hour: number;
   jobs: () => Job[];
   defense?: Defense;
@@ -185,12 +186,11 @@ export class Crew {
   snatches: Snatch<Member>[] = [];
   // Animals in trouble are worth helping too.
   hunt?: Hunt;
-  // And so is a player, when something has them by the face.
-  private player?: World["player"];
+  // And so are players, when something has them by the face.
+  players: readonly Passenger[] = [];
   private get grips(): Grip[] {
-    const { player } = this, s = player?.struggle, attacker = s?.attacker as Captor | undefined;
-    return [...this.holds, ...(this.hunt?.holds ?? []), ...[...this.snatches, ...(this.hunt?.snatches ?? [])].filter((h) => h.latched), ...(s && attacker && player ? [{
-      attacker, victim: { x: player.at.x, z: player.at.z, deck: player.at.deck, name: player.id },
+    return [...this.holds, ...(this.hunt?.holds ?? []), ...[...this.snatches, ...(this.hunt?.snatches ?? [])].filter((h) => h.latched), ...this.players.flatMap(({ id, at, struggle: s }) => s.attacker ? [{
+      attacker: s.attacker as Captor, victim: { x: at.x, z: at.z, deck: at.deck, name: id },
       latched: s.drop === 1, loosen: (_: number, helper: string) => s.pry(helper),
     }] : [])];
   }
@@ -423,7 +423,7 @@ export class Crew {
     for (const node of this.map.nodes) {
       const seat = nearbySofa(node, this.map.plan);
       if (!seat || busy("sofa:" + key(node)) ||
-        (w.player && w.player.at.deck === node.deck && flat(w.player.at, node) < 0.7)) continue;
+        w.players?.some(({ at }) => at.deck === node.deck && flat(at, node) < 0.7)) continue;
       jobs.push({
         id: "sofa:" + key(node), kind: "Relax", label: "Relaxing on a sofa", cue: "relax",
         at: node, face: { x: node.x, z: node.z * 2 - seat.z, deck: node.deck },
@@ -457,9 +457,8 @@ export class Crew {
         },
       });
     });
-    const { id, at } = w.player ?? {};
-    if (id && at && at.deck === m.deck && distance(m, at) < 7 &&
-      this.bond(m, id).nextVisit <= this.time)
+    for (const { id, at } of w.players ?? []) {
+      if (at.deck !== m.deck || distance(m, at) >= 7 || this.bond(m, id).nextVisit > this.time) continue;
       jobs.push({
         id: "talk:" + id, kind: "Talk", label: "Talking with " + id,
         near: at, reach: 1.7, face: at,
@@ -467,6 +466,7 @@ export class Crew {
         need: "social", seconds: 4,
         start: () => this.greet(i, id),
       });
+    }
     return jobs;
   }
   private chats: (Chat | undefined)[] = [];
@@ -614,25 +614,35 @@ export class Crew {
     this.notice?.(m.name + " is down!", i);
     record(m.journal, { time: this.time, actor: m.name, kind: "Knocked out", other: "By " + article(kind), at: m.anchor, changes: {} });
   }
+  // Players something has hold of, or had until just now.
+  private caught = new Map<PlayerId, { struggle: Struggle; grabber: string; hero: string }>();
   // Someone has just hauled an attacker off a player.
-  private caught?: World["player"];
-  private grabber = "";
-  private hero = "";
   private thank() {
-    const player = this.player ?? this.caught, s = player?.struggle;
-    if (s?.active) {
-      this.caught = player;
-      this.hero = s.helper ?? "";
-      this.grabber = captor(s.attacker!);
+    for (const { id, struggle } of this.players)
+      if (struggle.active && !this.caught.has(id)) this.caught.set(id, { struggle, grabber: "", hero: "" });
+    for (const [id, c] of this.caught) {
+      const { struggle: s } = c;
+      if (s.active) {
+        c.hero = s.helper ?? "";
+        c.grabber = captor(s.attacker!);
+        continue;
+      }
+      this.caught.delete(id);
+      if (!c.hero) continue;
+      const i = this.members.findIndex((m) => m.name === c.hero);
+      if (i < 0 && !isPlayer(c.hero)) continue;
+      if (i >= 0) this.experience(i, id, "Rescued", 0.12);
+      this.notice?.(c.hero + " got the " + c.grabber + " off " + id, i);
+      if (i >= 0) this.cue?.(i, "savedYou");
     }
-    else if (this.hero) {
-      const i = this.members.findIndex((m) => m.name === this.hero);
-      this.hero = "";
-      if (i < 0 || !this.caught) return;
-      this.experience(i, this.caught.id, "Rescued", 0.12);
-      this.notice?.(this.members[i].name + " got the " + this.grabber + " off " + this.caught.id, i);
-      this.cue?.(i, "savedYou");
-    }
+  }
+  // Other players this one is close enough to pull something off.
+  aidable(helper: Presence) {
+    return this.players.filter(({ id, at, struggle: s }) => id !== helper.name && s.active && s.drop === 1 && !s.recoil &&
+      helper.deck === at.deck && flat(helper, at) < 1.7 && !this.pack.doors.blocksSkitter(helper, at, 0.15, at.deck));
+  }
+  aid(helper: Presence, id: PlayerId) {
+    this.aidable(helper).find((p) => p.id === id)?.struggle.pry(helper.name, 1);
   }
   // A player pulls at whatever is holding someone nearby.
   canRescue(player: Position, i: number) {
@@ -816,7 +826,7 @@ export class Crew {
   step(dt: number, w: World) {
     this.time += dt;
     this.tick += dt;
-    this.player = w.player;
+    this.players = w.players ?? [];
     this.thank();
     this.grapple(dt, w);
     this.lockdown.step(dt, this.map, w.defense?.voices ?? [], this.members.filter((_, i) => !this.helpless(i) && !this.asleep(i)));

@@ -392,7 +392,9 @@ const zombies = horde(scene,structure,undefined,source=>{
 const { struggle } = me;
 const bruise = document.getElementById("bruise")!;
 let pummelled = 0;
-const drawGrab = grabView(struggle, captureMouse);
+zombies.viewer = me.id;
+skyBirds.viewer = player;
+const drawGrab = grabView(struggle, captureMouse, text => world.describe(text, me));
 const guns = mounts(vehicle, levels, walker, me, canvas, keys, zombies);
 const crew = shipmates(vehicle,walker,world,me,dogs.pack,chickens,guns,journey);
 let firstPerson = false;
@@ -924,7 +926,7 @@ function step(dt: number) {
   const vortex = {funnel:weather.local.funnel,distance:journey.distance};
   const strike = skyBirds.step(dt,[
     ...(exposed ? [{victim:player, kind:"player" as const, feet:new T.Vector3(player.x,elevation(walker.height),player.z),
-      guarded:struggle.cooldown>0 || !Number.isInteger(player.deck) || !!walker.route || !!document.querySelector("dialog[open]")}] : []),
+      guarded:struggle.cooldown>0 || !!walker.route || !!document.querySelector("dialog[open]")}] : []),
     ...crew.quarries,
   ],motion,vortex);
   const heldBefore = struggle.active;
@@ -945,8 +947,9 @@ function step(dt: number) {
     for (const delay of [0,.034,.072]) mixer?.hit(1890,.32*loud,.26,true,delay);
   }
   talons.style.opacity=String(Math.min(1,scratched*2.5));
-  // In the driver's seat, on stairs or in a menu, there is nobody to pounce on. A gun is no shelter.
-  const catchable = Number.isInteger(player.deck) && !walker.route &&
+  // In the driver's seat, climbing stairs or in a menu, there is nobody to pounce on.
+  // A gun is no shelter, and nor is a landing, where one of them stands.
+  const catchable = !walker.route &&
     !cabUI.seated && !document.querySelector("dialog[open]");
   const quarry = {...player,id:me.id,guarded:!catchable || struggle.active || struggle.cooldown>0};
   // Zombies move in truck coordinates and the scenery is registered on the map.
@@ -957,7 +960,7 @@ function step(dt: number) {
     return obstacles.stops(roadPoint.x,roadPoint.z-(beatty ? 0 : journey.distance),.25/travelScale,pavement);
   };
   zombies.setFigureScale(walkingLook() ? eyeScale : 1);
-  zombies.step(dt, cabTravel, journey.stairLift === 0 && journey.speed === 0,tracks,craft.snow.deposits,stats, Number.isInteger(player.deck) ? [quarry] : [], journey.speed, craft.doors, {
+  zombies.step(dt, cabTravel, journey.stairLift === 0 && journey.speed === 0,tracks,craft.snow.deposits,stats, [quarry], journey.speed, craft.doors, {
     ...vortex, cars, gust: wind,
     impact(x) {
       const pan = T.MathUtils.clamp(x/6,-1,1);
@@ -967,7 +970,7 @@ function step(dt: number) {
   },motion,
     overview || walkingLook() || guns.active || walker.side ? Infinity : Math.floor(walker.height),
     crew.prey, obstructed);
-  stepStruggles(dt,zombies.voices,[{struggle,at:player,available:catchable,doors:craft.doors}]);
+  stepStruggles(dt,zombies.voices,[{id:me.id,struggle,at:player,available:catchable,doors:craft.doors}]);
   // Whatever has caught a gunner drags them off the gun.
   if (struggle.active && guns.active) guns.leave();
   pummelled = Math.max(0,pummelled-dt*2);

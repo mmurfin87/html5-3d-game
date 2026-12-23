@@ -10,7 +10,7 @@ test("behavior report covers the pack and keeps session observations out of save
   const pack = new Pack(new CabDoors(structure));
   const player = { deck: 0, x: -1, z: -6, name: "p1" };
   pack.sound("Call");
-  for (let i = 0; i < 60; i++) pack.step(1 / 60, player, 1);
+  for (let i = 0; i < 60; i++) pack.step(1 / 60, [player], 1);
   pack.pet(player);
   const save = pack.save();
   const report = JSON.parse(pack.behaviorReport());

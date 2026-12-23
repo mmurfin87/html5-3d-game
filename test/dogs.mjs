@@ -10,7 +10,7 @@ const structure = new Structure(homeship());
 const player = { x: -1, z: -6, deck: 0, name: "p1" };
 const advance = (pack, seconds, p = player) => {
   for (let i = 0; i < seconds * 60; i++) {
-    pack.step(1 / 60, p, 1);
+    pack.step(1 / 60, [p], 1);
     stepDoors(pack.doors, p, 0, 0, 1 / 60);
   }
 };
@@ -58,7 +58,7 @@ test("Dogs stay on accessible floors and stair flights, learn and consolidate at
     actions = new Set();
   for (let frame = 0; frame < 18000; frame++) {
     if (frame % 3600 === 0) p.sound("Call");
-    p.step(1 / 60, player, 1);
+    p.step(1 / 60, [player], 1);
     p.dogs.forEach((d, i) => {
       if (!p.tasks[i].waypoint || p.tasks[i].waypoint.deck === d.deck)
         assert.ok(fitsFloor(d, structure.plan));
@@ -72,7 +72,7 @@ test("Dogs stay on accessible floors and stair flights, learn and consolidate at
     p.dogs.some((d) => Object.values(d.places).some((l) => l.comfort > 0.5)),
   );
   assert.ok(p.dogs.every((d) => d.confidence === 0));
-  p.step(1 / 60, player, 2);
+  p.step(1 / 60, [player], 2);
   assert.ok(p.dogs.some((d) => d.confidence > 0 && d.sociability > 0));
   const saved = JSON.parse(JSON.stringify(p.save()));
   p.reset(saved);

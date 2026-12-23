@@ -22,7 +22,7 @@ function chase(pose, players, skitter = false) {
   const h = horde(new Scene(), structure, [{ x: 6, z: -5, heading: 0, count: 1, skitter }]);
   const a = h.voices[0];
   Object.assign(a, pose);
-  const people = players.map((p) => ({ struggle: new Struggle(), at: p, get available() { return !p.guarded; }, doors }));
+  const people = players.map((p) => ({ id: p.id, struggle: new Struggle(), at: p, get available() { return !p.guarded; }, doors }));
   const step = () => {
     h.step(1 / 60, 0, false, undefined, undefined, undefined, players, 0, doors);
     stepStruggles(1 / 60, [a], people);

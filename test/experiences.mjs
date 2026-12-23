@@ -41,17 +41,17 @@ test("Repeated naps establish a fading territory. A dispute ends with withdrawal
   Object.assign(p.tasks[1], { action: "Approach", target: owner.name });
   const notices = [];
   p.dispute = (...args) => notices.push(args);
-  for (let i = 0; i < 3; i++) p.interactions(away);
+  for (let i = 0; i < 3; i++) p.interactions([away]);
   assert.deepEqual(notices, [[0, 1, "Scuffle"]]);
   assert.ok(owner.bonds.Biscuit.affection < 0.5);
   assert.ok(visitor.bonds.Willow.trust < 0.5);
   assert.ok(validPack(p.save()));
-  for (let i = 0; i < 120; i++) p.step(1 / 60, away, 1);
+  for (let i = 0; i < 120; i++) p.step(1 / 60, [away], 1);
   assert.ok(p.tasks[1].displayUntil > p.time);
-  for (let i = 0; i < 390; i++) p.step(1 / 60, away, 1);
+  for (let i = 0; i < 390; i++) p.step(1 / 60, [away], 1);
   assert.equal(p.tasks[1].action, "Retreat");
   assert.equal(notices.length, 1);
-  p.step(1 / 60, away, 2);
+  p.step(1 / 60, [away], 2);
   assert.ok(visitor.confidence < 0 && visitor.sociability < 0);
   assert.ok(validPack(p.save()));
   p.time += 1500;
@@ -61,16 +61,16 @@ test("Repeated naps establish a fading territory. A dispute ends with withdrawal
 test("Sharing space alone builds familiarity, shared sleep builds trust and repairs bonds", () => {
   const p = neighbors(),
     d = p.dogs[0];
-  for (let i = 0; i < 20; i++) p.interactions(away);
+  for (let i = 0; i < 20; i++) p.interactions([away]);
   assert.equal(d.bonds.Biscuit.affection, 0.5);
   sit(p, 0);
   sit(p, 1);
   d.bonds.Biscuit.affection = 0.4;
-  for (let i = 0; i < 60; i++) p.step(1 / 60, away, 1);
+  for (let i = 0; i < 60; i++) p.step(1 / 60, [away], 1);
   const b = d.bonds.Biscuit;
   assert.ok(b.familiarity > 0 && b.trust > 0.5 && b.affection > 0.4);
   assert.equal(d.journal.counts["Willow / Made peace / Biscuit"], 1);
-  p.step(1 / 60, away, 2);
+  p.step(1 / 60, [away], 2);
   assert.ok(d.sociability > 0);
 });
 
@@ -78,7 +78,7 @@ test("Scares leave individual memories and comforting a frightened dog is record
   const p = new Pack(new CabDoors(structure));
   p.sound("Gunfire");
   p.pet({ ...p.dogs[1], name: "p1" });
-  for (let i = 0; i < 300; i++) p.step(1 / 60, away, 1);
+  for (let i = 0; i < 300; i++) p.step(1 / 60, [away], 1);
   assert.ok(p.dogs[1].sounds.Gunfire.danger > p.dogs[0].sounds.Gunfire.danger);
   assert.equal(p.dogs[1].journal.counts["Biscuit / Comforted / p1"], 1);
 });

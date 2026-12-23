@@ -25,7 +25,7 @@ for (const [i, type] of [
         });
       const run = (seconds) => {
         for (let k = 0; k < seconds * 60; k++)
-          p.step(1 / 60, player, 1, undefined, undefined, { type, mm: 10 });
+          p.step(1 / 60, [player], 1, undefined, undefined, { type, mm: 10 });
       };
       place("3:0,0");
       run(1);

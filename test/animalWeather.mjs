@@ -23,7 +23,7 @@ function outside(i) {
 }
 function run(p, sky, seconds = 0.3, snow) {
   for (let j = 0; j < seconds * 60; j++) {
-    p.step(1 / 60, player, 1, undefined, snow, sky);
+    p.step(1 / 60, [player], 1, undefined, snow, sky);
     stepDoors(p.doors, player, 0, 0, 1 / 60);
   }
 }
@@ -105,7 +105,7 @@ test("Boarders take priority over weather and a downpour changes Scout's respons
   for (let n = 0; n < 18; n++)
     p.step(
       1 / 60,
-      player,
+      [player],
       1,
       { voices: [enemy], bite() {} },
       undefined,

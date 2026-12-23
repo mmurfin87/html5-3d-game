@@ -161,7 +161,7 @@ test("a Skitter cut off by the cockpit bulkhead goes outside and enters the cab"
 
 const leaper = (x, more = {}) => ({ skitter: true, attacking: true, surface: 0, delay: 0, grabbed: false, grounded: false, stun: 0,
   deck: 0, x, y: 1.6, z: 0, tuck: 0, strike: 0, aboard: true, climbing: false, missing: 0, size: 1, face: 0, maul: 0, ...more });
-const person = (x, more = {}) => ({ struggle: new Struggle(), at: { x, z: 0, deck: 0 }, available: true, ...more });
+const person = (x, more = {}) => ({ id: "p1", struggle: new Struggle(), at: { x, z: 0, deck: 0 }, available: true, ...more });
 
 test("a skitter takes the player it landed on, and leaves the others free",()=>{
   const near=person(0), far=person(4), a=leaper(3.6);

@@ -16,7 +16,7 @@ import type { mounts } from "./mounts.ts";
 import type { AnimalTarget } from "./petting.ts";
 import { record } from "./experiences.ts";
 import type { Journey } from "./power.ts";
-import { article } from "./struggle.ts";
+import { article, captor, requiredPresses } from "./struggle.ts";
 import type { Eagle, Quarry } from "./birds.ts";
 import type { Snatch } from "./snatch.ts";
 import { decks, type Position, type Walker } from "./ship.ts";
@@ -424,7 +424,7 @@ export function shipmates(
       eyes = firstPerson;
       hunt.step(dt, walker.doors, defense, eagles);
       crew.step(dt, {
-        player: walker.p.deck >= -1 ? { id: me.id, at: walker.snowPosition, struggle: me.struggle } : undefined,
+        players: walker.p.deck >= -1 ? [{ id: me.id, at: walker.snowPosition, struggle: me.struggle }] : [],
         hour: journey.clock.hour, jobs: () => providers.flatMap((p) => p()), defense, snow, sky, gust, eagles,
       });
       outside = { snow, sky, gust };
@@ -456,7 +456,20 @@ export function shipmates(
     },
     // Urgent targets only: someone nearby who needs pulling free.
     targets(urgent = false): AnimalTarget[] {
-      if (crew.holds.length || hunt.holds.length || crew.snatches.length || hunt.snatches.length) {
+      const hands = { ...walker.p, name: me.id };
+      const friends = crew.aidable(hands).map(({ id, struggle }) => {
+        const kind = captor(struggle.attacker!);
+        return {
+          name: say(id), body: root, distance: 0,
+          prompt: "Pull the " + kind + " off " + say(id) + " · " + struggle.effort + "/" + requiredPresses,
+          pet: () => {
+            crew.aid(hands, id);
+            mixer?.hit(170, 0.14, 0.12);
+            mixer?.hit(900, 0.12, 0.09, true);
+          },
+        };
+      });
+      if (friends.length || crew.holds.length || hunt.holds.length || crew.snatches.length || hunt.snatches.length) {
         const pull = (h: Hold | Snatch) => {
           h.loosen(0.2, me.id);
           mixer?.hit(170, 0.14, 0.12);
@@ -479,7 +492,7 @@ export function shipmates(
             mixer?.hit(900, 0.12, 0.09, true);
           },
         }] : []);
-        if (rescues.length || pets.length || urgent) return [...rescues, ...pets];
+        if (friends.length || rescues.length || pets.length || urgent) return [...friends, ...rescues, ...pets];
       } else if (urgent) return [];
       return crew.members.flatMap((m, i) => crew.canTalk(walker.p, i) ? [{
         name: m.name, prompt: "Talk to " + m.name, body: models.get(m.name)!.actor,

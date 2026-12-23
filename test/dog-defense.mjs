@@ -20,7 +20,7 @@ function fixture(count = 1) {
   const player = { x: 0, z: 4, deck: 1, name: "p1" };
   function advance(seconds) {
     for (let i = 0; i < 60 * seconds; i++) {
-      pack.step(1 / 60, player, 1, h);
+      pack.step(1 / 60, [player], 1, h);
       stepDoors(pack.doors, player, 0, 0, 1 / 60);
     }
   }
@@ -103,7 +103,7 @@ test("A moving zombie reaches the top of the front steps, triggers the alarm and
   const player = { x: 0, z: 0, deck: 0, name: "p1" };
   for (let i = 0; i < 540 && !a.delay; i++) {
     h.step(1 / 60, 0, true, undefined, undefined, undefined, people(undefined, player), 0, pack.doors);
-    pack.step(1 / 60, player, 1, h);
+    pack.step(1 / 60, [player], 1, h);
     stepDoors(pack.doors, player, 0, 0, 1 / 60);
     if (!a.aboard) assert.equal(alerts.length, 0);
   }

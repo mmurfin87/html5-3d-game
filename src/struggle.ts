@@ -1,6 +1,7 @@
 import type { CabDoors } from "./doors.ts";
 import { gaitOf } from "./gait.ts";
 import { elevation } from "./model.ts";
+import type { PlayerId } from "./player.ts";
 import type { Position } from "./ship.ts";
 export const requiredPresses = 8;
 export const escapeWindow = 4;
@@ -13,6 +14,7 @@ type Predator = {
   delay: number; grabbed: boolean; grounded: boolean; stun: number;
   deck: number; x: number; y: number; z: number; tuck: number; strike: number;
   prey?: unknown;
+  mark?: PlayerId;
   aboard: boolean; climbing: boolean; missing: number; size: number; face: number; maul: number;
   club?: unknown; fetch?: unknown; carrier?: unknown;
 };
@@ -76,10 +78,11 @@ export class Struggle {
     this.presses++;
     this.push();
   }
-  // Someone else hauls at it. Three good pulls free even a player who does nothing.
-  pry(helper: string) {
+  // Someone else hauls at it. Three good pulls by the crew free even a player who
+  // does nothing. Another player's presses count the same as the victim's own.
+  pry(helper: string, pull = 3) {
     if (!this.active || this.recoil || this.drop < 1) return;
-    this.pried += 3;
+    this.pried += pull;
     this.helper = helper;
     this.push();
   }
@@ -144,9 +147,12 @@ export class Struggle {
 }
 
 // Everyone who could be caught this tick, each with their own struggle.
-export type Catchable = { readonly struggle: Struggle; readonly at: Position; readonly available: boolean; readonly doors?: CabDoors };
+export type Catchable = { readonly id: PlayerId; readonly struggle: Struggle; readonly at: Position; readonly available: boolean; readonly doors?: CabDoors };
 export function stepStruggles(dt: number, crowd: readonly Predator[], people: readonly Catchable[]) {
   const free = people.filter(p => p.available && p.struggle.ready);
-  for (const p of people)
+  for (const p of people) {
     p.struggle.step(dt, crowd, p.available, p.at, p.doors, free.filter(o => o !== p).map(o => o.at));
+    const { attacker } = p.struggle;
+    if (attacker && !("letGo" in attacker)) attacker.mark = p.id;
+  }
 }

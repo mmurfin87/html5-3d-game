@@ -206,10 +206,10 @@ test("dogs and cats compress snow only while moving on the patio and roof",()=>{
     Object.assign(animal,pack.map.cells.get(start),{anchor:start});
     const depth=()=>footing(snow,animal);
     const initial=depth();
-    pack.step(.02,player,1,undefined,snow);
+    pack.step(.02,[player],1,undefined,snow);
     assert.equal(depth(),initial);
     pack.tasks[i].waypoint=pack.map.cells.get(end);
-    pack.step(.02,player,1,undefined,snow);
+    pack.step(.02,[player],1,undefined,snow);
     assert.ok(depth()<initial);
   }
 });
@@ -222,7 +222,7 @@ test("dogs and cats use the player's snow pace and stop at the same depth",()=>{
       const animal=pack.dogs[i], from=pack.map.cells.get(start);
       Object.assign(animal,from,{anchor:start});
       pack.tasks[i].waypoint=pack.map.cells.get(end);
-      pack.step(.05,{deck:0,x:0,z:0,name:"p1"},1,undefined,snow);
+      pack.step(.05,[{deck:0,x:0,z:0,name:"p1"}],1,undefined,snow);
       return animal.z-from.z;
     }
     const clear=distance(0);

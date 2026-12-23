@@ -10,7 +10,7 @@ const structure = new Structure(homeship());
 const player = { x: 0, z: 0, deck: 1, name: "p1" };
 function run(p, seconds, defense) {
   for (let i = 0; i < seconds * 30; i++) {
-    p.step(1 / 30, player, 1, defense);
+    p.step(1 / 30, [player], 1, defense);
     stepDoors(p.doors, player, 0, 0, 1 / 30);
   }
 }

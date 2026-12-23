@@ -13,7 +13,7 @@ import { elevation } from "../src/model.ts";
 import { hullOf } from "../src/hull.ts";
 import { homeship, Structure, Walker } from "../src/ship.ts";
 import { canPounce, underside } from "../src/skitter.ts";
-import { Struggle } from "../src/struggle.ts";
+import { Struggle, stepStruggles } from "../src/struggle.ts";
 import { CabDoors } from "../src/doors.ts";
 import { stepDoors } from "./support/walk.mjs";
 import { Vehicle } from "../src/vehicle.ts";
@@ -181,4 +181,24 @@ test("Skitters on the hull cannot take a turret gunner while the ship is shut", 
     assert.ok(clinging > 1000);
     if (!player) assert.equal(f.gunner()?.name, "Mara");
   }
+});
+
+test("a player who shakes a skitter off at any gun can be caught there again", () => {
+  truckGuns.forEach((site, index) => {
+    const f = fixture(index), struggle = new Struggle(), at = { ...f.at };
+    f.mara.down = 1e9;
+    const skitter = boarder(f, true, perch(f.at));
+    const run = (seconds, done) => {
+      for (let n = 0; n < seconds * 60 && !done(); n++) {
+        f.h.step(1 / 60, 0, false, undefined, undefined, undefined, people(undefined, { ...at, guarded: struggle.active || struggle.cooldown > 0 }), 0, f.pack.doors);
+        stepStruggles(1 / 60, f.h.voices, [{ id: "p1", struggle, at, available: true, doors: f.pack.doors }]);
+        assert.ok([skitter.x, skitter.y, skitter.z].every(Number.isFinite), names[index]);
+        if (struggle.active) struggle.press();
+      }
+      assert.ok(done(), names[index]);
+    };
+    run(10, () => struggle.active);
+    run(5, () => !struggle.active);
+    run(60, () => struggle.active);
+  });
 });

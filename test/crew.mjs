@@ -26,7 +26,7 @@ function fixture({ hour = 14, jobs = () => [], ...world } = {}) {
   function advance(seconds, each) {
     for (let i = 0; i < seconds * 60; i++) {
       clock.hour = (clock.hour + 1 / 600) % 24;
-      pack.step(1 / 60, away, 1, world.defense);
+      pack.step(1 / 60, [away], 1, world.defense);
       crew.step(1 / 60, { hour: clock.hour, jobs, ...world });
       stepDoors(pack.doors, away, 0, 0, 1 / 60);
       each?.();
@@ -104,7 +104,7 @@ test("Crew stay on walkable floors and vary their day by personality", () => {
   const seen = crew.members.map(() => ({}));
   for (let i = 0; i < 60 * 240; i++) {
     hour = (hour + 1 / 600) % 24;
-    pack.step(1 / 60, away, 1);
+    pack.step(1 / 60, [away], 1);
     crew.step(1 / 60, { hour, jobs: animals });
     stepDoors(pack.doors, away, 0, 0, 1 / 60);
     crew.members.forEach((m, k) => {

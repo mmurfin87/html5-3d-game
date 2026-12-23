@@ -593,6 +593,7 @@ export function horde(
       }
     }
   }
+  let viewer: PlayerId | undefined;
   let launch = 0, angle = 0;
   function throwDebris(dt: number, scroll: number, storm: Storm, core: ReturnType<typeof touchdown>) {
     if (core && Math.hypot(core.x,core.z) < 110) {
@@ -1013,7 +1014,7 @@ export function horde(
       if (stats) stats.snowPhysicsMs += performance.now() - start;
     }
     if (storm) throwDebris(dt, scroll, storm, core);
-    for (const a of crowd) if (!a.delay && (!a.grabbed || a.prey)) drawVisible(a);
+    for (const a of crowd) if (!a.delay && (!a.grabbed || a.prey || !viewer || a.mark !== viewer)) drawVisible(a);
     for (let i = debris.length - 1; i >= 0; i--) {
       const f = debris[i];
       f.life -= dt;
@@ -1287,6 +1288,9 @@ export function horde(
       return spawnGroup({x: 0, z: -13, heading: 0, count: 1, skitter: true});
     },
     get voices() { return crowd; },
+    // The player at this screen. Whatever has hold of them gets a close-up of
+    // its own, so leave it out of the crowd.
+    set viewer(id: PlayerId) { viewer = id; },
     // Clubs that landed during the last step.
     get blows(): readonly Blow[] { return blows; },
     // A few drops where the jaws close.

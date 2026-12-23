@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { Struggle } from "../src/struggle.ts";
 import { Crew, validCrew } from "../src/crew.ts";
 import { petBird, birdResponse, newFlock } from "../src/chickens.ts";
 import { Pack, validPack } from "../src/dogs.ts";
@@ -87,7 +88,7 @@ test("someone walking over to talk follows the player as they move", () => {
   crew.members.forEach((m, i) => { if (i) m.down = 1e9; });
   const mara = crew.members[0], at = { x: 0, z: -8, deck: 0 }, away = { x: 0, z: 6, deck: 0 };
   Object.assign(mara, pack.map.cells.get("0,-6"), { anchor: "0,-6", transit: "" });
-  const world = { player: { id: "p1", at }, hour: 18, jobs: () => [] };
+  const world = { players: [{ id: "p1", at, struggle: new Struggle() }], hour: 18, jobs: () => [] };
   const talking = () => crew.tasks[0].job?.id === "talk:p1";
   Object.assign(mara, { social: 1, energy: 1, duty: 0, play: 0, explore: 0 });
   for (let i = 0; i < 60 * 20 && !talking(); i++) crew.step(1 / 60, world);

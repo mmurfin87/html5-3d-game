@@ -5,7 +5,7 @@ import { raptor } from "./raptorView.ts";
 import { Struggle, captor, requiredPresses, escapeWindow } from "./struggle.ts";
 
 // A separate near-field pass keeps the jaws clear of the deck and weapon meshes.
-export function grabView(state: Struggle, onEscape: () => void) {
+export function grabView(state: Struggle, onEscape: () => void, describe: (text: string) => string) {
   const scene = new T.Scene(), eye = new T.PerspectiveCamera(60,1,.025,8);
   const body = new T.Group(), head = new T.Group();
   const corpse = ghoul(), bird = raptor();
@@ -146,7 +146,7 @@ export function grabView(state: Struggle, onEscape: () => void) {
     renderer.render(scene,eye);
     renderer.autoClear=clear;
     label.textContent = thrown ? "Free!" : state.retries && state.remaining>escapeWindow-.85
-      ? "Try again · E or tap" : state.helper ? state.helper + " is pulling it off! · E or tap" : "Break free · E or tap";
+      ? "Try again · E or tap" : state.helper ? describe(state.helper) + " is pulling it off! · E or tap" : "Break free · E or tap";
     time.textContent = state.effort+" / "+requiredPresses+"   "+state.remaining.toFixed(1)+"s";
     button.style.setProperty("--left",100*state.remaining/escapeWindow+"%");
     for(let i=0;i<ticks.children.length;i++) ticks.children[i].classList.toggle("lit",i<state.effort);

@@ -31,7 +31,7 @@ function fixture(name, x = 0, z = -4, fear = 0) {
     for (let k = 0; k < seconds * 60; k++) {
       h.step(1 / 60, 0, false, undefined, undefined, undefined, people(undefined, player), 0, pack.doors, undefined, undefined, undefined, []);
       struggle.step(1 / 60, h.voices, true);
-      crew.step(1 / 60, { player: { id: "p1", at: player, struggle }, hour: 14, jobs: () => [], defense: h });
+      crew.step(1 / 60, { players: [{ id: "p1", at: player, struggle }], hour: 14, jobs: () => [], defense: h });
       stepDoors(pack.doors, player, 0, 0, 1 / 60);
       time += 1 / 60;
       if (each?.()) return true;

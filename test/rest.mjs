@@ -11,7 +11,7 @@ const structure = new Structure(homeship());
 const away = {deck:-2,x:0,z:0, name: "p1"};
 function advance(pack, seconds, player=away) {
   for (let i=0;i<seconds*60;i++) {
-    pack.step(1/60,player,1);
+    pack.step(1/60,[player],1);
     stepDoors(pack.doors, player,0,0,1/60);
   }
 }

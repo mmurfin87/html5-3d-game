@@ -93,9 +93,9 @@ function run({plan = {}, start, legs, edit, zombies = [], storm, parked = false,
       struggle.step(dt, crowd.voices, aboard && !walker.route && !walker.side);
       if (struggle.active && tick % 12 === 0) struggle.press();
       if (v.pen()) stepFlock(flock, dt, !journey.clock.daylight, v.pen());
-      pack.step(dt, {...walker.snowPosition, name: "p1"}, journey.clock.day, crowd, snow, weather.local);
+      pack.step(dt, [{...walker.snowPosition, name: "p1"}], journey.clock.day, crowd, snow, weather.local);
       hunt.step(dt, walker.doors, crowd);
-      crew.step(dt, {player: p.deck >= -1 ? {id: "p1", at: p, struggle} : undefined, hour: journey.clock.hour, jobs: () => jobs.flatMap(j => j()),
+      crew.step(dt, {players: p.deck >= -1 ? [{id: "p1", at: p, struggle}] : [], hour: journey.clock.hour, jobs: () => jobs.flatMap(j => j()),
         defense: crowd, snow, sky: weather.local, gust: wind});
       let left = time % legs.reduce((n, l) => n + l[2], 0);
       const [dx, dz,, fast] = legs.find(l => (left -= l[2]) < 0) ?? legs[0];
