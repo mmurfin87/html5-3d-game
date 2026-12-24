@@ -90,6 +90,13 @@ test("servers hand a world in Postgres over to one another", { skip: !version &&
     assert.equal(await third.stop(), 0);
     assert.equal(players().stdout, "p1 Ann\np3 Bo\n");
     assert.equal(players("remove", "p3").stdout, "Removed p3 Bo\n");
+    // The owner can start over, once for each value.
+    for (const [env, name, you] of [[{ HOMESHIP_START_OVER: "a" }, "Cy", "p1"], [{ HOMESHIP_START_OVER: "a" }, "Dee", "p2"], [{}, "Eve", "p3"], [{ HOMESHIP_START_OVER: "b" }, "Flo", "p1"]]) {
+      const over = await serve(env);
+      assert.equal((await visit(over, name)).you, you);
+      assert.equal(/Starting over/.test(over.said()), you === "p1");
+      assert.equal(await over.stop(), 0);
+    }
     // Mistakes stop it before it can take over, and do not show the password.
     execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=localhost", "-keyout", join(dir, "other.key"), "-out", join(dir, "other.crt")], quiet);
     for (const env of [{ DATABASE_URL: "" }, { DATABASE_URL: "secret-word" }, { DATABASE_URL: `postgres://homeship:secret-word@localhost:1/homeship` }, { DATABASE_CA_CERT: readFileSync(join(dir, "other.crt"), "utf8") }]) {

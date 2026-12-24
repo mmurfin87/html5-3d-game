@@ -92,5 +92,6 @@ This needs Node 22.18 or later and no packages. It does not join the world. It u
 
 - **Keep one instance.** More would only wait.
 - **Players.** `doctl apps console APP_ID server`, then `node server/players.ts`, lists them. To remove some, set `HOMESHIP_REMOVE` to their numbers, such as `p3,p4`, in the app's settings.
+- **Starting over.** Set `HOMESHIP_START_OVER` to something new, such as today's date. The old world is only in the backups after that.
 - **Backups.** The cluster's own backups cover the world. The save before the last is in the `before` column of `homeship.world`.
 - **Losing the database.** The server stops, App Platform starts it again, and up to a minute of play is lost.

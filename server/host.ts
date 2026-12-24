@@ -23,7 +23,8 @@ import { World } from "../src/world.ts";
 export type Link = { send(text: string): void; close(code: number, reason: Reason): void };
 // What the server keeps between runs. Only hashes of the tokens are stored.
 export type Stored = { version: 1; tokens: Partial<Record<PlayerId, string>>; save: Save;
-  last?: number }; // The highest number any player has had, so that no one else gets it.
+  last?: number; // The highest number any player has had, so that no one else gets it.
+  start?: string }; // What HOMESHIP_START_OVER was when this world began.
 type Guest = { readonly link: Link; readonly player: Player; done: number; since: number; spare: number };
 export type Settings = {
   readonly key: string; // The password to get in.

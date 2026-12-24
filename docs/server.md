@@ -17,11 +17,12 @@ HOMESHIP_KEY='a long password for your friends' npm run server
 | `DATABASE_URL` | none | Keep the world in this Postgres database instead of a file, for places whose disk does not last. |
 | `DATABASE_CA_CERT` | none | The certificate that proves the database is the right one, if it is not signed by a public authority. |
 | `HOMESHIP_REMOVE` | none | Players to remove when the server starts, such as `p3,p4`. |
+| `HOMESHIP_START_OVER` | none | Start a new world, once for each new value, such as today's date. Everyone counts as new. |
 | `HOMESHIP_ALWAYS` | off | Set to `1` to keep the world going with nobody there. |
 | `HOMESHIP_PROXY` | off | Set this when the server is behind a proxy that adds HTTPS, so that it can tell visitors apart. It is the name of the header with the visitor's address, or `1` for the last address in `X-Forwarded-For`. The proxy must set it itself. Leave this off otherwise, or visitors can make up an address. |
 | `HOMESHIP_PAGES` | the published game | The web pages that may connect, such as `https://play.example.com`, separated by commas. Pages on the same computer always may. |
 
-The world is saved every minute, whenever everyone has left, and when the server is told to stop. The file before that is kept beside it as `.bak`. If the file cannot be read, the server stops instead of starting a new world over it. Delete both files to start again.
+The world is saved every minute, whenever everyone has left, and when the server is told to stop. The file before that is kept beside it as `.bak`. If the file cannot be read, the server stops instead of starting a new world over it. Delete both files to start again, or use `HOMESHIP_START_OVER`.
 
 ## Joining
 
