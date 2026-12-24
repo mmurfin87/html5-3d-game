@@ -756,6 +756,18 @@
         padding:10px 16px;border-radius:12px;font:600 15px system-ui;color:#fff4cf;background:#10272df5;border:1px solid #70c7bc;
       }
       #contact[hidden] {display:none}
+      #signal {
+        position:fixed;z-index:9;top:calc(env(safe-area-inset-top,0px) + 6px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:6px;
+        min-height:0;padding:4px 9px;font:600 11px system-ui;white-space:nowrap;color:#d8efe9;background:#10272dcc;border:1px solid #ffffff2e;border-radius:12px;
+      }
+      #signal[hidden] {display:none}
+      /* Below the corner panels and the driving bar. */
+      @media (pointer:coarse), (max-width:760px) {#signal {top:calc(env(safe-area-inset-top,0px) + 66px)}}
+      #signal i {width:8px;height:8px;border-radius:50%;background:#5fd39a}
+      #signal[data-state=slow] {border-color:#ffca70}
+      #signal[data-state=slow] i {background:#ffca70;border-radius:0}
+      #signal[data-state=lost] {border-color:#ff8f7a}
+      #signal[data-state=lost] i {background:none;box-shadow:inset 0 0 0 2px #ff8f7a}
       #contact button {position:static;margin-left:12px;padding:8px 12px}
       body.online .solo, body:not(.online) .together {display:none!important}
       .together h2 {outline:none}
@@ -1189,6 +1201,7 @@
     <div id="petNotice" role="status" hidden></div>
     <div id="controlNotice" role="status" hidden></div>
     <div id="overboard" role="alert" popover="manual"></div>
+    <button id="signal" title="Connection to the server" hidden><i aria-hidden="true"></i><span id="signalText"></span></button>
     <div id="contact" role="status" hidden><span id="contactText"></span><button id="contactAlone">Play alone</button></div>
     <dialog aria-labelledby="panel-title">
       <h2 id="panel-title"></h2>
@@ -1294,6 +1307,11 @@
           <p id="friendsHere"></p>
           <p>The server keeps this world. It pauses once everyone has this menu open.</p>
           <button id="leave">Leave this world</button>
+        </div>
+        <div id="contactLog" hidden>
+          <h2>Connection</h2>
+          <p id="contactSummary"></p>
+          <button id="exportContact">Export connection log</button>
         </div>
         <h2 class="solo">Journey saves</h2>
         <p class="solo">Paused · Manual saves on this browser include your layout.</p>

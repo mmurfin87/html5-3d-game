@@ -1,3 +1,4 @@
+import type { Detail, Note } from "./contact.ts";
 import type { PlayerId } from "./player.ts";
 import { protocolVersion, reasons, type Reason, type ToBrowser } from "./protocol.ts";
 
@@ -39,8 +40,12 @@ type Handlers = {
   lost(): void;
   // Turned away for good.
   over(why: string): void;
+  // Everything that happens to the connection, for the record.
+  note?: Note;
 };
 const silence = 6000; // The server is never quiet for this long.
+export const lull = 750; // Or usually for this long. Messages come 20 times a second.
+export const restarting = 1012; // The code it closes connections with when it stops.
 
 export class Connection {
   readonly #to: Invitation;
@@ -52,6 +57,9 @@ export class Connection {
   #tries = 0;
   #timer?: ReturnType<typeof setTimeout>;
   #done = false;
+  #opened = 0;
+  #joined = 0;
+  #heard = 0;
   constructor(to: Invitation, tokens: Tokens, on: Handlers) {
     this.#to = to;
     this.#tokens = tokens;
@@ -59,6 +67,8 @@ export class Connection {
     this.#open();
   }
   get online() { return this.#admitted; }
+  // How long since the last message, in milliseconds.
+  get quiet() { return performance.now() - this.#heard; }
   send(text: string) { if (this.#admitted) this.#socket?.send(text); }
   close() {
     this.#done = true;
@@ -71,6 +81,8 @@ export class Connection {
     let socket: WebSocket;
     try { socket = new WebSocket(server); } catch { return this.#end("That is not an address this page can connect to."); }
     this.#socket = socket;
+    this.#opened = this.#heard = performance.now();
+    this.#joined = 0;
     const current = () => socket === this.#socket && !this.#done;
     const listen = () => {
       clearTimeout(this.#timer);
@@ -79,7 +91,7 @@ export class Connection {
         this.#timer = setTimeout(() => {
           if (!current()) return;
           socket.close();
-          this.#lost();
+          this.#lost({ why: "silent" });
         }, 1000);
       }, silence);
     };
@@ -90,21 +102,29 @@ export class Connection {
     socket.onmessage = ({ data }) => {
       if (!current()) return;
       listen();
+      const { quiet } = this;
+      this.#heard = performance.now();
+      if (this.#admitted && quiet > lull) this.#on.note?.("stalled", { ms: Math.round(quiet) });
       const m = JSON.parse(data) as ToBrowser;
       if (m.t === "tick") return this.#on.tick(m);
       this.#tokens.set(server, m.token);
       this.#admitted = this.#known = true;
       this.#tries = 0;
+      this.#joined = this.#heard;
+      this.#on.note?.("joined", { as: m.you, tookMs: Math.round(this.#heard - this.#opened), server: m.run });
       this.#on.welcome(m);
     };
-    socket.onclose = ({ code }) => {
+    socket.onclose = ({ code, reason: said, wasClean }) => {
       if (!current()) return;
       const reason = reasonFor(code);
       if (reason && reason !== "slow" && !(reason === "busy" && this.#known)) this.#end(words[reason]);
-      else this.#lost();
+      else this.#lost({ why: code === restarting ? "server restarting" : reason ?? "closed", code, said: said || undefined, clean: wasClean });
     };
   }
-  #lost() {
+  #lost(how: Detail) {
+    const now = performance.now();
+    if (this.#admitted) this.#on.note?.("lost", { ...how, afterMs: Math.round(now - this.#joined), quietMs: Math.round(this.quiet) });
+    else this.#on.note?.("could not join", { ...how, tookMs: Math.round(now - this.#opened), tries: Math.max(1, this.#tries) });
     this.#admitted = false;
     this.#socket = undefined;
     clearTimeout(this.#timer);
@@ -113,13 +133,14 @@ export class Connection {
     this.#timer = setTimeout(() => this.#open(), Math.min(8000, 500 * 2 ** this.#tries++));
   }
   #end(why: string) {
+    this.#on.note?.("turned away", { why });
     this.close();
     this.#on.over(why);
   }
 }
 
 // See whether a server lets them in, without staying.
-export function knock(to: Invitation, tokens: Tokens) {
+export function knock(to: Invitation, tokens: Tokens, note?: Note) {
   return new Promise<PlayerId>((resolve, reject) => {
     const connection: Connection = new Connection(to, tokens, {
       welcome(m) {
@@ -132,6 +153,7 @@ export function knock(to: Invitation, tokens: Tokens) {
         reject(Error("Could not reach that server."));
       },
       over: (why) => reject(Error(why)),
+      note: (what, detail) => { if (what !== "joined") note?.(what, detail); },
     });
   });
 }

@@ -1,4 +1,5 @@
-import { Connection, knock, serverUrl, type Invitation, type Tokens } from "./connection.ts";
+import { ContactLog } from "./contact.ts";
+import { Connection, knock, lull, serverUrl, type Invitation, type Tokens } from "./connection.ts";
 
 // Which server this page plays on, if any, and the parts of the page for joining
 // and leaving one.
@@ -16,6 +17,56 @@ const tokens: Tokens = {
   get: (server) => read(kept, "homeship-player:" + server),
   set: (server, token) => write(kept, "homeship-player:" + server, token),
 };
+const contact = new ContactLog({ read: () => read(kept, "homeship-contact"), write: (text) => write(kept, "homeship-contact", text) });
+const seconds = (ms: number) => (ms / 1000).toFixed(1) + " s";
+const drops = () => contact.drops + (contact.drops === 1 ? " drop" : " drops");
+// Show how the connection is, all the time, and how many times it has dropped.
+function watch(connection: Connection) {
+  const signal = el("signal"), text = el("signalText");
+  signal.hidden = false;
+  signal.onclick = () => {
+    el("menu").click();
+    el("contactLog").scrollIntoView({ block: "nearest" });
+  };
+  const show = () => {
+    const { last } = contact, back = last && Date.now() - last.at - last.away < 6000;
+    const state = !connection.online ? "lost" : connection.quiet > lull ? "slow" : "good";
+    const words = state === "lost" ? "Reconnecting" : state === "slow" ? "Slow" : back ? "Back after " + seconds(last.away) : contact.drops ? drops() : "Online";
+    if (signal.dataset.state !== state) signal.dataset.state = state;
+    if (text.textContent !== words) text.textContent = words;
+  };
+  setInterval(show, 200);
+  show();
+  // What else was going on when it dropped.
+  const hidden = () => contact.note(document.hidden ? "page hidden" : "page shown");
+  document.addEventListener("visibilitychange", hidden);
+  addEventListener("offline", () => contact.note("device offline"));
+  addEventListener("online", () => contact.note("device online"));
+  addEventListener("pagehide", () => contact.note("page closed"));
+  let beat = performance.now();
+  setInterval(() => {
+    const now = performance.now(), late = now - beat - 250;
+    beat = now;
+    if (late > lull && !document.hidden) contact.note("page stuck", { ms: Math.round(late) });
+  }, 250);
+}
+export function describeContact() {
+  const { last } = contact;
+  el("contactLog").hidden = contact.empty;
+  el("contactSummary").textContent = !contact.drops ? "No drops since this page opened."
+    : drops() + " since this page opened." + (last ? ` The latest was at ${new Date(last.at).toLocaleTimeString()}, for ${seconds(last.away)}.` : "");
+}
+function exportLog() {
+  const link = (navigator as { connection?: { type?: string; effectiveType?: string; rtt?: number } }).connection, now = new Date().toISOString();
+  const text = contact.text({ page: location.origin + location.pathname, build: document.querySelector<HTMLScriptElement>("script[type=module]")?.src.split("/").at(-1),
+    browser: navigator.userAgent, network: link?.type ?? link?.effectiveType, rtt: link?.rtt, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+  a.download = `homeship-connection-${now.slice(0, 19).replace(/:/g, "-")}.txt`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
 // The server this page came with, which asks nobody for a password.
 const path = import.meta.env.VITE_SERVER_PATH, home = path && new URL(path, location.href.replace(/^http/, "ws")).href;
 
@@ -67,6 +118,7 @@ function trouble(text?: string) {
 export function join(to: Invitation, on: Pick<ConstructorParameters<typeof Connection>[2], "tick"> & { again(state: unknown, you: string): void }) {
   el("contactAlone").onclick = () => playAlone();
   trouble("Joining…");
+  contact.note("page opened", { to: to.server });
   return new Promise<{ you: string; state: unknown; connection: Connection }>((resolve) => {
     let first = true;
     const connection: Connection = new Connection(to, tokens, {
@@ -79,7 +131,9 @@ export function join(to: Invitation, on: Pick<ConstructorParameters<typeof Conne
       tick: on.tick,
       lost: () => trouble(first ? "Could not reach the server · Trying again…" : "Connection lost · Reconnecting…"),
       over: playAlone,
+      note: contact.note,
     });
+    watch(connection);
   });
 }
 
@@ -89,6 +143,8 @@ export function friendsMenu(to?: Invitation) {
   const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
   document.body.classList.toggle("online", !!to);
   el("leave").onclick = () => playAlone();
+  el("exportContact").onclick = exportLog;
+  describeContact();
   // This page already knows its server, and needs no password.
   for (const name of home ? ["server", "password"] : []) {
     field(name).required = false;
@@ -108,7 +164,7 @@ export function friendsMenu(to?: Invitation) {
     say("Joining…");
     try {
       const server = home || serverUrl(field("server").value, location.protocol === "https:"), name = field("name").value.trim(), key = field("password").value;
-      await knock({ server, name, key }, tokens);
+      await knock({ server, name, key }, tokens, contact.note);
       if (!home) write(kept, "homeship-server", server);
       write(kept, "homeship-name", name);
       if (!home) write(tab, "homeship-key", key);

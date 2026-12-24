@@ -74,6 +74,7 @@ export class Host {
   #clock = 0; // Seconds since it started, whether or not the world was running.
   #shown: unknown; // The state every browser has.
 
+  readonly #run = new Date().toISOString(); // Tells browsers whether the server has restarted.
   constructor({ key, most = 8, patience = 20, log = () => {} }: Settings, stored?: Stored) {
     this.#key = digest(key);
     this.#most = most;
@@ -138,9 +139,9 @@ export class Host {
         else this.#perform(guest.player, command);
         this.#refit();
       },
-      gone: () => {
+      gone: (how?: string) => {
         over = true;
-        if (guest) this.#lose(guest);
+        if (guest) this.#lose(guest, how);
       },
     };
   }
@@ -179,7 +180,7 @@ export class Host {
     if (!this.#guests.size) this.#shown = this.#state();
     const guest: Guest = { link, player, done: 0, since: 0, spare: rate };
     this.#guests.add(guest);
-    this.#send(link, { t: "welcome", you: player.id, token, state: this.#shown });
+    this.#send(link, { t: "welcome", you: player.id, token, run: this.#run, state: this.#shown });
     this.#log(`${player.id} connected (${this.#guests.size} here)`);
     return guest;
   }
@@ -188,12 +189,12 @@ export class Host {
     const hash = digest(token);
     return this.world.players.find(({ id }) => this.#tokens[id] && timingSafeEqual(Buffer.from(this.#tokens[id], "hex"), hash));
   }
-  #lose(guest: Guest) {
+  #lose(guest: Guest, how?: string) {
     if (!this.#guests.delete(guest)) return;
     this.#layouts.delete(guest.player);
     this.#idle(guest.player);
     this.#lost.set(guest.player, this.#patience);
-    this.#log(`${guest.player.id} disconnected (${this.#guests.size} here)`);
+    this.#log(`${guest.player.id} disconnected (${this.#guests.size} here)${how ? ": " + how : ""}`);
   }
   // Let go of everything that would otherwise carry on.
   #idle(player: Player) {

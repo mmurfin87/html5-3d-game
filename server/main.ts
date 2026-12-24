@@ -48,6 +48,7 @@ async function begin() {
   return true;
 }
 
+let leaving = false;
 // Save one at a time, and once more if something asked for it meanwhile.
 let saving: Promise<void> | undefined, again = false;
 function save(): Promise<void> {
@@ -62,7 +63,7 @@ function save(): Promise<void> {
     } while (again);
   })().finally(() => { saving = undefined; });
 }
-const trySave = () => save().catch((error) => log("Could not save the world: " + error));
+const trySave = async () => leaving || save().catch((error) => log("Could not save the world: " + error));
 
 const http = createServer((request, response) => {
   const ok = request.method === "GET" && request.url === "/health";
@@ -91,12 +92,13 @@ const sockets = new WebSocketServer({
     if (!welcomes(pages, origin)) {
       warn(`Turned away the page ${JSON.stringify(origin?.slice(0, 100))}. Add it to HOMESHIP_PAGES if it is yours.`);
       answer(false, 403);
-    } else if (!host) answer(false, 503); // They will try again.
+    } else if (!host || leaving) answer(false, 503); // They will try again.
     else if (!visits.take(from(req), now())) answer(false, 429);
     else answer(true);
   },
 });
 const alive = new WeakSet<WebSocket>();
+const silent = new WeakSet<WebSocket>(); // Cut off for not answering.
 const strangers = new Porch<WebSocket>(); // Not let in yet.
 // Say why, but do not wait long for them to go.
 function turnAway(socket: WebSocket, reason: Reason) {
@@ -111,6 +113,8 @@ sockets.on("connection", (socket, request) => {
   const address = from(request);
   strangers.enter(socket, address)?.terminate();
   alive.add(socket);
+  const arrived = now();
+  let heard = arrived;
   const patience = setTimeout(() => { if (!guest.admitted) socket.terminate(); }, 5000);
   const guest = host.connect({
     send(text) {
@@ -126,6 +130,7 @@ sockets.on("connection", (socket, request) => {
     },
   }, !!request.headers.origin && open.includes(request.headers.origin));
   socket.on("message", (data, binary) => {
+    heard = now();
     if (binary || !guest.admitted && !guesses.left(address, now())) {
       guest.gone();
       return turnAway(socket, binary ? "protocol" : "busy");
@@ -133,18 +138,24 @@ sockets.on("connection", (socket, request) => {
     guest.receive(data.toString());
     if (guest.admitted) strangers.leave(socket);
   });
-  socket.on("pong", () => alive.add(socket));
-  socket.on("close", () => {
+  socket.on("pong", () => {
+    heard = now();
+    alive.add(socket);
+  });
+  socket.on("close", (code) => {
     clearTimeout(patience);
     strangers.leave(socket);
-    guest.gone();
+    guest.gone(`${silent.has(socket) ? "did not answer" : "code " + code}, here for ${(now() - arrived).toFixed(1)} s, last heard from ${(now() - heard).toFixed(1)} s ago`);
   });
 });
 // Notice a connection that died without saying so.
 setInterval(() => {
   for (const socket of sockets.clients) {
-    if (!alive.delete(socket)) socket.terminate();
-    else socket.ping();
+    if (alive.delete(socket)) socket.ping();
+    else {
+      silent.add(socket);
+      socket.terminate();
+    }
   }
 }, 10_000);
 
@@ -169,13 +180,14 @@ function run(host: Host) {
   setInterval(() => { if (!host.world.stopped) void trySave(); }, 60_000);
 }
 
-let leaving = false;
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => {
   if (leaving) return;
   leaving = true;
   save().then(() => kept.release()).then(() => {
     if (host) log("Saved the world");
-    process.exit(0);
+    // Say why, so that nobody takes it for a fault.
+    for (const socket of sockets.clients) socket.close(1012, "restarting");
+    setTimeout(() => process.exit(0), sockets.clients.size ? 250 : 0);
   }, (error) => {
     log("Could not save the world: " + error);
     process.exit(1);
