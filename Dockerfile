@@ -1,6 +1,6 @@
-# The multiplayer server (docs/server.md). GitHub Actions builds this and pushes it
-# to DigitalOcean's container registry (.github/workflows/server-image.yml). The
-# game's page is not in it: GitHub Pages serves that.
+# The multiplayer server (docs/server.md). DigitalOcean App Platform
+# builds this from main (.do/app.yaml). The game's page is not in it: GitHub Pages
+# serves that.
 FROM node:24-bookworm-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./

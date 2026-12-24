@@ -1,7 +1,7 @@
 # The multiplayer server on DigitalOcean App Platform (docs/deploy-server.md).
 #
-# App Platform builds nothing: it runs the image GitHub Actions pushed to the account's
-# container registry. Nothing deploys on a push. To deploy, set the tag to a commit.
+# App Platform builds the Dockerfile and deploys it on every push to main. It keeps the
+# old server if the new one fails to build or start.
 #
 # A secret has no value here. Each is set once on the app, so never apply this file as it is
 # to an app that exists: that would clear them.
@@ -18,12 +18,11 @@ ingress:
 
 services:
   - name: server
-    image:
-      registry_type: DOCR
-      repository: homeship
-      tag: latest
-      deploy_on_push:
-        enabled: false
+    github:
+      repo: mmurfin87/html5-3d-game
+      branch: main
+      deploy_on_push: true
+    dockerfile_path: Dockerfile
     http_port: 8080
     # Never more: one server has the world, and any others would only wait.
     instance_count: 1
