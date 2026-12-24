@@ -110,7 +110,7 @@ const upgrade = () => `GET / HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnec
 
 test("a real server stands up to strangers", { timeout: 60_000 }, async () => {
   const dir = await mkdtemp(join(tmpdir(), "homeship-")), file = join(dir, "world.json"), run = promisify(execFile);
-  const env = { ...process.env, HOMESHIP_KEY: key, HOMESHIP_WORLD: file, HOMESHIP_PROXY: "1", PORT: "0" };
+  const env = { ...process.env, HOMESHIP_KEY: key, HOMESHIP_WORLD: file, HOMESHIP_PROXY: "1", HOMESHIP_OPEN_PAGES: "https://play.example.com/, ", PORT: "0" };
   const server = spawn(process.execPath, ["server/main.ts"], { env, stdio: ["ignore", "pipe", "pipe"] }), held = [];
   let out = "";
   const exit = once(server, "exit").then(([code]) => code);
@@ -154,6 +154,10 @@ test("a real server stands up to strangers", { timeout: 60_000 }, async () => {
     ann.socket.terminate();
     // Other websites do not.
     assert.equal(await visit("10.2.0.2", hello("Bo"), "https://evil.example"), 403);
+    // The server's own page needs no password, and others still do.
+    const bare = hello("Cy", ann.token, { key: "" });
+    assert.equal((await visit("10.2.0.3", bare, "https://play.example.com")).you, "p1");
+    for (const origin of [undefined, "https://mmurfin87.github.io"]) assert.equal(await visit("10.2.0.4", bare, origin), reasons.key);
     // Ten wrong passwords, and then not even the right one, but only from there.
     const guess = () => Promise.all(Array.from({ length: 6 }, () => visit("10.3.0.1", hello("Eve", undefined, { key: "password1234" }))));
     const guesses = [...await guess(), ...await guess()];
@@ -169,7 +173,7 @@ test("a real server stands up to strangers", { timeout: 60_000 }, async () => {
     assert.equal(Number(await readFile(file + ".pid", "utf8")), server.pid);
     server.kill("SIGTERM");
     assert.equal(await exit, 0);
-    assert.equal((await players()).stdout, "p1 Ann\np2 Bo\n");
+    assert.equal((await players()).stdout, "p1 Cy\np2 Bo\n");
     await writeFile(file + ".pid", String(process.pid));
     await assert.rejects(players("remove", "p2"), /Stop the server first/);
     await rm(file + ".pid");

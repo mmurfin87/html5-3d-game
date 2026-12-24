@@ -1,5 +1,5 @@
 // Checks that a running server answers and holds off strangers, without joining it.
-// Usage: node scripts/check-server.mjs https://play.example.com
+// Usage: node scripts/check-server.mjs https://play.example.com/server
 // It uses up this address's connections, so wait a minute before playing from here.
 import { randomBytes } from "node:crypto";
 import http from "node:http";
@@ -22,7 +22,7 @@ const knock = (headers) => new Promise((resolve) => {
   request.on("error", (error) => resolve(error.message));
 });
 
-const health = await fetch(new URL("/health", url)).then(async (r) => `${r.status} ${(await r.text()).trim()}`, (error) => error.message);
+const health = await fetch(url.href.replace(/\/?$/, "/health")).then(async (r) => `${r.status} ${(await r.text()).trim()}`, (error) => error.message);
 check("it is up", health === "200 ok", health);
 const page = "https://mmurfin87.github.io";
 let got = await knock({ Origin: page });

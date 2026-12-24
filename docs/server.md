@@ -11,9 +11,10 @@ HOMESHIP_KEY='a long password for your friends' npm run server
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `HOMESHIP_KEY` | none | The password to get in, at least 12 characters. Required. Make it long and random, for example with `openssl rand -base64 18`. |
+| `HOMESHIP_KEY` | none | The password to get in, at least 8 characters. Required. A long random one keeps strangers out best, for example from `openssl rand -base64 18`. |
 | `PORT` | `8080` | The port to listen on. |
 | `HOMESHIP_WORLD` | `data/world.json` | Where to keep the world. |
+| `HOMESHIP_OPEN_PAGES` | none | Web pages that need no password, such as `https://play.example.com`. Anyone who knows the address can then play, and programs can claim to be that page. |
 | `DATABASE_URL` | none | Keep the world in this Postgres database instead of a file, for places whose disk does not last. |
 | `DATABASE_CA_CERT` | none | The certificate that proves the database is the right one, if it is not signed by a public authority. |
 | `HOMESHIP_REMOVE` | none | Players to remove when the server starts, such as `p3,p4`. |
@@ -28,6 +29,7 @@ The world is saved every minute, whenever everyone has left, and when the server
 
 Open the game, then **Menu → Play with friends**, and enter the server's address, a name and the password. `play.example.com` means `wss://play.example.com`. `localhost:8080` works for a server on the same computer. To run the page from the same computer as well, use `npm run dev`.
 
+- A page built with `VITE_SERVER_PATH` set, such as `/server`, belongs to the server at that path on its own address. It asks only for a name, once, and then joins by itself. List it in `HOMESHIP_OPEN_PAGES`.
 - The browser remembers which player it is on each server, so coming back gives the same player. Another browser, or a private window, counts as someone new. That is also how to try two players on one computer.
 - The page keeps the password only until its tab closes.
 - If the connection drops, the page tries again until it is back.

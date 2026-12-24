@@ -105,7 +105,8 @@ export class Host {
   }
 
   // Someone has connected. Pass on what they send, and say when they have gone.
-  connect(link: Link) {
+  // Those from a page that is `trusted` need no password.
+  connect(link: Link, trusted = false) {
     let guest: Guest | undefined, over = false;
     const refuse = (reason: Reason) => {
       if (over) return;
@@ -124,7 +125,7 @@ export class Host {
         try { m = JSON.parse(text); } catch { return refuse("protocol"); }
         if (typeof m !== "object" || m === null) return refuse("protocol");
         if (!guest) {
-          const entry = this.#admit(link, m);
+          const entry = this.#admit(link, m, trusted);
           if (typeof entry === "string") return refuse(entry);
           guest = entry;
           return;
@@ -144,10 +145,10 @@ export class Host {
     };
   }
 
-  #admit(link: Link, m: Record<string, unknown>): Guest | Reason {
+  #admit(link: Link, m: Record<string, unknown>, trusted: boolean): Guest | Reason {
     if (m.t !== "hello") return "protocol";
     if (m.version !== protocolVersion) return "version";
-    if (typeof m.key !== "string" || !timingSafeEqual(digest(m.key), this.#key)) return "key";
+    if (!trusted && (typeof m.key !== "string" || !timingSafeEqual(digest(m.key), this.#key))) return "key";
     const name = typeof m.name === "string" ? m.name.replace(/[\p{C}\s]+/gu, " ").trim().slice(0, 24).trim() : "";
     if (!name) return "protocol";
     const { world } = this;

@@ -16,16 +16,46 @@ const tokens: Tokens = {
   get: (server) => read(kept, "homeship-player:" + server),
   set: (server, token) => write(kept, "homeship-player:" + server, token),
 };
+// The server this page came with, which asks nobody for a password.
+const path = import.meta.env.VITE_SERVER_PATH, home = path && new URL(path, location.href.replace(/^http/, "ws")).href;
+
+// Ask who is playing, the first time. Nothing if they would rather play alone.
+function askName() {
+  const dialog = el("welcome") as HTMLDialogElement, form = dialog.querySelector("form")!;
+  dialog.showModal();
+  return new Promise<string | undefined>((resolve) => {
+    const done = (name?: string) => {
+      dialog.close();
+      resolve(name);
+    };
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const name = (form.elements.namedItem("name") as HTMLInputElement).value.trim();
+      if (!name) return;
+      write(kept, "homeship-name", name);
+      done(name);
+    };
+    el("welcomeAlone").onclick = () => done();
+    dialog.oncancel = (e) => e.preventDefault();
+  });
+}
 // The password is only kept until this tab closes.
-export function invitation(): Invitation | undefined {
+export async function invitation(): Promise<Invitation | undefined> {
   if (!new URLSearchParams(location.search).has("online")) return;
+  if (home) {
+    const name = read(kept, "homeship-name") ?? await askName();
+    if (name) return { server: home, name, key: "" };
+    history.replaceState(history.state, "", alone);
+    return;
+  }
   const server = read(kept, "homeship-server"), name = read(kept, "homeship-name"), key = read(tab, "homeship-key");
   if (server && name && key) return { server, name, key };
 }
+const alone = location.pathname + (home ? "?alone=1" : "");
 export function playAlone(why?: string) {
   write(tab, "homeship-key");
   write(tab, "homeship-news", why);
-  location.replace(location.pathname);
+  location.replace(alone);
 }
 
 const banner = () => el("contact");
@@ -59,6 +89,11 @@ export function friendsMenu(to?: Invitation) {
   const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
   document.body.classList.toggle("online", !!to);
   el("leave").onclick = () => playAlone();
+  // This page already knows its server, and needs no password.
+  for (const name of home ? ["server", "password"] : []) {
+    field(name).required = false;
+    field(name).closest("label")!.hidden = true;
+  }
   field("server").value = read(kept, "homeship-server") ?? "";
   field("name").value = read(kept, "homeship-name") ?? "";
   const say = (text: string) => {
@@ -72,11 +107,11 @@ export function friendsMenu(to?: Invitation) {
     button.disabled = true;
     say("Joining…");
     try {
-      const server = serverUrl(field("server").value, location.protocol === "https:"), name = field("name").value.trim(), key = field("password").value;
+      const server = home || serverUrl(field("server").value, location.protocol === "https:"), name = field("name").value.trim(), key = field("password").value;
       await knock({ server, name, key }, tokens);
-      write(kept, "homeship-server", server);
+      if (!home) write(kept, "homeship-server", server);
       write(kept, "homeship-name", name);
-      write(tab, "homeship-key", key);
+      if (!home) write(tab, "homeship-key", key);
       location.assign(location.pathname + "?online=1");
     } catch (error) {
       say(error instanceof Error ? error.message : "Could not join.");
