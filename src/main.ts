@@ -56,7 +56,7 @@ import {menu} from "./menu.ts";
 import {record,restore,type Save} from "./records.ts";
 import {Mirror} from "./mirror.ts";
 import {friends} from "./friends.ts";
-import {friendsMenu,invitation,join} from "./online.ts";
+import {describeContact,friendsMenu,invitation,join} from "./online.ts";
 import {checkRefit} from "./refit.ts";
 import {LocalStore} from "./saves.ts";
 import {buildView, disposeDeck} from "./buildView.ts";
@@ -1644,6 +1644,7 @@ const management=menu(new LocalStore(),walker,
     [body,cockpit.root,cockpit.walls.serviceDoor,details],shell,lampsGroup,cockpit.walls.sideDoors,van,semi,cockpit.root,cockpit.truckOnly));
 // Who else is here, for the menu.
 function describeFriends() {
+  describeContact();
   const {names}=mates;
   setText(el("friendsHere"), !online ? "" : names.length ? "Here now: "+names.join(", ") : "Nobody else is here yet.");
 }

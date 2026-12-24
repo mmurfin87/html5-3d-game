@@ -14,7 +14,8 @@ export type ToServer =
   // Commands are numbered from 1, so the browser knows which have been carried out.
   | { t: "do"; n: number; command: Command };
 export type ToBrowser =
-  | { t: "welcome"; you: PlayerId; token: string; state: unknown }
+  // `run` changes whenever the server restarts.
+  | { t: "welcome"; you: PlayerId; token: string; run?: string; state: unknown }
   // What changed since the last one. `at` is the server's own time in seconds,
   // which never stops. `done` is the last command from this browser that it includes,
   // and `since` is for how many ticks the world has run with it.
