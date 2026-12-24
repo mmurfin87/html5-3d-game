@@ -15,7 +15,7 @@ function createMixer() {
   const output = ctx.createGain();
   output.gain.value = 0;
   output.connect(ctx.destination);
-  // Turret fire bypasses the background gain but still follows master volume.
+  // Gunfire and grenades bypass the background gain but still follow master volume.
   const world = ctx.createGain(), guns = ctx.createWaveShaper();
   world.connect(output);
   guns.curve = Float32Array.from({length: 4097}, (_, i) => 0.78 * Math.tanh(2.1 * (i / 2048 - 1)));
@@ -240,17 +240,22 @@ function createMixer() {
   let nextVoice = 0, nextRattle = 0, wetUntil = 0, turningUntil = 0;
   let lastShot = -1;
 
+  // Quiet the background under gunfire. Each shot postpones release on the
+  // audio clock, even if the next game frame arrives late.
+  function duck(hold: number) {
+    const now = ctx.currentTime, bed = world.gain;
+    bed.cancelScheduledValues(now);
+    bed.setTargetAtTime(0.16, now, 0.002);
+    bed.setTargetAtTime(1, now + hold, 0.14);
+  }
+
   function shot(twin: boolean, barrel: number) {
     // A slow render frame can deliver several fixed ticks together.
     const now = ctx.currentTime;
     if (now - lastShot < 0.025) return;
     lastShot = now;
-    // Hold through the gaps at 10–30 rounds/s. Each shot postpones release
-    // on the audio clock, even if the next game frame arrives late.
-    const bed = world.gain;
-    bed.cancelScheduledValues(now);
-    bed.setTargetAtTime(0.16, now, 0.002);
-    bed.setTargetAtTime(1, now + 0.14, 0.14);
+    // Hold through the gaps at 10–30 rounds/s.
+    duck(0.14);
 
     const pan = twin ? (barrel ? 0.28 : -0.28) : 0;
     // Muzzle blast, sharp report, pressure wave and a short reflected tail.
@@ -259,6 +264,51 @@ function createMixer() {
     hit(twin ? 92 : 132, 0.57, 0.28, false, 0, pan, 0.004, guns);
     hit(450, 0.42, 0.42, true, 0.065, -pan, 0.008, guns);
     hit(2880, 0.04, 0.095, false, 0.18 + Math.random()*0.08, 0.66, 0.006, guns);
+  }
+
+  // Weapons in a player's hands. Small speakers drop the lowest notes, so each
+  // sound also carries its weight in the middle of the range.
+  function handgun(weapon: "shotgun" | "rifle" | "grenade") {
+    if (weapon === "rifle") {
+      // A sharp crack, short enough to stay distinct at 12 rounds a second.
+      duck(0.1);
+      hit(2300, 1.5, 0.13, true, 0, 0, 0.001, guns);
+      hit(5200, 0.9, 0.05, true, 0, 0, 0.001, guns);
+      hit(640, 0.75, 0.17, true, 0, 0, 0.002, guns);
+      hit(155, 0.5, 0.13, false, 0, 0, 0.002, guns);
+      hit(480, 0.22, 0.34, true, 0.05, 0.3, 0.008, guns);
+    } else if (weapon === "shotgun") {
+      // A broad boom with a rolling tail, then the pump going back and forward.
+      duck(0.24);
+      hit(720, 1.8, 0.36, true, 0, 0, 0.002, guns);
+      hit(2700, 1.2, 0.11, true, 0, 0, 0.001, guns);
+      hit(215, 0.45, 0.2, false, 0, 0, 0.003, guns);
+      hit(88, 0.65, 0.36, false, 0, 0, 0.004, guns);
+      hit(400, 0.45, 0.75, true, 0.07, -0.3, 0.01, guns);
+      for (const [delay, hz] of [[0.36, 1450], [0.52, 1950]]) {
+        hit(hz, 0.42, 0.09, true, delay, 0.1, 0.003, guns);
+        hit(hz * 0.4, 0.07, 0.06, false, delay, 0.1, 0.002, guns);
+      }
+    } else {
+      // A hollow thump from the launcher tube.
+      duck(0.1);
+      hit(860, 0.9, 0.12, true, 0, 0, 0.002, guns);
+      hit(520, 0.24, 0.13, false, 0, 0, 0.003, guns);
+      hit(250, 0.5, 0.2, false, 0, 0, 0.003, guns);
+      hit(1900, 0.22, 0.24, true, 0.03, 0, 0.02, guns);
+    }
+  }
+
+  function explosion() {
+    duck(0.45);
+    hit(1500, 1.5, 0.16, true, 0, 0, 0.001, guns);
+    hit(560, 1.9, 0.6, true, 0, 0, 0.003, guns);
+    hit(130, 0.5, 0.5, false, 0, 0, 0.004, guns);
+    hit(56, 0.75, 0.9, false, 0, 0, 0.006, guns);
+    hit(260, 0.9, 1.6, true, 0.08, 0, 0.03, guns);
+    // Debris pattering down.
+    for (let i = 0; i < 7; i++)
+      hit(1500 + Math.random()*2400, 0.2 - i*0.02, 0.06, true, 0.3 + i*0.11 + Math.random()*0.07, Math.random()*1.4 - 0.7, 0.002, guns);
   }
 
   function threats(ear: Listener, crowd: readonly Threat[], openness: number) {
@@ -553,7 +603,7 @@ function createMixer() {
     hit(snow > 0.01 ? 2850 : metal ? 1600 : deck === -2 && !walker.site ? 2100 : 690, 0.19, snow > 0.01 ? 0.29 : 0.13, true);
     if (metal && snow < 0.01) hit(493, 0.026, 0.23, false, 0.015);
   }
-  return {storm,tornadoAlarm,radio:radioAudio(ctx,world,noise), speech:speechAudio(ctx,output), ctx, output, noise, update, step, hit, bark, meow, purr, poultry, shriek, snarl, bite, shot, turn};
+  return {storm,tornadoAlarm,radio:radioAudio(ctx,world,noise), speech:speechAudio(ctx,output), ctx, output, noise, update, step, hit, bark, meow, purr, poultry, shriek, snarl, bite, shot, handgun, explosion, turn};
 }
 
 export let mixer: ReturnType<typeof createMixer> | undefined;

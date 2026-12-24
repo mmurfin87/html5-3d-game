@@ -11,22 +11,25 @@ HOMESHIP_KEY='a long password for your friends' npm run server
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `HOMESHIP_KEY` | none | The password to get in, at least 12 characters. Required. Make it long and random, for example with `openssl rand -base64 18`. |
+| `HOMESHIP_KEY` | none | The password to get in, at least 8 characters. Required. A long random one keeps strangers out best, for example from `openssl rand -base64 18`. |
 | `PORT` | `8080` | The port to listen on. |
 | `HOMESHIP_WORLD` | `data/world.json` | Where to keep the world. |
+| `HOMESHIP_OPEN_PAGES` | none | Web pages that need no password, such as `https://play.example.com`. Anyone who knows the address can then play, and programs can claim to be that page. |
 | `DATABASE_URL` | none | Keep the world in this Postgres database instead of a file, for places whose disk does not last. |
 | `DATABASE_CA_CERT` | none | The certificate that proves the database is the right one, if it is not signed by a public authority. |
 | `HOMESHIP_REMOVE` | none | Players to remove when the server starts, such as `p3,p4`. |
+| `HOMESHIP_START_OVER` | none | Start a new world, once for each new value, such as today's date. Everyone counts as new. |
 | `HOMESHIP_ALWAYS` | off | Set to `1` to keep the world going with nobody there. |
 | `HOMESHIP_PROXY` | off | Set this when the server is behind a proxy that adds HTTPS, so that it can tell visitors apart. It is the name of the header with the visitor's address, or `1` for the last address in `X-Forwarded-For`. The proxy must set it itself. Leave this off otherwise, or visitors can make up an address. |
 | `HOMESHIP_PAGES` | the published game | The web pages that may connect, such as `https://play.example.com`, separated by commas. Pages on the same computer always may. |
 
-The world is saved every minute, whenever everyone has left, and when the server is told to stop. The file before that is kept beside it as `.bak`. If the file cannot be read, the server stops instead of starting a new world over it. Delete both files to start again.
+The world is saved every minute, whenever everyone has left, and when the server is told to stop. The file before that is kept beside it as `.bak`. If the file cannot be read, the server stops instead of starting a new world over it. Delete both files to start again, or use `HOMESHIP_START_OVER`.
 
 ## Joining
 
 Open the game, then **Menu → Play with friends**, and enter the server's address, a name and the password. `play.example.com` means `wss://play.example.com`. `localhost:8080` works for a server on the same computer. To run the page from the same computer as well, use `npm run dev`.
 
+- A page built with `VITE_SERVER_PATH` set, such as `/server`, belongs to the server at that path on its own address. It asks only for a name, once, and then joins by itself. List it in `HOMESHIP_OPEN_PAGES`.
 - The browser remembers which player it is on each server, so coming back gives the same player. Another browser, or a private window, counts as someone new. That is also how to try two players on one computer.
 - The page keeps the password only until its tab closes.
 - If the connection drops, the page tries again until it is back.

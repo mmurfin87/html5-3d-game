@@ -17,6 +17,8 @@ Stereo follows the camera orientation and your position on the truck. Listen for
 
 ## Play with friends
 
+If someone has [put the game online with its server](docs/deploy-server.md), open their link and enter a name. Otherwise:
+
 One of you [runs a server](docs/server.md), which keeps one world for everyone. The rest open **Menu → Play with friends** and enter its address, a name and the password. You share one homeship, its crew and its animals, and see each other by name. The world pauses once everyone has the menu open or has left. **Leave this world** goes back to playing alone, and your own saves are untouched. Worlds on a server have the plain highway and no enemies so far.
 
 ## Cruising and charging

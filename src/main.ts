@@ -116,7 +116,7 @@ const regionSelect=document.querySelector<HTMLSelectElement>("#region")!;
 regionSelect.value=region;
 document.getElementById("startRegion")!.onclick=()=>{
   if(!confirm("Start a new drive here? Unsaved changes will be lost.")) return;
-  location.assign(driveUrl(location.href,regionSelect.value).href);
+  location.assign(driveUrl(location.href,regionSelect.value,!!import.meta.env.VITE_SERVER_PATH).href);
 };
 const obstacles=new Obstacles(beatty ? 0 : highwayTileLength);
 const land=region!=="highway" ? await loadLandscape(region).catch(error=>{
@@ -138,7 +138,7 @@ const structure = new Structure(homeship());
 const craft = new Vehicle(structure);
 const world = new World(), {weather} = world;
 // A server's world is only copied here. Everything below then shows the copy.
-const invited = invitation();
+const invited = await invitation();
 let mirror: Mirror | undefined;
 const early: Parameters<Mirror["receive"]>[0][] = []; // Until there is a mirror.
 const online = invited && await join(invited,{

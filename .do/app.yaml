@@ -1,7 +1,7 @@
 # The multiplayer server on DigitalOcean App Platform (docs/deploy-server.md).
 #
-# App Platform builds the Dockerfile and deploys it on every push to main. It keeps the
-# old server if the new one fails to build or start.
+# App Platform builds the server and the game's page and deploys both on every push to main.
+# It keeps the old ones if either fails to build or start.
 #
 # A secret has no value here. Each is set once on the app, so never apply this file as it is
 # to an app that exists: that would clear them.
@@ -10,11 +10,32 @@ region: nyc
 
 ingress:
   rules:
+    # The server sees the path without this.
+    - match:
+        path:
+          prefix: /server
+      component:
+        name: server
     - match:
         path:
           prefix: /
       component:
-        name: server
+        name: page
+
+# The game, built to join the server beside it without asking for the password.
+static_sites:
+  - name: page
+    github:
+      repo: mmurfin87/html5-3d-game
+      branch: main
+      deploy_on_push: true
+    environment_slug: node-js
+    build_command: npm run build
+    output_dir: dist
+    envs:
+      - key: VITE_SERVER_PATH
+        scope: BUILD_TIME
+        value: /server
 
 services:
   - name: server
@@ -33,7 +54,11 @@ services:
     health_check:
       http_path: /health
     envs:
-      # The password for everyone who plays.
+      # The page above needs no password, so anyone who has its address can play.
+      - key: HOMESHIP_OPEN_PAGES
+        scope: RUN_TIME
+        value: ${APP_URL}
+      # The password for the game's other pages.
       - key: HOMESHIP_KEY
         scope: RUN_TIME
         type: SECRET
