@@ -7,7 +7,7 @@ import { gunJobs } from "../src/crewJobs.ts";
 import { Eagle } from "../src/birds.ts";
 import { exposed } from "../src/exposure.ts";
 import { horde } from "../src/horde.ts";
-import { mounts } from "../src/mounts.ts";
+import { mounts } from "./support/staged.mjs";
 import { truckGuns, withinReach } from "../src/gunSites.ts";
 import { elevation } from "../src/model.ts";
 import { hullOf } from "../src/hull.ts";
@@ -33,10 +33,10 @@ const names = truckGuns.map((p, i) => `${i} (deck ${p.deck}, ${p.x}, ${p.z})`);
 // Mara at one gun, with everyone else out of the way.
 function fixture(index) {
   const walker = new Walker({ x: 4, z: -10, deck: 0 }, new Vehicle(structure)), pack = new Pack(new CabDoors(structure)), crew = new Crew(pack);
-  const h = horde(new T.Scene(), structure, []);
+  const h = horde(structure, []);
   const { me, send } = hands(walker);
   const guns = mounts(new T.Group(), Array.from({ length: 5 }, () => new T.Group()), walker, me, send, new EventTarget(), new Set(), h);
-  const jobs = gunJobs(crew, guns), site = truckGuns[index];
+  const jobs = gunJobs(crew, guns.battery), site = truckGuns[index];
   const at = crew.map.nodes.find((n) => withinReach(n, site));
   const i = crew.members.findIndex((m) => m.name === "Mara"), mara = crew.members[i];
   crew.members.forEach((m) => { if (m !== mara) m.down = 1e9; });
@@ -45,12 +45,12 @@ function fixture(index) {
   const job = jobs().find((j) => j.id === "gun:" + index);
   Object.assign(crew.tasks[i], { job: { ...job, kind: "Gun", critical: true, seconds: Infinity }, goal: at, waypoint: null, arrived: 0.01 });
   job.start(i);
-  const gunner = () => guns.posts(0).find((p) => p.index === index)?.gunner;
+  const gunner = () => guns.battery.posts(0).find((p) => p.index === index)?.gunner;
   assert.equal(gunner()?.name, "Mara");
   return { crew, h, mara, i, at, pack, gunner };
 }
 function step(f, dt = 1 / 60, world = {}) {
-  f.h.step(dt, 0, false, undefined, undefined, undefined, undefined, 0, f.pack.doors, undefined, undefined, undefined, f.crew.prey);
+  f.h.step(dt, 0, false, undefined, undefined, undefined, undefined, 0, f.pack.doors, undefined, undefined, f.crew.prey);
   // Keep her at her post. Only the job's own end can take her off the gun.
   const { tick } = f.crew;
   f.crew.tick = -1;
@@ -172,7 +172,7 @@ test("Skitters on the hull cannot take a turret gunner while the ship is shut", 
       { ...p.at, deck: 1, climbing: true, surface: Math.PI / 2, waypoint: { ...at } }));
     let clinging = 0;
     for (let n = 0; n < 1800; n++) {
-      f.h.step(1 / 60, 0, false, undefined, undefined, undefined, people(undefined, player ? at : undefined), 0, f.pack.doors, undefined, undefined, undefined, f.crew.prey);
+      f.h.step(1 / 60, 0, false, undefined, undefined, undefined, people(undefined, player ? at : undefined), 0, f.pack.doors, undefined, undefined, f.crew.prey);
       f.crew.tick = -1;
       f.crew.step(1 / 60, { hour: 14, jobs: () => [], defense: f.h });
       if (player) struggle.step(1 / 60, f.h.voices, true, at, f.pack.doors);

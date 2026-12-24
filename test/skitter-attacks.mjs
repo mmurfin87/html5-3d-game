@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {Scene} from "three";
 import {horde} from "../src/horde.ts";
 import {canPounce, underside} from "../src/skitter.ts";
 import {CabDoors} from "../src/doors.ts";
@@ -25,7 +24,7 @@ test.after(() => { Math.random = random; });
 
 function fixture(pose, player, road = false) {
   const doors = new CabDoors(structure), grip = new Struggle();
-  const h = horde(new Scene(), structure, [{x: 6, z: -5, heading: 0, count: 1, skitter: true}]);
+  const h = horde(structure, [{x: 6, z: -5, heading: 0, count: 1, skitter: true}]);
   const a = h.voices[0];
   Object.assign(a, pose);
   // Someone keeps hold of the other end of every door.
@@ -194,7 +193,7 @@ test("it goes out through a door after someone on the gangway", () => {
 test("crew are grabbed from the floor and from the hull", () => {
   for (const [pose, x, z] of [[floor(0, -2), 0, 0], [hull(4.72, 1), 5, 2]]) {
     const pack = new Pack(new CabDoors(structure)), crew = new Crew(pack);
-    const h = horde(new Scene(), structure, [{x: 6, z: -5, heading: 0, count: 1, skitter: true}]), a = h.voices[0];
+    const h = horde(structure, [{x: 6, z: -5, heading: 0, count: 1, skitter: true}]), a = h.voices[0];
     Object.assign(a, pose);
     crew.members.forEach((m, i) => {
       if (m.name !== "Theo") return void (m.down = 1e9);
@@ -206,7 +205,7 @@ test("crew are grabbed from the floor and from the hull", () => {
     const theo = crew.members.find(m => m.name === "Theo");
     let height;
     for (let i = 0; i < 180 && !crew.holds[0]?.latched; i++) {
-      h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, pack.doors, undefined, undefined, undefined, crew.prey);
+      h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, pack.doors, undefined, undefined, crew.prey);
       crew.step(1 / 60, {hour: 14, jobs: () => [], defense: h});
       if (crew.holds[0]) height ??= a.y;
       else Object.assign(theo, {x, z, anchor: x + "," + z, transit: ""}); // Rooted to the spot.

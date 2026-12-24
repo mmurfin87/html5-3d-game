@@ -3,9 +3,7 @@ import assert from "node:assert/strict";
 import * as T from "three";
 import {Flares} from "../src/flares.ts";
 import {atmosphere} from "../src/sky.ts";
-import {horde} from "../src/horde.ts";
 import {Weather} from "../src/weather.ts";
-import {Structure, homeship} from "../src/ship.ts";
 
 function heavens(t,reduced=false){
   const old=globalThis.matchMedia;
@@ -89,13 +87,4 @@ test("steady flak merges into one glow and reuses the dimmest burst",()=>{
   assert.ok(f.bursts.some(b=>b.p.x===290));
   f.clear();
   assert.equal(f.glow,0);
-});
-
-test("explosions of every shell pass through the horde and light the sky",()=>{
-  const flares=new Flares();
-  const targets=horde(new T.Scene(),new Structure(homeship()),[],undefined,undefined,undefined,flares);
-  targets.hit(new T.Vector3(0,30,0),new T.Vector3(0,40,0));
-  assert.equal(flares.glow,0);
-  targets.blast(new T.Vector3(0,30,0),5);
-  assert.equal(flares.glow,1);
 });

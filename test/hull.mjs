@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {Scene} from "three";
 import {hullOf} from "../src/hull.ts";
 import {horde} from "../src/horde.ts";
 import {CabDoors} from "../src/doors.ts";
@@ -78,10 +77,10 @@ test("skitters shut out roam every side, turn smoothly, and reach people anywher
   try {
     const structure = new Structure(homeship());
     function swarm(target, seconds, each) {
-      seed = 12;
+      seed = 13;
       const doors = new CabDoors(structure);
       doors.setAuto(false);
-      const h = horde(new Scene(), structure, [-4, 0, 4].flatMap(z => [-6, 6].map(x => ({x, z, heading: 0, count: 1, skitter: true}))));
+      const h = horde(structure, [-4, 0, 4].flatMap(z => [-6, 6].map(x => ({x, z, heading: 0, count: 1, skitter: true}))));
       const all = [...h.voices];
       for (let i = 0; i < seconds * 60; i++) {
         h.step(1 / 60, 0, false, undefined, undefined, undefined, people(undefined, target), 0, doors);

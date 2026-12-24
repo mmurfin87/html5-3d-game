@@ -45,9 +45,9 @@ export function clearFlight(from:T.Vector3,to:T.Vector3) {
 }
 
 export const restingHeight = roadHeight+.38;
-type Crow = Bird & {gone:number; retreat:number; flight?:Flight};
+export type Crow = Bird & {gone:number; retreat:number; flight?:Flight};
 // An eagle's own Crows, unlike the wild ones, can be sent to attack.
-type Minion = Crow & {hp:number; phase:"escort"|"attack"};
+export type Minion = Crow & {hp:number; phase:"escort"|"attack"};
 
 function sweep(b:{p:T.Vector3;v:T.Vector3;flight?:Flight},core:ReturnType<typeof touchdown>,dt:number) {
   if (!core && !b.flight) return;
@@ -93,7 +93,6 @@ export class Eagle {
   angle = 0;
   readonly maxHp = 20;
   hp = this.maxHp;
-  wings = 0;
   // Each member of a group attacks from its own side, a little after the last.
   private lane = 0;
   private bearing = 0;
@@ -112,7 +111,6 @@ export class Eagle {
     const place = index%5;
     this.lane = Math.ceil(place/2)*(place%2 ? .55 : -.55);
     this.patience += 1.3*index;
-    this.wings = index*2;
   }
 
   private orbit({radius,height}:typeof standoff) {
@@ -399,75 +397,26 @@ export class Eagles {
   }
 }
 
-const fallen = {phase:"down",time:Infinity} as const;
-export function birds(scene:T.Scene, setting?:GroupSetting) {
-  const eagles = new Eagles(setting);
-  const wild:Crow[] = eagles.wild = Array.from({length:24},(_,i)=>({
-    p:new V(8+(i%6)*1.8,10+Math.sin(i)*1.4,-16+Math.floor(i/6)*2),
-    v:new V(-5,0,Math.sin(i)),force:new V(),gone:0,retreat:0,
-  }));
-  let mesh = new T.InstancedMesh(new T.BoxGeometry(),new T.MeshStandardMaterial({roughness:.84}),256);
-  mesh.frustumCulled=false;
-  scene.add(mesh);
-  const pose = new T.Object3D(), base = new T.Object3D(), color = new T.Color();
-  function part(c:number,x:number,y:number,z:number,w:number,h:number,d:number,roll=0,pitch=0) {
-    pose.position.set(x,y,z);
-    pose.rotation.set(pitch,0,roll);
-    pose.scale.set(w,h,d);
-    pose.updateMatrix();
-    mesh.setMatrixAt(mesh.count,pose.matrix.premultiply(base.matrix));
-    mesh.setColorAt(mesh.count++,color.setHex(c));
+// Every bird in the sky around one vehicle: the wild Crows, and the eagles with theirs.
+export class Flock {
+  readonly eagles:Eagles;
+  readonly pecked = new Set<object>(); // Players struck this tick.
+  time = 0;
+  #goal = new V();
+  #peckDelay = 0;
+  constructor(setting?:GroupSetting) {
+    this.eagles = new Eagles(setting);
+    this.eagles.wild = Array.from({length:24},(_,i)=>({
+      p:new V(8+(i%6)*1.8,10+Math.sin(i)*1.4,-16+Math.floor(i/6)*2),
+      v:new V(-5,0,Math.sin(i)),force:new V(),gone:0,retreat:0,
+    }));
   }
-  let t=0;
-  const goal = new V();
-  function draw(p:T.Vector3,v:T.Vector3,beat:number,eagle?:Pick<Eagle,"phase"|"time">,dead=false,falling=false) {
-    const large=!!eagle;
-    base.position.copy(p);
-    base.rotation.set(-Math.atan2(v.y,Math.hypot(v.x,v.z))*(large ? .38 : .75),Math.atan2(v.x,v.z),0,"YXZ");
-    if (dead) base.rotation.z=falling ? -1.1 : Math.PI;
-    base.scale.setScalar(large?4:1);
-    base.updateMatrix();
-    const dark=0x282431, rust=0x774037, bone=0xe4d5ac;
-    part(dark,0,0,0,.21,.19,.58);
-    part(large?bone:dark,0,.075,.28,.2,.18,.23);
-    part(large?bone:dark,0,.02,-.37,.31,.045,.25);
-    const flap=dead ? -.12 : Math.sin(beat)*.52+.12;
-    for (const side of [-1,1]) {
-      const x = side*Math.cos(flap), y = Math.sin(flap);
-      part(large?rust:dark,.32*x,.32*y,0,.57,.07,.29,side*flap);
-      if (!eagle) continue;
-      for (let j=0;j<6;j++) {
-        const a=flap+.26*Math.cos(beat)-j*.035;
-        const r=.32-j*.035;
-        part(j%2?dark:0x453542, .55*x+side*r*Math.cos(a),.55*y+r*Math.sin(a),.12-j*.082,
-          2*r,.044,.09,side*a);
-      }
-      part(0xb22218,side*.098,.11,.34,.05,.064,.14);
-      part(0xffbb22,side*.117,.113,.37,.03,.032,.054);
-      const reach=dead ? .02 : ["dive","grip","carry"].includes(eagle.phase) ? .19 : .05+.14*Math.max(0,1-eagle.time*4)*Number(eagle.phase==="climb");
-      part(0xbd7627,side*.09,-.1-reach/2,.04,.063,reach+.06,.08);
-      for (let j=-1;j<=1;j++) {
-        const toe=side*.09+j*.045;
-        part(bone,toe,-.1-reach,.13,.03,.038,.21);
-        part(dark,toe,-.134-reach,.236,.032,.085,.04,0,-.38);
-        part(0x16121a,toe,-.182-reach,.226,.022,.03,.064,0,-.56);
-      }
-    }
-    if (large) {
-      part(0xe29b27,0,.05,.46,.14,.092,.19,0,.18);
-      part(0x382328,0,-.012,.546,.085,.102,.06,0,.32);
-      for (let j=0;j<4;j++) part(rust,0,.18-j*.022,.23-j*.087,.05,.155,.066,0,-.6);
-    }
-  }
-  let viewer:object|undefined;
-  let peckDelay=0;
-  const pecked=new Set<object>(); // Players struck this tick.
-  // Move and draw one group. Only a group with a target attacks.
-  function fly(group:Crow[],dt:number,goal:T.Vector3,target?:T.Vector3,cruise=8) {
+  // Move one group. Only a group with a target attacks.
+  #fly(group:Crow[],dt:number,goal:T.Vector3,target?:T.Vector3,cruise=8) {
     let peck=false;
     steer(group.filter(b=>!b.flight),target ?? goal);
     for (const [i,b] of group.entries()) {
-      if (b.flight) { draw(b.p,b.v,t*21+i); continue; }
+      if (b.flight) continue;
       b.retreat=Math.max(0,b.retreat-dt);
       const diving=target && !b.retreat && clearFlight(b.p,target);
       if (diving) {
@@ -485,40 +434,42 @@ export function birds(scene:T.Scene, setting?:GroupSetting) {
       if (diving && b.p.distanceToSquared(target)<.85) {
         b.retreat=1.6+i%5*.19;
         b.v.set(Math.cos(i*2.4)*6,6,Math.sin(i*2.4)*6);
-        if (!peckDelay) {
+        if (!this.#peckDelay) {
           peck=true;
-          peckDelay=.85;
+          this.#peckDelay=.85;
         }
       }
       if (Math.hypot(b.p.x,b.p.z)>(cruise>8 ? 100 : 85)) b.p.set(i%6*2,12+i%3,-54+i*.8);
-      draw(b.p,b.v,t*(target ? 21 : 15)+i);
     }
     return peck;
   }
-  function step(dt:number,prey:readonly Quarry[]=[],motion?:T.Matrix4,storm?:Pick<Storm,"distance"|"funnel">) {
-    t+=dt;
-    goal.set(18*Math.cos(t*.32),11+2*Math.sin(t*.6),17*Math.sin(t*.42));
-    if (motion) {
-      const rotation=new T.Matrix3().setFromMatrix4(motion);
-      const yaw=Math.atan2(motion.elements[8],motion.elements[0]);
-      // One with a catch keeps pace with the truck, or the hull would run into it.
-      for (const b of [...eagles.members.filter(e=>!e.catch),...wild,...eagles.members.flatMap(e=>e.crows)]) {
-        if (b.flight) {
-          b.flight.velocity.applyMatrix3(rotation);
-          b.flight.angle-=yaw;
-        }
-        b.p.applyMatrix4(motion);
-        b.v.applyMatrix3(rotation);
+  // The ground slides and turns beneath the vehicle by `motion`.
+  #slide(motion:T.Matrix4) {
+    const {eagles}=this;
+    const rotation=new T.Matrix3().setFromMatrix4(motion);
+    const yaw=Math.atan2(motion.elements[8],motion.elements[0]);
+    // One with a catch keeps pace with the truck, or the hull would run into it.
+    for (const b of [...eagles.members.filter(e=>!e.catch),...eagles.wild,...eagles.members.flatMap(e=>e.crows)]) {
+      if (b.flight) {
+        b.flight.velocity.applyMatrix3(rotation);
+        b.flight.angle-=yaw;
       }
-      for (const body of eagles.remains) {
-        body.p.applyMatrix4(motion);
-        body.heading.applyMatrix3(rotation);
-      }
-      // A dive keeps its aim on the deck, which moves with the truck.
+      b.p.applyMatrix4(motion);
+      b.v.applyMatrix3(rotation);
     }
+    for (const body of eagles.remains) {
+      body.p.applyMatrix4(motion);
+      body.heading.applyMatrix3(rotation);
+    }
+    // A dive keeps its aim on the deck, which moves with the truck.
+  }
+  step(dt:number,prey:readonly Quarry[]=[],motion?:T.Matrix4,storm?:Pick<Storm,"distance"|"funnel">) {
+    const {eagles,pecked}=this, goal=this.#goal, t=this.time+=dt;
+    goal.set(18*Math.cos(t*.32),11+2*Math.sin(t*.6),17*Math.sin(t*.42));
+    if (motion) this.#slide(motion);
     const core=touchdown(storm);
     const event=eagles.step(dt,prey,core);
-    const calm=wild.filter(b=>{
+    const calm=eagles.wild.filter(b=>{
       if (!b.gone) {
         if (sweep(b,core,dt)==="landed") b.gone=40;
         return !b.gone;
@@ -530,21 +481,9 @@ export function birds(scene:T.Scene, setting?:GroupSetting) {
       b.v.set(0,0,6);
       return true;
     });
-    peckDelay=Math.max(0,peckDelay-dt);
-    // Keep every landing in road space. Budget instances only for nearby bodies.
-    const visible=eagles.remains.filter(body=>body.p.lengthSq()<150*150);
-    const required=5*(calm.length+eagles.minions.length)+48*(eagles.members.length+visible.length);
-    if (mesh.instanceMatrix.count<required) {
-      const old=mesh;
-      mesh=new T.InstancedMesh(old.geometry,old.material,required*2);
-      mesh.frustumCulled=false;
-      scene.remove(old);
-      old.dispose();
-      scene.add(mesh);
-    }
-    mesh.count=0;
+    this.#peckDelay=Math.max(0,this.#peckDelay-dt);
     pecked.clear();
-    let peck=fly(calm,dt,goal);
+    let peck=this.#fly(calm,dt,goal);
     for (const eagle of eagles.members) {
       for (const c of eagle.crows) if (sweep(c,core,dt)==="landed") c.gone=40;
       if (eagle.hp) {
@@ -555,7 +494,7 @@ export function birds(scene:T.Scene, setting?:GroupSetting) {
           nearest(prey.filter(q=>q.kind==="player")) ?? nearest(prey) : undefined;
         const target=mobbed?.feet.clone().add(new V(0,mobbed.kind==="animal" ? .5 : 1.42,0));
         for (const c of eagle.crows) c.phase=target ? "attack" : "escort";
-        const struck=fly(eagle.crows.filter(c=>!c.gone),dt,target ?? eagle.p,target,15);
+        const struck=this.#fly(eagle.crows.filter(c=>!c.gone),dt,target ?? eagle.p,target,15);
         if (struck && mobbed?.kind==="player") {
           peck=true;
           pecked.add(mobbed.victim);
@@ -566,20 +505,9 @@ export function birds(scene:T.Scene, setting?:GroupSetting) {
           c.phase="escort";
           if (eagle.time>12) c.gone=40;
         }
-        fly(eagle.crows.filter(c=>!c.gone),dt,new V(70*Math.cos(eagle.angle),45,70*Math.sin(eagle.angle)));
+        this.#fly(eagle.crows.filter(c=>!c.gone),dt,new V(70*Math.cos(eagle.angle),45,70*Math.sin(eagle.angle)));
       }
     }
-    for (const body of visible) draw(body.p,body.heading,0,fallen,true);
-    for (const eagle of eagles.members) {
-      eagle.wings+=dt*(["climb","carry"].includes(eagle.phase) ? 9 : eagle.phase==="grip" ? 13 : eagle.phase==="dive" ? 1.6 : 5);
-      // The one on this player's own head has a close-up of its own.
-      if (eagle.p.y>-5 && !(viewer && eagle.clutching && eagle.catch?.victim===viewer)) draw(eagle.p,eagle.v,eagle.wings,eagle,!eagle.hp,!eagle.hp && !eagle.grounded);
-    }
-    mesh.instanceMatrix.needsUpdate=true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate=true;
     return event ?? (peck ? "peck" : undefined);
   }
-  mesh.count=0;
-  return {step,eagles,pecked:pecked as ReadonlySet<object>,
-    set viewer(player:object) { viewer=player; }}; // Whoever is at this screen.
 }

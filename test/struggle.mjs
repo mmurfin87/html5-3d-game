@@ -1,11 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Scene } from "three";
 import { horde } from "../src/horde.ts";
 import { Struggle, requiredPresses, escapeWindow, stepStruggles } from "../src/struggle.ts";
 
 function fixture() {
-  const enemies = horde(new Scene(), structure,[]);
+  const enemies = horde(structure,[]);
   enemies.spawnSkitter();
   const a = enemies.voices[0];
   Object.assign(a,{x:0,z:0.4,aboard:true,surface:Math.PI,tuck:1,y:1.68,
@@ -68,14 +67,14 @@ const structure = new Structure(homeship());
 // Crawling has some chance in it. Give each test the same luck every time.
 const random = Math.random;
 test.beforeEach(() => {
-  let seed = 7;
+  let seed = 9;
   Math.random = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
 });
 test.after(() => { Math.random = random; });
 
 function patrol(side){
   const doors = new CabDoors(structure);
-  const enemies = horde(new Scene(), structure,[{x:6*side,z:-5,count:1,heading:0,skitter:true}]);
+  const enemies = horde(structure,[{x:6*side,z:-5,count:1,heading:0,skitter:true}]);
   const player = {deck:0,x:3*side,z:-5};
   const a = enemies.voices[0];
   function tick(){

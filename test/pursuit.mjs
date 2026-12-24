@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Scene } from "three";
 import { horde } from "../src/horde.ts";
 import { CabDoors } from "../src/doors.ts";
 import { Structure, homeship } from "../src/ship.ts";
@@ -19,7 +18,7 @@ test.after(() => { Math.random = random; });
 // One enemy and any number of players, who stay where they are put.
 function chase(pose, players, skitter = false) {
   const doors = new CabDoors(structure);
-  const h = horde(new Scene(), structure, [{ x: 6, z: -5, heading: 0, count: 1, skitter }]);
+  const h = horde(structure, [{ x: 6, z: -5, heading: 0, count: 1, skitter }]);
   const a = h.voices[0];
   Object.assign(a, pose);
   const people = players.map((p) => ({ id: p.id, struggle: new Struggle(), at: p, get available() { return !p.guarded; }, doors }));
@@ -94,7 +93,7 @@ test("a skitter that has sprung sees it through, even if another player comes cl
 
 test("a club names the player it lands on", () => {
   const spots = [person(1, 0, 0, 4), person(2, 0, 0, 2)], doors = new CabDoors(structure);
-  const h = horde(new Scene(), structure, [-4, -3].map((z) => ({ x: 0, z, heading: 0, count: 1 })));
+  const h = horde(structure, [-4, -3].map((z) => ({ x: 0, z, heading: 0, count: 1 })));
   const [a, b] = h.voices, hits = [];
   Object.assign(a, standing, { x: 0, z: -4, waypoint: { deck: 0, x: 0, z: -4 } });
   Object.assign(b, standing, { x: 0, z: -3, waypoint: { deck: 0, x: 0, z: -3 }, missing: 4 | 8 | 16 | 32 });

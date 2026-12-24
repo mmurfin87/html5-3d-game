@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Scene, Vector3 } from "three";
+import { Vector3 } from "three";
 import { Pack } from "../src/dogs.ts";
 import { Crew } from "../src/crew.ts";
 import { CabDoors } from "../src/doors.ts";
@@ -24,12 +24,12 @@ test.after(() => { Math.random = random; });
 
 function fixture(...places) {
   const settings = enemyDefaults();
-  const h = horde(new Scene(), structure, places.map(([x, z]) => ({ x, z, heading: 0, count: 1 })), undefined, undefined, settings);
+  const h = horde(structure, places.map(([x, z]) => ({ x, z, heading: 0, count: 1 })), undefined, undefined, settings);
   settings.zombies.enabled = settings.skitters.enabled = false;
   const doors = new CabDoors(structure);
   function run(seconds, { each, player, deckPlayer, crew = [] } = {}) {
     for (let i = 0; i < Math.round(seconds / dt); i++) {
-      h.step(dt, 0, true, undefined, undefined, undefined, people(player, deckPlayer), 0, doors, undefined, undefined, Infinity, crew);
+      h.step(dt, 0, true, undefined, undefined, undefined, people(player, deckPlayer), 0, doors, undefined, undefined, crew);
       if (each?.()) return true;
     }
   }

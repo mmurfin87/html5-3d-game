@@ -17,7 +17,7 @@ const structure = new Structure(homeship());
 const away = { x: 0, z: -13, deck: -2, name: "p1" };
 // The crew, a horde and nobody else, stepped in the same order as the game.
 function fixture({ keep = ["Theo"], player, freeze = true } = {}) {
-  const pack = new Pack(new CabDoors(structure)), crew = new Crew(pack), h = horde(new T.Scene(), structure, []);
+  const pack = new Pack(new CabDoors(structure)), crew = new Crew(pack), h = horde(structure, []);
   const who = (name) => crew.members.findIndex((m) => m.name === name);
   // Too scared to run, unless told otherwise.
   const frozen = new Map();
@@ -40,7 +40,7 @@ function fixture({ keep = ["Theo"], player, freeze = true } = {}) {
   }
   function run(seconds, each) {
     for (let i = 0; i < seconds * 60; i++) {
-      h.step(1 / 60, 0, false, undefined, undefined, undefined, people(undefined, player), 0, pack.doors, undefined, undefined, undefined, crew.prey);
+      h.step(1 / 60, 0, false, undefined, undefined, undefined, people(undefined, player), 0, pack.doors, undefined, undefined, crew.prey);
       for (const [i, at] of frozen) {
         if (crew.held(i) || crew.members[i].down) frozen.delete(i);
         else Object.assign(crew.members[i], at);
@@ -58,7 +58,7 @@ test("Boarders go for whoever is nearest, player or crew", () => {
   const f = fixture({ player });
   const theo = f.put("Theo", 0, 0);
   const zombie = f.boarder(false, 0, -4), skitter = f.boarder(true, 3, 3);
-  f.h.step(1 / 60, 0, false, undefined, undefined, undefined, people(undefined, player), 0, f.pack.doors, undefined, undefined, undefined, f.crew.prey);
+  f.h.step(1 / 60, 0, false, undefined, undefined, undefined, people(undefined, player), 0, f.pack.doors, undefined, undefined, f.crew.prey);
   assert.equal(zombie.prey, theo);
   assert.equal(skitter.prey, undefined);
   // With nobody else about, everything is after the player.

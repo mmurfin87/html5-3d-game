@@ -6,7 +6,7 @@ import type { Household } from "./household.ts";
 import { fillRows, meter, pct } from "./inspector.ts";
 import { nearbySofa } from "./lounge.ts";
 import { elevation, eyeScale, outfit, person } from "./model.ts";
-import type { mounts } from "./mounts.ts";
+import type { Battery } from "./battery.ts";
 import type { AnimalTarget } from "./petting.ts";
 import type { Journey } from "./power.ts";
 import { article, captor, requiredPresses } from "./struggle.ts";
@@ -58,7 +58,7 @@ export function shipmates(
   me: Player,
   send: Send,
   { crew, hunt, voices }: Household,
-  guns: ReturnType<typeof mounts>,
+  guns: Battery,
   journey: Journey,
 ) {
   const models = new Map(roster.map((r) => [r.name, model(r.name)]));

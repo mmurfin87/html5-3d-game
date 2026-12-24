@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {Box3, Matrix4, Scene, Vector3} from "three";
 import {enemyDefaults, groupSize, readEnemySettings} from "../src/enemySettings.ts";
-import {horde} from "../src/horde.ts";
+import { horde } from "./support/staged.mjs";
 import {eyeScale, person, personHeight} from "../src/model.ts";
 import {Structure, homeship} from "../src/ship.ts";
 
@@ -85,7 +85,7 @@ test("zombies stand as tall as people in every view", () => {
   const scene = new Scene();
   const h = horde(scene, structure, [{x: 60, z: 0, count: 1, heading: 0}]);
   for (const scale of [1, eyeScale]) {
-    h.setFigureScale(scale);
+    h.eye.scale = scale;
     h.voices[0].phase = 0;
     h.step(0, 0);
     const top = drawn(scene, h.voices[0].y).max.y - h.voices[0].y;

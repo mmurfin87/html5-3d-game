@@ -1,13 +1,12 @@
 import { clearFlight, type Eagle, type Eagles } from "./birds.ts";
 import { enemyDefaults, groupSize, type EnemyKind } from "./enemySettings.ts";
-import { strikeDust } from "./strikeDust.ts";
 import type { Strike } from "./severe.ts";
 import { elevation, personHeight } from "./model.ts";
-import { factoryBody, fitsFloor, isVan, tile, type Structure, type Layout, type Position } from "./ship.ts";
+import { factoryBody, fitsFloor, isVan, type Structure, type Layout, type Position } from "./ship.ts";
 import { vulnerable } from "./struggle.ts";
 import { isAnimal, type Clasp } from "./holds.ts";
 import type { PlayerId } from "./player.ts";
-import { climb, roofSlope, canPounce, crawlPose, type Leap, type Pounce, type DeckTarget, type WallPoint, type Search } from "./skitter.ts";
+import { climb, canPounce, type Leap, type Pounce, type DeckTarget, type WallPoint, type Search } from "./skitter.ts";
 import { queued, spread, stepOff, stepOn } from "./spacing.ts";
 import { exposed, windStep, windThreshold } from "./exposure.ts";
 import { wind, touchdown, projectile, obstacle, type Flight, type Storm } from "./tornadoPhysics.ts";
@@ -28,29 +27,26 @@ import type { Deposit } from "./snow.ts";
 import { localSnow } from "./walkSnow.ts";
 import { ladderFoot, ladderTop, midpoint, roadHeight } from "./exterior.ts";
 import { approach, navigation } from "./zombieNavigation.ts";
-import { clubPose, ease, gaitOf, impact, pace as paces, posture, prone } from "./gait.ts";
+import { clubPose, ease, gaitOf, impact, pace as paces, prone } from "./gait.ts";
 import { loose, pickUp, reach, seek, settle } from "./carry.ts";
 import { heap, topple, type Breach } from "./pile.ts";
 import { notice, provoke, rally, sprintSpeed, step as stepSprint, type Runner, type Sprint } from "./sprint.ts";
-import { struckPart } from "./protection.ts";
 import * as T from "three";
-import type { Flares } from "./flares.ts";
+import { blood, shape, spots, type Visitor } from "./bodies.ts";
+import type { Emit } from "./events.ts";
 
-const ground = -4.42;
+export const ground = -4.42;
 const shirts = [0x78342e, 0x364956, 0x946636, 0x454632, 0x684259];
 const skin = [0x94ab72, 0x738c79, 0xb1ad82];
-const blood = 0x970d21;
 const rand = () => Math.random();
 const vector = T.Vector3;
 
 // The body below is drawn 1.93 units tall, then scaled to match people.
 export const zombieScale = personHeight / 1.93;
-// Skitters are flattened to clear people under the ceilings they cross.
-const skitterScale = new vector(0.42, 0.27, 0.47);
 const skitterHits = 0.4;
 const shoveDrag = 6; // Per second. A shove covers its speed divided by this.
 const shoveCone = Math.cos(35 * Math.PI / 180);
-const capacity = 420;
+export const capacity = 420;
 function spawn(i: number, group: Encounter, plan: Layout) {
   const skitter = !!group.skitter;
   const angle = i * 2.399963;
@@ -137,36 +133,26 @@ function spawn(i: number, group: Encounter, plan: Layout) {
     centers: Array.from({ length: skitter ? 10 : 6 }, () => new vector()),
   };
 }
-type Zombie = Omit<ReturnType<typeof spawn>, "club" | "carrier" | "fetch" | "under"> & { club?: Zombie; carrier?: Zombie; fetch?: Zombie; under?: Zombie };
+export type Zombie = Omit<ReturnType<typeof spawn>, "club" | "carrier" | "fetch" | "under"> & { club?: Zombie; carrier?: Zombie; fetch?: Zombie; under?: Zombie };
 // A player the horde can go after. Leave out anyone on the stairs.
 export type Hunted = DeckTarget & { readonly id: PlayerId; deck: number };
 // One swing of a club landing: on a player, on whoever is named, or on the truck.
 export type Blow = { attacker: Zombie; victim?: Position | PlayerId };
-type Fragment = {
-  p: T.Vector3;
-  v: T.Vector3;
-  size: T.Vector3;
-  color: number;
-  life: number;
-  limb: boolean;
-  spin: number;
-  angle: number;
-};
-
+export type Missile = ReturnType<typeof projectile> & { rock?: boolean };
+export type Horde = ReturnType<typeof horde>;
 export function horde(
-  scene: T.Scene,
   structure: Structure,
   initial?: Encounter[],
   onShot?: (source?: {x:number,z:number})=>void,
   eagles?: Eagles,
   settings = enemyDefaults(),
-  flares?: Flares,
+  emit: Emit = () => {},
 ) {
   const nav = navigation(structure);
   let tires = definitionOf(structure.plan).tires;
   const crowd: Zombie[] = [];
   const pile = heap<Zombie>({ claim: (a, at) => nav.claim(a as Zombie, at), land: (a, at) => nav.land(a as Zombie, at) });
-  let enemies = true, figureScale = 1;
+  let enemies = true;
   const active = (kind: EnemyKind) => enemies && settings[kind].enabled;
   const kindOf = (a: { skitter?: boolean }) => a.skitter ? "skitters" : "zombies";
   function spawnGroup(group: Encounter) {
@@ -201,46 +187,12 @@ export function horde(
         }
     }
     eagles?.setEnabled(active("eagles"));
-    if (!enemies) debris.length = boxes.count = 0;
   }
 
   const blows: Blow[] = [];
-  const debris: Fragment[] = [];
-  const boxes = new T.InstancedMesh(
-    new T.BoxGeometry(),
-    new T.MeshLambertMaterial(),
-    capacity * 32 + 1200 + 96,
-  );
-  const owners: Zombie[] = [];
-  boxes.count = 0;
-  boxes.frustumCulled = false;
-  boxes.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  scene.add(boxes);
-  const pose = new T.Object3D(),
-    tint = new T.Color();
   let kills = 0,
     feedback = "",
     timer = 0;
-  function box(
-    x: number,
-    y: number,
-    z: number,
-    w: number,
-    h: number,
-    d: number,
-    color: number,
-    yaw = 0,
-    pitch = 0,
-    roll = 0,
-  ) {
-    pose.position.set(x, y, z);
-    pose.scale.set(w, h, d);
-    pose.rotation.set(pitch, yaw, roll, "YXZ");
-    pose.updateMatrix();
-    boxes.setMatrixAt(boxes.count, pose.matrix);
-    boxes.setColorAt(boxes.count++, tint.setHex(color));
-  }
-
   let shotAge = Infinity;
   const downward = new vector(0, -1, 0);
   function kill(a: Zombie, message: string) {
@@ -277,278 +229,38 @@ export function horde(
     b.swing = a.swing;
   }
 
-  // Place parts in a skitter's own frame and record where bullets can hit them.
-  function builder(a: Zombie, frame: T.Matrix4, scroll = 0) {
-    function plate(x: number, y: number, z: number, w: number, h: number,
-      d: number, color: number, index = -1, turn = 0, pitch = 0) {
-      pose.position.set(x,y,z);
-      pose.scale.set(w,h,d);
-      pose.rotation.set(pitch,turn,0,"YXZ");
-      pose.updateMatrix();
-      pose.matrix.premultiply(frame);
-      boxes.setMatrixAt(boxes.count,pose.matrix);
-      boxes.setColorAt(boxes.count++,tint.setHex(color));
-      if (index < 0) return;
-      a.centers[index].setFromMatrixPosition(pose.matrix);
-      if (scroll && !a.delay && underTire(tires, pose.matrix.elements, scroll)) {
-        burst(a.centers[index], downward, 8);
-        if (index < 2) kill(a, "RUN OVER");
-        else a.missing |= 1 << index;
-      }
-    }
-    // Orient each segment along its local Z axis between the two joints.
-    function bone(x: number, y: number, z: number, u: number, v: number,
-      w: number, width: number, color: number, index = -1) {
-      const dx = u-x, dy = v-y, dz = w-z;
-      plate((x+u)/2, (y+v)/2, (z+w)/2, width, width, Math.hypot(dx,dy,dz),
-        color, index, Math.atan2(dx,dz), -Math.atan2(dy,Math.hypot(dx,dz)));
-    }
-    return { plate, bone };
+  // A spray of blood, limbs or splinters, for the view to scatter.
+  function burst(at: T.Vector3, dir: T.Vector3, count: number, size?: T.Vector3, color = blood, limb = !!size) {
+    emit({ is: "burst", at: at.clone(), dir: dir.clone(), count, size, color, limb });
   }
-
-  // Clinging to someone's back, in their frame: feet at zero, facing -Z. Four
-  // pairs of legs meet across the chest and the jaws reach over the crown.
-  function drawClasp(a: Zombie, { frame, wrap, snap, time }: Clasp) {
-    const { plate, bone } = builder(a,frame);
-    const shell = a.wounded ? blood : 0x292332, joint = 0x674339, ivory = 0xe0c398;
-    const open = 1-wrap, gape = 1-snap;
-    plate(0,.6,.36,.36,.42,.2,shell,0);
-    plate(0,.32,.39,.26,.2,.22,joint);
-    const y = 1.19-.08*snap, z = .11-.07*snap;
-    bone(0,.76,.37,0,y,.27,.17,joint);
-    plate(0,y,z,.32,.17,.34,joint,1);
-    plate(0,y+.09,z+.03,.35,.06,.27,shell);
-    for (const s of [-1,1]) {
-      plate(s*.065,y+.03,z-.18,.07,.065,.03,0xff612b);
-      plate(s*.135,y+.06,z-.18,.04,.04,.03,0xffb344);
-      // Sickles sweep down past the ears and cross in front of the throat.
-      const wide = s*(.23+.17*gape), low = s*(.2+.16*gape);
-      bone(s*.13,y-.03,z-.05,wide,y-.13,-.12,.08,joint);
-      bone(wide,y-.13,-.12,low,y-.33,-.22,.065,ivory);
-      bone(low,y-.33,-.22,s*(.24*gape-.03),y-.37,-.3,.045,ivory);
-      for (let i=0;i<4;i++) {
-        const index = 2+i*2+Number(s>0);
-        if (a.missing & (1 << index)) continue;
-        const h = .29+.14*i, squeeze = .02*Math.sin(time*7+i*1.9+s);
-        const flail = open*.12*Math.sin(time*31+i*2.4+s);
-        const knee = s*(.39+.27*open+squeeze), bend = s*(.29+.42*open);
-        const rise = h+.09+.22*open+flail, reach = -.21-.16*open;
-        bone(s*.15,.45+.09*i,.34,knee,rise,.1,.075,joint,index);
-        bone(knee,rise,.1,bend,h+.02+flail,reach,.06,shell);
-        bone(bend,h+.02+flail,reach,s*(.52*open-.05),h-.05,-.27-.3*open,.045,ivory);
-      }
-    }
+  // Note where each part of a body is, for shots to hit, and let the wheels
+  // destroy whatever they roll over.
+  function measure(a: Zombie, scroll: number) {
+    const visit: Visitor = { joint: (part, x, y, z) => { a.centers[part].set(x, y, z); } };
+    if (a.skitter ? scroll && !a.delay : scroll && Math.abs(a.x) < 7 && Math.abs(a.z) < 10 + Math.abs(scroll))
+      visit.crush = (part, at) => (!a.skitter || !a.delay) && underTire(tires, at.elements, scroll) && crush(a, part);
+    shape(a, visit);
   }
-
-  function drawSkitter(a: Zombie, scroll: number) {
-    if (a.clasp) return drawClasp(a,a.clasp);
-    const fold = a.tuck * (1-a.fall);
-    const pose = crawlPose({...a,surface:a.surface*(1-a.fall)});
-    if (a.pose) pose.slerp(new T.Quaternion().setFromAxisAngle(new vector(0,1,0),a.yaw),a.fall);
-    const frame = new T.Matrix4().makeRotationFromQuaternion(pose);
-    if (a.flight) frame.premultiply(new T.Matrix4().makeRotationAxis(
-      new vector(Math.cos(a.yaw),0,-Math.sin(a.yaw)),a.flight.age*4));
-    frame.scale(skitterScale);
-    if (a.deck===2 && a.surface===Math.PI && !a.fall)
-      frame.premultiply(new T.Matrix4().makeRotationZ(-Math.sign(a.x)*Math.atan(roofSlope)));
-    if (a.leap?.rolling)
-      frame.multiply(new T.Matrix4().makeRotationX(Math.PI*(-.5+2.5*a.leap.elapsed/.62)));
-    const bound = a.hop/.38;
-    frame.setPosition(a.x,a.y+3.2*bound*(1-bound),a.z);
-    const shell = 0x292332, joint = 0x674339, ivory = 0xe0c398;
-    const live = 1 - a.fall;
-    const snap = a.strike * Math.max(0, Math.sin(a.cycle * 11)) ** 5;
-    const twitch = Math.sin(a.cycle * 64) * Math.max(0, Math.sin(a.cycle * 16)) ** 8;
-    const belly = 0.12 + live * (0.34 + 0.04 * Math.sin(a.phase * 2) + snap * 0.18);
-    const { plate, bone } = builder(a,frame,scroll);
-    plate(0, 0.006, 0, 1.06, 0.01, 1.18, 0x332933);
-    plate(0, belly, -0.1, 0.71, 0.26+0.2*live, 0.81, a.wounded ? blood : shell, 0);
-    const neck = belly + live * (0.05 + twitch*0.085);
-    const reach = 0.43 + snap*(0.32-0.29*fold);
-    plate(0, neck, reach, 0.49, 0.34, 0.45, joint, 1);
-    for (const s of [-1, 1]) {
-      if (!a.delay) {
-        plate(s*0.09, neck+0.04, reach+0.23, 0.095, 0.085, 0.04, 0xff612b);
-        plate(s*0.185, neck+0.09, reach+0.23, 0.05, 0.05, 0.04, 0xffb344);
-      }
-      // Sickle jaws flare outward, then cross and pull toward the throat.
-      const gape = live*(0.29 + 0.05*twitch - 0.28*snap);
-      const bend = s*(0.22+gape);
-      const bite = neck + fold*(0.36+0.25*snap);
-      bone(s*0.18,neck,reach+0.09,bend,bite,reach+0.32,0.16,joint);
-      bone(bend,bite,reach+0.32,s*(0.13+gape),bite,reach+0.6,0.125,ivory);
-      bone(s*(0.13+gape),bite,reach+0.6,s*(gape-0.06),
-        bite+fold*0.15-0.14*(1-fold),reach+0.51,0.075,ivory);
-      for (let i = 0; i < 4; i++) {
-        const index = 2+i*2+Number(s>0);
-        if (a.missing & (1 << index)) continue;
-        const beat = a.phase + i*2.8 + (s>0 ? Math.PI : 0);
-        const lift = live*Math.max(0, Math.sin(beat));
-        const spread = (i-1.5)*0.64;
-        const knee = s*(0.84-0.18*Math.abs(spread));
-        const high = belly + live*(0.37+lift*0.17+(i===3 ? twitch*0.12 : 0));
-        const swing = spread*0.69 + live*0.13*Math.cos(beat);
-        bone(s*0.23, belly, spread*0.28, knee, high, swing, 0.13, joint, index);
-        bone(knee, high, swing, knee*1.58, 0.04+lift*0.27,
-          spread+live*0.26*Math.cos(beat), 0.085, shell);
-      }
-    }
-  }
-
-  function draw(a: Zombie, scroll: number) {
-    const checkTires =
-      scroll !== 0 &&
-      Math.abs(a.x) < 7 &&
-      Math.abs(a.z) < 10 + Math.abs(scroll);
-    if (!a.skitter) a.size = zombieScale * figureScale;
-    const size = a.size;
-    const yaw = a.yaw,
-      sin = Math.sin(yaw),
-      cos = Math.cos(yaw);
+  function crush(a: Zombie, part: number) {
     if (a.skitter) {
-      drawSkitter(a, checkTires && !a.aboard ? scroll : 0);
-      return;
+      burst(a.centers[part], downward, 8);
+      if (part < 2) kill(a, "RUN OVER");
+      else a.missing |= 1 << part;
+      return true;
     }
-    const body = posture(a);
-    // A club is stiff, and goes wherever its carrier swings it.
-    const { lift, tilt: pitched, roll: loll, side: sway } = a.carrier ? { lift: a.pivot, tilt: a.hunch, roll: 0, side: 0 } : body;
-    const tilt = a.flight ? a.flight.age * 4 : pitched;
-    const jaw = a.carrier ? 0.24 : body.jaw;
-    const y = a.y + size * lift;
-    function part(
-      side: number,
-      height: number,
-      front: number,
-      w: number,
-      h: number,
-      d: number,
-      color: number,
-      index = -1,
-      pitch = 0,
-      roll = 0,
-    ) {
-      // Keep the face looking forward while the torso pitches down.
-      if (height > 1.5 && loll) {
-        const dx = side - 0.04, dy = height - 1.6;
-        side = 0.04 + dx * Math.cos(loll) - dy * Math.sin(loll);
-        height = 1.6 + dx * Math.sin(loll) + dy * Math.cos(loll);
-        roll += loll;
-      }
-      if (height > 1.5 && !a.delay && !a.flight && !a.carrier) {
-        const dy = height - 1.68,
-          dz = front - 0.14;
-        height = 1.68 + dy * Math.cos(tilt) + dz * Math.sin(tilt);
-        front = 0.14 * (1 - a.fall) + dz * Math.cos(tilt) - dy * Math.sin(tilt);
-        pitch -= tilt;
-      }
-      const up = height - 1.12;
-      height = size * (up * Math.cos(tilt) - front * Math.sin(tilt));
-      front = size * (up * Math.sin(tilt) + front * Math.cos(tilt) + body.thrust);
-      side = size * (side + sway);
-      pitch += tilt;
-      const x = a.x + side * cos + front * sin,
-        z = a.z - side * sin + front * cos;
-      if (index >= 0) a.centers[index].set(x, y + height, z);
-      if (index >= 0 && a.crushed & (1 << index)) return;
-      box(x, y + height, z, w * size, h * size, d * size, color, yaw, pitch, roll);
-      if (index >= 0 && checkTires && underTire(tires, pose.matrix.elements, scroll)) {
-        boxes.count--;
-        a.crushed |= 1 << index;
-        a.missing |= 1 << index;
-        burst(a.centers[index], downward, 8);
-        if (index === 1 && !a.delay) kill(a, "RUN OVER");
-        else {
-          const away = (t: Tire) => Math.hypot(t.x - a.x, t.z - a.z);
-          const tire = tires.reduce((near, t) => away(t) < away(near) ? t : near);
-          provoke(a.carrier ?? a, tire.x - a.x, tire.z - a.z);
-        }
-      }
+    a.crushed |= 1 << part;
+    a.missing |= 1 << part;
+    burst(a.centers[part], downward, 8);
+    if (part === 1 && !a.delay) kill(a, "RUN OVER");
+    else {
+      const away = (t: Tire) => Math.hypot(t.x - a.x, t.z - a.z);
+      const tire = tires.reduce((near, t) => away(t) < away(near) ? t : near);
+      provoke(a.carrier ?? a, tire.x - a.x, tire.z - a.z);
     }
-    part(0, 1.12, 0, 0.59, 0.73, 0.36, a.wounded ? blood : a.shirt, 0, 0.16);
-    part(0.04, 1.68, 0.14, 0.44, 0.45, 0.42, a.face, 1, 0.12, 0.16);
-    if (!(a.crushed & 2)) part(0.04, 1.56, 0.354, 0.26, jaw, 0.04, 0x42151a);
-    if (!(a.crushed & 1)) part(-0.13, 1.27, 0.19, 0.16, 0.23, 0.04, blood);
-    for (const s of [-1, 1]) {
-      if (!(a.crushed & 2))
-        part(0.04 + s * 0.105, 1.73, 0.355, 0.075, 0.055, 0.04, 0xffd143);
-      const arm = s === 1 ? 2 : 3,
-        leg = arm + 2;
-      if (!(a.missing & (1 << arm))) {
-        const lift = body.arm(s);
-        part(
-          s * body.spread,
-          1.34 - 0.39 * Math.cos(lift),
-          0.06 + 0.39 * Math.sin(lift),
-          0.19,
-          0.84,
-          0.2,
-          a.face,
-          arm,
-          -lift,
-        );
-        if (!(a.crushed & (1 << arm)))
-          part(
-            s * body.spread,
-            1.34 - 0.1 * Math.cos(lift),
-            0.06 + 0.1 * Math.sin(lift),
-            0.22,
-            0.3,
-            0.23,
-            a.shirt,
-            -1,
-            -lift,
-          );
-      } else if (!(a.crushed & (1 << arm)))
-        part(s * 0.3, 1.32, 0.04, 0.09, 0.19, 0.22, blood);
-      if (!(a.missing & (1 << leg)))
-        part(
-          s * 0.16,
-          0.85 - 0.42 * Math.cos(body.leg(s)),
-          0.42 * Math.sin(body.leg(s)),
-          0.24,
-          0.83,
-          0.29,
-          0x292833,
-          leg,
-          -body.leg(s),
-        );
-    }
-    if (a.crushed & 1) box(a.x, a.y + 0.045, a.z, 0.59 * size, 0.14 * size, 0.73 * size, blood, yaw);
-    if (!a.flight && !a.carrier && !a.under && !a.haul && a.crushed !== 63)
-      box(a.x, a.y + 0.003, a.z, 0.88 * size, 0.01, 0.53 * size, 0x392e30, yaw);
+    return true;
   }
-
-  function burst(
-    p: T.Vector3,
-    dir: T.Vector3,
-    count: number,
-    size?: T.Vector3,
-    color = blood,
-    limb = !!size,
-  ) {
-    for (let i = 0; i < count; i++) {
-      const r = 0.025 + rand() * 0.075;
-      debris.push({
-        p: p.clone(),
-        v: new vector(
-          rand() * 6 - 3,
-          rand() * 6,
-          rand() * 6 - 3,
-        ).addScaledVector(dir, rand() * 5),
-        size: size?.clone() ?? new vector(r, r, r * 2),
-        color: size ? color : i % 3 ? blood : 0xe1242b,
-        life: 3 + rand() * 4,
-        limb,
-        spin: 2 + rand() * 10,
-        angle: 0,
-      });
-    }
-    if (debris.length > 1200) debris.splice(0, debris.length - 1200);
-  }
-
   const zombieLimb = (a: Zombie) => new vector(0.2, 0.82, 0.22).multiplyScalar(a.size);
-  const missiles: (ReturnType<typeof projectile> & { rock?: boolean })[] = [];
-  const dust = strikeDust(scene);
+  const missiles: Missile[] = [];
   function groundStrike(event: Strike, distance: number) {
     if (event.target !== "Ground") return;
     // Use the true endpoint, never the bolt renderer's horizon projection.
@@ -558,7 +270,7 @@ export function horde(
   }
 
   function lightningBlast(x:number,z:number,direct?:Zombie) {
-    dust.erupt(x,z);
+    emit({ is: "erupt", x, z });
     for (let i=0; i<32 && missiles.length<96; i++) {
       const angle = i*Math.PI/16, speed = 13+rand()*6;
       missiles.push({
@@ -593,7 +305,6 @@ export function horde(
       }
     }
   }
-  let viewer: PlayerId | undefined;
   let launch = 0, angle = 0;
   function throwDebris(dt: number, scroll: number, storm: Storm, core: ReturnType<typeof touchdown>) {
     if (core && Math.hypot(core.x,core.z) < 110) {
@@ -633,10 +344,7 @@ export function horde(
         }
       }
       if (struck) missiles.splice(i,1);
-      else {
-        m.angle += dt*9;
-        box(p.x,p.y,p.z,.32,.23,m.rock ? .38 : 1.08,m.color,m.angle,m.angle*.7);
-      }
+      else m.angle += dt*9;
     }
   }
 
@@ -666,12 +374,6 @@ export function horde(
       m.p.z-=scroll;
       m.v.applyMatrix3(rotation);
     }
-    for (const f of debris) {
-      f.p.applyMatrix4(motion);
-      f.p.z-=scroll;
-      f.v.applyMatrix3(rotation);
-      f.angle+=yaw;
-    }
   }
 
   function step(
@@ -686,13 +388,11 @@ export function horde(
     doors?: CabDoors,
     storm?: Storm,
     motion?: T.Matrix4,
-    visibleDeck = Infinity,
     crew: Position[] = [],
     obstructed?: (x: number, z: number) => boolean,
   ) {
     tires = definitionOf(structure.plan).tires;
     if (motion) moveGround(motion,scroll);
-    dust.step(dt,scroll,motion);
     shotAge += dt;
     const range = hearingRange(speedNow, shotAge);
     for (const kind of herds) {
@@ -767,15 +467,6 @@ export function horde(
       return !!nearbyTarget(a.x, a.z + scroll, near ? player : undefined, quietRange);
     }
     const nearest = (a: Zombie) => nav.deckRoute(a.waypoint, a, true) ?? a.waypoint;
-    boxes.count = 0;
-    owners.length = 0;
-    // Keep hit centers up to date even on floors hidden by the cutaway.
-    function drawVisible(a: Zombie) {
-      const count = boxes.count;
-      draw(a, scroll);
-      if (a.skitter && a.aboard && a.deck>visibleDeck) boxes.count = count;
-      for (let index=count; index<boxes.count; index++) owners[index]=a;
-    }
     timer -= dt;
     for (let i = crowd.length - 1; i >= 0; i--) {
       const a = crowd[i];
@@ -787,7 +478,7 @@ export function horde(
           if (!a.aboard) a.z += scroll;
           a.y = Math.max(a.aboard && !a.search ? elevation(a.deck) : pile.settle(a, ground, dt), a.y - 7 * dt);
           a.fall = Math.min(1, a.fall + dt * 3);
-          drawVisible(a);
+          measure(a, scroll);
         }
         continue;
       }
@@ -1014,63 +705,24 @@ export function horde(
       if (stats) stats.snowPhysicsMs += performance.now() - start;
     }
     if (storm) throwDebris(dt, scroll, storm, core);
-    for (const a of crowd) if (!a.delay && (!a.grabbed || a.prey || !viewer || a.mark !== viewer)) drawVisible(a);
-    for (let i = debris.length - 1; i >= 0; i--) {
-      const f = debris[i];
-      f.life -= dt;
-      f.p.z += scroll;
-      if (f.life <= 0 || f.p.z > 85) {
-        debris.splice(i, 1);
-        continue;
-      }
-      if (f.spin !== 0) {
-        f.v.y -= 14 * dt;
-        f.p.addScaledVector(f.v, dt);
-        f.angle += dt * f.spin;
-        if (f.p.y <= ground + f.size.x / 2) {
-          if (!f.limb) f.size.set(f.size.x * 2, 0.012, f.size.z * 2);
-          else f.size.set(f.size.y, f.size.x, f.size.z);
-          f.p.y = ground + f.size.y / 2;
-          f.spin = 0;
-        }
-      }
-      box(
-        f.p.x,
-        f.p.y,
-        f.p.z,
-        f.size.x,
-        f.size.y,
-        f.size.z,
-        f.color,
-        f.angle,
-        f.spin ? f.angle : 0,
-      );
-      if (scroll && f.limb && underTire(tires, pose.matrix.elements, scroll)) {
-        boxes.count--;
-        f.limb = false;
-        f.spin = 0;
-        f.size.set(0.25, 0.015, 0.5);
-        f.p.y = ground + 0.01;
-        f.color = blood;
-      }
-    }
-    boxes.instanceMatrix.needsUpdate = true;
-    if (boxes.instanceColor) boxes.instanceColor.needsUpdate = true;
+    for (const a of crowd) if (!a.delay) measure(a, scroll);
   }
 
   const ray = new T.Ray(),
     sphere = new T.Sphere(),
     point = new vector();
-  function trace(ray: T.Ray, nearest: number) {
+  function trace(ray: T.Ray, nearest: number, scale: number) {
     let victim: Zombie | undefined,
       part = 0;
     for (const a of crowd) {
-      if (a.delay > 0 || ray.distanceSqToPoint(a.centers[0]) > 1.8) continue;
-      for (let j = 0; j < a.centers.length; j++) {
+      if (a.delay > 0 || ray.distanceSqToPoint(a.centers[0]) > 1.8 * scale * scale + (scale > 1 ? 1 : 0)) continue;
+      const centers = spots(a, scale);
+      if (ray.distanceSqToPoint(centers[0]) > 1.8) continue;
+      for (let j = 0; j < centers.length; j++) {
         if (a.missing & (1 << j)) continue;
-        sphere.center.copy(a.centers[j]);
+        sphere.center.copy(centers[j]);
         sphere.radius = j === 0 ? 0.38 : j === 1 ? 0.28 : 0.235;
-        sphere.radius *= a.skitter ? skitterHits : a.size;
+        sphere.radius *= a.skitter ? skitterHits : a.size * scale;
         if (!ray.intersectSphere(sphere, point)) continue;
         const d = point.distanceToSquared(ray.origin);
         if (d <= nearest) {
@@ -1099,10 +751,11 @@ export function horde(
     }
     burst(crow.p,ray.direction,4);
   }
-  function hit(start: T.Vector3, end: T.Vector3) {
+  // `scale` is how much larger than life the shooter sees zombies.
+  function hit(start: T.Vector3, end: T.Vector3, scale = 1) {
     ray.origin.copy(start);
     ray.direction.subVectors(end, start).normalize();
-    const {victim, part, nearest} = trace(ray,start.distanceToSquared(end));
+    const {victim, part, nearest} = trace(ray,start.distanceToSquared(end),scale);
     let closest=nearest;
     let crow: Eagles["crows"][number] | undefined;
     let giant:Eagle | undefined;
@@ -1136,7 +789,8 @@ export function horde(
     }
     if (!victim) return false;
     const a = victim;
-    burst(a.centers[part], ray.direction, part === 1 ? 14 : 10);
+    const at = spots(a, scale)[part];
+    burst(at, ray.direction, part === 1 ? 14 : 10);
     if (a.skitter && part >= 2) {
       a.missing |= 1 << part;
       feedback = "LEG OFF";
@@ -1147,7 +801,7 @@ export function horde(
     } else if (part >= 2) {
       a.missing |= 1 << part;
       burst(
-        a.centers[part],
+        at,
         ray.direction,
         1,
         zombieLimb(a),
@@ -1166,18 +820,19 @@ export function horde(
   const airborne = (a: Zombie) => !!a.pounce && Math.hypot(a.x - a.pounce.from.x, a.z - a.pounce.from.z) > 0;
   // Knock back everyone in a short cone. Direction is a unit vector, and reach
   // is measured across the floor to the near side of a body.
-  function shove(origin: T.Vector3, direction: T.Vector3, reach: number, clear: (p: T.Vector3) => boolean = () => true) {
+  function shove(origin: T.Vector3, direction: T.Vector3, reach: number, clear: (p: T.Vector3) => boolean = () => true, scale = 1) {
     for (const a of crowd) {
       // Those clinging to the hull or in a tornado keep hold. Bodies and clubs stay where they are.
       if (a.delay || a.grabbed || a.carrier || a.flight || a.leap || (a.skitter && a.climbing && !airborne(a))) continue;
       const dx = a.x - origin.x, dz = a.z - origin.z, distance = Math.hypot(dx, dz);
       if (distance > reach + 0.2) continue;
       // Aiming at either the chest or the head will do.
-      const facing = a.centers.slice(0, 2).some(c => {
+      const centers = spots(a, scale);
+      const facing = centers.slice(0, 2).some(c => {
         point.subVectors(c, origin);
         return Math.abs(point.y) < 1.5 && point.dot(direction) >= shoveCone * point.length();
       });
-      if (!facing || !clear(a.centers[0])) continue;
+      if (!facing || !clear(centers[0])) continue;
       const flat = Math.hypot(direction.x, direction.z);
       const [ux, uz] = distance > 0.05 ? [dx / distance, dz / distance]
         : flat ? [direction.x / flat, direction.z / flat] : [-Math.sin(a.yaw), -Math.cos(a.yaw)];
@@ -1229,13 +884,10 @@ export function horde(
   step(0, 0);
   return {
     step,
-    mesh: boxes,
     setEnemies(enabled: boolean) {
       enemies = enabled;
       refresh();
     },
-    // People are drawn larger in first person, and zombies stay level with them.
-    setFigureScale(scale: number) { figureScale = scale; },
     spawnGroup,
     spawnKind: (kind: EnemyKind) => spawnKind(kind),
     count: (kind: EnemyKind) => kind === "eagles" ? eagles?.live.length ?? 0
@@ -1243,41 +895,6 @@ export function horde(
     // Eagles, and the Crows they have sent to attack.
     get raiders() { return eagles ? [...eagles.members,...eagles.minions.filter(c=>c.phase==="attack")] : []; },
     groundStrike,
-    strikeTarget(picker: T.Raycaster, vehicle: T.Object3D) {
-      const ray = picker.ray;
-      const floor = ray.intersectPlane(new T.Plane(new vector(0,1,0),-roadHeight),new vector());
-      const limit = floor ? floor.distanceTo(ray.origin) : Infinity;
-      const meshes: T.Mesh[] = [];
-      vehicle.traverseVisible(object=>{
-        if (object instanceof T.Mesh) meshes.push(object);
-      });
-      // The crowd shares one moving instance buffer with debris.
-      if (owners.length && boxes.visible) {
-        boxes.computeBoundingSphere();
-        meshes.push(boxes);
-      }
-      for (const hit of picker.intersectObjects(meshes,false)) {
-        if (hit.distance>limit) break;
-        const mesh = hit.object as T.Mesh;
-        const material = Array.isArray(mesh.material) ? mesh.material[hit.face?.materialIndex ?? 0] : mesh.material;
-        if (!material?.visible || (material.transparent && !material.opacity)) continue;
-        const {x,y,z}=hit.point;
-        if (Math.hypot(x,z)>240/1.8) return;
-        if (mesh===boxes) {
-          const victim=owners[hit.instanceId!];
-          if (!victim || victim.delay) continue;
-          return {x,y,z,name:victim.skitter ? "Skitter" : "Zombie",victim};
-        }
-        let name = Math.abs(y)<.25 && tile(0,Math.round(x),Math.round(z),structure.plan)==="patio" ? "Patio" : "Homeship";
-        for (let part:T.Object3D|null=mesh; part; part=part.parent) {
-          name=struckPart(part.name,part.userData.sections,hit.instanceId,
-            part instanceof T.InstancedMesh ? part.count : 1) ?? name;
-        }
-        return {x,y,z,name};
-      }
-      if (floor && Math.hypot(floor.x,floor.z)<=240/1.8)
-        return {x:floor.x,y:-4.4,z:floor.z,name:"Ground"};
-    },
     strikeVictim(a: Zombie) {
       // Keep the bolt on the picked limb, but center the shockwave under the victim.
       if (!a.aboard && !a.grabbed) return lightningBlast(a.x,a.z,a);
@@ -1288,9 +905,8 @@ export function horde(
       return spawnGroup({x: 0, z: -13, heading: 0, count: 1, skitter: true});
     },
     get voices() { return crowd; },
-    // The player at this screen. Whatever has hold of them gets a close-up of
-    // its own, so leave it out of the crowd.
-    set viewer(id: PlayerId) { viewer = id; },
+    // Whatever the storm or lightning has thrown into the air.
+    missiles: missiles as readonly Missile[],
     // Clubs that landed during the last step.
     get blows(): readonly Blow[] { return blows; },
     // A few drops where the jaws close.
@@ -1328,7 +944,6 @@ export function horde(
       return eagles?.proximity(path,radius) ?? false;
     },
     blast(center: T.Vector3, radius: number) {
-      flares?.ignite(center);
       if (eagles) for (const b of eagles.crows) {
         if (b.p.distanceTo(center)<radius && clearFlight(center,b.p)) {
           ray.direction.subVectors(b.p,center).normalize();

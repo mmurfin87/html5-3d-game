@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Scene } from "three";
 import { Pack } from "../src/dogs.ts";
 import { Crew, validCrew } from "../src/crew.ts";
 import { horde } from "../src/horde.ts";
@@ -15,7 +14,7 @@ const structure = new Structure(homeship());
 
 // Someone on board, the player in a skitter's jaws and nothing else going on.
 function fixture(name, x = 0, z = -4, fear = 0) {
-  const pack = new Pack(new CabDoors(structure)), crew = new Crew(pack), h = horde(new Scene(), structure, []);
+  const pack = new Pack(new CabDoors(structure)), crew = new Crew(pack), h = horde(structure, []);
   const player = { deck: 0, x: 0, z: 0 }, struggle = new Struggle(), said = [], notices = [];
   crew.cue = (i, key) => said.push(crew.members[i].name + " " + key);
   crew.notice = (m) => notices.push(m);
@@ -29,7 +28,7 @@ function fixture(name, x = 0, z = -4, fear = 0) {
   let time = 0;
   function run(seconds, each) {
     for (let k = 0; k < seconds * 60; k++) {
-      h.step(1 / 60, 0, false, undefined, undefined, undefined, people(undefined, player), 0, pack.doors, undefined, undefined, undefined, []);
+      h.step(1 / 60, 0, false, undefined, undefined, undefined, people(undefined, player), 0, pack.doors, undefined, undefined, []);
       struggle.step(1 / 60, h.voices, true);
       crew.step(1 / 60, { players: [{ id: "p1", at: player, struggle }], hour: 14, jobs: () => [], defense: h });
       stepDoors(pack.doors, player, 0, 0, 1 / 60);
