@@ -1,3 +1,4 @@
+import { Consoles } from "../src/consoles.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {Weather} from "../src/weather.ts";
@@ -124,7 +125,7 @@ test("bolts aimed at gangway equipment and each solar section trip its own break
   const barometer=new Group(), face=new Mesh();
   face.name="weather.display";
   barometer.add(face);
-  weatherStation(roof,barometer,{},new Weather(),journey);
+  weatherStation(roof,barometer,{},new Weather(),journey,()=>{},new Consoles(structure));
   arrays.update(1);
   ship.updateMatrixWorld(true);
   const strike=(x,z)=>{
@@ -147,16 +148,19 @@ test("bolts aimed at gangway equipment and each solar section trip its own break
 test("the PTZ holds still and goes dark without power",()=>{
   const roof=new Group(), ptz=roofCamera(roof,structure);
   const pan=ptz.mast.children[0], lamp=roof.getObjectByName("Roof PTZ lamp").material.color;
-  ptz.adjust(1,0,0);
+  ptz.mount.turn(1,0,0);
+  ptz.follow();
   const angle=pan.rotation.y, lit=lamp.getHex();
   assert.ok(angle);
   ptz.setPower(false);
-  ptz.adjust(1,0,0);
+  ptz.mount.turn(1,0,0);
+  ptz.follow();
   ptz.point({title:"",center:new Vector3(50,0,20),radius:1});
   assert.equal(pan.rotation.y,angle);
   assert.notEqual(lamp.getHex(),lit);
   ptz.setPower(true);
-  ptz.adjust(1,0,0);
+  ptz.mount.turn(1,0,0);
+  ptz.follow();
   assert.notEqual(pan.rotation.y,angle);
   assert.equal(lamp.getHex(),lit);
 });

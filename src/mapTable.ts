@@ -1,7 +1,8 @@
 import type { Send } from "./commands.ts";
+import type { Navigator } from "./navigator.ts";
 import {buildings,streaming,city,floridaStart,region as mapId,place as mapName,mainWay} from "./region.ts";
 import * as T from "three";
-import { project,activeRoute,clearRoute,requestDestination,onRoad,terrain,blocks, roads, closestRoad, viewAt, length, type Alignment } from "./route.ts";
+import { project,activeRoute,clearRoute,onRoad,terrain,blocks, roads, closestRoad, viewAt, length, type Alignment } from "./route.ts";
 import type { Journey } from "./power.ts";
 
 // North points right on the landscape paper. East points down.
@@ -70,7 +71,7 @@ export function dragFacing(first:Sample, reversed:boolean) {
   };
 }
 
-function editor(canvas:HTMLCanvasElement,beatty:boolean,getSheet:()=>Sheet,send:Send) {
+function editor(canvas:HTMLCanvasElement,beatty:boolean,getSheet:()=>Sheet,send:Send,navigator:Navigator) {
   const toggle=document.querySelector<HTMLInputElement>("#mapDev")!;
   const hint=document.getElementById("mapHint")!;
   const dialog=canvas.closest("dialog")!;
@@ -80,7 +81,8 @@ function editor(canvas:HTMLCanvasElement,beatty:boolean,getSheet:()=>Sheet,send:
   const status=document.getElementById("routeStatus")!;
   const start=document.querySelector<HTMLButtonElement>("#routeStart")!;
   const clear=document.querySelector<HTMLButtonElement>("#routeClear")!;
-  let message="";
+  // The search result this player has not dismissed by closing the map.
+  let dismissed:Navigator["notice"]|undefined;
   const distanceText=(units:number)=>units>=555.56 ? (units*.0018).toFixed(2)+" km" : Math.round(units*1.8)+" m";
   function controls(j:Journey) {
     if(!dialog.open || canvas.hidden) return;
@@ -105,7 +107,8 @@ function editor(canvas:HTMLCanvasElement,beatty:boolean,getSheet:()=>Sheet,send:
       }
     } else if(j.destinationRoad>=0) text="No connected route. Choose another road.";
     status.hidden=toggle.checked;
-    if(status.textContent!==(message||text)) status.textContent=message||text;
+    const {notice}=navigator, message=notice!==dismissed && notice.text || text;
+    if(status.textContent!==message) status.textContent=message;
   }
   start.onclick=()=>{
     if(!journey) return;
@@ -113,35 +116,17 @@ function editor(canvas:HTMLCanvasElement,beatty:boolean,getSheet:()=>Sheet,send:
     else if(journey.autopilot) send({do:"stop"});
     else if(activeRoute(journey,beatty)) send({do:"pilot",on:true});
   };
-  let selection=0;
-  clear.onclick=()=>{
-    selection++;
-    if(!journey) return;
-    if(journey.autopilot) journey.command("stop");
-    clearRoute(journey);
-    message="";
-  };
-  canvas.onclick=async e=>{
+  clear.onclick=()=>send({do:"clearDestination"});
+  canvas.onclick=e=>{
     if(toggle.checked || !journey || drag) return;
     const p=point(e);
     const target=snap(p.x,p.y,journey.distance,beatty,getSheet());
     const road=target.street || (target.airportRoad ? 1 : 0);
     const at=city ? target.distance : T.MathUtils.euclideanModulo(target.distance,beatty ? length : 5000/1.8);
-    if(!onRoad(journey,beatty)) {
-      message="Drive onto a road before planning a route.";
-      return;
-    }
-    const ticket=++selection;
-    message="Finding route…";
-    try{
-      const plan=await requestDestination(journey,beatty,{road,at});
-      if(ticket===selection) message=plan ? "" : "No connected route. Previous selection unchanged.";
-    }catch{
-      if(ticket===selection) message="Route unavailable. Try again when stopped.";
-    }
+    send({do:"destination",road,at});
   };
   function reset() {
-    message="";
+    dismissed=navigator.notice;
     drag=undefined;
     canvas.classList.toggle("editing",toggle.checked);
     hint.textContent=toggle.checked ? instructions : "";
@@ -372,7 +357,7 @@ function dumpTruck() {
   return truck;
 }
 
-export function mapTable(width:number,depth:number,beatty:boolean,send:Send) {
+export function mapTable(width:number,depth:number,beatty:boolean,send:Send,navigator:Navigator) {
   const face = new T.Mesh(new T.PlaneGeometry(width,depth),new T.MeshBasicMaterial({map:chart(beatty)}));
   face.rotation.x = -Math.PI/2;
   const truck = dumpTruck();
@@ -467,7 +452,7 @@ export function mapTable(width:number,depth:number,beatty:boolean,send:Send) {
     texture.colorSpace=T.SRGBColorSpace;
     face.material.map=texture;
   }
-  const preview = editor(canvas,beatty,()=>sheet,send);
+  const preview = editor(canvas,beatty,()=>sheet,send,navigator);
   function place(model:T.Object3D,position:Placement,z:number) {
     const p=tableMarker(position,beatty,sheet);
     model.scale.setScalar(width/512*(beatty ? .62 : 1));

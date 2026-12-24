@@ -36,7 +36,7 @@ import { beattyDrive } from "./beattyDrive.ts";
 import { combat } from "./combat.ts";
 import { cabinet } from "./cabinet.ts";
 import { supply } from "./electrical.ts";
-import {WarningLamp} from "./warningLamp.ts";
+import {Navigator} from "./navigator.ts";
 import { mixer, installAudio } from "./audio.ts";
 import {radioReceiver} from "./radio.ts";
 import { tireRadius } from "./tires.ts";
@@ -172,8 +172,9 @@ vehicle.add(habitat.root,habitat.task);
 vehicle.add(climate.root);
 const rear = rearGangway(structure.plan);
 const gangs = wheelGangs();
-const cockpit = cab(send,beatty);
-const station=weatherStation(levels[roofDeck],cockpit.barometer,cockpit.radarMap,weather,journey,send);
+const routes = new Navigator(journey,beatty);
+const cockpit = cab(send,routes,beatty);
+const station=weatherStation(levels[roofDeck],cockpit.barometer,cockpit.radarMap,weather,journey,send,craft.consoles);
 const wetGlass = windshield(cockpit.root);
 vehicle.add(
   rear.base, rear.top,
@@ -204,7 +205,7 @@ const lamps = new Parts();
 const lenses = new Parts();
 const headlights = new T.Group();
 const scattering = {value:0};
-const lamp=new WarningLamp();
+const lamp=craft.consoles.siren;
 const lampOn=new T.Color(0xff3526);
 const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
 const beacon=cockpit.beacon;
@@ -213,7 +214,7 @@ redLight.position.set(-2,1.22,-8.86);
 vehicle.add(redLight);
 const lampSwitch=document.querySelector<HTMLButtonElement>("#lampSwitch")!;
 const radarClear=document.querySelector<HTMLButtonElement>("#radarClear")!;
-lampSwitch.onclick=radarClear.onclick=()=>lamp.clear();
+lampSwitch.onclick=radarClear.onclick=()=>send({do:"silence"});
 const dome = new T.PointLight(0xffd798, 2.8, 3.2, 1.65);
 dome.position.set(-1.65,1.46,-8.36);
 const diffuser = new T.Mesh(new T.BoxGeometry(.64,.035,.18),new T.MeshBasicMaterial({color:0xffedc8}));
@@ -380,7 +381,7 @@ const walker = new Walker(player, craft);
 const me = world.join("Driver");
 // Everything this player does aboard goes through here. Online, the commands
 // will go to the server instead.
-const hands=()=>({player:me,walker,arms:arsenal.arms,company:crew.company,journey});
+const hands=()=>({player:me,walker,arms:arsenal.arms,company:crew.company,journey,navigator:routes,yard:{aboard:[walker],rebuild:applyLayout}});
 function send(command: Command) {
   attend();
   perform(hands(),command);
@@ -489,8 +490,8 @@ function weatherReport(detail = false) {
 }
 const radio=radioReceiver(weather);
 let broadcastTime=0;
-const ptz=roofCamera(levels[roofDeck],structure);
-const cctv=security(cockpit.overhead,structure,()=>chickens.pen,dogs.pack,dogs.position,ptz,journey,station.rx.online,(id,on)=>send({do:"device",id,on}));
+const ptz=roofCamera(levels[roofDeck],structure,craft.consoles.mount);
+const cctv=security(cockpit.overhead,structure,()=>chickens.pen,dogs.pack,dogs.position,ptz,journey,station.rx.online,craft.consoles.monitors,send);
 for(const receiver of cctv.receivers)receiver.lens.far=camera.far;
 let penFights:string[]=[];
 el("cameras").onclick=()=>{
@@ -751,7 +752,7 @@ addEventListener("keydown", (e) => {
   }
   if(management.open)return;
   if(e.code==="KeyG" && (cabUI.seated || cabUI.radarOpen) && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey)
-    lamp.clear();
+    send({do:"silence"});
   if (e.code === "F8" && !e.repeat) {
     e.preventDefault();
     if (lab.panel.open) lab.panel.close();
@@ -1664,7 +1665,7 @@ const management=menu(new LocalStore(),walker,
     actor.rotation.y=0;
     phase=0;
     viewportChanged=true;
-  },applyLayout,()=>{
+  },plan=>send({do:"layout",plan}),()=>{
     introSeconds = null;
     keys.clear();
     stick.cancel();

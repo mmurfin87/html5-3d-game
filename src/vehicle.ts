@@ -1,3 +1,4 @@
+import { Consoles } from "./consoles.ts";
 import { CabDoors } from "./doors.ts";
 import { Seats } from "./seats.ts";
 import type { Structure } from "./ship.ts";
@@ -9,8 +10,10 @@ export class Vehicle {
   readonly doors: CabDoors;
   readonly snow = new Snowpack();
   readonly seats = new Seats();
+  readonly consoles: Consoles;
   constructor(structure: Structure) {
     this.structure = structure;
     this.doors = new CabDoors(structure);
+    this.consoles = new Consoles(structure);
   }
 }

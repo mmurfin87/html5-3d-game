@@ -9,6 +9,7 @@ import {cabItems,targets,type Target} from "./furniture.ts";
 import {instruments,type SurvivorDisplay} from "./instruments.ts";
 import type {Journey} from "./power.ts";
 import type {Send} from "./commands.ts";
+import type {Navigator} from "./navigator.ts";
 import * as T from "three";
 import { ridgeRise, rise } from "./exterior.ts";
 export { ridgeRise, rise };
@@ -1045,7 +1046,7 @@ function cabWalls() {
     },
   };
 }
-export function cab(send: Send, beatty = false) {
+export function cab(send: Send, navigator: Navigator, beatty = false) {
   const p = new Parts(),
     b = p.box.bind(p),
     labels = [];
@@ -1099,10 +1100,10 @@ export function cab(send: Send, beatty = false) {
     const jamb = leaf.panel.parent!;
     if (jamb.position.z === -7.5 && jamb.position.x !== 0) walls.sideDoors.add(jamb);
   }
-  return { ...furnishCab(g,send,beatty), walls, truckOnly };
+  return { ...furnishCab(g,send,navigator,beatty), walls, truckOnly };
 }
 
-function furnishCab(root: T.Group, send: Send, beatty: boolean) {
+function furnishCab(root: T.Group, send: Send, navigator: Navigator, beatty: boolean) {
   const stick=new T.Group();
   const survivor:SurvivorDisplay={};
   const updates: ((j: Journey) => void)[] = [];
@@ -1146,7 +1147,7 @@ function furnishCab(root: T.Group, send: Send, beatty: boolean) {
       id,
       table ? 0.81 : nav ? 0.76 : 0.85,
       table ? 0.47 : nav ? 0.28 : solar ? 0.31 : 0.37,
-      beatty, send, solar ? survivor : undefined,
+      beatty, send, navigator, solar ? survivor : undefined,
     );
     if (solar) {
       display.face.rotation.x+=.62;

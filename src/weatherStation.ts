@@ -1,4 +1,5 @@
 import type { Send } from "./commands.ts";
+import type { Consoles, Radar } from "./consoles.ts";
 import {weatherFace} from "./weatherFace.ts";
 import {deviceKW} from "./electrical.ts";
 import {instrumentPanel} from "./instrumentPanel.ts";
@@ -137,7 +138,7 @@ function draw(screen:HTMLCanvasElement, rx:Receiver, road:number, time:number,ve
   c.fillText(rx.lastSweep===undefined?"SCAN…":"SCAN "+Math.floor(time-rx.lastSweep)+"s",-232,225);
 }
 
-export function weatherStation(roof:T.Group, barometer:T.Group, texture:T.CanvasTexture, weather:Weather, journey:Journey, send:Send){
+export function weatherStation(roof:T.Group, barometer:T.Group, texture:T.CanvasTexture, weather:Weather, journey:Journey, send:Send, {radar}:Consoles){
   const rx=new Receiver();
   const updatePanel=instrumentPanel(journey,rx,send);
   const updateFace=weatherFace(barometer);
@@ -146,12 +147,18 @@ export function weatherStation(roof:T.Group, barometer:T.Group, texture:T.Canvas
   const mode=document.querySelector<HTMLSelectElement>("#radarMode")!;
   const distance=document.querySelector<HTMLSelectElement>("#radarRange")!;
   const rotation=document.querySelector<HTMLElement>("#radar .couplet")!;
-  mode.onchange=distance.onchange=()=>{
+  let shown=mode.value+distance.value;
+  function show(){
+    mode.value=radar.view;
+    distance.value=String(radar.range);
+    shown=mode.value+distance.value;
     document.getElementById("rainKey")!.hidden=mode.value==="wind";
     document.getElementById("velocityKey")!.hidden=mode.value!=="wind";
     screen.setAttribute("aria-label",mode.selectedOptions[0].text+" radar, road ahead up, "+distance.selectedOptions[0].text);
     last=-1;
-  };
+  }
+  mode.onchange=()=>{send({do:"radar",view:mode.value as Radar["view"]});show();};
+  distance.onchange=()=>{send({do:"radar",range:Number(distance.value) as Radar["range"]});show();};
   const cube=new T.BoxGeometry();
   const steel=0x384e58, ivory=0xeee5cd, gold=0xffac37;
   function box(parent:T.Object3D,x:number,y:number,z:number,w:number,h:number,d:number,color:number){
@@ -201,6 +208,7 @@ export function weatherStation(roof:T.Group, barometer:T.Group, texture:T.Canvas
     rx.observe(weather,road);
     const d=rx.online, current=rx.history.at(-1);
     if(d.scanner && d.receiver) scanner.rotation.y=-rx.angle;
+    if(shown!==radar.view+radar.range) show(); // Someone else can switch it.
     const t=weather.elapsed;
     if(t>=last && t-last<.125) return;
     last=t;

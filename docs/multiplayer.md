@@ -114,12 +114,13 @@ Each change keeps single-player behavior and passes `npm test` and `npm run buil
 
 ### C. One world step
 
-11. Turn player and panel actions into commands.
+11. **Done.** Turn player and panel actions into commands.
    - **Done: the player's own actions.** `commands.ts` defines them: moving and digging, aiming, firing, reloading, drawing a weapon, sitting, standing, doors, and breaking free. `perform` checks each one against the world and ignores what that player cannot do, such as using a gun out of reach. Interface code calls `send`, then shows whatever the world says happened.
    - `Player.controls` holds what lasts between commands: direction, view, trigger, and whether the player is watching the ship, the overview or a menu.
    - **Done: animals and crew.** Petting, calling, talking, ordering the crew to hold fire, and pulling attackers off others. `company.ts` checks and carries these out by name, and reports what came of each one so that only the right player sees or hears it.
    - **Done: driving and power.** `panels.ts` defines steering, stop, autopilot, steps, solar panels, cruise speed, lights, headlights, breakers, load shedding, climate and every power switch. It checks that the player is at the right station. Each command gives the setting it wants instead of flipping it, so two people pressing at once agree. A passenger cannot steer while someone else is driving. Headlights now belong to the vehicle, though saves still keep them with the settings.
-   - **Next: the rest of the ship.** Radio, cameras, radar, warning siren, map destinations and layout. Decide which of these stay personal to each player.
+   - **Done: the rest of the ship.** `Vehicle.consoles` holds the screens everyone shares: radio channel, radar mode and range, siren, both camera monitors and the roof camera. Volume, squelch, the full-screen feed and its refresh rate stay in each browser. `Navigator` plans routes and reports the search to everyone at the map. `refit.ts` checks a new layout against everyone aboard, then rebuilds. A layout can change at any time, even while driving.
+   - Not commands: the map's developer mode, the weather and enemy labs, and unlimited power. Radio conversations are still scheduled in each browser (item 12). Monitor settings are still kept in the browser and radar settings are not saved (item 13).
 12. Extract `World.step(dt, commands)` from `main.ts`. It returns events for sounds and notices. Make pausing and time speed world settings.
 13. Introduce save version 2 with world, vehicle and player records. Include a vehicle ID and world pose. Load version 1 saves.
 

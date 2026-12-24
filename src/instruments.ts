@@ -3,6 +3,7 @@ import { mapTable } from "./mapTable.ts";
 import * as T from "three";
 import type { Journey } from "./power.ts";
 import type { Send } from "./commands.ts";
+import type { Navigator } from "./navigator.ts";
 
 export type SurvivorDisplay = {status?:()=>{camper:boolean,total:number,locked:boolean,open:number}};
 
@@ -16,8 +17,8 @@ export function survivorPower(j: Journey) {
   return {load:power(load),generation:power(solar),remaining};
 }
 
-export function instruments(id: string, width: number, depth: number, beatty: boolean, send: Send, survivor?:SurvivorDisplay) {
-  if (id === "map") return mapTable(width,depth,beatty,send);
+export function instruments(id: string, width: number, depth: number, beatty: boolean, send: Send, navigator: Navigator, survivor?:SurvivorDisplay) {
+  if (id === "map") return mapTable(width,depth,beatty,send,navigator);
   const canvas = document.createElement("canvas");
   canvas.width = 512;
   canvas.height = 300;

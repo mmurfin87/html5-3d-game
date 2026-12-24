@@ -1,9 +1,12 @@
+import { feedModes, radarRanges, radarViews, type FeedMode, type Radar } from "./consoles.ts";
 import { definitionOf } from "./definitions.ts";
 import type { Device } from "./devices.ts";
 import { select, type Target } from "./furniture.ts";
 import { modes } from "./hvac.ts";
+import type { Navigator } from "./navigator.ts";
 import type { Player } from "./player.ts";
 import type { Journey } from "./power.ts";
+import { channels } from "./radio.ts";
 import { priorities, type Priority } from "./protection.ts";
 import { tile, type Layout, type Walker } from "./ship.ts";
 import { roomAt, type Room } from "./thermal.ts";
@@ -27,7 +30,16 @@ export type PanelCommand =
   | { do: "breaker"; id: string; closed: boolean }
   | { do: "resetBreaker"; id: string }
   | { do: "shedFirst"; id: Priority }
-  | { do: "climate"; room: Room; target?: number; mode?: typeof modes[number]; vent?: boolean };
+  | { do: "climate"; room: Room; target?: number; mode?: typeof modes[number]; vent?: boolean }
+  // The screens everyone shares.
+  | { do: "tune"; channel: number }
+  | { do: "radar"; view?: Radar["view"]; range?: Radar["range"] }
+  | { do: "silence" }
+  // Set the left (0) or right (1) camera monitor, or nudge the roof camera.
+  | { do: "monitor"; side: 0 | 1; mode: FeedMode; feed?: number }
+  | { do: "roofCamera"; pan: number; tilt: number; zoom: number }
+  | { do: "destination"; road: number; at: number }
+  | { do: "clearDestination" };
 
 export const headlightSettings = ["Auto", "On", "Off"] as const;
 export type Headlights = typeof headlightSettings[number];
@@ -60,10 +72,11 @@ export const hasHallSwitch = (plan: Layout) => tile(1, -1, -2, plan) === "wall";
 type At = { x: number; z: number };
 const within = (a: At, b: At, reach: number) => Math.hypot(a.x - b.x, a.z - b.z) <= reach;
 
-type Operator = { readonly player: Player; readonly walker: Walker; readonly journey: Journey };
+type Operator = { readonly player: Player; readonly walker: Walker; readonly journey: Journey;
+  readonly navigator: Pick<Navigator, "go" | "clear"> };
 
 // The driver reaches every panel in the cab without getting up.
-export function atStation({ player, walker }: Omit<Operator, "journey">, ...stations: Target[]) {
+export function atStation({ player, walker }: Pick<Operator, "player" | "walker">, ...stations: Target[]) {
   return !walker.route && (walker.vehicle.seats.occupant("driver") === player.id ||
     stations.some((id) => select(walker.p, undefined, id) === id));
 }
@@ -102,7 +115,7 @@ export function steer(who: Operator, throttle: number, steering: number) {
 
 // Work a switch or dial, or do nothing if this player cannot reach it.
 export function operate(who: Operator, command: Exclude<PanelCommand, { do: "steer" }>) {
-  const { walker, journey: j } = who;
+  const { walker, journey: j, navigator } = who, { consoles } = walker.vehicle;
   switch (command.do) {
     case "stop":
       if (atStation(who, "nav", "map")) j.command("stop");
@@ -156,6 +169,42 @@ export function operate(who: Operator, command: Exclude<PanelCommand, { do: "ste
       if (target !== undefined && Number.isFinite(target)) zone.target = Math.max(5, Math.min(30, Math.round(target)));
       if (mode !== undefined && modes.includes(mode)) zone.mode = mode;
       if (vent !== undefined) zone.vent = vent;
+      return;
     }
+    case "tune": {
+      const { channel } = command;
+      if (atStation(who, "radio") && Number.isInteger(channel) && channel >= 1 && channel <= channels) consoles.channel = channel;
+      return;
+    }
+    case "radar": {
+      const { view, range } = command, { radar } = consoles;
+      if (!atStation(who, "weather")) return;
+      if (view !== undefined && radarViews.includes(view)) radar.view = view;
+      if (range !== undefined && radarRanges.includes(range)) radar.range = range;
+      return;
+    }
+    case "silence":
+      if (atStation(who, "weather")) consoles.siren.clear();
+      return;
+    case "monitor": {
+      const { side, mode, feed } = command, { monitors } = consoles;
+      if (!atStation(who, "radio") || side !== 0 && side !== 1 || !feedModes.includes(mode)) return;
+      if (feed !== undefined && !(Number.isInteger(feed) && feed >= 0 && feed < monitors.count)) return;
+      monitors.set(side, mode, feed);
+      return;
+    }
+    case "roofCamera": {
+      const { pan, tilt, zoom } = command, { monitors, mount } = consoles, { roofFeed } = monitors;
+      if (!atStation(who, "radio") || ![pan, tilt, zoom].every((n) => n === -1 || n === 0 || n === 1)) return;
+      // Someone has to be watching it, and a warning steers it instead.
+      if (monitors.warning || !monitors.available(roofFeed) || !monitors.units.some((u) => u.feed === roofFeed)) return;
+      if (j.auxiliaryFeed("cameras")) mount.turn(pan, tilt, zoom);
+      return;
+    }
+    case "destination":
+      if (atStation(who, "map")) void navigator.go({ road: command.road, at: command.at });
+      return;
+    case "clearDestination":
+      if (atStation(who, "map")) navigator.clear();
   }
 }

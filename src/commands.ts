@@ -5,10 +5,12 @@ import { truckGuns, withinReach } from "./gunSites.ts";
 import { nearbySofa } from "./lounge.ts";
 import type { Company } from "./company.ts";
 import { atStation, operate, steer, type PanelCommand } from "./panels.ts";
+import type { Navigator } from "./navigator.ts";
 import type { Player } from "./player.ts";
 import type { Journey } from "./power.ts";
+import { refit, type Yard } from "./refit.ts";
 import { sofaSeat, type Seat } from "./seats.ts";
-import type { Walker } from "./ship.ts";
+import type { Layout, Walker } from "./ship.ts";
 import type { Handheld } from "./weapons.ts";
 
 // What a player is looking at: the game, the whole vehicle from outside, or a
@@ -41,6 +43,8 @@ export type Command =
   // Call the dogs and cats, or tell the crew to hold fire or not.
   | { do: "call" }
   | { do: "holdFire"; on: boolean }
+  // Rebuild the vehicle, from anywhere aboard and even on the move.
+  | { do: "layout"; plan: Layout }
   | PanelCommand;
 export type Send = (command: Command) => void;
 
@@ -63,6 +67,8 @@ export type Arms = {
 };
 export type Body = { readonly player: Player; readonly walker: Walker; readonly arms: Arms;
   readonly journey: Journey;
+  readonly navigator: Pick<Navigator, "go" | "clear">;
+  readonly yard: Yard;
   readonly company: Pick<Company, "call" | "pet" | "talk" | "pull" | "order"> };
 
 // Is this seat close enough to get into?
@@ -109,6 +115,8 @@ export function perform(body: Body, command: Command) {
       return company.order(who, command.on);
     case "resist":
       return struggle.press();
+    case "layout":
+      return refit(body.yard, command.plan);
     case "steer":
       return steer(body, command.throttle, command.steering);
     case "stand":

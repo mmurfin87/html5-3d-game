@@ -32,5 +32,9 @@ export class Seats {
   leave(seat: Seat, who: string) {
     if (this.people.get(who) === seat) this.people.delete(who);
   }
+  // Everyone but the driver gets up.
+  clear() {
+    for (const [who, seat] of this.people) if (seat !== "driver") this.people.delete(who);
+  }
   vacate(who: string) { this.people.delete(who); }
 }

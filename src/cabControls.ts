@@ -56,8 +56,9 @@ export function cabControls(
   const command = panel.querySelector<HTMLButtonElement>("#panelCommand")!;
   const stop = document.getElementById("stop")!;
   const chart = document.getElementById("chart")!;
-  let active: Target | undefined,
-    channel = 1;
+  let active: Target | undefined;
+  const { consoles } = walker.vehicle;
+  const setChannel = (channel: number) => send({do:"tune",channel});
   const { seats } = walker.vehicle;
   const driving = () => seats.occupant("driver") === me.id;
   const facing = { x: 0, z: -1 };
@@ -187,7 +188,7 @@ export function cabControls(
     }
     el("radioPanel").hidden=id!=="radio";
     if(id==="radio"){
-      radioChannel.value=String(channel);
+      radioChannel.value=String(consoles.channel);
     }
     active = id;
     const camper = id === "solar" && isVan(walker.structure.plan);
@@ -268,12 +269,12 @@ export function cabControls(
   showLevels();
   for(let i=1;i<=channels;i++) radioChannel.add(new Option("CH "+i,String(i)));
   panel.querySelector<HTMLButtonElement>("#radioStart")!.onclick=()=>{
-    channel=Number(radioChannel.value);
-    radio.trigger(channel,Number(radioCall.value));
+    setChannel(Number(radioChannel.value));
+    radio.trigger(Number(radioChannel.value),Number(radioCall.value));
   };
   radio.canvas.onclick=e=>{
     const rect=radio.canvas.getBoundingClientRect();
-    channel=Math.min(channels,1+Math.floor((e.clientX-rect.left)*channels/rect.width));
+    setChannel(Math.min(channels,1+Math.floor((e.clientX-rect.left)*channels/rect.width)));
   };
   command.onclick = () => {
     if (active === "dash") {
@@ -281,7 +282,7 @@ export function cabControls(
       return;
     }
     if (active === "radio") {
-      channel = tune(channel+1);
+      setChannel(tune(consoles.channel+1));
       return;
     }
     if (!active || !driving() && !current(active)) return;
@@ -384,7 +385,7 @@ export function cabControls(
     )
       return;
     if(!driving()) return;
-    if(/^Digit[0-9]$/.test(e.code)) channel=Number(e.code.slice(-1)) || channels;
+    if(/^Digit[0-9]$/.test(e.code)) setChannel(Number(e.code.slice(-1)) || channels);
     if (e.code === "KeyC") center();
     if (e.code === "KeyH") el("headlights").click();
     if (e.code === "KeyB") el("cabLight").click();
@@ -455,10 +456,10 @@ export function cabControls(
   });
   const span=Math.PI*.75;
   const tuning=bank.radioDial(cockpit.radioDials.tuning,{
-    station:"radio",label:()=>"Tune · CH "+channel,
-    press:()=>{channel=tune(channel+1);},
-    rotary:{min:-span,max:span,angle:()=>span*(2*(channel-1)/(channels-1)-1),
-      turn:a=>{channel=1+Math.round((1+a/span)*(channels-1)/2);}},
+    station:"radio",label:()=>"Tune · CH "+consoles.channel,
+    press:()=>setChannel(tune(consoles.channel+1)),
+    rotary:{min:-span,max:span,angle:()=>span*(2*(consoles.channel-1)/(channels-1)-1),
+      turn:a=>setChannel(1+Math.round((1+a/span)*(channels-1)/2))},
   });
   let volumeDirection=1;
   function setVolume(value:number) {
@@ -844,7 +845,7 @@ export function cabControls(
     }
     if (y<-.06 && x>=-.138 && x<.048) {
       const i = Math.floor((x+.138)/.031);
-      return key(-.123+i*.031,-.077,"Channel "+(i+1),()=>{channel=i+1;});
+      return key(-.123+i*.031,-.077,"Channel "+(i+1),()=>setChannel(i+1));
     }
   }
   canvas.addEventListener("click", (e) => {
@@ -879,10 +880,10 @@ export function cabControls(
     },
     settings() {
       const { headlights, cabLight, yaw, pitch } = view;
-      return { channel, radioSound:{...radio.sound}, seated: driving(), headlights, cabLight, yaw, pitch };
+      return { channel:consoles.channel, radioSound:{...radio.sound}, seated: driving(), headlights, cabLight, yaw, pitch };
     },
     restore(s: Settings) {
-      channel = tune(s.channel);
+      consoles.channel = tune(s.channel);
       Object.assign(radio.sound,s.radioSound ?? defaultRadioSound);
       showSound();
       if (s.seated) seats.take("driver", me.id);
@@ -908,7 +909,7 @@ export function cabControls(
       send({do:"door",name:doorFocus.door.name});
       return true;
     },
-    get channel(){return channel;},
+    get channel(){return consoles.channel;},
     get radarOpen() { return panel.open && active==="weather"; },
     get seated() {
       return driving();

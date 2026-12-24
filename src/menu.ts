@@ -4,10 +4,9 @@ import { straight, directions, occupies, turn, turns, type Landing, type Heading
 import { turretEntry, faces, fittings, slots as wallSlots, wallKey } from "./walls.ts";
 import {
 
-  decks, interiorStairs, bareChassis, semiLayout, isSemi, camperVan, isVan, levelCount, fitsFloor,
+  decks, interiorStairs, bareChassis, semiLayout, isSemi, camperVan, isVan, levelCount,
   flightAt,
   stairsFor,
-  passage,
   destinations,
   original,
   tile,
@@ -25,6 +24,7 @@ import {
   changeFlight,
 } from "./layout.ts";
 import { definitionOf } from "./definitions.ts";
+import { checkRefit } from "./refit.ts";
 import { decode, type capture, type SaveStore } from "./saves.ts";
 
 type Save = ReturnType<typeof capture>;
@@ -327,17 +327,7 @@ export function menu(
     }));
   }
   function validateDraft() {
-    validateLayout(draft, walker.route || isVan(walker.structure.plan) || draft.levels !== undefined ? undefined : walker.p);
-    const r = walker.route;
-    if (r && isVan(draft)) throw Error("Finish climbing before switching to the camper.");
-    if (r && draft.levels !== undefined && (Math.max(r.start.deck,r.end.deck) > 2 ||
-        (Math.min(r.start.deck,r.end.deck) === -1 && Math.abs(r.start.x) >= 5)))
-      throw Error("Finish climbing before replacing the exterior.");
-    if (r && Math.min(r.start.deck,r.end.deck) >= 0 && Math.max(r.start.deck,r.end.deck) <= 2) {
-      const route = passage(r.start, draft, r.sign);
-      if (!route || route.end.deck !== r.end.deck || route.end.x !== r.end.x || route.end.z !== r.end.z)
-        throw Error("Finish climbing before replacing this staircase.");
-    }
+    checkRefit(draft, [walker]);
   }
   const editorState = (): Edit => ({ draft, start, path });
   function commit(next: Edit) {
@@ -693,11 +683,6 @@ export function menu(
     try {
       if (start) throw Error("Finish the switchback or select another tool to cancel it.");
       validateDraft();
-      if ((draft.levels !== undefined || isVan(walker.structure.plan)) && !walker.route && !fitsFloor(walker.p,draft,walker.trailerAngle)) {
-        Object.assign(walker.p,{deck:0,x:0,z:-7});
-        walker.resetInput();
-        walker.doors.settle([walker.doorPosition]);
-      }
       apply(draft);
       leaveEditor();
       message.textContent = "Layout applied. Save to a slot to keep it.";

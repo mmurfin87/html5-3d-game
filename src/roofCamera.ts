@@ -1,4 +1,5 @@
 import * as T from "three";
+import { CameraMount } from "./consoles.ts";
 import { factoryBody, isVan, type Structure } from "./ship.ts";
 import { funnelHeight, horizonScale, project } from "./weatherProjection.ts";
 
@@ -16,7 +17,7 @@ export function tornadoTarget(rotation:Point,road:number,funnel?:Point & {depth:
   return {title:"Tornado warning",center,radius:scale*funnelHeight*.62};
 }
 
-export function roofCamera(roof:T.Group, structure:Structure){
+export function roofCamera(roof:T.Group, structure:Structure, mount=new CameraMount()){
   const mast=new T.Group(), pan=new T.Group(), head=new T.Group();
   mast.name="Roof PTZ";
   mast.position.set(-.46,0,1);
@@ -46,7 +47,7 @@ export function roofCamera(roof:T.Group, structure:Structure){
   light.position.set(.09,.07,-.195);
   head.add(light);
   let powered=true;
-  let yaw=0,pitch=0,zoom=1;
+  let turned="";
   const origin=new T.Vector3(), delta=new T.Vector3();
   function point(target?:WeatherTarget){
     pan.getWorldPosition(origin);
@@ -56,29 +57,27 @@ export function roofCamera(roof:T.Group, structure:Structure){
       pan.rotation.y=Math.atan2(-delta.x,-delta.z);
       head.rotation.x=Math.atan2(delta.y,Math.hypot(delta.x,delta.z));
     }else{
-      pan.rotation.y=yaw;
-      head.rotation.x=pitch;
+      pan.rotation.y=mount.yaw;
+      head.rotation.x=mount.pitch;
+      turned=mount.yaw+","+mount.pitch;
     }
   }
-  return {mast,point,available:()=>factoryBody(structure.plan)&&!isVan(structure.plan),
+  return {mast,mount,point,available:()=>factoryBody(structure.plan)&&!isVan(structure.plan),
     // The motors hold their last position without power.
     setPower(on:boolean){
       if(on===powered)return;
       powered=on;
       lamp.color.setHex(on?0x65f8a9:0x1b2a24);
     },
-    adjust(horizontal:number,vertical:number,magnify:number){
-      if(!powered)return;
-      yaw-=horizontal*T.MathUtils.degToRad(12/zoom);
-      pitch=T.MathUtils.clamp(pitch+vertical*T.MathUtils.degToRad(8/zoom),-1.45,1.45);
-      zoom=T.MathUtils.clamp(zoom*2**magnify,1,16);
-      point();
+    // Turn to where anyone aboard has pointed it.
+    follow(){
+      if(turned!==mount.yaw+","+mount.pitch)point();
     },
     aim(lens:T.PerspectiveCamera,target?:WeatherTarget){
       point(target);
       lens.position.copy(origin);
       head.getWorldQuaternion(lens.quaternion);
-      lens.fov=target ? T.MathUtils.clamp(T.MathUtils.radToDeg(2*Math.atan2(target.radius,delta.length())),4,112) : 64/zoom;
+      lens.fov=target ? T.MathUtils.clamp(T.MathUtils.radToDeg(2*Math.atan2(target.radius,delta.length())),4,112) : 64/mount.zoom;
     }
   };
 }

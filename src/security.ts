@@ -6,12 +6,10 @@ import type { Run } from "./pen.ts";
 import { levelCount, type Structure } from "./ship.ts";
 import type {roofCamera,WeatherTarget} from "./roofCamera.ts";
 import type { Pack } from "./dogs.ts";
+import type { Command } from "./commands.ts";
+import { Monitors, feedModes as modes, type FeedMode as Mode } from "./consoles.ts";
 
-const modes=["Stay","Tour","Motion"] as const;
-type Mode=typeof modes[number];
-const tourMs=8000;
-
-function receiver(overhead:T.Group,side:number) {
+function receiver(overhead:T.Group,side:0|1,unit:Monitors["units"][number]) {
   const lens=new T.PerspectiveCamera(74,16/9,.04,260);
   const target=new T.WebGLRenderTarget(192,108);
   const monitor=new T.Group();
@@ -64,23 +62,33 @@ function receiver(overhead:T.Group,side:number) {
   monitor.add(display);
 
   const device: "cameraLeft"|"cameraRight"=side===0?"cameraLeft":"cameraRight";
-  return {monitor,screen,display,device,powered:true,dial,lever,bezel,legends,ink,texture,video,target,lens,
-    side,index:side===0?0:3,mode:(side===0?"Tour":"Motion") as Mode,
-    detail:0,next:0,advance:performance.now()+tourMs,online:true};
+  return {monitor,screen,display,device,dial,lever,bezel,legends,ink,texture,video,target,lens,side,unit,
+    // Everyone aboard shares these. The rest is how this browser draws them.
+    get powered(){return unit.powered;},
+    get index(){return unit.feed;},
+    get mode(){return unit.mode;},
+    get advance(){return unit.advance;},
+    shown:{feed:unit.feed,revision:-1},detail:0,next:0,online:true};
 }
 type Receiver=ReturnType<typeof receiver>;
 
 export function security(overhead:T.Group, structure:Structure, pen:()=>Run|undefined, pack?:Pack, position?:(i:number)=>T.Vector3,ptz?:ReturnType<typeof roofCamera>,
-  power={switches:instruments()}, online=power.switches,
-  flip=(id:"cameraLeft"|"cameraRight",on:boolean)=>{power.switches[id]=on;}) {
+  power={switches:instruments()}, online=power.switches,monitors=new Monitors(structure),
+  // Without anyone to check the commands, carry them out here.
+  send=(command:Extract<Command,{do:"monitor"|"roofCamera"|"device"}>)=>{
+    if(command.do==="monitor")monitors.set(command.side,command.mode,command.feed);
+    else if(command.do==="device")power.switches[command.id]=command.on;
+    else ptz?.mount.turn(command.pan,command.tilt,command.zoom);
+  }) {
+  monitors.pets=pack?.dogs.length??0;
+  monitors.roof=!!ptz;
   const panel=document.querySelector<HTMLDialogElement>("#cctv")!;
   const mode=document.querySelector<HTMLSelectElement>("#feedRate")!;
   const knob=document.getElementById("selector")!;
   const label=document.getElementById("feedName")!;
   const source=document.getElementById("feedSource")!;
-  const receivers=[receiver(overhead,0),receiver(overhead,1)];
+  const receivers=[receiver(overhead,0,monitors.units[0]),receiver(overhead,1,monitors.units[1])];
   let active=receivers[0];
-  let latest:{index:number,partner?:number,title:string,until:number}|undefined;
   const channels=[
     {name:"Front grille",source:"Factory",aim(lens:T.PerspectiveCamera){
       lens.position.set(1.35,1.7,-10.07);
@@ -149,7 +157,8 @@ export function security(overhead:T.Group, structure:Structure, pen:()=>Run|unde
   moves.forEach(([pan,tilt,zoom],i)=>{
     document.getElementById("ptz"+i)!.onclick=()=>{
       if(warning || !ptz || active.index!==roofIndex)return;
-      ptz.adjust(pan,tilt,zoom);
+      send({do:"roofCamera",pan,tilt,zoom});
+      ptz.follow();
       if(active.mode!=="Stay")configure(active,"Stay");
     };
   });
@@ -162,16 +171,16 @@ export function security(overhead:T.Group, structure:Structure, pen:()=>Run|unde
   function refreshPower(r:Receiver){
     const powered=switchedOn(r) && online[r.device];
     if(powered===r.powered)return;
-    r.powered=powered;
+    monitors.power(r.unit,powered);
     r.display.visible=powered;
     r.video.color.setHex(0);
     r.online=false;
     r.detail=r.next=0;
-    if(powered)tune(r,r.mode==="Motion" && warning?roofIndex:r.index);
+    if(powered)follow();
     else if(r===active)sync();
   }
   function togglePower(r:Receiver){
-    flip(r.device,!switchedOn(r));
+    send({do:"device",id:r.device,on:!switchedOn(r)});
     refreshPower(r);
     if(r===active)sync();
   }
@@ -192,16 +201,20 @@ export function security(overhead:T.Group, structure:Structure, pen:()=>Run|unde
     sides.forEach((b,i)=>b.setAttribute("aria-pressed",String(active.side===i)));
     pad.hidden=!active.powered || active.index!==roofIndex || !!warning || !ptz?.available();
     eventLabel.textContent=!active.powered?"":active.index===roofIndex && warning ? warning.title+" · Tracking" :
-      active.mode==="Motion" && latest && latest.until>performance.now()
-      ?latest.title:"";
+      active.mode==="Motion" && monitors.latest && monitors.latest.until>performance.now()
+      ?monitors.latest.title:"";
   }
-  function tune(r:Receiver,index:number){
-    if(r.index!==index)r.detail=0;
-    r.index=index;
+  // Redraw each monitor whose picture was chosen again, by anyone.
+  function follow(){
+    for(const r of receivers)if(r.shown.revision!==r.unit.revision)paint(r);
+  }
+  function paint(r:Receiver){
+    const {index}=r;
+    if(r.shown.feed!==index)r.detail=0;
+    r.shown={feed:index,revision:r.unit.revision};
     r.lever.rotation.x=(modes.indexOf(r.mode)-1)*1.03;
     for(const {name,face} of r.legends)face.material.color.setHex(name===r.mode?0xffc35a:0xabb9bc);
     r.next=0;
-    r.advance=performance.now()+tourMs;
     r.dial.rotation.z=Math.PI*.75-1.5*Math.PI*index/(channels.length-1);
     const ink=r.ink;
     ink.fillStyle="#081211"; ink.fillRect(0,0,512,56);
@@ -214,13 +227,13 @@ export function security(overhead:T.Group, structure:Structure, pen:()=>Run|unde
     if(r===active)sync();
   }
   function configure(r:Receiver,setting:Mode,index=r.index){
-    r.mode=setting;
-    tune(r,setting==="Motion" ? (warning?roofIndex:latest?.index??index) : index);
-    try {localStorage.setItem("homeship-monitor-"+r.side,JSON.stringify([setting,r.index]));}
+    send({do:"monitor",side:r.side,mode:setting,feed:index});
+    follow();
+    try {localStorage.setItem("homeship-monitor-"+r.side,JSON.stringify([r.mode,r.index]));}
     catch { /* Session only */ }
   }
   function select(step:number,r=active){
-    if(!step){tune(r,r.index);return;}
+    if(!step){monitors.tune(r.unit);follow();return;}
     configure(r,"Stay",(r.index+step+channels.length)%channels.length);
   }
   function focus(side:number){
@@ -228,13 +241,10 @@ export function security(overhead:T.Group, structure:Structure, pen:()=>Run|unde
     sync();
   }
   function activity(title:string,pet?:number,partner?:number){
-    const index=pet===undefined?3:4+pet;
-    if(!channels[index])return;
-    latest={index,title,partner,until:performance.now()+10000};
-    if(!warning)notifyMotion(index);
+    if(monitors.activity(title,pet,partner))notice();
   }
-  function notifyMotion(index:number){
-    for(const r of receivers)if(r.powered && r.mode==="Motion")tune(r,index);
+  function notice(){
+    follow();
     // A driver can jump directly to an alert without interrupting an open feed.
     if(!panel.open && (!active.powered || active.mode!=="Motion")){
       const motion=receivers.find(r=>r.powered && r.mode==="Motion");
@@ -244,13 +254,13 @@ export function security(overhead:T.Group, structure:Structure, pen:()=>Run|unde
   function weatherAlert(target?:WeatherTarget){
     if(!ptz)return;
     if(!ptz.available())target=undefined;
-    const changed=warning?.title!==target?.title;
+    const changed=monitors.warn(target?.title);
     warning=target;
     if(target || changed)ptz.point(target);
     // New radar fixes move the head without restarting the preview timer.
     if(!changed)return;
-    if(target)notifyMotion(roofIndex);
-    else for(const r of receivers)if(r.powered && r.mode==="Motion")tune(r,latest?.index??3);
+    if(target)notice();
+    else follow();
     for(const r of receivers)if(r.index===roofIndex)r.next=0;
     sync();
   }
@@ -258,13 +268,14 @@ export function security(overhead:T.Group, structure:Structure, pen:()=>Run|unde
     try {
       const [setting,index]=JSON.parse(localStorage.getItem("homeship-monitor-"+r.side)??"[]");
       if(modes.includes(setting) && Number.isInteger(index) && channels[index]){
-        r.mode=setting;
-        r.index=setting==="Motion" && index===roofIndex?3:index;
+        r.unit.mode=setting;
+        r.unit.feed=setting==="Motion" && index===roofIndex?3:index;
       }
     } catch { /* Use factory settings */ }
     refreshPower(r);
-    tune(r,r.index);
+    monitors.tune(r.unit);
   });
+  follow();
   toggle.oninput=()=>configure(active,modes[Number(toggle.value)]);
   buttons.forEach((button,i)=>button.onclick=()=>configure(active,modes[i]));
   sides.forEach((button,i)=>button.onclick=()=>focus(i));
@@ -303,25 +314,13 @@ export function security(overhead:T.Group, structure:Structure, pen:()=>Run|unde
   const ortho=new T.OrthographicCamera(-1,1,1,-1,0,2);
   ortho.position.z=1;
   const point=new T.Vector3();
-  function available(index:number){
-    if(index===roofIndex)return !!ptz?.available();
-    if(index===2)return levelCount(structure.plan)>2;
-    if(index===3)return !!pen();
-    return index<4 || !!pack?.dogs[index-4];
-  }
   function update(now=performance.now()){
-    if(latest && now>=latest.until && latest.title){
-      latest.title="";
-      latest.partner=undefined;
-      sync();
-    }
-    for(const r of receivers){
-      refreshPower(r);
-      if(!r.powered || r.mode!=="Tour" || now<r.advance)continue;
-      let index=r.index;
-      do index=(index+1)%channels.length; while(!available(index));
-      tune(r,index);
-    }
+    const title=monitors.latest?.title;
+    for(const r of receivers)refreshPower(r);
+    monitors.step(now);
+    if(title && !monitors.latest?.title)sync();
+    follow();
+    if(!warning)ptz?.follow();
   }
   function due(r:Receiver,camera:T.PerspectiveCamera,near:boolean){
     if(!r.powered)return false;
@@ -342,7 +341,7 @@ export function security(overhead:T.Group, structure:Structure, pen:()=>Run|unde
     // distant objects in range for rear, greenhouse and roof views.
     const downward=r.index===0 || (r.index>=3 && r.index<roofIndex);
     lens.far=!panel.open && downward ? 24 : 260;
-    const online=channels[r.index].aim(lens,r.mode==="Motion"?latest?.partner:undefined);
+    const online=channels[r.index].aim(lens,r.mode==="Motion"?monitors.latest?.partner:undefined);
     lens.updateProjectionMatrix();
     if(online!==r.online){
       r.online=online;
@@ -405,9 +404,10 @@ export function security(overhead:T.Group, structure:Structure, pen:()=>Run|unde
       configure(r,mode);
     },
     reset(){
-      latest=undefined;
+      monitors.latest=undefined;
       weatherAlert();
-      for(const r of receivers)tune(r,r.mode==="Motion"?3:r.index);
+      monitors.reset();
+      follow();
     },
     rotary(r:Receiver){
       return {min:-.75*Math.PI,max:.75*Math.PI,angle:()=>-r.dial.rotation.z,
