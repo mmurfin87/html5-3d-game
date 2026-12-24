@@ -5,6 +5,8 @@ import {perform,type Command} from "./commands.ts";
 import {atSwitchboard} from "./panels.ts";
 import {feet,eyes as eyePoint} from "./stance.ts";
 import {sofaSeat} from "./seats.ts";
+import {bedOf,bedSeat,nearbyBed} from "./beds.ts";
+import {Passing} from "./passing.ts";
 import {driveUrl} from "./driveUrl.ts";
 import {region,atlas} from "./region.ts";
 import {roofCamera,tornadoTarget} from "./roofCamera.ts";
@@ -170,6 +172,7 @@ truck.service.add(boards.root);
 const { body, wheels, stairs, shell } = truck;
 const levels = decks.map((_, i) => deck(i, structure.plan));
 const { actor, limbs, spade } = person();
+actor.rotation.order = "YXZ";
 const canopy = roof(),
   details = fittings();
 const vehicle = new T.Group();
@@ -419,6 +422,8 @@ let scratched = 0;
 const rooms = interiors(scene,voyage.ground!,deposits.shelter);
 const zombies = hordeView(scene,structure,horde);
 const { struggle } = me;
+let passing: Passing | undefined;
+const blackout = document.getElementById("blackout")!;
 const bruise = document.getElementById("bruise")!;
 let pummelled = 0;
 const drawGrab = grabView(struggle, captureMouse, text => world.describe(text, me), send);
@@ -467,6 +472,14 @@ function react(events: readonly WorldEvent[]) {
       for (const delay of [0,.034,.072]) mixer?.hit(1890,.32*loud,.26,true,delay);
       break;
     }
+    case "lost":
+      if (e.who!==me.id) break;
+      if (e.by==="eagle") mixer?.hit(1380,.12,.9,false,.3,0,.07);
+      else {
+        mixer?.hit(62,.5,.35,false,.55);
+        mixer?.hit(310,.2,.2,true,.57);
+      }
+      break;
     case "pecked":
       if (e.who!==me.id) break;
       scratched = Math.max(scratched,.24);
@@ -696,7 +709,7 @@ function lightSwitch() {
   if(walkingLook() && !walker.route && player.deck===1 && !cabUI.seated)
     return habitat.target(camera);
 }
-let reclining: {seat:NonNullable<ReturnType<typeof nearbySofa>>,previous:boolean,yaw:number,pitch:number}|undefined;
+let reclining: {seat:NonNullable<ReturnType<typeof sofaOf>>,previous:boolean,yaw:number,pitch:number}|undefined;
 function standUp(){
   if(!reclining)return;
   send({do:"stand"});
@@ -704,7 +717,7 @@ function standUp(){
 }
 // Lie back or get up in the view whenever this player's seat changes.
 function settle(){
-  const sofa=sofaOf(craft.seats.seat(me.id));
+  const seat=craft.seats.seat(me.id), sofa=sofaOf(seat) ?? bedOf(seat);
   if(sofa && !reclining){
     reclining={seat:sofa,previous:firstPerson,...cabUI.walk};
     firstPerson=true;
@@ -724,6 +737,12 @@ function loungeSeat(){
     const seat=nearbySofa(player, structure.plan);
     return seat && !craft.seats.taken(sofaSeat(seat), me.id) ? seat : undefined;
   }
+}
+// A bed beside the player, with room in it.
+function emptyBed(){
+  if(overview || walker.route || cabUI.seated || guns.active || struggle.helpless || reclining)return;
+  const bed=nearbyBed(player, structure.plan);
+  return bed && !craft.seats.taken(bedSeat(bed), me.id) && household.company.vacant(bed) ? bed : undefined;
 }
 // A console, gun or breaker within reach keeps E for itself.
 function crewTargets(){
@@ -776,9 +795,9 @@ function useLever() {
   if (!aim) {
     const animal=animalTargets()[0];
     if(animal){animal.pet();return true;}
-    const seat=loungeSeat();
-    if(!seat)return false;
-    send({do:"sit",seat:sofaSeat(seat)});
+    const sofa=loungeSeat(), bed=emptyBed();
+    if(!sofa && !bed)return false;
+    send({do:"sit",seat:sofa ? sofaSeat(sofa) : bedSeat(bed!)});
     settle();
     return true;
   }
@@ -904,7 +923,7 @@ const stick = thumbstick(el("stick"), p => {
 }, e => cabUI.tapAt(e));
 // A thumb still down from the last activity must not carry into the next one.
 function updateStick() {
-  const next = guns.active || struggle.active || document.querySelector("dialog[open]") ? "off"
+  const next = guns.active || struggle.active || passing || document.querySelector("dialog[open]") ? "off"
     : cabUI.seated ? "drive" : "walk";
   if (next === stickMode) return;
   stick.cancel();
@@ -997,7 +1016,7 @@ function step(dt: number) {
   arsenal.control();
   const grabbed = struggle.active;
   // At a gun or in a struggle, there is nowhere to walk.
-  const steps = guns.active || grabbed ? undefined : stride(dt, thumb, horizontal, vertical);
+  const steps = guns.active || grabbed || passing ? undefined : stride(dt, thumb, horizontal, vertical);
   flares.step(dt);
   react(mirror ? mirror.step(dt) : world.step(dt,stats));
   // On foot, keep facing the same way as the vehicle turns.
@@ -1014,6 +1033,7 @@ function step(dt: number) {
     walker.running = false;
     if (struggle.active) releaseMouse();
   }
+  pass(dt);
   talons.style.opacity = String(Math.min(1,scratched*2.5));
   bruise.style.opacity = String(.8*pummelled**2);
   skyBirds.step(dt,player);
@@ -1026,8 +1046,37 @@ function step(dt: number) {
   dogs.step(dt);
   crew.step(walkingLook());
   mates.step(dt,walkingLook());
-  if (steps && !guns.active && !struggle.active) walkPose(dt, steps.heading, steps.digging);
+  if (steps && !guns.active && !struggle.helpless) walkPose(dt, steps.heading, steps.digging);
 }
+// Losing a struggle takes the controls away until this player is awake in bed.
+function pass(dt: number) {
+  const { lost } = struggle;
+  if (lost && !passing) {
+    passing = new Passing(lost.by, reducedMotion.matches);
+    introSeconds = null;
+    bridgeCamera = 0;
+    keys.clear();
+    releaseMouse();
+    document.body.classList.add("passing");
+  }
+  if (!passing) return;
+  passing.step(dt, lost);
+  overview = passing.outside;
+  // They get up standing if there was no bed to wake in.
+  if (passing.awake) firstPerson = true;
+  if (passing.done) endPassing();
+  blackout.style.opacity = String(passing?.darkness ?? 0);
+}
+function endPassing() {
+  passing = undefined;
+  blackout.style.opacity = "0";
+  document.body.classList.remove("passing");
+}
+addEventListener("keydown", (e) => {
+  if (!passing || e.metaKey || e.ctrlKey || e.altKey) return;
+  e.stopImmediatePropagation();
+  e.preventDefault();
+},true);
 // Turn this tick's keys or thumbstick into steps, or into digging.
 function stride(dt: number, thumb: typeof rest, horizontal: number, vertical: number) {
   const eyes = walkingLook() && !cabUI.seated;
@@ -1116,6 +1165,7 @@ function render() {
   stairs.scale.y = 1 - 0.42 * journey.stairLift;
   const onTrailer=isSemi(structure.plan) && player.deck===-2 ? cargoHeight(player,journey.trailerAngle) : 0;
   actor.position.set(x, y + 0.045, z);
+  actor.rotation.x = actor.rotation.z = 0;
   if (cabUI.seated) actor.position.set(cabUI.seat.x, 0.2, cabUI.seat.z - 0.09);
   const stern = d >= 2 ? T.MathUtils.smoothstep(z, 6, 8) : 0;
   const outside =
@@ -1284,6 +1334,7 @@ function render() {
     camera.position.lerp(new T.Vector3(cabUI.seat.x,1.24,cabUI.seat.z-0.17),blendSeat);
     camera.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(view.pitch,view.yaw,0,"YXZ")),blendSeat);
   }
+  passing?.pose({actor,limbs},struggle.lost,bedOf(craft.seats.seat(me.id)));
   bridgeView.hidden=!atlas || !overview;
   if(!bridgeView.hidden){
     setText(bridgeView,["Aerial","Approach","Ship view"][bridgeCamera]);
@@ -1299,10 +1350,13 @@ function render() {
   // Leave room for both screens on tall portrait viewports.
   const seatedFov=Math.max(64,2*T.MathUtils.radToDeg(Math.atan(.59/camera.aspect)));
   const fov=guns.active ? 68 : T.MathUtils.lerp(eyes ? 74 : 44,seatedFov,blendSeat);
-  if(camera.fov!==fov){
-    camera.fov=fov;
-    camera.updateProjectionMatrix();
+  const lens=camera.fov;
+  camera.fov=fov;
+  if(passing){
+    passing.film(camera,{at:new T.Vector3().copy(eyePoint(walker,me.id) as T.Vector3),
+      turn:new T.Quaternion().setFromEuler(new T.Euler(cabUI.walk.pitch,cabUI.walk.yaw,0,"YXZ")),fov:74},actor.position);
   }
+  if(camera.fov!==lens)camera.updateProjectionMatrix();
   wetGlass(weather,blendSeat>.8,headlights.visible);
   scattering.value = weather.local.sight.veil;
   shelter.indoors.value = !overview && !guns.active && !walker.exposed;
@@ -1342,11 +1396,12 @@ function render() {
     eyes || outside || blendSeat>.5 ? undefined : roomAt(walker.snowPosition),player);
   const zone=thermostat.refresh();
   const rocker=lightSwitch();
-  const sofa=loungeSeat();
+  const sofa=loungeSeat(), bed=sofa ? undefined : emptyBed();
   const animal=(!aim&&!zone&&!rocker) ? animalTargets()[0] : undefined;
-  lever.hidden = !aim && !zone && !rocker && !sofa && !animal && !reclining;
-  lever.classList.toggle("sofa",!!animal || !!reclining || (!!sofa&&!rocker&&!zone&&!aim));
+  lever.hidden = !aim && !zone && !rocker && !sofa && !bed && !animal && !reclining;
+  lever.classList.toggle("sofa",!!animal || !!reclining || (!!(sofa||bed)&&!rocker&&!zone&&!aim));
   if(sofa)setText(lever,sofa.deck===2?"E · Recline under the stars":"E · Recline on sofa");
+  if(bed)setText(lever,"E · Sleep in bed");
   if(animal)setText(lever,"E · "+(animal.prompt ?? "Pet "+animal.name));
   leverWanders = !!animal && !reclining && !crew.targets(true).length;
   if(rocker)setText(lever,"E · "+rocker.label+" · "+(rocker.selected()?"Off":"On"));
@@ -1357,7 +1412,7 @@ function render() {
     const blocked = aim.id === "actuator" && journey.trips.actuator && journey.motorBlocked;
     setText(lever, blocked ? "Reset blocked · Check snow and wind" : "E · " + op + " " + aim.label);
   }
-  if(reclining)setText(lever,"E · Stand up");
+  if(reclining)setText(lever,bedOf(craft.seats.seat(me.id)) ? "E · Get up" : "E · Stand up");
   const bank=buriedCell();
   shovelButton.hidden=!bank;
   if(bank) {
@@ -1612,6 +1667,7 @@ const management=menu(new LocalStore(),walker,
       const {afoot}=save.players.find(p=>p.id===me.id)!;
       void scenery.then(()=>{ if(walker.afoot) walker.arrive(afoot?.storey,afoot?.raised); });
     }
+    endPassing();
     for (const view of [dogs,crew]) view.refresh();
     walkControls.reset();
     side=sideTarget=walker.side;

@@ -173,6 +173,8 @@ export class Crew {
   readonly talks = new Conversations(this);
   // Messages and memories name players by ID. World.describe puts them into words.
   notice?: (message: string, i: number) => void;
+  // Whether a player is asleep in this bed, which leaves its owner without one for now.
+  occupied?: (bed: Bed) => boolean;
   bitten?: (i: number) => void;
   private pack: Pack;
   private snow?: Deposit[];
@@ -628,7 +630,8 @@ export class Crew {
         continue;
       }
       this.caught.delete(id);
-      if (!c.hero) continue;
+      // They were too late.
+      if (!c.hero || s.lost) continue;
       const i = this.members.findIndex((m) => m.name === c.hero);
       if (i < 0 && !isPlayer(c.hero)) continue;
       if (i >= 0) this.experience(i, id, "Rescued", 0.12);
@@ -932,7 +935,8 @@ export class Crew {
         else {
           t.job = fresh;
           if (t.job.kind === "Sleep") {
-            if (t.arrived && m.health >= mended && !keepSleeping(needs, t.arrived, 6, 0.9)) this.finish(i, true);
+            if (!t.arrived && this.occupied?.(this.bed(i)!)) this.finish(i, false);
+            else if (t.arrived && m.health >= mended && !keepSleeping(needs, t.arrived, 6, 0.9)) this.finish(i, true);
           } else if (m.health < hurt && !["Relax", "Talk"].includes(t.job.kind)) this.finish(i, false);
           else if (t.age > 45 && !t.arrived) this.finish(i, false);
         }
@@ -956,7 +960,7 @@ export class Crew {
   private choose(i: number, offers: Job[], hops: Map<Position, Position>, seconds: Map<Position, number>, w: World, off: boolean) {
     const m = this.members[i], t = this.tasks[i];
     const options: { job: Job; score: number }[] = [];
-    const bed = this.sleepJob(i, off), bedAt = this.place(i, bed, hops);
+    const bed = this.sleepJob(i, off), bedAt = this.occupied?.(this.bed(i)!) ? undefined : this.place(i, bed, hops);
     // Nothing heals an injury like a bunk, so a bad one goes straight there.
     if (bedAt && m.health < hurt) {
       t.choices = [{ label: bed.label, score: 3 }];

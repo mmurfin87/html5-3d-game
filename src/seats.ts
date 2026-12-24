@@ -1,8 +1,8 @@
 import { isPlayer } from "./player.ts";
 import type { Position } from "./ship.ts";
 
-// The driver's seat, a gun by its place in the vehicle's definition, or a sofa.
-export type Seat = "driver" | `gun:${number}` | `sofa:${string}`;
+// The driver's seat, a gun by its place in the vehicle's definition, a sofa or a bed.
+export type Seat = "driver" | `gun:${number}` | `sofa:${string}` | `bed:${string}`;
 export function sofaSeat({ deck, x, z }: Position): Seat {
   return `sofa:${deck},${x},${z}`;
 }

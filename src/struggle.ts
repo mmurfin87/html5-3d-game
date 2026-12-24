@@ -3,8 +3,12 @@ import { gaitOf } from "./gait.ts";
 import { elevation } from "./model.ts";
 import type { PlayerId } from "./player.ts";
 import type { Position } from "./ship.ts";
+import type { Snatch } from "./snatch.ts";
 export const requiredPresses = 8;
 export const escapeWindow = 4;
+export const deadSeconds = 5; // From losing a struggle to waking up in bed.
+const respite = 1.5; // Each pull from someone else leaves at least this long for the next.
+const reprieve = 8; // And how long before anything can catch them after that.
 const seizeTime = 0.16; // It is already in mid-leap.
 const recoilTime = 0.32;
 const roadDeck = -2;
@@ -18,8 +22,10 @@ type Predator = {
   aboard: boolean; climbing: boolean; missing: number; size: number; face: number; maul: number;
   club?: unknown; fetch?: unknown; carrier?: unknown;
 };
-// An eagle is not one of the horde, and simply lets go.
-type Raptor = { readonly clutching: boolean; readonly p: { x: number; y: number; z: number }; letGo(): void };
+// An eagle is not one of the horde. It lets go, or carries off whoever could not get loose.
+type Raptor = { readonly clutching: boolean; readonly p: { x: number; y: number; z: number }; letGo(): void; carryOff(): void };
+// Someone who did not escape in time, and how long ago. An eagle flies away with them.
+export type Loss = { readonly by: "eagle" | "skitter" | "zombie"; elapsed: number; readonly raptor?: Raptor; flight?: Snatch };
 export const captor = (a: { skitter: boolean } | Raptor) => "letGo" in a ? "eagle" : a.skitter ? "skitter" : "zombie";
 export const article = (name: string) => (/^[aeiou]/.test(name) ? "an " : "a ") + name;
 // A zombie with its hands full swings what it is holding, and one with no limbs cannot hang on.
@@ -52,9 +58,9 @@ export class Struggle {
   elapsed = 0;
   remaining = escapeWindow;
   presses = 0;
-  pried = 0; // Help from others, which lasts through a missed escape.
+  pried = 0; // Help from others.
   helper?: string;
-  retries = 0;
+  lost?: Loss;
   recoil = 0;
   cooldown = 0;
   impact = 0;
@@ -62,8 +68,10 @@ export class Struggle {
   from = { x: 0, y: 0, z: 0 };
 
   get active() { return !!this.attacker; }
+  // Held fast, or past fighting back.
+  get helpless() { return !!this.attacker || !!this.lost; }
   // Nothing has hold of them, and they have had a moment to recover.
-  get ready() { return !this.attacker && !this.cooldown; }
+  get ready() { return !this.helpless && !this.cooldown; }
   get drop() { return Math.min(1, this.elapsed / seizeTime); }
   get thrown() { return this.recoil / recoilTime; }
 
@@ -84,6 +92,7 @@ export class Struggle {
     if (!this.active || this.recoil || this.drop < 1) return;
     this.pried += pull;
     this.helper = helper;
+    this.remaining = Math.max(this.remaining, respite);
     this.push();
   }
 
@@ -91,13 +100,32 @@ export class Struggle {
     this.attacker = a;
     this.from = { x: from.x, y: from.y, z: from.z };
     this.helper = undefined;
-    this.elapsed = this.pried = this.presses = this.retries = this.recoil = this.impact = 0;
+    this.elapsed = this.pried = this.presses = this.recoil = this.impact = 0;
     this.remaining = escapeWindow;
   }
   // An eagle has landed on the player. Something else may have got there first.
   seize(a: Raptor) {
-    if (this.attacker || this.cooldown) a.letGo();
+    if (!this.ready) a.letGo();
     else this.begin(a, a.p);
+  }
+
+  // Out of time.
+  private lose(a: Predator | Raptor) {
+    this.attacker = undefined;
+    this.recoil = this.impact = 0;
+    if ("letGo" in a) {
+      a.carryOff();
+      this.lost = { by: "eagle", elapsed: 0, raptor: a };
+      return;
+    }
+    throwOff(a);
+    a.stun = 1; // It lingers over them for a moment, unhurt.
+    this.lost = { by: a.skitter ? "skitter" : "zombie", elapsed: 0 };
+  }
+  // Back on their feet, or at least in their bed.
+  revive() {
+    this.lost = undefined;
+    this.cooldown = reprieve;
   }
 
   // Skitters have already leapt, and take hold of whoever they landed nearest.
@@ -120,7 +148,7 @@ export class Struggle {
     this.cooldown = Math.max(0, this.cooldown-dt);
     this.impact = Math.max(0, this.impact-dt*7);
     if (!this.attacker) {
-      if (!available || this.cooldown) return;
+      if (!available || !this.ready) return;
       const a = crowd.find(a => this.caught(a, player, doors, others));
       if (!a) return;
       a.grabbed = true;
@@ -137,11 +165,7 @@ export class Struggle {
     }
     if (this.drop === 1 && !this.recoil) {
       this.remaining -= dt;
-      if (this.remaining <= 1e-8) {
-        this.presses = 0;
-        this.remaining = escapeWindow;
-        this.retries++;
-      }
+      if (this.remaining <= 1e-8) this.lose(a);
     }
   }
 }

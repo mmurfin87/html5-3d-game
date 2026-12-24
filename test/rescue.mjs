@@ -57,8 +57,8 @@ test("help adds to your own effort, and escaping alone thanks nobody", () => {
   f.run(3, () => f.struggle.active);
   f.run(0.5);
   f.struggle.pry("Mara");
-  f.run(5, () => f.struggle.retries);
-  assert.ok(f.struggle.pried >= 3, "a missed escape keeps the help");
+  f.struggle.press();
+  assert.equal(f.struggle.effort, 4);
   const g = fixture("Mara", 0, -7);
   g.run(3, () => g.struggle.active);
   while (!g.struggle.recoil) g.struggle.press();

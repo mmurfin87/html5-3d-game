@@ -19,17 +19,10 @@ function fixture() {
   return {a,grip,tick,enemies};
 }
 
-test("missed escapes reset indefinitely, then knock the living attacker to the floor",()=>{
+test("breaking free knocks the living attacker to the floor",()=>{
   const {a,grip,tick} = fixture();
   tick(60);
   assert.ok(grip.active && a.grabbed);
-  for(let i=1;i<=3;i++) {
-    for(let j=1;j<requiredPresses;j++) grip.press();
-    tick(escapeWindow*60);
-    assert.equal(grip.retries,i);
-    assert.equal(grip.presses,0);
-    assert.ok(grip.active && a.grabbed);
-  }
   for(let j=0;j<requiredPresses;j++) grip.press();
   assert.ok(grip.recoil);
   tick(50);
@@ -40,6 +33,38 @@ test("missed escapes reset indefinitely, then knock the living attacker to the f
   assert.ok(!grip.active);
   tick(150);
   assert.ok(grip.active,"it attacks again from the floor");
+});
+
+test("whoever does not break free in time is lost, and nothing else can catch them",()=>{
+  const {a,grip,tick,enemies} = fixture();
+  tick(60);
+  for(let j=1;j<requiredPresses;j++) grip.press();
+  tick((escapeWindow-1.2)*60);
+  assert.ok(grip.active && !grip.lost,"there is still time");
+  tick(90);
+  assert.ok(!grip.active && grip.helpless && !grip.ready);
+  assert.deepEqual(grip.lost,{by:"skitter",elapsed:0});
+  assert.ok(!a.grabbed && !a.delay,"it lives on");
+  grip.press();
+  grip.pry("Mara");
+  Object.assign(a,{attacking:true,stun:0});
+  grip.step(1/60,enemies.voices,true);
+  assert.ok(!grip.active);
+  grip.revive();
+  assert.ok(!grip.helpless && grip.cooldown>4);
+});
+
+test("help from someone else holds off the end",()=>{
+  const {grip,tick} = fixture();
+  tick(60);
+  tick((escapeWindow-1.2)*60);
+  grip.pry("Mara");
+  tick(80);
+  grip.pry("Mara");
+  tick(80);
+  grip.pry("Mara");
+  tick(30);
+  assert.ok(!grip.helpless);
 });
 
 test("a living attacker can hold the player from any surface, but not while stunned",()=>{

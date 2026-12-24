@@ -1,3 +1,4 @@
+import { headOf } from "./beds.ts";
 import {upholstery} from "./lounge.ts";
 import { deckRoom } from "./thermal.ts";
 import { axles, axleHeight, tireOffset } from "./tires.ts";
@@ -451,8 +452,9 @@ export function deck(d: number, plan: Layout) {
       if (t === "bed") {
         b(x, 0.16, z, 0.89, 0.32, 0.99, 0x694437);
         b(x, 0.37, z, 0.84, 0.14, 0.96, 0xe7d6b0);
-        b(x, 0.46, z + 0.13, 0.85, 0.09, 0.69, 0x2a777a);
-        b(x, 0.48, z - 0.31, 0.62, 0.1, 0.24, 0xffeccc);
+        const head = headOf({ z });
+        b(x, 0.46, z - 0.13 * head, 0.85, 0.09, 0.69, 0x2a777a);
+        b(x, 0.48, z + 0.31 * head, 0.62, 0.1, 0.24, 0xffeccc);
       }
       if (t === "table") {
         for(const dx of [-.37,.37])for(const dz of [-.33,.33])

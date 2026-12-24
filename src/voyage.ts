@@ -1,5 +1,6 @@
 import { Arsenal } from "./arsenal.ts";
 import { Battery } from "./battery.ts";
+import { bedSeat } from "./beds.ts";
 import type { Clock } from "./clock.ts";
 import { tornadoWarning } from "./consoles.ts";
 import { supply } from "./electrical.ts";
@@ -21,6 +22,7 @@ import { fitsFloor, isVan, Walker, type Layout, type Position } from "./ship.ts"
 import { sectionCover, wingLoad } from "./snow.ts";
 import type { SnowStats } from "./snowpack.ts";
 import { advanceRooms, envelope } from "./thermal.ts";
+import { deadSeconds } from "./struggle.ts";
 import type { Vehicle } from "./vehicle.ts";
 import type { Precipitation, Weather } from "./weather.ts";
 import { horizontalScale } from "./worldScale.ts";
@@ -81,10 +83,41 @@ export class Voyage {
     walker.arrive();
     this.riders.push(rider);
     player.home ??= this.id;
+    this.bunk(player);
     return rider;
   }
   // A spot in the cab, which every vehicle has.
   get berth(): Position { return { deck: 0, x: -1, z: -8 }; }
+  // The bed this player last slept in. One who has yet to sleep here, or whose bed
+  // will not do any more, gets another at random: a spare one if there is any.
+  // A vehicle may have no beds at all.
+  bunk(player: Player, suits: (bed: Position) => boolean = () => true) {
+    const { beds, members } = this.household.crew, fit = beds.filter(suits);
+    const mine = fit.find((b) => bedSeat(b) === player.bed);
+    if (mine) return mine;
+    const unclaimed = fit.filter((b) => !members.some((m) => m.bed === b.id));
+    const spare = unclaimed.filter((b) => !this.#players.some((p) => p !== player && p.bed === bedSeat(b)));
+    const pool = [spare, unclaimed, fit].find((all) => all.length) ?? [], bed = pool[Math.floor(Math.random() * pool.length)];
+    // Keep the old one in mind if every other is only in use for now.
+    if (bed || !beds.some((b) => bedSeat(b) === player.bed)) player.bed = bed && bedSeat(bed);
+    return bed;
+  }
+  // Bring someone who was lost back to life, in bed.
+  #wake({ player, walker }: Rider) {
+    const { struggle, loadout, id } = player, { seats } = this.craft, { flight } = struggle.lost!;
+    // The eagle's talons are free for its next catch.
+    if (flight && flight.attacker.catch?.victim === walker.p) flight.attacker.catch = undefined;
+    const bed = this.bunk(player, (b) => !seats.taken(bedSeat(b), id) && this.household.company.vacant(b));
+    const { deck, x, z } = bed?.entry ?? this.berth;
+    walker.route = undefined;
+    Object.assign(walker.p, { deck, x, z });
+    walker.arrive();
+    walker.resetInput();
+    Object.assign(walker, { stamina: 1, exhausted: false, recoveryDelay: 0 });
+    loadout.drawn = undefined;
+    if (bed) seats.take(bedSeat(bed), id);
+    struggle.revive();
+  }
   // Is there still floor under this?
   #solid(p: Position) {
     if (p.deck < -1) return false;
@@ -95,6 +128,7 @@ export class Voyage {
   part(rider: Rider) {
     const { player: { id, struggle, controls, loadout } } = rider, { seats } = this.craft;
     if (struggle.active) struggle.step(0, this.outdoors.horde.voices, false);
+    if (struggle.lost) this.#wake(rider);
     if (controls.steering || seats.occupant("driver") === id) this.journey.manual(0);
     seats.vacate(id);
     controls.halt();
@@ -154,6 +188,7 @@ export class Voyage {
     }
     this.#tidy();
     this.household.rebuild();
+    for (const { player } of [...this.riders, ...this.resting]) this.bunk(player);
     this.craft.consoles.monitors.reset();
   }
   shade(weather: Weather) {
@@ -190,6 +225,7 @@ export class Voyage {
     const { craft, journey, riders, household, outdoors, battery, arsenal, travel, surroundings } = this;
     const { surface, gust } = weather.local, { horde, flock } = outdoors;
     outdoors.step(dt, travel, weather, timings);
+    for (const rider of riders) if (rider.player.struggle.lost && rider.player.struggle.lost.elapsed >= deadSeconds) this.#wake(rider);
     battery.step(dt);
     household.step(dt, weather, this.road, { defense: horde, eagles: flock.eagles.members });
     arsenal.step(dt, travel);

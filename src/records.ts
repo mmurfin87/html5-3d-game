@@ -53,6 +53,8 @@ function recordPlayer({ player, walker: w }: Rider, vehicle: Voyage["id"]) {
     vehicle,
     // Missing from the first saves of this version.
     home: player.home as typeof player.home | undefined,
+    // The last bed they slept in. Older saves have none.
+    bed: player.bed as typeof player.bed | undefined,
     ...(player.away ? { away: true } : {}) as { away?: true },
     at: { ...w.p },
     // The storey of the building they are in, and any bridge they are standing on.
@@ -140,6 +142,8 @@ function restorePlayer(world: World, r: PlayerRecord) {
   player.name = r.name;
   player.home = r.home ?? r.vehicle;
   player.away = !!r.away;
+  player.bed = r.bed;
+  player.struggle.lost = undefined;
   let rider = [...voyage.riders, ...voyage.resting].find((x) => x.player === player);
   for (const { riders, resting } of world.voyages) for (const list of [riders, resting]) {
     const i = list.findIndex((x) => x.player === player);
@@ -159,4 +163,5 @@ function restorePlayer(world: World, r: PlayerRecord) {
   walker.resetInput();
   if (r.driving) voyage.craft.seats.take("driver", r.id);
   voyage.arsenal.restore(player, r.ammo);
+  voyage.bunk(player);
 }

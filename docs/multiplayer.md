@@ -105,6 +105,7 @@ Each change keeps single-player behavior and passes `npm test` and `npm run buil
 9. **Done.** Give seats, guns, weapons and struggles to individual players.
    - `Seats` in `seats.ts` records who is in the driver's seat, at each gun and on each sofa, by player ID or crew name. Each vehicle has one. A player relieves crew, but nobody can turn a player out. Crew sitting on sofas do not claim them yet. Gun positions moved into the vehicle definitions as `guns`.
    - Each `Player` has a `loadout` (ammo, reloads and the weapon in hand) and a `struggle`. `stepStruggles` steps everyone's struggles, and a skitter takes whichever player it landed nearest. Turret grenades are still counted in each player's `Loadout`.
+   - A player asleep holds a `bed:` seat, so two people cannot share one. `Player.bed` is the last bed they slept in, which is saved and sent to the mirror. A lost struggle is timed in the simulation, which then puts the player in that bed; only the camera work is in the browser. The server runs no enemies yet, so nobody dies online, and losses are not mirrored.
 10. **Done.** Accept lists of people in dogs, crew, birds and the horde.
    - An enemy goes for the closest player it can reach, passing over anyone driving, struggling or in a menu while someone else is available. It changes its mind only for someone clearly closer, and never in mid-leap.
    - Pets come to whoever called and follow that player. Otherwise they treat every player as they do the crew.

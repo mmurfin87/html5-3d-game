@@ -1,3 +1,5 @@
+import { headOf } from "./beds.ts";
+import { lieInBed } from "./passing.ts";
 import * as T from "three";
 import { locate, type Listener } from "./acoustics.ts";
 import { mixer } from "./audio.ts";
@@ -228,11 +230,10 @@ export function shipmates(
       const y = elevation(bed.deck);
       // Lie face up with the head on the pillow and a rising, falling blanket.
       actor.scale.setScalar(1);
-      actor.rotation.set(Math.PI / 2, Math.PI, 0, "YXZ");
-      actor.position.set(bed.x, y + 0.64, bed.z + 0.62);
+      lieInBed({ actor, limbs }, bed);
       for (const { leg } of limbs) leg.visible = false;
       blanket.visible = true;
-      blanket.position.set(bed.x, y + 0.59 + 0.012 * Math.sin(time * 1.6), bed.z + 0.1);
+      blanket.position.set(bed.x, y + 0.59 + 0.012 * Math.sin(time * 1.6), bed.z - 0.1 * headOf(bed));
       blanket.scale.set(0.8, 0.3, 0.62);
     } else if (kind === "Relax") {
       const seat = nearbySofa(m, crew.map.plan);

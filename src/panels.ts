@@ -109,7 +109,7 @@ export function steer(who: Operator, throttle: number, steering: number) {
   const { player: { id, controls, struggle }, walker, journey } = who;
   if (![throttle, steering].every(Number.isFinite)) return;
   let pushing = !!(throttle || steering);
-  const allowed = !struggle.active && atStation(who, "nav") && !walker.vehicle.seats.taken("driver", id);
+  const allowed = !struggle.helpless && atStation(who, "nav") && !walker.vehicle.seats.taken("driver", id);
   if (!allowed && (pushing || !controls.steering)) return;
   if (pushing && !who.ship.muster()) {
     pushing = false;

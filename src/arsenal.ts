@@ -60,7 +60,7 @@ export class Arsenal {
     if (free) return player.loadout.drawn;
   }
   #ready({ controls, struggle, id }: Player) {
-    return controls.attention === "ship" && !struggle.active && this.#craft.seats.seat(id) !== "driver";
+    return controls.attention === "ship" && !struggle.helpless && this.#craft.seats.seat(id) !== "driver";
   }
   // Where a player's shot starts and which way it goes. From above, their weapon
   // finds its own target.

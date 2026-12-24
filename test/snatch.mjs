@@ -151,7 +151,7 @@ test("rebuilding the ship lets everyone go", () => {
   assert.ok(!f.eagle.catch && f.pack.able(f.i));
 });
 
-test("the player is held until they break free or the eagle is hurt", () => {
+test("the player is held until they break free, the eagle is hurt or they run out of time", () => {
   const eagle = new Eagle(), grip = new Struggle();
   const seize = () => {
     Object.assign(eagle, { phase: "grip", catch: { victim: {}, kind: "player", feet: new Vector3() } });
@@ -159,7 +159,7 @@ test("the player is held until they break free or the eagle is hurt", () => {
   };
   const run = (seconds, available = true) => { for (let k = 0; k < seconds * 60; k++) { eagle.step(dt); grip.step(dt, [], available); } };
   seize();
-  run(30);
+  run(3.5);
   assert.ok(grip.active && eagle.clutching);
   for (let k = 0; k < requiredPresses; k++) grip.press();
   run(0.5);
@@ -177,7 +177,11 @@ test("the player is held until they break free or the eagle is hurt", () => {
   run(1);
   eagle.damage(1);
   run(0.1);
-  assert.ok(!grip.active);
+  assert.ok(!grip.active && !grip.lost);
+  run(5);
+  seize();
+  run(4.5);
+  assert.ok(grip.lost?.by === "eagle" && eagle.phase === "carry" && eagle.catch);
 });
 
 test("how often a victim gets loose alone follows their chance", () => {

@@ -3,7 +3,7 @@ import { perform } from "../../src/commands.ts";
 import { Journey } from "../../src/power.ts";
 
 // Nobody else aboard.
-const strangers = { call() {}, pet() {}, talk() {}, pull() {}, order() {} };
+const strangers = { call() {}, pet() {}, talk() {}, pull() {}, order() {}, vacant: () => true };
 
 // A player whose commands take effect at once, as they do in a game alone.
 // Put whatever holds the guns into `arms`.

@@ -136,9 +136,12 @@ test("crew pull attackers off any player, and are thanked by the right one", () 
   assert.equal(f.m.bonds.p1, undefined);
 
   const g = mauled("Dez", 1, 2);
-  assert.ok(g.run(40, () => g.players.every((p) => !p.struggle.active)), "both freed");
+  assert.ok(g.run(40, () => g.players.every((p) => !p.struggle.active)), "both let go");
   g.run(0.2);
-  assert.ok(["p1", "p2"].every((id) => g.notices.includes("Dez got the skitter off " + id)), g.notices.join());
+  // There is only time to reach one of them.
+  const [lost] = g.players.filter((p) => p.struggle.lost), [saved] = g.players.filter((p) => !p.struggle.lost);
+  assert.ok(lost && saved);
+  assert.deepEqual(g.notices.filter((n) => n.includes("got the")), ["Dez got the skitter off " + saved.id]);
 });
 
 test("one player can pull an attacker off another within reach", () => {

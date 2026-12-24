@@ -134,7 +134,7 @@ The birds that wander overhead are **Crows**. Wild Crows never attack, even when
 
 An eagle attacks only once all of its own Crows are dead. It swoops at whoever is nearest in the open, you, the crew or an animal, and latches on with its talons. It aims at one spot, so a quick sidestep makes it miss.
 
-- **You** are too heavy to carry off. It holds on and pecks until you press **E** or tap 8 times within 4 seconds, someone pulls it off, or it is shot. It plucks you off any gun in the open, too.
+- **You** have 4 seconds. It holds on and pecks until you press **E** or tap 8 times, someone pulls it off, or it is shot. Run out of time and it carries you away. It plucks you off any gun in the open, too.
 - **Crew** have about three and a half seconds before it lifts them. Confident, rested and healthy people are more likely to wriggle free.
 - **Animals** have about one second.
 
@@ -172,7 +172,9 @@ A crushed torso forces a crawl.
 
 **A zombie with all its limbs picks up one with none** if it sees it within 9 units and has nobody right in front of it. It carries the body overhead, even at a sprint, and swings it as a club. A blow knocks you back a step, or jars you at a gun, and wounds crew and animals. Shoot off one of its limbs, or kill either of them, and it drops the body.
 
-**Zombies grab you too**, on the road or aboard. One that gets within reach takes hold of your head and bites. Press **E** or tap 8 times within 4 seconds to throw it off, just as with a Skitter. Bites do not harm you.
+**Zombies grab you too**, on the road or aboard. One that gets within reach takes hold of your head and bites. Press **E** or tap 8 times within 4 seconds to throw it off, just as with a Skitter.
+
+**Run out of time and you die**, whatever has hold of you. Each pull from someone else buys you at least another second and a half. A zombie or Skitter leaves you where you fall, and the view draws back to the whole truck. An eagle flies off with you while you watch from outside. About five seconds later you wake in your bed, unharmed, and nothing can grab you for the next 8 seconds.
 
 Sitting in the cockpit frees the cursor for the joystick and dashboard controls. Drag away from the joystick to look around. Standing up restores mouse look if you return to first person. Mounted guns keep mouse look active. Press Esc to free the cursor and click the scenery to resume aiming. Use I/K to look up/down and J/L to look left/right. Tap **Center** or press C to face forward.
 
@@ -363,6 +365,8 @@ Dogs wag and wiggle when petted. Cats purr and can pause to rub against your leg
 Pets pause to sniff or look around after exploring. Cats can climb a free cat tree to survey the room. Friends influence where pets explore and settle. Wary pets give rivals space, and timid hens can move away from birds they dislike. Familiar walks no longer build confidence. Daily learning gradually returns toward innate traits when experiences stop reinforcing a change.
 
 Open **Pets** or press **F7** and select **Export Behavior** to copy a compact JSON report (homeship-animals-v3). Each pet keeps 12 recent decisions with a reason and up to three scores, five comfort memories and five recent history entries in the export. Full saves retain all learned places. Activity, proximity and sleep totals sample every quarter second and restart on load. The switches count tracks same-action target changes within a second. The rankingChanges count compares the winning score with the same eligible choices after removing explicit relationship adjustments. It excludes choices already ruled out, such as approaching a distrusted animal.
+
+**Sleep in any bed nobody is using.** Stand beside it and press **E** or tap **Sleep in bed**. Press **E**, Escape or a movement key to get up. The last bed you slept in is where you wake if something kills you, and it is saved with your journey. You start with one picked at random, from those the crew have not claimed if there are any. If your bed is removed or in use, you get another. Crew go without a bunk while you are in theirs.
 
 Look for a sofa and dog pillow at the rear of the Cockpit, the front of the Habitat and the rear of the Greenhouse. In the editor, paint **Dog bed** (Db) to add a pillow or **Floor** to remove one. Stand in front of a sofa and press **E** or tap **Recline**. Move or use **Stand up** to get up. Try the Greenhouse on a clear night to see the stars through the glass roof.
 

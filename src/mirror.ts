@@ -290,6 +290,7 @@ export class Mirror {
     player.name = r.name;
     player.home = r.home;
     player.away = !!r.away;
+    player.bed = r.bed;
     if (r.ammo) player.loadout.ammo = { ...r.ammo };
     const { drawn: _, ...busy } = hands;
     player.loadout.loadingFor = undefined;

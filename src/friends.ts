@@ -1,7 +1,9 @@
 import * as T from "three";
 import { cabItems } from "./furniture.ts";
+import { bedOf } from "./beds.ts";
 import { sofaOf } from "./lounge.ts";
 import { elevation, eyeScale, outfit, person } from "./model.ts";
+import { lieInBed } from "./passing.ts";
 import type { Player } from "./player.ts";
 import { feet } from "./stance.ts";
 import type { Voyage } from "./voyage.ts";
@@ -62,7 +64,7 @@ export function friends(vehicle: T.Group, voyage: Voyage, me: Player) {
   }
   function pose(rider: ReturnType<typeof others>[number], dt: number) {
     const { player, walker } = rider, { controls: { look, move }, loadout } = player, friend = model(player), { actor, limbs, spade, tag } = friend;
-    const seat = walker.vehicle.seats.seat(player.id), sofa = sofaOf(seat), scale = eyes ? eyeScale : 1;
+    const seat = walker.vehicle.seats.seat(player.id), sofa = sofaOf(seat), bed = bedOf(seat), scale = eyes ? eyeScale : 1;
     const mount = seat?.startsWith("gun:") ? voyage.battery.stations[Number(seat.slice(4))] : undefined;
     const at = feet(walker), { last } = friend;
     friend.last = at;
@@ -92,9 +94,10 @@ export function friends(vehicle: T.Group, voyage: Voyage, me: Player) {
       arm.rotation.x = lift;
       arm.position.z = -Math.sin(lift) * 0.16;
     }
+    if (bed) lieInBed(friend, bed);
     spade.visible = digging;
     tag.write(player.name);
-    tag.sprite.position.set(actor.position.x, actor.position.y + 1.3 * scale, actor.position.z);
+    tag.sprite.position.set(actor.position.x, actor.position.y + (bed ? .5 : 1.3 * scale), actor.position.z);
   }
   return {
     step(dt: number, firstPerson: boolean) {

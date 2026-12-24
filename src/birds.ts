@@ -69,7 +69,7 @@ export type Quarry = { victim: object; kind: "player"|"person"|"animal"; feet: T
 const swoop = 40.8, nestDelay = 25;
 // The eagle's own height above its victim's feet, and seconds before it can lift them.
 const clutch = {
-  player: { height: 2.35, lift: Infinity }, // Too heavy to carry off.
+  player: { height: 2.35, lift: Infinity }, // Until they run out of time to break free.
   person: { height: 2.35, lift: 3.5 },
   animal: { height: 1.8, lift: 1 },
 };
@@ -137,6 +137,17 @@ export class Eagle {
     if (!this.hp || this.phase==="nest") return;
     this.fled=true;
     this.change("climb");
+  }
+
+  // Take off with whoever it holds.
+  carryOff() {
+    if (!this.clutching) return;
+    this.p.copy(this.goal);
+    this.change("carry");
+    this.escape.set(this.p.x,0,this.p.z*.62);
+    if (this.escape.lengthSq()<1) this.escape.set(1,0,0);
+    this.escape.setLength(20);
+    this.v.setLength(.1);
   }
 
   private change(phase:Eagle["phase"]) {
@@ -211,12 +222,7 @@ export class Eagle {
       // The goal is where it holds them, which stays put until it lifts.
       this.p.lerp(this.goal,1-Math.exp(-14*dt));
       if (this.time<this.liftDelay) return;
-      this.p.copy(this.goal);
-      this.change("carry");
-      this.escape.set(this.p.x,0,this.p.z*.62);
-      if (this.escape.lengthSq()<1) this.escape.set(1,0,0);
-      this.escape.setLength(20);
-      this.v.setLength(.1);
+      this.carryOff();
     }
     if (this.phase==="carry") {
       // Labor straight up, clear of the rails, then away.

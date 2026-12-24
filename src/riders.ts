@@ -14,7 +14,7 @@ const still = { x: 0, z: 0, climbing: false };
 
 // The buried cell this player is digging out, if they have their hands free.
 export function dug({ player: { id, controls, struggle }, walker }: Rider): Position | undefined {
-  if (controls.move.dig && controls.attention === "ship" && !struggle.active && !walker.vehicle.seats.seat(id)) return walker.snowTarget;
+  if (controls.move.dig && controls.attention === "ship" && !struggle.helpless && !walker.vehicle.seats.seat(id)) return walker.snowTarget;
 }
 // Whether anyone can step off onto the road.
 export function parked({ structure: { plan } }: Vehicle, journey: Journey) {
@@ -32,7 +32,7 @@ export function walk(riders: readonly Rider[], craft: Vehicle, journey: Journey,
   const plans = riders.flatMap((rider) => {
     const { player: { id, controls, struggle }, walker } = rider, seat = seats.seat(id);
     rider.stride = still;
-    if (struggle.active || seat?.startsWith("gun:")) {
+    if (struggle.helpless || seat?.startsWith("gun:")) {
       doors.approach(walker.p, 0, 0);
       return [];
     }

@@ -1,4 +1,5 @@
 import type { Controls } from "./commands.ts";
+import type { Seat } from "./seats.ts";
 import type { Position } from "./ship.ts";
 import type { Struggle } from "./struggle.ts";
 import type { VehicleId } from "./voyage.ts";
@@ -15,6 +16,9 @@ export type Player = {
   home?: VehicleId;
   // Not playing just now. Their place is kept, but nobody waits for them.
   away?: boolean;
+  // The bed they last slept in, or were given when they first came aboard. They
+  // wake there after something gets the better of them.
+  bed?: Seat;
   // What they carry, and whatever has hold of them.
   loadout: Loadout;
   readonly struggle: Struggle;

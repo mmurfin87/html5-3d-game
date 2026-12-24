@@ -3,6 +3,7 @@ import type { Pack } from "./dogs.ts";
 import type { CabDoors } from "./doors.ts";
 import type { Hunt } from "./hunt.ts";
 import { isPlayer, type Presence } from "./player.ts";
+import type { Position } from "./ship.ts";
 
 type Flock = { pet(who: Presence, name: string, doors: CabDoors): boolean };
 
@@ -23,6 +24,13 @@ export class Company {
     this.flock = flock;
     this.crew = crew;
     this.hunt = hunt;
+  }
+  // Whether none of the crew is asleep in this bed.
+  vacant(bed: Position) {
+    return !this.crew.members.some((_, i) => {
+      const b = this.crew.asleep(i) && this.crew.bed(i);
+      return b && b.deck === bed.deck && b.x === bed.x && b.z === bed.z;
+    });
   }
   // Nobody aboard hears a call from the road.
   call(who: Presence) {

@@ -35,6 +35,8 @@ export type WorldEvent =
   // A zombie's club comes down. `dazed` is a player it caught
   // unprotected.
   | { is: "blow"; at: { x: number; z: number }; hit: boolean; dazed?: PlayerId }
+  // A player did not get loose in time.
+  | { is: "lost"; who: PlayerId; by: "eagle" | "skitter" | "zombie" }
   // An eagle screams before it dives, then lands on someone. Its Crows peck players.
   | { is: "scream" }
   | { is: "latch"; who?: PlayerId }

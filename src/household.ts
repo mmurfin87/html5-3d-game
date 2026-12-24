@@ -1,5 +1,6 @@
 import { reactionSeconds, conditionsAt, type Sky } from "./animalWeather.ts";
 import type { Eagle, Quarry } from "./birds.ts";
+import { bedSeat } from "./beds.ts";
 import { Company } from "./company.ts";
 import { Crew, hurt } from "./crew.ts";
 import { animalJobs, breakerJobs, doorJobs, gunJobs, lockdownJobs, type Guns } from "./crewJobs.ts";
@@ -47,6 +48,9 @@ export class Household {
     const crew = this.crew = new Crew(pack);
     const hunt = this.hunt = new Hunt(() => [...pack.prey, ...flock.prey]);
     crew.hunt = hunt;
+    crew.occupied = (bed) => !!craft.seats.occupant(bedSeat(bed));
+    // Nobody pays any mind to a player who is dead.
+    const living = () => riders.filter((r) => !r.player.struggle.lost);
     monitors.pets = pack.dogs.length;
     const near = (at: Position) => riders.some(({ walker: { p } }) => p.deck === at.deck && Math.hypot(p.x - at.x, p.z - at.z) < 9);
     const spot = ({ deck, x, z }: Position) => ({ deck, x, z });
@@ -163,7 +167,7 @@ export class Household {
       if (!lockdown.alarm && !siege.over) return;
       siege.swarm ||= lockdown.swarm;
       siege.boarded ||= defense.voices.some((a) => a.aboard && a.skitter && !a.delay);
-      siege.harm ||= struggling || riders.some((r) => r.player.struggle.active);
+      siege.harm ||= struggling || riders.some((r) => r.player.struggle.helpless);
     }
     crew.lockdown.onAlarm = () => {
       Object.assign(siege, { swarm: crew.lockdown.swarm, boarded: false, harm: false, over: false });
@@ -246,10 +250,10 @@ export class Household {
       if (last !== strike && strike.time >= 0)
         pack.sound("Thunder", strike.intensity / (1 + strikeDistance({ x: 0, y: 0, z: 0, rightX: 1, rightZ: 0 }, strike, road) / 800));
       last = strike;
-      pack.step(dt, riders.map(({ player, walker }) => ({ ...walker.snowPosition, name: player.id })), clock.day, defense, snow, sky);
+      pack.step(dt, living().map(({ player, walker }) => ({ ...walker.snowPosition, name: player.id })), clock.day, defense, snow, sky);
       hunt.step(dt, doors, defense, eagles);
       crew.step(dt, {
-        players: riders.filter(({ walker }) => walker.p.deck >= -1).map(({ player, walker }) =>
+        players: living().filter(({ walker }) => walker.p.deck >= -1).map(({ player, walker }) =>
           ({ id: player.id, at: walker.snowPosition, struggle: player.struggle })),
         hour: clock.hour, jobs: () => jobs.flatMap((p) => p()), defense, snow, sky, gust, eagles,
       });

@@ -1,3 +1,4 @@
+import { bedOf, bedSeat, nearbyBed } from "./beds.ts";
 import { definitionOf } from "./definitions.ts";
 import { doorReach } from "./doors.ts";
 import { select } from "./furniture.ts";
@@ -75,7 +76,7 @@ export type Body = { readonly player: Player; readonly walker: Walker; readonly 
   readonly navigator: Pick<Navigator, "go" | "clear">;
   readonly yard: Yard;
   readonly world: { fast: boolean };
-  readonly company: Pick<Company, "call" | "pet" | "talk" | "pull" | "order"> };
+  readonly company: Pick<Company, "call" | "pet" | "talk" | "pull" | "order" | "vacant"> };
 
 // Is this seat close enough to get into?
 export function canReach(walker: Walker, seat: Seat) {
@@ -85,6 +86,10 @@ export function canReach(walker: Walker, seat: Seat) {
   if (seat.startsWith("gun:")) {
     const site = truckGuns[Number(seat.slice(4))];
     return !!site && definitionOf(plan).guns.includes(site) && withinReach(p, site);
+  }
+  if (seat.startsWith("bed:")) {
+    const bed = nearbyBed(p, plan);
+    return !!bed && bedSeat(bed) === seat;
   }
   const sofa = nearbySofa(p, plan);
   return !!sofa && sofaSeat(sofa) === seat;
@@ -133,11 +138,11 @@ export function perform(body: Body, command: Command) {
       controls.trigger = false;
       return seats.vacate(player.id);
     case "trigger":
-      if (command.held && struggle.active) return;
+      if (command.held && struggle.helpless) return;
       return arms.trigger(command.held);
   }
   // The rest take free hands.
-  if (struggle.active) return;
+  if (struggle.helpless) return;
   switch (command.do) {
     case "pull":
       return company.pull(who, command.from);
@@ -156,12 +161,15 @@ export function perform(body: Body, command: Command) {
       player.loadout.drawn = command.weapon;
       return;
     }
-    case "sit":
-      if (!canReach(walker, command.seat) || !seats.take(command.seat, player.id)) return;
+    case "sit": {
+      const bed = bedOf(command.seat);
+      if (!canReach(walker, command.seat) || bed && !company.vacant(bed) || !seats.take(command.seat, player.id)) return;
+      if (bed) player.bed = command.seat;
       if (command.seat === "driver") player.home = body.ship.id;
       controls.trigger = false;
       controls.halt();
       return;
+    }
     case "door": {
       const door = doors.leaf(command.name), p = walker.doorPosition;
       if (!door) return;

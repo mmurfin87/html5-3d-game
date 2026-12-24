@@ -1,5 +1,5 @@
 import * as T from "three";
-import { Flock, type Quarry } from "./birds.ts";
+import { Flock, type Eagle, type Quarry } from "./birds.ts";
 import { enemyDefaults, type EnemySettings } from "./enemySettings.ts";
 import type { Emit } from "./events.ts";
 import type { Ground } from "./ground.ts";
@@ -12,6 +12,7 @@ import type { Journey } from "./power.ts";
 import type { Rider } from "./riders.ts";
 import { alignedRoad, pavementLift, roadFrame, roadMotion } from "./route.ts";
 import type { GroundTracks } from "./groundTracks.ts";
+import { Snatch } from "./snatch.ts";
 import type { SnowStats } from "./snowpack.ts";
 import { captor, stepStruggles } from "./struggle.ts";
 import type { Vehicle } from "./vehicle.ts";
@@ -90,9 +91,10 @@ export class Outdoors {
     // In the driver's seat, climbing stairs or in a menu, there is nobody to pounce on.
     // Nobody can follow them upstairs in a building.
     // A gun is no shelter, and nor is a landing, where one of them stands.
-    const people = this.#riders.map((rider) => ({ rider, available: !busy(rider) && !driving(rider) && !rider.walker.upstairs }));
+    const people = this.#riders.map((rider) => ({ rider, available: !rider.player.struggle.lost && !busy(rider) && !driving(rider) && !rider.walker.upstairs }));
     this.horde.step(dt, travel, j.stairLift === 0 && j.speed === 0, this.#ground.tracks, snow.deposits, timings,
-      people.map(({ rider: { player: { id, struggle }, walker }, available }) =>
+      // Nothing takes any more interest in the dead.
+      people.filter(({ rider }) => !rider.player.struggle.lost).map(({ rider: { player: { id, struggle }, walker }, available }) =>
         ({ ...walker.p, id, guarded: !available || struggle.active || struggle.cooldown > 0 })),
       j.speed, doors, {
         ...storm, cars: this.#ground.cars ?? [], gust: { east: surface.east * gust, forward: surface.forward * gust },
@@ -101,10 +103,11 @@ export class Outdoors {
     stepStruggles(dt, this.horde.voices, people.map(({ rider: { player: { id, struggle }, walker }, available }) =>
       ({ id, struggle, at: walker.p, available, doors })));
     // Whatever has caught a gunner drags them off the gun.
-    for (const { player: { id, struggle, controls } } of this.#riders) if (struggle.active) {
+    for (const { player: { id, struggle, controls } } of this.#riders) if (struggle.helpless) {
       this.#craft.seats.vacate(id);
       controls.halt();
     }
+    for (const rider of this.#riders) this.#lose(rider, dt);
     for (const { attacker, victim } of this.horde.blows) {
       const hurt = people.find(({ rider: { player }, available }) => player.id === victim && available && !player.struggle.active)?.rider;
       this.#emit({ is: "blow", at: { x: attacker.x, z: attacker.z }, hit: !!victim, dazed: hurt?.player.id });
@@ -114,10 +117,20 @@ export class Outdoors {
       walker.shove((p.x - attacker.x) * push, (p.z - attacker.z) * push);
     }
   }
+  // See to someone who did not get loose.
+  #lose({ player: { id, struggle: { lost } }, walker }: Rider, dt: number) {
+    if (!lost) return;
+    if (!lost.elapsed) {
+      if (lost.raptor) lost.flight = new Snatch(lost.raptor as Eagle, walker.p, 0);
+      this.#emit({ is: "lost", who: id, by: lost.by });
+    }
+    lost.flight?.step(dt);
+    lost.elapsed += dt;
+  }
   #birds(dt: number, motion: T.Matrix4 | undefined, storm: Parameters<Flock["step"]>[3]) {
     const { flock } = this, riders = this.#riders;
     const event = flock.step(dt, [
-      ...riders.filter((r) => r.walker.exposed && !driving(r) && !r.player.struggle.active).map((r): Quarry => ({
+      ...riders.filter((r) => r.walker.exposed && !driving(r) && !r.player.struggle.helpless).map((r): Quarry => ({
         victim: r.walker.p, kind: "player", feet: new T.Vector3(r.walker.p.x, elevation(r.walker.height) + r.walker.lift, r.walker.p.z),
         guarded: r.player.struggle.cooldown > 0 || busy(r),
       })),

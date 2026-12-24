@@ -249,7 +249,7 @@ export function upgrade(s: Old): Save {
       ...(s.flock === undefined ? {} : { flock: s.flock }), ...(s.dogs === undefined ? {} : { dogs: s.dogs }), ...(s.crew === undefined ? {} : { crew: s.crew }),
     }],
     players: [{
-      id: "p1", name: "Driver", vehicle: "v1", home: "v1", at: p, ...(s.afoot === undefined ? {} : { afoot: s.afoot }), route: s.route, driving: v.seated,
+      id: "p1", name: "Driver", vehicle: "v1", home: "v1", bed: undefined, at: p, ...(s.afoot === undefined ? {} : { afoot: s.afoot }), route: s.route, driving: v.seated,
       stamina: s.stamina, exhausted: s.exhausted, recoveryDelay: s.recoveryDelay, ammo: v.ammo && migrateAmmo(v.ammo),
     }],
     view: { overview: v.overview, run: v.run, yaw: v.yaw, pitch: v.pitch, ...(Object.hasOwn(v, "radioSound") ? { radioSound: v.radioSound } : {}) },
