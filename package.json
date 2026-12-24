@@ -12,6 +12,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc --noEmit -p server",
     "server": "node server/main.ts",
+    "players": "node server/players.ts",
     "test": "node --test test/*.mjs",
     "import-map": "python3 scripts/import-beatty.py",
     "predev": "node scripts/build-i4.mjs",

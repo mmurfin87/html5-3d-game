@@ -22,7 +22,8 @@ import { World } from "../src/world.ts";
 // A connection to one browser.
 export type Link = { send(text: string): void; close(code: number, reason: Reason): void };
 // What the server keeps between runs. Only hashes of the tokens are stored.
-export type Stored = { version: 1; tokens: Partial<Record<PlayerId, string>>; save: Save };
+export type Stored = { version: 1; tokens: Partial<Record<PlayerId, string>>; save: Save;
+  last?: number }; // The highest number any player has had, so that no one else gets it.
 type Guest = { readonly link: Link; readonly player: Player; done: number; since: number; spare: number };
 export type Settings = {
   readonly key: string; // The password to get in.
@@ -36,6 +37,20 @@ const digest = (text: string) => createHash("sha256").update(text).digest();
 const known = 50; // As many players as a save can hold.
 // A browser sends about two commands per tick. Anything far beyond that is broken.
 const rate = 300;
+// Long messages count as several, for the time they take to read.
+const weight = (text: string) => 1 + Math.floor(text.length / 500);
+// This many new players at once, and then one in so many seconds, so that nobody
+// can take every place. Those who have been here before can always come back.
+const newcomers = 8, newcomerEvery = 600;
+const number = (id: PlayerId) => Number(id.slice(1));
+
+// The same world without these players. They must be away.
+export function without(stored: Stored, ids: readonly string[]): Stored {
+  const { save, tokens } = stored, gone = ({ id }: { id: PlayerId }) => ids.includes(id);
+  return { ...stored, last: Math.max(stored.last ?? 0, ...save.players.map((p) => number(p.id))),
+    tokens: Object.fromEntries(Object.entries(tokens).filter(([id]) => !ids.includes(id))),
+    save: { ...save, players: save.players.filter((p) => !gone(p)) } };
+}
 
 export class Host {
   readonly world = new World();
@@ -48,6 +63,12 @@ export class Host {
   readonly #lost = new Map<Player, number>(); // Seconds left before they are away.
   readonly #arms = new WeakMap<Rider, Arms>();
   readonly #navigators = new WeakMap<Voyage, Navigator>();
+  // New layouts take far longer than anything else a player can ask for, so they
+  // wait their turn. Only the latest from each player counts.
+  readonly #layouts = new Map<Player, Command>();
+  #rest = 0; // Seconds until the next layout.
+  #newcomers = newcomers;
+  #last = 0;
   #events: WorldEvent[] = [];
   #clock = 0; // Seconds since it started, whether or not the world was running.
   #shown: unknown; // The state every browser has.
@@ -66,6 +87,7 @@ export class Host {
       restore(world, decode(JSON.stringify(stored.save)), surroundings);
       for (const { id } of world.players) if (stored.tokens[id]) this.#tokens[id] = stored.tokens[id];
       for (const player of world.present) world.leave(player);
+      this.#last = Math.max(stored.last ?? 0, ...world.players.map((p) => number(p.id)));
     } else {
       const ship = world.launch(new Vehicle(new Structure(homeship())), surroundings);
       ship.setOff();
@@ -78,7 +100,7 @@ export class Host {
   store(): Stored {
     const save = record(this.world);
     decode(JSON.stringify(save));
-    return { version: 1, tokens: { ...this.#tokens }, save };
+    return { version: 1, tokens: { ...this.#tokens }, save, last: this.#last };
   }
 
   // Someone has connected. Pass on what they send, and say when they have gone.
@@ -94,6 +116,9 @@ export class Host {
       get admitted() { return !!guest; },
       receive: (text: string) => {
         if (over) return;
+        // Someone else has since come in with this player's token.
+        if (guest && !this.#guests.has(guest)) return;
+        if (guest && (guest.spare -= weight(text)) < 0) return refuse("protocol");
         let m: Record<string, unknown>;
         try { m = JSON.parse(text); } catch { return refuse("protocol"); }
         if (typeof m !== "object" || m === null) return refuse("protocol");
@@ -103,13 +128,13 @@ export class Host {
           guest = entry;
           return;
         }
-        // Someone else has since come in with this player's token.
-        if (!this.#guests.has(guest)) return;
         const command = m.t === "do" ? readCommand(m.command) : undefined;
-        if (!command || !Number.isSafeInteger(m.n) || --guest.spare < 0) return refuse("protocol");
+        if (!command || !Number.isSafeInteger(m.n)) return refuse("protocol");
         guest.done = m.n as number;
         guest.since = 0;
-        this.#perform(guest.player, command);
+        if (command.do === "layout") this.#layouts.set(guest.player, command);
+        else this.#perform(guest.player, command);
+        this.#refit();
       },
       gone: () => {
         over = true;
@@ -128,6 +153,7 @@ export class Host {
     let token = typeof m.token === "string" ? m.token : "", player = this.#owner(token);
     const before = [...this.#guests].find((g) => g.player === player);
     if (!before && this.#guests.size >= this.#most || !player && world.players.length >= known) return "full";
+    if (!player && this.#newcomers < 1) return "busy";
     if (before) {
       this.#guests.delete(before);
       before.link.close(reasons.replaced, "replaced");
@@ -139,7 +165,8 @@ export class Host {
       player.controls.attention = "ship";
       player.name = name;
     } else {
-      player = world.join(name);
+      this.#newcomers--;
+      player = world.join(name, `p${++this.#last}`);
       const [ship] = world.voyages;
       ship.board(player, new Walker(ship.berth, ship.craft));
       token = randomBytes(24).toString("base64url");
@@ -161,6 +188,7 @@ export class Host {
   }
   #lose(guest: Guest) {
     if (!this.#guests.delete(guest)) return;
+    this.#layouts.delete(guest.player);
     this.#idle(guest.player);
     this.#lost.set(guest.player, this.#patience);
     this.#log(`${guest.player.id} disconnected (${this.#guests.size} here)`);
@@ -170,6 +198,15 @@ export class Host {
     this.#perform(player, { do: "steer", throttle: 0, steering: 0 });
     this.#perform(player, { do: "trigger", held: false });
     player.controls.halt();
+  }
+  #refit() {
+    const [next] = this.#layouts;
+    if (!next || this.#rest > 0) return;
+    this.#layouts.delete(next[0]);
+    const start = performance.now();
+    this.#perform(...next);
+    // Never spend more than a twentieth of the time on these.
+    this.#rest = Math.max(.5, (performance.now() - start) / 50);
   }
   #perform(player: Player, command: Command) {
     const { world } = this, voyage = world.voyages.find((v) => v.riders.some((r) => r.player === player));
@@ -189,6 +226,9 @@ export class Host {
   // One tick of the world, for `dt` seconds.
   tick(dt: number) {
     for (const guest of this.#guests) guest.spare = Math.min(rate, guest.spare + rate * dt);
+    this.#newcomers = Math.min(newcomers, this.#newcomers + dt / newcomerEvery);
+    this.#rest -= dt;
+    this.#refit();
     for (const [player, left] of this.#lost) {
       if (left > dt) this.#lost.set(player, left - dt);
       else {

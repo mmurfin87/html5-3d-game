@@ -20,7 +20,7 @@ export type ToBrowser =
   // and `since` is for how many ticks the world has run with it.
   | { t: "tick"; at: number; done: number; since: number; change?: Change; events: WorldEvent[] };
 // Why the server closed the connection.
-export const reasons = { protocol: 4000, version: 4001, key: 4003, full: 4008, replaced: 4009, slow: 4010 } as const;
+export const reasons = { protocol: 4000, version: 4001, key: 4003, full: 4008, replaced: 4009, slow: 4010, busy: 4011 } as const;
 export type Reason = keyof typeof reasons;
 
 // How one JSON value became another: a new value, or changes to some of its

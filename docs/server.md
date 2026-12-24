@@ -6,15 +6,17 @@ It needs Node 22.18 or later and has no build step:
 
 ```sh
 npm ci --omit=dev
-HOMESHIP_KEY='a password for your friends' npm run server
+HOMESHIP_KEY='a long password for your friends' npm run server
 ```
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `HOMESHIP_KEY` | none | The password to get in, at least 8 characters. Required. |
+| `HOMESHIP_KEY` | none | The password to get in, at least 12 characters. Required. Make it long and random, for example with `openssl rand -base64 18`. |
 | `PORT` | `8080` | The port to listen on. |
 | `HOMESHIP_WORLD` | `data/world.json` | Where to keep the world. |
 | `HOMESHIP_ALWAYS` | off | Set to `1` to keep the world going with nobody there. |
+| `HOMESHIP_PROXY` | off | Set to `1` when the server is behind a proxy that adds HTTPS, so that it can tell visitors apart. The proxy must add each visitor's address to the end of `X-Forwarded-For`. Leave it off otherwise, or visitors can make up an address. |
+| `HOMESHIP_PAGES` | the published game | The web pages that may connect, such as `https://play.example.com`, separated by commas. Pages on the same computer always may. |
 
 The world is saved every minute, whenever everyone has left, and when the server is told to stop. The file before that is kept beside it as `.bak`. If the file cannot be read, the server stops instead of starting a new world over it. Delete both files to start again.
 
@@ -26,6 +28,29 @@ Open the game, then **Menu → Play with friends**, and enter the server's addre
 - The page keeps the password only until its tab closes.
 - If the connection drops, the page tries again until it is back.
 - The game page updates itself when a new version is published. If it then says that the versions differ, update the server too.
+
+## Removing players
+
+A world holds 50 players, and each keeps their place for good. To see them, and to give up the places of some:
+
+```sh
+npm run players
+npm run players remove p3 p4
+```
+
+Stop the server before removing anyone. They count as someone new if they come back.
+
+## What holds off strangers
+
+These limits are in `server/gate.ts` and `server/host.ts`:
+
+- **Connections:** each address can make 30 at once, then one every two seconds.
+- **Waiting to join:** a connection has five seconds to give the password. There is room for 8 from one address and 200 in all. When it is full, the one that has waited longest goes.
+- **Wrong passwords:** each address gets ten, then one a minute. Until then, it cannot join at all.
+- **New players:** eight at once, then one every ten minutes. Anyone who has played before can always come back.
+- **Commands:** 300 a second each, and long ones count as several. New layouts take turns and never use more than a twentieth of the server's time.
+
+`test/attacks.mjs` tries to get past them. Nothing here stops a flood big enough to fill the network connection.
 
 `GET /health` answers `ok`.
 

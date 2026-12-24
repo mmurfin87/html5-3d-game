@@ -16,6 +16,7 @@ const words: Record<Reason, string> = {
   replaced: "You joined this world from somewhere else.",
   protocol: "The server did not understand this page.",
   slow: "Your connection could not keep up.",
+  busy: "There have been too many tries. Wait a few minutes, then try again.",
 };
 const reasonFor = (code: number) => (Object.keys(reasons) as Reason[]).find((r) => reasons[r] === code);
 
@@ -47,6 +48,7 @@ export class Connection {
   readonly #on: Handlers;
   #socket?: WebSocket;
   #admitted = false;
+  #known = false; // It has let this page in before.
   #tries = 0;
   #timer?: ReturnType<typeof setTimeout>;
   #done = false;
@@ -91,14 +93,14 @@ export class Connection {
       const m = JSON.parse(data) as ToBrowser;
       if (m.t === "tick") return this.#on.tick(m);
       this.#tokens.set(server, m.token);
-      this.#admitted = true;
+      this.#admitted = this.#known = true;
       this.#tries = 0;
       this.#on.welcome(m);
     };
     socket.onclose = ({ code }) => {
       if (!current()) return;
       const reason = reasonFor(code);
-      if (reason && reason !== "slow") this.#end(words[reason]);
+      if (reason && reason !== "slow" && !(reason === "busy" && this.#known)) this.#end(words[reason]);
       else this.#lost();
     };
   }
