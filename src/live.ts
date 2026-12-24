@@ -39,6 +39,7 @@ function vehicle({ id, craft, journey, household, battery, arsenal }: Voyage) {
     id,
     doors: doors.leaves.map(({ open, mode, manualOpen, secured, ajar }) => ({ open, mode, manualOpen, secured, ajar })),
     seats: seats.taking,
+    guns: battery.stations.map(({ weapon: { cooldown, barrel } }) => [cooldown, barrel]) as [number, number][] | undefined, // Missing from older servers.
     aims: battery.stations.map(({ aim }) => [aim.y, aim.x]),
     journey: journey.passing,
     silenced: siren.acknowledged,

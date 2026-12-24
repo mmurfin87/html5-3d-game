@@ -41,7 +41,7 @@ export class Arsenal {
   readonly rounds: Round[] = [];
   readonly #craft: Vehicle;
   readonly #battery: Battery;
-  readonly #targets: Targets;
+  #targets: Targets;
   readonly #emit: Emit;
   readonly #riders: readonly Holder[];
   constructor(craft: Vehicle, riders: readonly Holder[], battery: Battery, targets: Targets, emit: Emit = () => {}) {
@@ -51,6 +51,13 @@ export class Arsenal {
     this.#targets = targets;
     this.#emit = emit;
   }
+  // On a copy of a server's world, shots only look and sound like it. The server
+  // decides what they do.
+  disarm() {
+    const real = this.#targets;
+    this.#targets = { get voices() { return real.voices; }, get raiders() { return real.raiders; },
+      gunshot() {}, hit: () => false, shove() {}, blast() {}, airburst: () => false };
+  }
   // What this player would fire or load. `free` is whether their hands are free
   // for the weapon they carry.
   source(player: Player, free: boolean): Source | undefined {
@@ -59,6 +66,8 @@ export class Arsenal {
     if (station) return station.weapon.twin ? station.site.x < 0 ? "port" : "starboard" : "rail";
     if (free) return player.loadout.drawn;
   }
+  // The same, judged by what they are really doing.
+  supply(player: Player) { return this.source(player, this.#ready(player)); }
   #ready({ controls, struggle, id }: Player) {
     return controls.attention === "ship" && !struggle.helpless && this.#craft.seats.seat(id) !== "driver";
   }
@@ -91,13 +100,13 @@ export class Arsenal {
           controls.trigger = held;
           return;
         }
-        const weapon = handheld(this.source(player, this.#ready(player)));
+        const weapon = handheld(this.supply(player));
         controls.trigger = weapon === "rifle";
         if (weapon) this.#discharge(holder, weapon);
       },
       launch: () => this.#launch(holder),
       reload: () => {
-        const from = this.source(player, this.#ready(player));
+        const from = this.supply(player);
         station()?.weapon.replaceCan();
         if (from) player.loadout.reload(from);
       },
@@ -126,7 +135,7 @@ export class Arsenal {
       (p) => clearRange(origin, p, walker) >= origin.distanceTo(p), scale);
   }
   #launch(holder: Holder) {
-    const { player, walker } = holder, from = this.source(player, this.#ready(player));
+    const { player, walker } = holder, from = this.supply(player);
     if (!from || this.rounds.filter((r) => r.by === player.id).length >= most || !player.loadout.launch(from)) return;
     const { origin, aim, target } = this.sight(holder), v = new T.Vector3();
     if (target) {
@@ -142,16 +151,29 @@ export class Arsenal {
     this.#targets.gunshot(origin);
   }
   step(dt: number, scroll: number) {
-    for (const holder of this.#riders) {
-      const { player } = holder, from = this.source(player, this.#ready(player));
-      player.loadout.step(dt, from);
-      if (this.#battery.held(player)) continue;
-      if (from !== "rifle") player.controls.trigger = false;
-      if (player.controls.trigger) this.#discharge(holder, "rifle");
-    }
+    for (const holder of this.#riders) this.handle(holder, dt);
+    this.fly(dt, scroll);
+  }
+  // Load what a player holds, and keep it firing.
+  handle(holder: Holder, dt: number) {
+    const { player } = holder, from = this.supply(player);
+    player.loadout.step(dt, from);
+    if (this.#battery.held(player)) return;
+    if (from !== "rifle") player.controls.trigger = false;
+    if (player.controls.trigger) this.#discharge(holder, "rifle");
+  }
+  // Move the grenades in the air. On a copy of a server's world, only those of `mine`
+  // go off by themselves.
+  fly(dt: number, scroll: number, mine?: string) {
     const { plan } = this.#craft.structure, targets = this.#targets;
     for (const r of [...this.rounds]) {
       r.age += dt;
+      if (mine && r.by !== mine) {
+        if (r.spent) continue;
+        r.v.y -= 12 * dt;
+        r.p.addScaledVector(r.v, dt);
+        continue;
+      }
       if (r.spent) {
         if (r.age >= fading) this.rounds.splice(this.rounds.indexOf(r), 1);
         continue;

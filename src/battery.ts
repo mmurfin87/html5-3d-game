@@ -78,6 +78,7 @@ export class Shot {
   readonly turn = new T.Quaternion();
   readonly muzzle = new T.Vector3();
   live = false;
+  own = false; // Fired by this browser's own player, on a copy of a server's world.
   travel = 0;
   flak = false;
   #shooter?: Gunner;
@@ -183,14 +184,33 @@ export class Battery {
     const s = this.stations[gun];
     s.weapon.barrel = barrel;
     s.weapon.cooldown = .1;
-    this.shots[this.#next++ % this.shots.length].launch(s, undefined, blank, () => {});
+    const shot = this.shots[this.#next++ % this.shots.length];
+    shot.own = false;
+    shot.launch(s, undefined, blank, () => {});
   }
-  coast(dt: number) {
-    for (const shot of this.shots) shot.advance(dt, blank, () => {});
+  // `mine` is the gun this browser's own player is on, which goes off here first.
+  coast(dt: number, mine?: Station, firing = false) {
+    const burst = (at: T.Vector3) => { this.#emit({ is: "blast", at: at.clone(), by: "flak" }); };
+    for (const shot of this.shots) shot.advance(dt, blank, shot.own ? burst : () => {});
     for (const s of this.stations) {
+      if (s === mine) {
+        this.#work(s, dt, firing, undefined, blank, burst, true);
+        continue;
+      }
       s.weapon.cooldown = Math.max(0, s.weapon.cooldown - dt);
       s.slide = s.weapon.cooldown * kick;
     }
+  }
+  #work(s: Station, dt: number, firing: boolean, gunner: Gunner | undefined, range: Range, burst: (at: T.Vector3) => void, own = false) {
+    const { weapon: w } = s;
+    if (w.step(dt, firing)) {
+      this.#emit({ is: "fired", gun: s.index, barrel: w.barrel });
+      range.gunshot(s.site);
+      const shot = this.shots[this.#next++ % this.shots.length];
+      shot.own = own;
+      shot.launch(s, gunner, range, burst);
+    }
+    s.slide = w.cooldown * kick;
   }
   step(dt: number) {
     const range = this.#range, { voices = [], raiders } = range;
@@ -200,16 +220,11 @@ export class Battery {
     };
     for (const shot of this.shots) shot.advance(dt, range, burst);
     for (const s of this.stations) {
-      const { weapon: w } = s, gunner = this.manned(s), who = this.#craft.seats.occupant(s.seat);
+      const gunner = this.manned(s), who = this.#craft.seats.occupant(s.seat);
       const player = this.#riders.find((r) => r.player.id === who)?.player;
       const firing = player ? player.controls.trigger
         : !!gunner && this.fitted(s) && gunner.step(dt, s.post, s.aim, voices, raiders);
-      if (w.step(dt, firing)) {
-        this.#emit({ is: "fired", gun: s.index, barrel: w.barrel });
-        range.gunshot(s.site);
-        this.shots[this.#next++ % this.shots.length].launch(s, gunner, range, burst);
-      }
-      s.slide = w.cooldown * kick;
+      this.#work(s, dt, firing, gunner, range, burst);
     }
   }
 }
