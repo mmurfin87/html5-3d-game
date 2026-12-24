@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {Matrix4, Scene, Vector3 as V} from "three";
-import {birds, Eagle, Eagles, steer, clearFlight} from "../src/birds.ts";
-import {horde} from "../src/horde.ts";
+import {Eagle, Eagles, steer, clearFlight} from "../src/birds.ts";
+import { birds, horde } from "./support/staged.mjs";
 import { Structure, homeship } from "../src/ship.ts";
 
 const structure = new Structure(homeship());

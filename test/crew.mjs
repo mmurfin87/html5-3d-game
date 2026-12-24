@@ -7,7 +7,7 @@ import { animalJobs, breakerJobs, gunJobs } from "../src/crewJobs.ts";
 import { Gunner, bearing, foes } from "../src/gunner.ts";
 import { Weapon } from "../src/weapons.ts";
 import { horde } from "../src/horde.ts";
-import { mounts } from "../src/mounts.ts";
+import { mounts } from "./support/staged.mjs";
 import { Journey } from "../src/power.ts";
 import { newSnow } from "../src/snow.ts";
 import { Walker, camperVan, bareChassis, fitsFloor, Structure, tile, homeship } from "../src/ship.ts";
@@ -180,10 +180,10 @@ test("Crew man guns against a real horde, and the player can relieve them", () =
   const oldRandom = Math.random;
   Math.random = () => 0.5;
   try {
-    const h = horde(new T.Scene(), structure, [{ x: 15, z: 4, count: 8, heading: 0 }]);
+    const h = horde(structure, [{ x: 15, z: 4, count: 8, heading: 0 }]);
     const { guns, walker } = gunnery(h);
     const { crew, advance, who } = fixture({ hour: 12, jobs: () => jobs(), defense: h });
-    const jobs = gunJobs(crew, guns);
+    const jobs = gunJobs(crew, guns.battery);
     crew.holdFire = true;
     advance(3, () => { guns.step(1 / 60, 0, 0); h.step(1 / 60, 0); });
     assert.ok(crew.tasks.every((t) => t.job?.kind !== "Gun"));
@@ -200,13 +200,13 @@ test("Crew man guns against a real horde, and the player can relieve them", () =
     assert.ok(crew.members[who("Mara")].skills.gunnery > 0.82);
     // Put someone on the patio gun, then take it over.
     const patio = new Gunner("Mara", 0.8);
-    guns.crew(0, patio);
-    assert.equal(guns.posts().find((p) => p.index === 0).gunner, patio);
+    guns.battery.crew(0, patio);
+    assert.equal(guns.battery.posts().find((p) => p.index === 0).gunner, patio);
     assert.ok(guns.use());
     assert.equal(walker.p.z, -10);
-    assert.ok(!guns.posts().some((p) => p.index === 0));
+    assert.ok(!guns.battery.posts().some((p) => p.index === 0));
     guns.leave();
-    assert.equal(guns.posts().find((p) => p.index === 0).gunner, undefined);
+    assert.equal(guns.battery.posts().find((p) => p.index === 0).gunner, undefined);
   } finally {
     Math.random = oldRandom;
   }
@@ -238,7 +238,7 @@ test("Main power is worth waking the electrician", () => {
   assert.equal(journey.trips.main, "");
 });
 test("Brave crew fight a boarder while cautious crew get clear", () => {
-  const h = horde(new T.Scene(), structure, [{ x: 0, z: 0, count: 1, heading: 0 }]);
+  const h = horde(structure, [{ x: 0, z: 0, count: 1, heading: 0 }]);
   const { crew, pack, advance, who } = fixture({ hour: 12, defense: h });
   pack.dogs.length = 0; // Leave this one to the crew.
   const a = h.voices[0];

@@ -4,7 +4,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFileSync, writeFileSync, existsSync} from "node:fs";
-import {Scene} from "three";
 import {Walker, Structure, camperVan, semiLayout, isVan} from "../src/ship.ts";
 import {Journey} from "../src/power.ts";
 import {Weather} from "../src/weather.ts";
@@ -62,7 +61,7 @@ function run({plan = {}, start, legs, edit, zombies = [], storm, parked = false,
     weather.seed = weather.stormSeed = 1234;
     weather.trigger(...(storm ?? ["Blizzard", 0, 60]));
     const flock = newFlock(), struggle = new Struggle(), tracks = new GroundTracks(), obstacles = new Obstacles();
-    const crowd = horde(new Scene(), v.structure, zombies);
+    const crowd = horde(v.structure, zombies);
     const crew = new Crew(pack), hunt = new Hunt(() => pack.prey);
     Object.assign(crew, {hunt});
     const jobs = [lockdownJobs(crew), breakerJobs(crew, journey)];
@@ -89,7 +88,7 @@ function run({plan = {}, start, legs, edit, zombies = [], storm, parked = false,
       tracks.update(snow.at(-1), journey.distance);
       tracks.roll(travel, definitionOf(v.structure.plan).tires);
       const aboard = p.deck >= -1 && p.deck <= 2 && Number.isInteger(p.deck);
-      crowd.step(dt, travel, journey.stairLift === 0 && !journey.speed, tracks, snow, undefined, aboard || p.deck === -2 ? [{...p, id: "p1"}] : [], journey.speed, walker.doors, undefined, undefined, Infinity, crew.prey);
+      crowd.step(dt, travel, journey.stairLift === 0 && !journey.speed, tracks, snow, undefined, aboard || p.deck === -2 ? [{...p, id: "p1"}] : [], journey.speed, walker.doors, undefined, undefined, crew.prey);
       struggle.step(dt, crowd.voices, aboard && !walker.route && !walker.side);
       if (struggle.active && tick % 12 === 0) struggle.press();
       if (v.pen()) stepFlock(flock, dt, !journey.clock.daylight, v.pen());

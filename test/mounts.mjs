@@ -1,11 +1,10 @@
-import { combat } from "../src/combat.ts";
 import { initialAmmo } from "../src/weapons.ts";
 import { solar } from "../src/solar.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { deck, rise } from "../src/model.ts";
 import * as T from "three";
-import { mounts } from "../src/mounts.ts";
+import { combat, mounts } from "./support/staged.mjs";
 import { truckGuns, withinReach } from "../src/gunSites.ts";
 import { Walker, open, switchback, Structure, homeship } from "../src/ship.ts";
 import { stepDoors } from "./support/walk.mjs";
@@ -64,11 +63,11 @@ function fixture(targets) {
     keys,
     targets,
   );
-  arms.train = guns.train;
+  arms.train = (yaw, pitch) => guns.battery.held(me)?.train(yaw, pitch);
   const look = { yaw: 0, pitch: 0, auto: false }, actor = new T.Group();
   // Hand weapons, for the player at the guns or someone else.
   function kit(targets, { walking = () => true, scene = new T.Scene(), person = { me, send, arms }, on = canvas } = {}) {
-    const made = combat(scene, structure, person.me, walker, person.send, camera, on, guns, targets, walking, () => true,
+    const made = combat(scene, person.me, walker, person.send, camera, on, guns, targets, walking, () => true,
       { actor, look: () => look });
     Object.assign(person.arms, made.arms);
     return made;
@@ -138,19 +137,19 @@ test("a gun in another player's hands is left to them", () => {
   Object.assign(walker.p, access.at(-4));
   const camera = new T.PerspectiveCamera(), gunner = { name: "Mara", step: () => true };
   assert.ok(seats.take(`gun:${patio}`, "p2"));
-  assert.ok(!guns.posts().some(p => p.index === patio));
-  guns.crew(patio, gunner);
+  assert.ok(!guns.battery.posts().some(p => p.index === patio));
+  guns.battery.crew(patio, gunner);
   assert.equal(seats.occupant(`gun:${patio}`), "p2");
   guns.render(camera, false);
   assert.ok(document.getElementById("mount").hidden);
   assert.ok(!guns.use() && !guns.active);
   // Leaving hands it to crew, and any player can relieve them.
   seats.leave(`gun:${patio}`, "p2");
-  guns.crew(patio, gunner);
+  guns.battery.crew(patio, gunner);
   assert.equal(seats.occupant(`gun:${patio}`), "Mara");
   assert.ok(guns.use());
   assert.equal(seats.occupant(`gun:${patio}`), "p1");
-  guns.relieve(gunner);
+  guns.battery.relieve(gunner);
   assert.equal(seats.occupant(`gun:${patio}`), "p1");
   guns.leave();
   assert.equal(seats.occupant(`gun:${patio}`), undefined);
@@ -190,9 +189,10 @@ test("both Habitat turrets stay forward of the solar wings throughout their aimi
     assert.ok(!guns.use());
     walker.p.z = -7;
     assert.ok(guns.use());
-    const { root, aim } = guns.active;
+    const { root, aim, station } = guns.active;
     for (const [input, yaw] of [[-2, -Math.PI / 2], [-0.7, -0.7], [0, 0], [0.7, 0.7], [2, Math.PI / 2]]) {
       for (const pitch of [-0.75, 0, 0.9]) {
+        station.aim.set(0, 0, 0);
         aim.rotation.set(0, 0, 0);
         guns.aim(-input, -2 * pitch);
         assert.equal(aim.rotation.y, yaw);

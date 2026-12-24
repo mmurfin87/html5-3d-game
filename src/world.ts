@@ -1,10 +1,8 @@
 import { Clock } from "./clock.ts";
 import { Controls } from "./commands.ts";
 import type { WorldEvent } from "./events.ts";
-import type { Threats } from "./household.ts";
 import type { Player } from "./player.ts";
 import { Airwaves } from "./radio.ts";
-import { walk } from "./riders.ts";
 import { Struggle } from "./struggle.ts";
 import type { Vehicle } from "./vehicle.ts";
 import { Voyage, type Surroundings, type Timings } from "./voyage.ts";
@@ -38,9 +36,8 @@ export class World {
     this.#events = [];
     return events;
   }
-  // A tick is these three in order, each for `dt` real seconds. Birds, enemies and
-  // weapons still take their turns between them, in the browser.
-  // First: time, weather and vehicles.
+  // One tick, for `dt` real seconds. Say what players are doing first, through
+  // `perform`, then show what this reports.
   step(dt: number, timings?: Timings) {
     if (this.stopped) return [];
     const events = this.#events;
@@ -48,16 +45,22 @@ export class World {
     // The weather is only worked out around the first vehicle so far.
     const lead = voyages[0];
     this.band.step(dt);
-    for (const voyage of voyages) voyage.travel = 0;
+    for (const voyage of voyages) {
+      voyage.travel = 0;
+      voyage.outdoors.mark();
+    }
     for (let i = 0; i < rate; i++) {
       const start = performance.now(), { strike, visibleStrike } = weather;
       const readings = weather.step(dt / rate, rate, climateRate, clock.hour, lead?.road, lead?.journey.extension);
       const struck = weather.strike !== strike;
       for (const voyage of voyages) voyage.expose(weather, readings, rate, climateRate, struck && voyage === lead, timings);
-      const distance = lead?.journey.distance ?? 0;
-      if (struck) events.push({ is: "strike", strike: weather.strike, distance });
-      if (weather.visibleStrike !== visibleStrike && weather.visibleStrike !== weather.strike)
-        events.push({ is: "strike", strike: weather.visibleStrike, distance });
+      const distance = lead?.journey.distance ?? 0, strikes = [];
+      if (struck) strikes.push(weather.strike);
+      if (weather.visibleStrike !== visibleStrike && weather.visibleStrike !== weather.strike) strikes.push(weather.visibleStrike);
+      for (const strike of strikes) {
+        events.push({ is: "strike", strike, distance });
+        lead?.outdoors.horde.groundStrike(strike, distance);
+      }
       if (timings) timings.weatherMs += performance.now() - start;
       clock.dayLength = weather.local.hours;
       for (const voyage of voyages) voyage.shade(weather);
@@ -65,19 +68,7 @@ export class World {
       for (const voyage of voyages) voyage.drive(dt, weather, timings);
     }
     for (const voyage of voyages) voyage.finish(dt, weather, timings);
-    return this.take();
-  }
-  // Second: the crew and animals.
-  stepResidents(dt: number, threats?: Threats) {
-    if (this.stopped) return [];
-    for (const voyage of this.voyages) voyage.household.step(dt, this.weather, voyage.road, threats);
-    return this.take();
-  }
-  // Third: the players on foot. What they did is in each rider's `stride`.
-  stepPlayers(dt: number, timings?: Timings) {
-    if (this.stopped) return [];
-    const { surface, gust } = this.weather.local, wind = { east: surface.east * gust, forward: surface.forward * gust };
-    for (const { riders, craft, journey, surroundings } of this.voyages) walk(riders, craft, journey, dt, wind, surroundings.tracks, timings);
+    for (const voyage of voyages) voyage.live(dt, weather, timings);
     return this.take();
   }
   // Work out the weather again after the time or a vehicle was changed directly.

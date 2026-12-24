@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Scene } from "three";
 import { built, model } from "../src/architecture.ts";
 import { stairCells, inside } from "../src/floorPlan.ts";
 import { Ground } from "../src/ground.ts";
@@ -171,10 +170,10 @@ test("zombies come in by the door and never through a wall", () => {
     const player = { deck: -2, id: "p1", ...ground.scene(corner(outline, goal[0] + .5, goal[1] + .5)) };
     const back = threshold(ground, site, side === 2 ? -Math.max(outline.columns, outline.rows) - 1 : 5);
     const start = side === 1 ? { ...back, z: back.z + Math.max(outline.columns, outline.rows) } : back;
-    const crowd = horde(new Scene(), structure, [{ ...start, heading: 0, count: 1 }]);
+    const crowd = horde(structure, [{ ...start, heading: 0, count: 1 }]);
     let nearest = Infinity;
     for (let n = 0; n < 60 * 90 && nearest > 1.2; n++) {
-      crowd.step(dt, 0, true, undefined, undefined, undefined, [player], 0, undefined, undefined, undefined, Infinity, undefined, undefined, ground);
+      crowd.step(dt, 0, true, undefined, undefined, undefined, [player], 0, undefined, undefined, undefined, undefined, undefined, ground);
       const a = crowd.voices[0];
       if (!a) break;
       assert.ok(!ground.walled(a.x, a.z, .15), "In a wall at " + [a.x, a.z]);

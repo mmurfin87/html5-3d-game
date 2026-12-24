@@ -79,10 +79,9 @@ test("lightning is reported with where the vehicle was, and trips its circuits",
   world.climateRate = 10;
   const struck = [], original = j.lightning.bind(j);
   j.lightning = (target) => { struck.push(target); original(target); };
-  const events = run(40);
+  const events = run(40).filter((e) => e.is === "strike");
   assert.ok(events.length, "the storm never struck");
-  for (const { is, strike, distance } of events) {
-    assert.equal(is, "strike");
+  for (const { strike, distance } of events) {
     assert.ok(strike.time >= 0 && distance > 0 && distance <= j.distance);
   }
   assert.ok(struck.length);

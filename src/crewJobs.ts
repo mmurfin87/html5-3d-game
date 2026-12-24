@@ -4,12 +4,12 @@ import { distance, flat } from "./dogRoutes.ts";
 import type { Crew, Job } from "./crew.ts";
 import { Gunner } from "./gunner.ts";
 import { withinReach } from "./gunSites.ts";
-import type { mounts } from "./mounts.ts";
+import type { Battery } from "./battery.ts";
 import { systems, wings } from "./electrical.ts";
 import type { Journey } from "./power.ts";
 import type { Henhouse } from "./henhouse.ts";
 
-export type Guns = Pick<ReturnType<typeof mounts>, "posts" | "crew" | "relieve">;
+export type Guns = Pick<Battery, "posts" | "crew" | "relieve">;
 type Flock = Pick<Henhouse, "pen" | "tend">;
 
 export function gunJobs(crew: Crew, guns: Guns) {

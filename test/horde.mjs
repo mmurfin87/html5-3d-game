@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Scene, Vector3 } from "three";
-import { horde, zombieScale } from "../src/horde.ts";
+import { zombieScale } from "../src/horde.ts";
+import { horde } from "./support/staged.mjs";
 import { sprintSpeed } from "../src/sprint.ts";
 import { midpoint, roadHeight } from "../src/exterior.ts";
 import { elevation } from "../src/model.ts";

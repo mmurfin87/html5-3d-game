@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Scene, Vector3 } from "three";
+import { Vector3 } from "three";
 import { horde } from "../src/horde.ts";
 import { Struggle, requiredPresses } from "../src/struggle.ts";
 import { climb, underside } from "../src/skitter.ts";
@@ -24,7 +24,7 @@ test.beforeEach(() => {
 test.after(() => { Math.random = random; });
 
 function hunt(start={deck:0,x:0,z:0}) {
-  const enemies = horde(new Scene(), structure,[{x:0,z:0,count:1,heading:0,skitter:true}]);
+  const enemies = horde(structure,[{x:0,z:0,count:1,heading:0,skitter:true}]);
   const a = enemies.voices[0];
   const doors = new CabDoors(structure);
   const nav = navigation(structure);

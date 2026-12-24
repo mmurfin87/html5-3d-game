@@ -1,3 +1,5 @@
+import { Arsenal } from "./arsenal.ts";
+import { Battery } from "./battery.ts";
 import type { Clock } from "./clock.ts";
 import { tornadoWarning } from "./consoles.ts";
 import { supply } from "./electrical.ts";
@@ -5,12 +7,14 @@ import type { Emit } from "./events.ts";
 import { extent } from "./extent.ts";
 import { Ground } from "./ground.ts";
 import type { GroundTracks } from "./groundTracks.ts";
+import type { CarSurface } from "./highway.ts";
 import { Household } from "./household.ts";
 import type { Obstacles } from "./obstacles.ts";
+import { Outdoors, type Enemies } from "./outdoors.ts";
 import type { Player } from "./player.ts";
 import { Journey } from "./power.ts";
 import { Receiver } from "./radar.ts";
-import type { Rider } from "./riders.ts";
+import { walk, type Rider } from "./riders.ts";
 import { driveStep, routeSpeed } from "./route.ts";
 import { isVan, type Layout, type Walker } from "./ship.ts";
 import { sectionCover, wingLoad } from "./snow.ts";
@@ -26,6 +30,8 @@ export type Surroundings = {
   readonly obstacles?: Obstacles; // Leave out to drive through everything.
   readonly tracks?: GroundTracks;
   readonly land?: { height(x: number, z: number): number };
+  readonly cars?: CarSurface[]; // Wrecks along the highway.
+  readonly enemies?: Enemies;
 };
 const metres = 1.8; // In one road unit.
 
@@ -36,6 +42,9 @@ export class Voyage {
   readonly receiver = new Receiver(); // The weather radar and instruments.
   readonly riders: Rider[] = []; // The players aboard.
   readonly household: Household; // Everyone else aboard.
+  readonly outdoors: Outdoors;
+  readonly battery: Battery; // The guns fixed to it.
+  readonly arsenal: Arsenal; // What the players carry.
   travel = 0; // How far it moved this tick, in the vehicle's own units.
   readonly surroundings: Surroundings;
   readonly ground?: Ground; // What someone on foot finds outside.
@@ -49,6 +58,9 @@ export class Voyage {
     const { obstacles, mapped, land } = surroundings;
     if (obstacles) this.ground = new Ground(this.journey, mapped, obstacles, land && ((x, z) => land.height(x, z)));
     this.household = new Household(craft, this.journey, this.riders, emit);
+    const { horde } = this.outdoors = new Outdoors(craft, this.journey, this.riders, this.household, surroundings, emit, surroundings.enemies, this.ground);
+    this.battery = this.household.guns = new Battery(craft, this.riders, horde, emit);
+    this.arsenal = new Arsenal(craft, this.riders, this.battery, horde, emit);
     this.#scale = surroundings.mapped ? horizontalScale : 1;
   }
   get aboard() { return this.riders.map((r) => r.walker); }
@@ -102,6 +114,17 @@ export class Voyage {
       snow.retract(extension, journey.extension);
       if (timings) timings.snowPhysicsMs += performance.now() - start;
     }
+  }
+  // Everyone and everything that moves by itself, once the vehicle has: enemies,
+  // guns, crew and animals, hand weapons, then the players on foot.
+  live(dt: number, weather: Weather, timings?: Timings) {
+    const { craft, journey, riders, household, outdoors, battery, arsenal, travel, surroundings } = this;
+    const { surface, gust } = weather.local, { horde, flock } = outdoors;
+    outdoors.step(dt, travel, weather, timings);
+    battery.step(dt);
+    household.step(dt, weather, this.road, { defense: horde, eagles: flock.eagles.members });
+    arsenal.step(dt, travel);
+    walk(riders, craft, journey, dt, { east: surface.east * gust, forward: surface.forward * gust }, surroundings.tracks, timings);
   }
   // Once per tick, after any fast-forwarding.
   finish(dt: number, weather: Weather, timings?: Timings) {

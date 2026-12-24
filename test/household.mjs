@@ -23,10 +23,10 @@ function aboard() {
     return { walker, ...player, rider: voyage.board(player.me, walker) };
   });
   return { world, craft, voyage, household, ann, bo,
-    run(seconds, threats) {
+    run(seconds) {
       const events = [];
       for (let i = 0; i < Math.round(seconds * 60); i++)
-        events.push(...world.step(tick), ...world.stepResidents(tick, threats), ...world.stepPlayers(tick));
+        events.push(...world.step(tick));
       return events;
     } };
 }
@@ -51,18 +51,18 @@ test("each player walks where they ask, and anyone at a gun or caught stays put"
   craft.doors.advance = function (...a) { advanced++; return advance.apply(this, a); };
   ann.send({ do: "move", ...still, z: 1 });
   bo.send({ do: "move", ...still, z: -1 });
-  f.world.stepPlayers(tick);
+  f.world.step(tick);
   assert.equal(advanced, 1, "the doors move once for everyone");
   assert.ok(ann.walker.p.z > -7 && bo.walker.p.z < -7);
   assert.ok(ann.rider.stride.z > 0 && bo.rider.stride.z < 0);
   const annZ = ann.walker.p.z, boZ = bo.walker.p.z;
   craft.seats.take("gun:0", ann.me.id);
   bo.me.struggle.seize({ clutching: true, p: { x: 0, y: 0, z: 0 }, letGo() {} });
-  f.world.stepPlayers(tick);
+  f.world.step(tick);
   assert.deepEqual([ann.walker.p.z, bo.walker.p.z], [annZ, boZ]);
   assert.deepEqual(ann.rider.stride, { x: 0, z: 0, climbing: false });
   craft.seats.vacate(ann.me.id);
-  f.world.stepPlayers(tick);
+  f.world.step(tick);
   assert.ok(ann.walker.p.z > annZ);
 });
 
@@ -72,7 +72,7 @@ test("digging clears the cell in the way, but only with both hands free", () => 
   const cell = { deck: 3, x: 0, z: 1 };
   const drift = deposits.find((d) => { const was = d.depth; d.depth = 2; const hit = footing(deposits, cell) >= snowLimit; if (!hit) d.depth = was; return hit; });
   assert.ok(drift, "snow lies on the roof");
-  const dig = () => { ann.walker.snowTarget = { ...cell }; f.world.stepPlayers(tick); };
+  const dig = () => { ann.walker.snowTarget = { ...cell }; f.world.step(tick); };
   const depth = () => footing(deposits, cell);
   ann.send({ do: "move", ...still, dig: true });
   craft.seats.take("driver", ann.me.id);
@@ -84,7 +84,7 @@ test("digging clears the cell in the way, but only with both hands free", () => 
   for (let i = 0; i < 20; i++) dig();
   assert.ok(depth() < before);
   assert.equal(ann.rider.stride.z, 0);
-  for (let i = 0; i < 6000 && ann.walker.snowTarget; i++) f.world.stepPlayers(tick);
+  for (let i = 0; i < 6000 && ann.walker.snowTarget; i++) f.world.step(tick);
   assert.equal(ann.walker.snowTarget, undefined, "finished");
 });
 

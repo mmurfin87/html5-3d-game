@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {Scene} from "three";
 import {horde} from "../src/horde.ts";
 import {CabDoors} from "../src/doors.ts";
 import {Struggle} from "../src/struggle.ts";
@@ -27,7 +26,7 @@ for (const [name, target, auto, seconds, onRoad] of [
 ]) test("a swarm keeps its distance " + name, () => {
   const doors = new CabDoors(structure), grip = new Struggle(), free = !target.guarded;
   doors.setAuto(auto);
-  const h = horde(new Scene(), structure, [-4, 0, 4].flatMap(z => [-7, 7].map(x => ({x, z, heading: 0, count: 2, skitter: true}))));
+  const h = horde(structure, [-4, 0, 4].flatMap(z => [-7, 7].map(x => ({x, z, heading: 0, count: 2, skitter: true}))));
   let overlaps = 0, frames = 0;
   for (let i = 0; i < seconds * 60; i++) {
     if (free) target.guarded = grip.active || grip.cooldown > 0;

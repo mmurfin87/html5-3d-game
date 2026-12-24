@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Scene } from "three";
 import { Pack } from "../src/dogs.ts";
 import { horde } from "../src/horde.ts";
 import { Structure, homeship } from "../src/ship.ts";
@@ -11,7 +10,7 @@ import { people } from "./support/people.mjs";
 const structure = new Structure(homeship());
 
 function fixture(count = 1) {
-  const h = horde(new Scene(), structure, [{ x: 0, z: -6, count, heading: 0 }]);
+  const h = horde(structure, [{ x: 0, z: -6, count, heading: 0 }]);
   const pack = new Pack(new CabDoors(structure));
   for (const z of h.voices)
     Object.assign(z, { x: 0, z: -6, y: 0, climbing: false, aboard: false });

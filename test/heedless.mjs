@@ -17,7 +17,7 @@ const patio = { x: 3, z: -8 };
 
 // Scout is on the patio in a lockdown, with some of the crew in the cab.
 function fixture({ keep = ["Theo"], pet = "Scout", raiders = 5, skitter = true } = {}) {
-  const pack = new Pack(new CabDoors(structure)), crew = new Crew(pack), h = horde(new T.Scene(), structure, []);
+  const pack = new Pack(new CabDoors(structure)), crew = new Crew(pack), h = horde(structure, []);
   const hunt = new Hunt(() => pack.prey.filter((a) => a.name === pet)), { doors } = pack;
   crew.hunt = hunt;
   const jobs = doorJobs(crew), cues = [], log = [];
@@ -51,7 +51,7 @@ function fixture({ keep = ["Theo"], pet = "Scout", raiders = 5, skitter = true }
   // Without a horde step the raiders hold their ground.
   function run(seconds, each, live = false) {
     for (let i = 0; i < seconds * 60; i++) {
-      if (live) h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, doors, undefined, undefined, undefined, [...crew.prey, ...hunt.prey]);
+      if (live) h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, doors, undefined, undefined, [...crew.prey, ...hunt.prey]);
       hunt.step(1 / 60, doors, h);
       crew.step(1 / 60, { hour: 14, jobs, defense: h });
       stepDoors(doors, away, 0, 0, 1 / 60);

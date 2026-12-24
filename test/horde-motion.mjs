@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Scene, Vector3 } from "three";
+import { Vector3 } from "three";
 import { horde } from "../src/horde.ts";
 import { Journey } from "../src/power.ts";
 import { driveStep, junction, length, roadFrame, roadMotion, viewAt } from "../src/route.ts";
@@ -10,7 +10,7 @@ import { Clock } from "../src/clock.ts";
 const structure = new Structure(homeship());
 
 function fixture(j,beatty) {
-  const group=horde(new Scene(), structure,[{count:2,x:38,z:-34,heading:.7}]);
+  const group=horde(structure,[{count:2,x:38,z:-34,heading:.7}]);
   const [walker,rider]=group.voices;
   Object.assign(rider,{aboard:true,stun:1,x:1,z:-3,y:0});
   function move(amount) {

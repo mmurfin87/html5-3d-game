@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Scene, Vector3 } from "three";
+import { Vector3 } from "three";
 import { CabDoors } from "../src/doors.ts";
 import { enemyDefaults } from "../src/enemySettings.ts";
 import { ladderTop, roadHeight } from "../src/exterior.ts";
@@ -22,7 +22,7 @@ test.after(() => { Math.random = random; });
 
 function fixture(count, { x = 0, z = -17, plan = homeship() } = {}) {
   const structure = new Structure(plan), settings = enemyDefaults();
-  const h = horde(new Scene(), structure, [{ x, z, heading: 0, count }], undefined, undefined, settings);
+  const h = horde(structure, [{ x, z, heading: 0, count }], undefined, undefined, settings);
   settings.zombies.enabled = settings.skitters.enabled = false;
   const doors = new CabDoors(structure), crowd = h.voices;
   function run(seconds, { until, scroll = 0, lowered = false, player, prey = { deck: 0, x: 0, z: -5 } } = {}) {

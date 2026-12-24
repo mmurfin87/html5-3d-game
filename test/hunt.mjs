@@ -19,7 +19,7 @@ const structure = new Structure(homeship());
 const away = { x: 0, z: -13, deck: -2, name: "p1" };
 
 function fixture({ birds = false } = {}) {
-  const pack = new Pack(new CabDoors(structure)), h = horde(new T.Scene(), structure, []), flock = new Henhouse(structure);
+  const pack = new Pack(new CabDoors(structure)), h = horde(structure, []), flock = new Henhouse(structure);
   const log = [];
   let only;
   const hunt = new Hunt(() => (birds ? flock.prey : pack.prey).filter((a) => !only || a.name === only));
@@ -43,7 +43,7 @@ function fixture({ birds = false } = {}) {
   // The pack stands still unless asked, so nobody rescues or runs.
   function run(seconds, each, animals = false) {
     for (let i = 0; i < seconds * 60; i++) {
-      h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, pack.doors, undefined, undefined, undefined, hunt.prey);
+      h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, pack.doors, undefined, undefined, hunt.prey);
       hunt.step(1 / 60, pack.doors, h);
       flock.step(1 / 60, false);
       if (animals) pack.step(1 / 60, [away], 1, h);
@@ -197,7 +197,7 @@ test("Skitters take whoever is nearest, crew or animal", () => {
     const [a] = f.h.voices.slice(-1);
     let first;
     for (let k = 0; k < 480 && !first; k++) {
-      f.h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, f.pack.doors, undefined, undefined, undefined, [m, ...f.hunt.prey]);
+      f.h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, f.pack.doors, undefined, undefined, [m, ...f.hunt.prey]);
       if (a.attacking && a.prey) first = a.prey === m ? "crew" : "pet";
     }
     assert.equal(first, expected);
@@ -219,7 +219,7 @@ test("An animal on the stairs is off the menu and never breaks the chase", async
   assert.equal(nav.ceilingRoute(from, d), undefined);
   assert.equal(nav.ceilingRoute.steps(from, d), Infinity);
   for (let i = 0; i < 120; i++)
-    f.h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, f.pack.doors, undefined, undefined, undefined, [d]);
+    f.h.step(1 / 60, 0, false, undefined, undefined, undefined, undefined, 0, f.pack.doors, undefined, undefined, [d]);
   assert.ok(!a.delay);
 });
 

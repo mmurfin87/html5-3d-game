@@ -10,7 +10,7 @@ import {Journey} from "../src/power.ts";
 import {roofCamera} from "../src/roofCamera.ts";
 import {project} from "../src/weatherProjection.ts";
 import {Raycaster,Vector3,Scene,Group,Mesh,BoxGeometry} from "three";
-import {horde} from "../src/horde.ts";
+import { horde } from "./support/staged.mjs";
 import {discharge} from "../src/severe.ts";
 import { Structure, homeship } from "../src/ship.ts";
 import { Clock } from "../src/clock.ts";

@@ -10,7 +10,7 @@ This page maps where the code assumes one player or one vehicle, then lists the 
 
 - With dependencies installed, the simulation modules load in plain Node.
 - `Pack`, `Crew`, `stepFlock`, `Weather`, `Journey` and `Walker` contain no DOM or drawing calls.
-- `horde` builds Three.js meshes but uses no DOM. It runs in Node with an empty `Scene`. A full crowd of 420 took about 1.9 ms per tick in the development container, from a 16.7 ms budget. That test had no snow, doors, crew or storm.
+- `horde` uses no DOM or scene, only Three.js math. A full crowd of 420 took about 1.9 ms per tick in the development container, from a 16.7 ms budget. That test had no snow, doors, crew or storm.
 - Weather and scenery already use seeds.
 - Riders, crew, animals and doors already use vehicle-local coordinates. Keep that frame for anyone aboard.
 
@@ -37,10 +37,10 @@ This page maps where the code assumes one player or one vehicle, then lists the 
 | `Walker.step` | **Done.** Takes directions in the vehicle's frame. Camera handling is in `walkControls.ts`. The direction arrives in a `move` command. | |
 | `horde.ts` | **Done.** Takes a list of players. Each enemy keeps the ID of the one it is after as `mark`. An attacker holding a player is hidden only on that player's own screen (`viewer`), so others can shoot it or pull it off. | Pose it on the victim once other players are drawn. |
 | `struggle.ts` | **Done.** One struggle per player. | |
-| `birds.ts` · `step(prey)` | **Done.** Takes a list of everyone in the open, and says whom it pecked. `main.ts` still adds only the local player. | Add one entry per player (item 12). |
+| `birds.ts` · `Flock.step(prey)` | **Done.** Takes a list of everyone in the open, and says whom it pecked. `outdoors.ts` adds every player aboard. | |
 | `dogs.ts`, `crew.ts`, `conversation.ts`, `chickens.ts`, `voices.ts`, `companions.ts`, `shipmates.ts` | **Done.** Bonds, memories, rescues and speech name each player by ID. | |
 | `dogs.ts` · `step(players)`, `crew.ts` · `World.players` | **Done.** Both take a list of players, and `household.ts` passes everyone aboard. The crew speak if any player is near enough to hear. Speech is an event. | |
-| `mounts.ts`, `combat.ts` · `kit`, `armed` | Guns know who is using them. Aim, trigger, grenades and reloads are commands, and shots start from the player's own eyes (`stance.ts`) instead of the camera. `mounts` and `combat` still carry them out only for the local player, and projectiles live in meshes. | Shots belong to the world, for every player (item 12). |
+| `battery.ts`, `arsenal.ts` | **Done.** Mounted guns, hand weapons, shells and grenades belong to the voyage and work for every player. Aim, trigger, grenades and reloads are commands. Shots start from the player's own eyes (`stance.ts`), not the camera. `mounts.ts` and `combat.ts` only draw them and read input. | |
 | `cabControls.ts`; `main.ts` · `reclining` | **Done.** `Vehicle.seats` records who is in each seat. Sitting and standing are commands. Only camera state stays local, and it follows the seat. | |
 | `saves.ts` | One player, one vehicle, and local view settings in one file. Player positions are bounded to the area around the vehicle. | Needs separate world, vehicle and player records. |
 
@@ -49,7 +49,7 @@ This page maps where the code assumes one player or one vehicle, then lists the 
 - `step()` in `main.ts` reads keys and the thumbstick, advances the world, plays sounds and poses the actor.
 - Opening the menu stops the world. Time ×8 is a local variable. An open dialog also prevents a skitter from grabbing you.
 - Panels change state directly: `cabinet`, `cabControls`, `vanPanel`, `thermostats`, `switchboard`, `mapTable`, `menu` and `weatherLab`. Each change must become a command a server can receive. Doors are done.
-- `companions`, `coop`, `shipmates`, `mounts` and `combat` hold both rules and views. Some rules, including crew job wiring and projectiles, exist only there.
+- **Done.** `companions`, `coop`, `shipmates`, `mounts`, `combat`, `birdsView` and `hordeView` only draw and read input. The rules are in the world.
 - Horde spawning and wandering use `Math.random`. This is acceptable with one authoritative server.
 
 ## Leaving the vehicle
@@ -121,14 +121,14 @@ Each change keeps single-player behavior and passes `npm test` and `npm run buil
    - **Done: driving and power.** `panels.ts` defines steering, stop, autopilot, steps, solar panels, cruise speed, lights, headlights, breakers, load shedding, climate and every power switch. It checks that the player is at the right station. Each command gives the setting it wants instead of flipping it, so two people pressing at once agree. A passenger cannot steer while someone else is driving. Headlights now belong to the vehicle, though saves still keep them with the settings.
    - **Done: the rest of the ship.** `Vehicle.consoles` holds the screens everyone shares: radio channel, radar mode and range, siren, both camera monitors and the roof camera. Volume, squelch, the full-screen feed and its refresh rate stay in each browser. `Navigator` plans routes and reports the search to everyone at the map. `refit.ts` checks a new layout against everyone aboard, then rebuilds. A layout can change at any time, even while driving.
    - Not commands: the map's developer mode, the weather and enemy labs, and unlimited power. Monitor settings are still kept in the browser and radar settings are not saved (item 13).
-12. Extract `World.step(dt)` from `main.ts`. It returns events for sounds and notices. Make pausing and time speed world settings.
+12. **Done.** `World.step(dt)` runs everything, and returns events for sounds and notices. Pausing and time speed are world settings.
    - **Done: the vehicle and weather.** `World.step(dt)` advances the clock, weather and radio, then each `Voyage` in `voyage.ts`: driving, power, temperature, snow, tire tracks, weather radar and siren. It returns lightning strikes as events. It runs in Node without a browser. `main.ts` still decides when a tick is due.
    - **Done: settings.** A world has `paused`, `keepsRunning` (whether it carries on with nobody there; off by default), `fast` and `climateRate`. Anyone can change `fast` with the `pace` command. The menu pauses the world, which must change once others can be in it.
    - **Done: radio conversations.** `World.band` holds what is on the air, so everyone hears the same call. It counts real seconds, so it ignores `fast`.
    - **Done: players, crew and animals.** Each `Voyage` has a `Household` (`household.ts`): pets, flock (`henhouse.ts`), crew, and what they say. It also has `riders`, the players aboard, who all walk, dig and open doors in `riders.ts`. Camera monitors tour, and turn to animals and tornado warnings, on world time. `companions.ts`, `shipmates.ts` and `coop.ts` only draw.
    - **Done: events.** `events.ts` lists what a step can report, such as speech, notices, cries, bites and paw prints. Text names players by ID. Each browser decides what its own player sees and hears.
    - Commands need no queue. The server handles one thing at a time, so a command that arrives between ticks takes effect at once.
-   - **Next: birds, enemies and weapons.** They still take their turns in `main.ts`, so a tick is three calls for now: `step`, `stepResidents` and `stepPlayers`. Then these become one.
+   - **Done: birds, enemies and weapons.** Each `Voyage` has `outdoors.ts` (birds, eagles, the horde, struggles and blows), `battery.ts` (mounted guns) and `arsenal.ts` (hand weapons and grenades). A tick is one `World.step` call. Shots, blasts, hits and screams are events. Debris, dust and blood are drawn by each browser and may differ between them. A world has no enemies unless they are turned on.
    - Weather is still worked out around the first vehicle only (item 15).
 13. Introduce save version 2 with world, vehicle and player records. Include a vehicle ID and world pose. Load version 1 saves.
 

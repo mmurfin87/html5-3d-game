@@ -23,7 +23,7 @@ import { Voices } from "./voices.ts";
 import * as T from "three";
 import type { Weather } from "./weather.ts";
 
-// Whatever is out to get them, which is still worked out elsewhere.
+// Whatever is out to get them.
 export type Threats = { readonly defense: Defense; readonly eagles?: readonly Eagle[] };
 const nobody: Defense = { voices: [], bite() {}, gnaw() {} };
 
