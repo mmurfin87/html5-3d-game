@@ -123,7 +123,7 @@ export class Voyage {
     const { journey, craft: { doors, snow, structure }, surroundings: { mapped, obstacles } } = this;
     const { extension, distance } = journey, { surface, irradiance } = weather.local;
     // Nobody is driven off while standing on the trailer.
-    if (structure.definition.body.trailer && this.aboard.some((w) => w.p.deck === -2)) journey.command("stop");
+    if (structure.definition.body.trailer && this.aboard.some((w) => w.onTrailer)) journey.command("stop");
     // An engaged pilot that still waits for the steps can go on waiting.
     if (journey.stepsUp && (journey.autopilot || journey.speed || journey.throttle) && !this.muster()) journey.command("stop");
     const conditioning = journey.step(dt, routeSpeed(journey, mapped), surface.temperature);

@@ -1,3 +1,4 @@
+import { Matrix4, Vector3 } from "three";
 import {semiRoadFits,cargoHeight} from "./trailer.ts";
 import { vanDoorway, vanLocal, vanRoad, vanRoadFits } from "./vanSpace.ts";
 import {rearStairs,switchback,roadDeck,roofDeck,frontStairs,ladderFoot,ladderTop,wheelStops} from "./exterior.ts";
@@ -395,6 +396,18 @@ export class Walker {
     if (this.site && this.ground?.site(p)) return 0;
     const depth = footing(snow, p);
     return Math.abs(p.x) > 68 || Math.abs(p.z) > 100 ? Math.min(depth, .8) : depth;
+  }
+  // Up on the back of a semi.
+  get onTrailer() {
+    return this.afoot && isSemi(this.structure.plan) && cargoHeight(this.p, this.trailerAngle) > 0;
+  }
+  // The vehicle moved, so the ground they stand on slid through its frame. Stay
+  // on the same spot, unless the vehicle is in the way and pushes them along.
+  slide(motion: Matrix4) {
+    if (!this.afoot || this.onTrailer) return;
+    const { p, footing: { storey, raised } } = this, { x, z } = new Vector3(p.x, 0, p.z).applyMatrix4(motion);
+    if (fitsFloor({ deck: roadDeck, x, z }, this.structure.plan, this.trailerAngle)) Object.assign(p, { x, z });
+    if (this.ground) this.footing = this.ground.arrive(p, storey, raised);
   }
   // Pushed by a blow, stopping at whatever is solid.
   shove(dx: number, dz: number) {

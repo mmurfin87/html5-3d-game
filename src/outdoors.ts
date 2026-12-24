@@ -85,6 +85,7 @@ export class Outdoors {
   step(dt: number, travel: number, { local: { surface, gust, funnel } }: Weather, timings?: SnowStats) {
     const j = this.#journey, { doors, snow } = this.#craft, storm = { funnel, distance: j.distance };
     const motion = this.motion = this.#slid();
+    if (motion) for (const { walker } of this.#riders) walker.slide(motion);
     this.#birds(dt, motion, storm);
     // In the driver's seat, climbing stairs or in a menu, there is nobody to pounce on.
     // Nobody can follow them upstairs in a building.

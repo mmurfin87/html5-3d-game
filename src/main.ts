@@ -985,6 +985,12 @@ function step(dt: number) {
   const steps = guns.active || grabbed ? undefined : stride(dt, thumb, horizontal, vertical);
   flares.step(dt);
   react(world.step(dt,stats));
+  // On foot, keep facing the same way as the vehicle turns.
+  if (walker.afoot && outdoors.motion) {
+    const {elements:m}=outdoors.motion, turn=Math.atan2(m[8],m[10]);
+    cabUI.walk.yaw += turn;
+    actor.rotation.y += turn;
+  }
   station.spin(dt,journey.speed);
   settle();
   if (grabbed !== struggle.active) {

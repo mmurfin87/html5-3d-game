@@ -54,7 +54,7 @@ This page maps where the code assumes one player or one vehicle, then lists the 
 
 ## Leaving the vehicle
 
-A person can walk over terrain and into buildings (`ground.ts`), and saves keep their floor. Their position is still in the frame of the vehicle they left, so a vehicle that is not their home would carry them along if someone drove it away.
+A person can walk over terrain and into buildings (`ground.ts`), and saves keep their floor. Their position is in the frame of the vehicle they left. When it drives away, `Walker.slide` moves them back through that frame, so they stay on the same spot of ground. Boarding another vehicle comes with item 17.
 
 There are also two scales. Interiors use cells of about 0.5 m, while map coordinates use units of 1.8 m. Mapped regions stretch scenery 3.6× horizontally to match. The plain highway applies no stretch. World positions need one documented unit, and an explicit conversion when someone boards or steps off.
 
