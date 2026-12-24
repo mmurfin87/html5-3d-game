@@ -10,9 +10,10 @@ const strangers = { call() {}, pet() {}, talk() {}, pull() {}, order() {} };
 export function hands(walker, world = new World(), name = "Ann", company = strangers,
   journey = new Journey(walker.structure, world.clock), {
     navigator = { go() {}, clear() {} },
+    ship = { id: "v1", muster: () => true },
     yard = { aboard: [walker], rebuild(plan) { walker.structure.install(plan); } },
   } = {}) {
   const me = world.join(name);
   const arms = { train() {}, trigger(held) { me.controls.trigger = held; }, launch() {}, reload() {} };
-  return { me, arms, journey, send: (command) => perform({ player: me, walker, arms, company, journey, navigator, yard, world }, command) };
+  return { me, arms, journey, send: (command) => perform({ player: me, walker, arms, company, journey, ship, navigator, yard, world }, command) };
 }

@@ -267,11 +267,12 @@ function checkVehicle(v: VehicleRecord, save: Save) {
 
 function checkPlayer(r: PlayerRecord, vehicles: VehicleRecord[]) {
   check(isId(r.id, "p") && typeof r.name === "string" && r.name.length > 0 && r.name.length <= 40);
-  const home = vehicles.find((v) => v.id === r.vehicle), { at: p } = r;
-  check(home);
+  const ship = vehicles.find((v) => v.id === r.vehicle), { at: p } = r;
+  check(ship);
+  if (r.home !== undefined) check(vehicles.some((v) => v.id === r.home) && (!r.driving || r.home === r.vehicle));
   fields(p, { deck: 0, x: 0, z: 0 });
-  const semiOutside = home.layout.vehicle === "semi" && p.deck === -2;
-  if (semiOutside) check(semiRoadFits(p, home.journey.trailerAngle));
+  const semiOutside = ship.layout.vehicle === "semi" && p.deck === -2;
+  if (semiOutside) check(semiRoadFits(p, ship.journey.trailerAngle));
   if (r.afoot !== undefined) {
     fields(r.afoot, { storey: 0, raised: 0 });
     check(Number.isInteger(r.afoot.storey) && within(r.afoot.storey, 0, 200) && within(r.afoot.raised, 0, 100));
@@ -287,8 +288,8 @@ function checkPlayer(r: PlayerRecord, vehicles: VehicleRecord[]) {
     for (const key of Object.keys(initialAmmo) as (keyof Ammo)[])
       check(Number.isInteger(r.ammo[key]) && within(r.ammo[key], 0, initialAmmo[key]));
   }
-  if (!r.route && !semiOutside) validateLayout(home.layout, p);
-  r.route = r.route ? readRoute(p, r.route, home.layout) : null;
+  if (!r.route && !semiOutside) validateLayout(ship.layout, p);
+  r.route = r.route ? readRoute(p, r.route, ship.layout) : null;
 }
 
 function checkView(v: View) {

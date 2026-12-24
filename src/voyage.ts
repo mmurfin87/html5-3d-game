@@ -49,13 +49,17 @@ export class Voyage {
   readonly outdoors: Outdoors;
   readonly battery: Battery; // The guns fixed to it.
   readonly arsenal: Arsenal; // What the players carry.
+  readonly #players: readonly Player[];
+  readonly #emit: Emit;
   travel = 0; // How far it moved this tick, in the vehicle's own units.
   readonly surroundings: Surroundings;
   readonly ground?: Ground; // What someone on foot finds outside.
   #scale: number;
   #cover: number[] = []; // Reused each tick.
   #shell?: { plan: Layout; hull: ReturnType<typeof envelope> };
-  constructor(id: VehicleId, craft: Vehicle, clock: Clock, surroundings: Surroundings, emit: Emit = () => {}) {
+  constructor(id: VehicleId, craft: Vehicle, clock: Clock, surroundings: Surroundings, players: readonly Player[], emit: Emit = () => {}) {
+    this.#players = players;
+    this.#emit = emit;
     this.id = id;
     this.craft = craft;
     this.journey = new Journey(craft.structure, clock);
@@ -74,7 +78,18 @@ export class Voyage {
     walker.ground = this.ground;
     walker.arrive();
     this.riders.push(rider);
+    player.home ??= this.id;
     return rider;
+  }
+  // Whose home this is, but who are not aboard. It must not move without them.
+  get overboard() {
+    return this.#players.filter((p) => p.home === this.id && !this.riders.some((r) => r.player === p && !r.walker.offboard));
+  }
+  // Whether it can set off. If not, warn everyone here who is missing.
+  muster() {
+    const missing = this.overboard.map((p) => p.id);
+    if (missing.length) this.#emit({ is: "overboard", vehicle: this.id, missing });
+    return !missing.length;
   }
   // How far along the road it is, in metres as the weather measures it.
   get road() { return this.journey.distance * metres; }
@@ -109,6 +124,8 @@ export class Voyage {
     const { extension, distance } = journey, { surface, irradiance } = weather.local;
     // Nobody is driven off while standing on the trailer.
     if (structure.definition.body.trailer && this.aboard.some((w) => w.p.deck === -2)) journey.command("stop");
+    // An engaged pilot that still waits for the steps can go on waiting.
+    if (journey.stepsUp && (journey.autopilot || journey.speed || journey.throttle) && !this.muster()) journey.command("stop");
     const conditioning = journey.step(dt, routeSpeed(journey, mapped), surface.temperature);
     advanceRooms(journey.rooms, journey.frost, this.#hull, doors, dt, surface.temperature, irradiance,
       windSpeed(weather), journey.driveKW, conditioning);

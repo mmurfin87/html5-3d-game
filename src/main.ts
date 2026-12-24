@@ -385,14 +385,15 @@ const me = world.join("Driver");
 const rider = voyage.board(me,walker), {household} = voyage, arms = voyage.arsenal.arms(rider);
 // Everything this player does aboard goes through here. Online, the commands
 // will go to the server instead.
-const hands=()=>({player:me,walker,arms,company:household.company,journey,navigator:routes,yard:{aboard:voyage.aboard,rebuild:applyLayout},world});
+const hands=()=>({player:me,walker,arms,company:household.company,journey,ship:voyage,navigator:routes,yard:{aboard:voyage.aboard,rebuild:applyLayout},world});
 function send(command: Command) {
   attend();
   perform(hands(),command);
 }
 // A weapon stays lowered, and creatures hold off, while the player looks elsewhere.
+// A game alone pauses for the main menu.
 function attend() {
-  const to = document.querySelector("dialog[open]") ? "menu" : overview ? "overview" : "ship";
+  const to = document.querySelector("#manage[open]") ? "pause" : document.querySelector("dialog[open]") ? "menu" : overview ? "overview" : "ship";
   if (to !== me.controls.attention) perform(hands(),{do:"attend",to});
 }
 const walkControls = new WalkControls();
@@ -410,6 +411,16 @@ let pummelled = 0;
 const drawGrab = grabView(struggle, captureMouse, text => world.describe(text, me), send);
 const guns = mounts(vehicle, levels, walker, me, send, canvas, keys, battery, () => horde.status);
 const crew = shipmates(vehicle,walker,world,me,send,household,battery,journey);
+const overboard = document.getElementById("overboard")!;
+let overboardTimer: ReturnType<typeof setTimeout> | undefined;
+function manOverboard(text: string) {
+  setText(overboard,text);
+  // Showing it again keeps it above a panel that has opened since.
+  overboard.hidePopover();
+  overboard.showPopover();
+  clearTimeout(overboardTimer);
+  overboardTimer = setTimeout(() => overboard.hidePopover(),4000);
+}
 // Show and play whatever this player would notice.
 const nearMe = (at: Position) => at.deck===player.deck && Math.hypot(at.x-player.x,at.z-player.z)<9;
 function react(events: readonly WorldEvent[]) {
@@ -458,6 +469,9 @@ function react(events: readonly WorldEvent[]) {
     case "notice":
       if (e.about==="crew") crew.tell(e.text,e.seconds);
       else dogs.notice(world.describe(e.text,me),e.seconds,e.minor);
+      break;
+    case "overboard":
+      if (e.vehicle===voyage.id) manOverboard("Man overboard: "+world.describe(e.missing.join(", "),me));
       break;
     case "speech": crew.speak(e.speech); break;
     case "cry": dogs.cry(e.pet); break;
@@ -1582,6 +1596,7 @@ const management=menu(new LocalStore(),walker,
       cabUI.restore(save.view);
     }
     runButton.setAttribute("aria-pressed",String(runEnabled));
+    overboard.hidePopover();
     arsenal.lower();
     flares.clear();
     seatBlend=Number(cabUI.seated);
@@ -1619,9 +1634,8 @@ document.addEventListener("visibilitychange",()=>stats.pause());
 last=performance.now();
 renderer.setAnimationLoop((now) => {
   if ((mouseLocked() || hoverLook) && !canLook()) releaseMouse();
-  // Nobody else is here to mind.
-  world.paused=management.open;
-  if(world.paused){stats.pause();last=now;carry=0;return;}
+  attend();
+  if(world.stopped){stats.pause();last=now;carry=0;return;}
   const elapsed = Math.max(0, (now - last) / 1000);
   // Start on the first rendered frame and keep camera timing independent of simulation speed.
   if (introSeconds !== null && renderedOverview !== undefined) {

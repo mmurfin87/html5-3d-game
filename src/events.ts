@@ -3,6 +3,7 @@ import type { PlayerId } from "./player.ts";
 import type { Strike } from "./severe.ts";
 import type { Position } from "./ship.ts";
 import type { Speech } from "./voices.ts";
+import type { VehicleId } from "./voyage.ts";
 
 type Point3 = { readonly x: number; readonly y: number; readonly z: number };
 // What happened, for whoever draws it, plays it or reacts to it. Each browser
@@ -13,6 +14,8 @@ export type WorldEvent =
   // Worth a line on screen. `minor` ones never cover up another. Text names
   // players by ID, for World.describe.
   | { is: "notice"; about: "pets" | "crew"; text: string; seconds: number; minor?: boolean }
+  // Someone tried to drive off without these players.
+  | { is: "overboard"; vehicle: VehicleId; missing: PlayerId[] }
   | { is: "speech"; speech: Speech }
   // Pets go by number.
   | { is: "cry"; pet: number } // Its bark or meow.

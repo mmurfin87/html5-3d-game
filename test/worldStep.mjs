@@ -47,10 +47,10 @@ test("a stopped world changes nothing", () => {
   const state = () => JSON.stringify([world.clock, world.weather, world.band.time, j]);
   run(1);
   const before = state();
-  world.paused = true;
+  for (const p of world.players) p.controls.attention = "pause";
   assert.deepEqual(run(1), []);
   assert.equal(state(), before);
-  world.paused = false;
+  for (const p of world.players) p.controls.attention = "ship";
   world.players.splice(world.players.indexOf(me), 1);
   run(1);
   assert.equal(state(), before, "nobody is there");

@@ -45,11 +45,14 @@ type Screens = { radar: Consoles["radar"]; camera: { yaw: number; pitch: number;
   monitors: Pick<Consoles["monitors"]["units"][number], "mode" | "feed">[] };
 type Gun = { cans: { rounds: number; reload: number }[]; heat: number; overheated: boolean };
 
-function recordPlayer({ player: { id, name, loadout }, walker: w }: Rider, vehicle: Voyage["id"]) {
+function recordPlayer({ player, walker: w }: Rider, vehicle: Voyage["id"]) {
+  const { id, name, loadout } = player;
   return {
     id, name,
     // Everyone is aboard something so far. `at` is in that vehicle's cells.
     vehicle,
+    // Missing from the first saves of this version.
+    home: player.home as typeof player.home | undefined,
     at: { ...w.p },
     // The storey of the building they are in, and any bridge they are standing on.
     ...(w.afoot ? { afoot: { storey: w.footing.storey, raised: w.footing.raised ?? 0 } } : {}) as { afoot?: { storey: number; raised: number } },
@@ -134,6 +137,7 @@ function restoreVehicle(world: World, r: VehicleRecord, surroundings: Surroundin
 function restorePlayer(world: World, r: PlayerRecord) {
   const player = world.players.find((p) => p.id === r.id) ?? world.join(r.name, r.id), voyage = world.voyages.find((v) => v.id === r.vehicle)!;
   player.name = r.name;
+  player.home = r.home ?? r.vehicle;
   for (const { riders } of world.voyages) if (riders !== voyage.riders) {
     const i = riders.findIndex((x) => x.player === player);
     if (i >= 0) riders.splice(i, 1);

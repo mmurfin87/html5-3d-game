@@ -1,6 +1,7 @@
 import type { Controls } from "./commands.ts";
 import type { Position } from "./ship.ts";
 import type { Struggle } from "./struggle.ts";
+import type { VehicleId } from "./voyage.ts";
 import type { Loadout } from "./weapons.ts";
 
 // Names a player in bonds and memories. Display names can change or repeat,
@@ -9,6 +10,9 @@ export type PlayerId = `p${number}`;
 export type Player = {
   readonly id: PlayerId;
   name: string;
+  // The vehicle that will not leave without them: the first they board, then
+  // whichever they last sat down to drive.
+  home?: VehicleId;
   // What they carry, and whatever has hold of them.
   loadout: Loadout;
   readonly struggle: Struggle;

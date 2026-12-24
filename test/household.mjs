@@ -39,7 +39,7 @@ test("the crew, animals and players live in the world with no browser", () => {
   assert.ok(crew.tasks.some((t) => t.job));
   assert.ok(pack.dogs.length && henhouse.prey.length);
   const at = JSON.stringify(f.household.save());
-  f.world.paused = true;
+  for (const p of f.world.players) p.controls.attention = "pause";
   assert.deepEqual(f.run(2), []);
   assert.equal(JSON.stringify(f.household.save()), at);
 });

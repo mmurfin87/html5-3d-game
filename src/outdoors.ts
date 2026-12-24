@@ -23,7 +23,7 @@ export type Enemies = { readonly settings: EnemySettings; on: boolean };
 type Scenery = { readonly mapped: boolean; readonly obstacles?: Obstacles; readonly tracks?: GroundTracks; readonly cars?: CarSurface[] };
 
 const driving = ({ player, walker }: Rider) => walker.vehicle.seats.seat(player.id) === "driver";
-const busy = ({ player, walker }: Rider) => !!walker.route || player.controls.attention === "menu";
+const busy = ({ player, walker }: Rider) => !!walker.route || player.controls.attention === "menu" || player.controls.attention === "pause";
 
 // The birds and enemies around one vehicle, and what they do to the players aboard.
 export class Outdoors {

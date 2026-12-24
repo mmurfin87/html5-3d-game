@@ -24,7 +24,7 @@ function aboard(settings = enemyDefaults()) {
   const [ann, bo] = ["Ann", "Bo"].map((name) => {
     const me = world.join(name), walker = new Walker({ x: 0, z: -7, deck: 0 }, craft), arms = arsenal.arms(voyage.board(me, walker));
     return { me, walker, send: (command) => perform({ player: me, walker, arms, journey, world, company: household.company,
-      navigator: { go() {}, clear() {} }, yard: { aboard: voyage.aboard, rebuild(plan) { voyage.install(plan); } } }, command) };
+      ship: voyage, navigator: { go() {}, clear() {} }, yard: { aboard: voyage.aboard, rebuild(plan) { voyage.install(plan); } } }, command) };
   });
   const run = (seconds, until) => {
     const events = [];
@@ -56,10 +56,10 @@ test("enemies come for the ship with no browser, and stop with the world", () =>
   const at = () => JSON.stringify([f.horde.voices.map((a) => [a.x, a.z]), f.flock.eagles.members.map((e) => e.p), f.flock.time]);
   const moved = at();
   assert.ok(!moved.includes(seen));
-  f.world.paused = true;
+  for (const p of f.world.players) p.controls.attention = "pause";
   assert.deepEqual(f.run(1), []);
   assert.equal(at(), moved);
-  f.world.paused = false;
+  for (const p of f.world.players) p.controls.attention = "ship";
   f.outdoors.enable(false);
   assert.equal(f.horde.voices.length + f.flock.eagles.live.length, 0);
 });

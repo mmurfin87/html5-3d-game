@@ -8,6 +8,7 @@ import type { Player } from "./player.ts";
 import type { Journey } from "./power.ts";
 import { channels } from "./radio.ts";
 import { priorities, type Priority } from "./protection.ts";
+import type { Voyage } from "./voyage.ts";
 import { tile, type Layout, type Walker } from "./ship.ts";
 import { roomAt, type Room } from "./thermal.ts";
 
@@ -73,6 +74,7 @@ type At = { x: number; z: number };
 const within = (a: At, b: At, reach: number) => Math.hypot(a.x - b.x, a.z - b.z) <= reach;
 
 type Operator = { readonly player: Player; readonly walker: Walker; readonly journey: Journey;
+  readonly ship: Pick<Voyage, "muster">;
   readonly navigator: Pick<Navigator, "go" | "clear"> };
 
 // The driver reaches every panel in the cab without getting up.
@@ -106,9 +108,13 @@ function atLight({ p, route, structure: { plan } }: Walker, name: string) {
 export function steer(who: Operator, throttle: number, steering: number) {
   const { player: { id, controls, struggle }, walker, journey } = who;
   if (![throttle, steering].every(Number.isFinite)) return;
-  const pushing = !!(throttle || steering);
+  let pushing = !!(throttle || steering);
   const allowed = !struggle.active && atStation(who, "nav") && !walker.vehicle.seats.taken("driver", id);
   if (!allowed && (pushing || !controls.steering)) return;
+  if (pushing && !who.ship.muster()) {
+    pushing = false;
+    throttle = steering = 0;
+  }
   controls.steering = pushing;
   journey.manual(throttle, steering);
 }
@@ -121,7 +127,8 @@ export function operate(who: Operator, command: Exclude<PanelCommand, { do: "ste
       if (atStation(who, "nav", "map")) j.command("stop");
       return;
     case "pilot":
-      if (atStation(who, "nav", "map") && command.on !== j.autopilot) j.command("nav");
+      if (atStation(who, "nav", "map") && command.on !== j.autopilot &&
+        (!command.on || who.ship.muster())) j.command("nav");
       return;
     case "steps":
       if (atStation(who, "nav", "map") && definitionOf(walker.structure.plan).steps &&

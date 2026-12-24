@@ -745,6 +745,13 @@
       /* Keep a call for help readable when a dog barks at the same moment. */
       #crewNotice:not([hidden]) ~ #petNotice {bottom:calc(18% + 48px)}
       #controlNotice {bottom:calc(18% + 96px)}
+      #overboard {
+        position:fixed;inset:calc(env(safe-area-inset-top,0px) + 28%) auto auto 50%;margin:0;transform:translateX(-50%);
+        pointer-events:none;width:max-content;max-width:85vw;padding:12px 22px;border-radius:12px;text-align:center;
+        font:800 clamp(17px,2.4vw,24px)/1.3 system-ui;color:#fff;background:#a51616f2;border:2px solid #ff8f7a;
+        animation:overboard 1s steps(1) infinite;
+      }
+      @keyframes overboard {50% {color:#ffd9d2;background:#3b0b0bf2}}
       /* An engaged control and the one it needs first */
       button.waiting {animation:waiting .7s steps(1) infinite}
       @keyframes waiting {50% {color:#ffca70;border-color:#ffca70;box-shadow:inset 0 0 0 2px #ffca70}}
@@ -1166,6 +1173,7 @@
     <div id="animalFight" role="status" hidden></div>
     <div id="petNotice" role="status" hidden></div>
     <div id="controlNotice" role="status" hidden></div>
+    <div id="overboard" role="alert" popover="manual"></div>
     <dialog aria-labelledby="panel-title">
       <h2 id="panel-title"></h2>
       <div id="radar" hidden>

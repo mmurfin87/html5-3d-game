@@ -21,14 +21,15 @@ export class World {
   readonly voyages: Voyage[] = [];
   #events: WorldEvent[] = [];
   // Settings for everyone.
-  paused = false;
   keepsRunning = false; // Even with nobody there.
   fast = false;
   climateRate = 1; // How much faster than the game the weather moves.
   get rate() { return this.fast ? 8 : 1; }
+  // One player in the main menu does not hold up the others.
+  get paused() { return !!this.players.length && this.players.every((p) => p.controls.attention === "pause"); }
   get stopped() { return this.paused || !this.players.length && !this.keepsRunning; }
   launch(craft: Vehicle, surroundings: Surroundings, id: VehicleId = `v${next(this.voyages)}`) {
-    const voyage = new Voyage(id, craft, this.clock, surroundings, (event) => { this.#events.push(event); });
+    const voyage = new Voyage(id, craft, this.clock, surroundings, this.players, (event) => { this.#events.push(event); });
     this.voyages.push(voyage);
     return voyage;
   }

@@ -54,7 +54,7 @@ This page maps where the code assumes one player or one vehicle, then lists the 
 
 ## Leaving the vehicle
 
-A person can walk over terrain and into buildings (`ground.ts`), and saves keep their floor. Their position is still in the frame of the vehicle they left, so they would be carried along if someone else drove it away.
+A person can walk over terrain and into buildings (`ground.ts`), and saves keep their floor. Their position is still in the frame of the vehicle they left, so a vehicle that is not their home would carry them along if someone drove it away.
 
 There are also two scales. Interiors use cells of about 0.5 m, while map coordinates use units of 1.8 m. Mapped regions stretch scenery 3.6× horizontally to match. The plain highway applies no stretch. World positions need one documented unit, and an explicit conversion when someone boards or steps off.
 
@@ -123,7 +123,7 @@ Each change keeps single-player behavior and passes `npm test` and `npm run buil
    - Not commands: the map's developer mode, the weather and enemy labs, and unlimited power. Each browser remembers its last monitor settings for new journeys.
 12. **Done.** `World.step(dt)` runs everything, and returns events for sounds and notices. Pausing and time speed are world settings.
    - **Done: the vehicle and weather.** `World.step(dt)` advances the clock, weather and radio, then each `Voyage` in `voyage.ts`: driving, power, temperature, snow, tire tracks, weather radar and siren. It returns lightning strikes as events. It runs in Node without a browser. `main.ts` still decides when a tick is due.
-   - **Done: settings.** A world has `paused`, `keepsRunning` (whether it carries on with nobody there; off by default), `fast` and `climateRate`. Anyone can change `fast` with the `pace` command. The menu pauses the world, which must change once others can be in it.
+   - **Done: settings.** A world has `keepsRunning` (whether it carries on with nobody there; off by default), `fast` and `climateRate`. Anyone can change `fast` with the `pace` command. The main menu pauses the world only while every player there has it open.
    - **Done: radio conversations.** `World.band` holds what is on the air, so everyone hears the same call. It counts real seconds, so it ignores `fast`.
    - **Done: players, crew and animals.** Each `Voyage` has a `Household` (`household.ts`): pets, flock (`henhouse.ts`), crew, and what they say. It also has `riders`, the players aboard, who all walk, dig and open doors in `riders.ts`. Camera monitors tour, and turn to animals and tornado warnings, on world time. `companions.ts`, `shipmates.ts` and `coop.ts` only draw.
    - **Done: events.** `events.ts` lists what a step can report, such as speech, notices, cries, bites and paw prints. Text names players by ID. Each browser decides what its own player sees and hears.
@@ -136,6 +136,8 @@ Each change keeps single-player behavior and passes `npm test` and `npm run buil
    - Each vehicle's `pose` is its place on the map in 1.8 m units, plus its heading. `Journey` still decides where it is when loading, until item 14.
    - `saves.ts` checks a save. `legacySaves.ts` turns version 1 into version 2 first, as `v1` and `p1`.
    - Not saved: enemies, struggles, shots in the air, and unlimited power, which each browser keeps.
+
+**Homes: done.** Each player has a home vehicle, `Player.home`, kept in saves. It is the first one they board, then whichever they last sat down to drive. A vehicle cannot move until everyone whose home it is is aboard (`Voyage.muster`), and trying to drive it shows a "Man overboard" warning to everyone there. Decide how this treats players who have disconnected when the server is built.
 
 **Online milestone:** two friends aboard one moving homeship. Use the plain highway with enemies off, which avoids map streaming and outdoor creatures. Items 1–5 and 7–13 are required. Item 6 can wait until after the milestone, but must come before item 18.
 

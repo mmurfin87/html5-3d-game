@@ -11,11 +11,13 @@ import type { Journey } from "./power.ts";
 import { refit, type Yard } from "./refit.ts";
 import { sofaSeat, type Seat } from "./seats.ts";
 import type { Layout, Walker } from "./ship.ts";
+import type { Voyage } from "./voyage.ts";
 import type { Handheld } from "./weapons.ts";
 
-// What a player is looking at: the game, the whole vehicle from outside, or a
-// menu that covers the screen.
-export type Attention = "ship" | "overview" | "menu";
+// What a player is looking at: the game, the whole vehicle from outside, a panel
+// that covers the screen, or the main menu, which pauses a world once everyone
+// there has it open.
+export type Attention = "ship" | "overview" | "menu" | "pause";
 
 // Everything a player can do aboard. Keys, buttons and touches
 // all turn into these, and so will messages from other players' browsers.
@@ -69,6 +71,7 @@ export type Arms = {
 };
 export type Body = { readonly player: Player; readonly walker: Walker; readonly arms: Arms;
   readonly journey: Journey;
+  readonly ship: Pick<Voyage, "id" | "muster">;
   readonly navigator: Pick<Navigator, "go" | "clear">;
   readonly yard: Yard;
   readonly world: { fast: boolean };
@@ -155,6 +158,7 @@ export function perform(body: Body, command: Command) {
     }
     case "sit":
       if (!canReach(walker, command.seat) || !seats.take(command.seat, player.id)) return;
+      if (command.seat === "driver") player.home = body.ship.id;
       controls.trigger = false;
       controls.halt();
       return;

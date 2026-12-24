@@ -107,6 +107,8 @@ Click or tap the raised cockpit keys from close by in top-down or first-person v
 
 Face the driver's chair and press **E** or tap **Sit**. The first-person windshield view combines the dashboard, navigation and solar controls. Drag the joystick up/down to drive and left/right to steer, or use W/S and A/D or the arrow keys together. Centering the steering holds your world heading. Drive through gaps in the barriers or posts to leave the road. Large rocks, parked cars, rails and posts stop the truck on contact. Back away to clear them. Autopilot is available on pavement and centers the truck on the current road. Manual input disengages autopilot and preserves the cruise setting. Release to brake. The speed meter shows motor draw and metres per 1% of battery before solar generation. Emergency stop cuts speed and disengages autopilot. Press **E** or tap **Stand** to leave the chair.
 
+The last vehicle you sat down to drive is your home. It will not move until everyone who calls it home is aboard. If you try to drive without someone, **Man overboard** flashes with their name.
+
 You start with empty hands. In **first person (F)**, scroll the mouse wheel, press **X**, or tap the weapon button to go from empty hands to the shotgun, then the M16, then back. Scrolling up goes the other way. Empty hands disable shooting. Left click or press **Space** to fire, and **R** to reload. Ammunition is unlimited for both. Touch players can drag to aim and use the Shotgun or M16, Grenade and Reload buttons.
 
 - **Shotgun:** six shells, pump action. Each shell fires 20 pellets that spread quickly, so it hits hardest up close. The blast also knocks back zombies and Skitters in a cone reaching about 2 metres ahead. It swats Skitters off the ceiling or out of a leap, and knocks zombies off the front steps. Walls and closed doors stop the blast.
@@ -213,7 +215,7 @@ Snow deeper than 5 cm slows you on the road and exterior walkways. At 1 m, the r
 Walk toward the port, patio or Cockpit door from either side. It slides open automatically, stays open while you stand in the doorway and closes behind you, unless the doors are in lockdown. The overhead view lowers the walls so you can see the aisle.
 ## Save and load
 
-Open **Menu** or press **M** to pause. Choose **Save** in one of three slots, then **Resume**. On a later visit, open Menu and **Load** a slot to replace the current game. Saving is manual. Slots belong to this browser profile and site. Clearing site data removes them.
+Open **Menu** or press **M** to pause. With other players, the game pauses only while everyone has the menu open. Choose **Save** in one of three slots, then **Resume**. On a later visit, open Menu and **Load** a slot to replace the current game. Saving is manual. Slots belong to this browser profile and site. Clearing site data removes them.
 
 Each slot includes your deck edits, position and stair progress, stamina, day and time, journey, battery, solar panels, autopilot, cruise speed, weather, cockpit view, lights, gun ammunition, radar settings and camera monitors. Saves from earlier versions still load. Held inputs are released on pause. A manually driven truck brakes when resumed unless you apply throttle again.
 
