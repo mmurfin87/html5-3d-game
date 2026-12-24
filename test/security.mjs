@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as T from "three";
 import { security } from "../src/security.ts";
+import { Monitors } from "../src/consoles.ts";
 import { pens } from "../src/pen.ts";
 import { elevation } from "../src/model.ts";
 import { Structure, homeship } from "../src/ship.ts";
@@ -21,13 +22,18 @@ function setup(t,pack,ptz) {
   };
   t.after(() => {delete globalThis.document;});
   let pen = pens(structure.plan)[0];
-  const monitor = security(new T.Group(), structure, () => pen,pack,undefined,ptz);
+  const monitors = new Monitors(structure);
+  const monitor = security(new T.Group(), structure, () => pen,pack,undefined,ptz,undefined,undefined,monitors);
+  // What the world does before each frame.
+  const activity=(...news)=>{monitors.activity(...news);monitor.update();};
+  const wait=seconds=>{monitors.step(seconds);monitor.update();};
+  const weatherAlert=target=>{monitors.warn(target?.title);monitor.weatherAlert(target);monitor.update();};
   const camera = new T.PerspectiveCamera();
   camera.position.set(-2,1.24,-8.02);
   camera.lookAt(-1.4,1.4,-9.29);
   camera.updateMatrixWorld();
   const [left,right]=monitor.receivers;
-  return {monitor,element,left,right,pen,refresh:(r=left)=>monitor.due(r,camera,true),remove:()=>pen=undefined};
+  return {activity,wait,weatherAlert,monitor,element,left,right,pen,refresh:(r=left)=>monitor.due(r,camera,true),remove:()=>pen=undefined};
 }
 
 test("overhead snapshots are cached but expanded video is always live",t=>{
@@ -62,15 +68,15 @@ test("overhead snapshots are cached but expanded video is always live",t=>{
 
 test("tour, motion and manual selection operate independently",t=>{
   const pets=[{name:"Miso",x:0,z:2,deck:1},{name:"Scout",x:1,z:2,deck:1}];
-  const {monitor,element,left,right,refresh}=setup(t,{dogs:pets,height:()=>1});
+  const {activity,wait,monitor,element,left,right,refresh}=setup(t,{dogs:pets,height:()=>1});
   assert.equal(left.mode,"Tour");
   assert.equal(right.mode,"Motion");
-  monitor.update(left.advance);
+  wait(8);
   assert.equal(left.index,1);
   assert.equal(right.index,3);
   assert.ok(refresh(right));
   assert.ok(!refresh(right));
-  monitor.activity("Scout chases Miso",0,1);
+  activity("Scout chases Miso",0,1);
   assert.ok(refresh(right));
   assert.equal(right.lens.position.x,.5);
   assert.equal(left.index,1);
@@ -81,22 +87,22 @@ test("tour, motion and manual selection operate independently",t=>{
   assert.equal(right.lens.position.x,1);
   monitor.select(1);
   assert.equal(right.mode,"Stay");
-  monitor.activity("Chicken fight");
+  activity("Chicken fight");
   assert.equal(element("feedName").textContent,"Scout");
   element("feedMotion").onclick();
   assert.equal(element("feedName").textContent,"Chicken pen");
   element("feedLeft").onclick();
   element("feedStay").onclick();
-  monitor.update(left.advance);
+  wait(8);
   assert.equal(left.index,1);
   element("feedRight").onclick();
   element("feedTour").onclick();
-  monitor.update(right.advance);
+  wait(8);
   assert.equal(right.index,4);
   element("feedLeft").onclick();
   element("feedMotion").onclick();
   element("feedRight").onclick();
-  monitor.activity("Scout spots a zombie",1);
+  activity("Scout spots a zombie",1);
   assert.equal(left.index,5);
   assert.equal(element("feedName").textContent,"Miso");
   assert.ok(!refresh(left));
@@ -108,14 +114,14 @@ test("weather takes priority on Motion and follows a moving center until the war
   roof.position.y=elevation(3);
   const ptz=roofCamera(roof, structure);
   const pack={dogs:[{name:"Scout",x:0,z:1,deck:1}],height:()=>1};
-  const {monitor,element,left,right,refresh}=setup(t,pack,ptz);
+  const {activity,weatherAlert,monitor,element,left,right,refresh}=setup(t,pack,ptz);
   assert.ok(refresh(right));
   const alert=tornadoTarget({x:42,y:1060},1000,{x:40,y:1050,depth:1});
-  monitor.weatherAlert(alert);
+  weatherAlert(alert);
   assert.equal(element("feedName").textContent,"Roof PTZ");
   assert.equal(left.index,0);
   assert.ok(refresh(right));
-  monitor.weatherAlert(alert);
+  weatherAlert(alert);
   assert.ok(!refresh(right));
   monitor.open();
   const centered=target=>{
@@ -127,17 +133,17 @@ test("weather takes priority on Motion and follows a moving center until the war
   };
   centered(alert);
   const wide=right.lens.fov;
-  monitor.activity("Scout spots a zombie",0);
+  activity("Scout spots a zombie",0);
   const distant=tornadoTarget({x:-900,y:1300},1600);
-  monitor.weatherAlert(distant);
+  weatherAlert(distant);
   centered(distant);
   assert.ok(right.lens.fov<wide);
   const storm={title:"Incoming storm",center:new T.Vector3(10,12,-80),radius:30};
-  monitor.weatherAlert(storm);
+  weatherAlert(storm);
   centered(storm);
   assert.match(element("feedEvent").textContent,/Incoming storm/);
   assert.equal(element("ptzPad").hidden,true);
-  monitor.weatherAlert();
+  weatherAlert();
   assert.equal(element("feedName").textContent,"Scout");
   monitor.select(1);
   assert.equal(element("ptzPad").hidden,false);
@@ -238,7 +244,7 @@ test("each preview brings in smaller meshes independently and reuses shadows",t=
 });
 
 test("monitor power gates previews, expanded feeds and queued captures independently",t=>{
-  const {monitor,element,left,right}=setup(t);
+  const {activity,wait,monitor,element,left,right}=setup(t);
   const camera=new T.PerspectiveCamera();
   camera.position.set(-2,1.24,-8.02);
   camera.lookAt(-1.4,1.4,-9.29);
@@ -249,8 +255,8 @@ test("monitor power gates previews, expanded feeds and queued captures independe
   assert.equal(left.display.visible,false);
   assert.deepEqual(monitor.pending(camera,true,false),[right]);
   monitor.togglePower(right);
-  monitor.activity("Motion");
-  monitor.update(performance.now()+30000);
+  activity("Motion");
+  wait(30);
   assert.deepEqual(monitor.pending(camera,true,false),[]);
   monitor.open();
   assert.deepEqual(monitor.pending(camera,true,false),[]);

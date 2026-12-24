@@ -1,5 +1,5 @@
 import * as T from "three";
-import { CameraMount } from "./consoles.ts";
+import { CameraMount, tornadoWarning } from "./consoles.ts";
 import { factoryBody, isVan, type Structure } from "./ship.ts";
 import { funnelHeight, horizonScale, project } from "./weatherProjection.ts";
 
@@ -14,7 +14,7 @@ export function tornadoTarget(rotation:Point,road:number,funnel?:Point & {depth:
   const scale=horizonScale(x,y,road);
   const center=project(x,y,0,road);
   center.y+=funnelHeight*scale*(1-(match?.depth??1)/2);
-  return {title:"Tornado warning",center,radius:scale*funnelHeight*.62};
+  return {title:tornadoWarning,center,radius:scale*funnelHeight*.62};
 }
 
 export function roofCamera(roof:T.Group, structure:Structure, mount=new CameraMount()){

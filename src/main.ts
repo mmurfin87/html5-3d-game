@@ -26,6 +26,7 @@ import {Obstacles} from "./obstacles.ts";
 import {highwayTileLength} from "./exterior.ts";
 import { faces } from "./doors.ts";
 import { Vehicle } from "./vehicle.ts";
+import type { WorldEvent } from "./events.ts";
 import { World } from "./world.ts";
 import { requestDestination, restoreDestination, laneCenter, clearRoute, roadFrame, roadMotion, alignedRoad, pavementLift } from "./route.ts";
 import { captor, stepStruggles } from "./struggle.ts";
@@ -40,9 +41,8 @@ import { tireRadius } from "./tires.ts";
 import {GroundTracks} from "./groundTracks.ts";
 import { horde } from "./horde.ts";
 import {weatherStation} from "./weatherStation.ts";
-import {spillDoors} from "./walkSnow.ts";
 import { FrameStats, ticksDue, tickSeconds } from "./performance.ts";
-import { solarCover, roofIndex, leaveTracks, footing, shovel, snowLimit, snowPace, snowReport } from "./snow.ts";
+import { solarCover, roofIndex, footing, snowLimit, snowPace, snowReport } from "./snow.ts";
 import { snowCover } from "./snowCover.ts";
 import { shelterFog } from "./shelterFog.ts";
 import { reading } from "./atmosphere.ts";
@@ -57,7 +57,7 @@ import {vanLocal} from "./vanSpace.ts";
 import {camper,vanOffset} from "./camper.ts";
 import {cargoHeight,pin} from "./trailer.ts";
 import {semiTruck} from "./semi.ts";
-import {move,isSemi,semiLayout,camperVan,homeship,Structure,isVan,factoryBody,levelCount,type Layout} from "./ship.ts";
+import {move,isSemi,semiLayout,camperVan,homeship,Structure,isVan,factoryBody,levelCount,type Layout,type Position} from "./ship.ts";
 import {storm, windshield} from "./storm.ts";
 import { cabControls } from "./cabControls.ts";
 import { solar } from "./solar.ts";
@@ -372,11 +372,11 @@ const togglePace = () => send({do:"pace",fast:!world.fast});
 el("time").onclick = togglePace;
 const player = { x: -5, z: -8, deck: 0 };
 const walker = new Walker(player, craft);
-voyage.aboard.push(walker);
 const me = world.join("Driver");
+const rider = voyage.board(me,walker), {household} = voyage;
 // Everything this player does aboard goes through here. Online, the commands
 // will go to the server instead.
-const hands=()=>({player:me,walker,arms:arsenal.arms,company:crew.company,journey,navigator:routes,yard:{aboard:voyage.aboard,rebuild:applyLayout},world});
+const hands=()=>({player:me,walker,arms:arsenal.arms,company:household.company,journey,navigator:routes,yard:{aboard:voyage.aboard,rebuild:applyLayout},world});
 function send(command: Command) {
   attend();
   perform(hands(),command);
@@ -388,18 +388,15 @@ function attend() {
 }
 const walkControls = new WalkControls();
 const keys = new Set<string>();
-const chickens=coop(vehicle,structure,title=>cctv.activity(title));
-const dogs = companions(vehicle, walker, world, me, send, chickens.save, (title,i,j)=>cctv.activity(title,i,j));
+const chickens=coop(vehicle,household.henhouse);
+const dogs = companions(vehicle, walker, world, me, send, household);
 let savedEnemies: string | null = null;
 try { savedEnemies = localStorage.getItem("homeship-enemy-groups"); } catch {}
 const enemySettings = readEnemySettings(savedEnemies);
 const skyBirds = birds(scene,enemySettings.eagles);
 const talons = document.getElementById("talons")!;
 let scratched = 0;
-const zombies = horde(scene,structure,undefined,source=>{
-  dogs.pack.sound("Gunfire",1,source);
-  chickens.gunshot(source);
-},skyBirds.eagles,enemySettings,flares);
+const zombies = horde(scene,structure,undefined,source=>household.gunshot(source),skyBirds.eagles,enemySettings,flares);
 const { struggle } = me;
 const bruise = document.getElementById("bruise")!;
 let pummelled = 0;
@@ -407,8 +404,32 @@ zombies.viewer = me.id;
 skyBirds.viewer = player;
 const drawGrab = grabView(struggle, captureMouse, text => world.describe(text, me), send);
 const guns = mounts(vehicle, levels, walker, me, send, canvas, keys, zombies);
-const crew = shipmates(vehicle,walker,world,me,send,dogs.pack,chickens,guns,journey);
-crew.company.onPet=(who,name)=>{if(who.name===me.id)dogs.heart(name);};
+const crew = shipmates(vehicle,walker,world,me,send,household,guns,journey);
+household.guns = guns;
+// Show and play whatever this player would notice.
+const nearMe = (at: Position) => at.deck===player.deck && Math.hypot(at.x-player.x,at.z-player.z)<9;
+function react(events: readonly WorldEvent[]) {
+  for (const e of events) switch (e.is) {
+    case "strike": zombies.groundStrike(e.strike,e.distance); break;
+    case "notice":
+      if (e.about==="crew") crew.tell(e.text,e.seconds);
+      else dogs.notice(world.describe(e.text,me),e.seconds,e.minor);
+      break;
+    case "speech": crew.speak(e.speech); break;
+    case "cry": dogs.cry(e.pet); break;
+    case "shake": dogs.shake(); break;
+    case "print": dogs.print(e.at,e.yaw,e.wet,e.cat); break;
+    case "poultry": chickens.hear(e.sound,e.at,e.strength); break;
+    case "caught": if (nearMe(e.at)) { if (e.by==="skitter") mixer?.shriek(); else mixer?.snarl(); } break;
+    case "bite": if (nearMe(e.at)) mixer?.bite(); break;
+    case "petted": if (e.who===me.id) dogs.heart(e.name); break;
+    case "talked": if (e.who===me.id) mixer?.hit(420,.04,.1); break;
+    case "pulled":
+      if (e.who!==me.id) break;
+      mixer?.hit(170,.14,.12);
+      mixer?.hit(900,.12,.09,true);
+  }
+}
 let firstPerson = false;
 const walkingLook = () => !struggle.active && firstPerson && !overview && !guns.active;
 function togglePerspective(mouse: boolean) {
@@ -484,9 +505,8 @@ function weatherReport(detail = false) {
 }
 const radio=radioReceiver(weather,world.band);
 const ptz=roofCamera(levels[roofDeck],structure,craft.consoles.mount);
-const cctv=security(cockpit.overhead,structure,()=>chickens.pen,dogs.pack,dogs.position,ptz,journey,station.rx.online,craft.consoles.monitors,send);
+const cctv=security(cockpit.overhead,structure,()=>household.henhouse.pen,household.pack,dogs.position,ptz,journey,station.rx.online,craft.consoles.monitors,send);
 for(const receiver of cctv.receivers)receiver.lens.far=camera.far;
-let penFights:string[]=[];
 el("cameras").onclick=()=>{
   if(isVan(structure.plan) || overview || document.querySelector("dialog[open]"))return;
   keys.clear();
@@ -882,7 +902,7 @@ function step(dt: number) {
 
   seatBlend=T.MathUtils.clamp(seatBlend+(cabUI.seated?1:-1)*dt*2,0,1);
   const previousRoad = roadFrame(journey,beatty);
-  for (const {strike,distance} of world.step(dt,stats)) zombies.groundStrike(strike,distance);
+  react(world.step(dt,stats));
   const cabTravel = voyage.travel;
   station.spin(dt,journey.speed);
   updateStick();
@@ -914,7 +934,7 @@ function step(dt: number) {
   const strike = skyBirds.step(dt,[
     ...(exposed ? [{victim:player, kind:"player" as const, feet:new T.Vector3(player.x,elevation(walker.height),player.z),
       guarded:struggle.cooldown>0 || !!walker.route || me.controls.attention==="menu"}] : []),
-    ...crew.quarries,
+    ...household.quarries,
   ],motion,vortex);
   const heldBefore = struggle.active;
   const captured = skyBirds.eagles.live.find(e=>e.clutching && e.catch!.victim===player && e!==struggle.attacker);
@@ -956,7 +976,7 @@ function step(dt: number) {
     },
   },motion,
     overview || walkingLook() || guns.active || walker.side ? Infinity : Math.floor(walker.height),
-    crew.prey, obstructed);
+    household.prey, obstructed);
   stepStruggles(dt,zombies.voices,[{id:me.id,struggle,at:player,available:catchable,doors:craft.doors}]);
   // Whatever has caught a gunner drags them off the gun.
   if (struggle.active) craft.seats.vacate(me.id);
@@ -985,13 +1005,13 @@ function step(dt: number) {
   }
   flares.step(dt);
   guns.step(dt, horizontal, vertical);
-  chickens.step(dt,!world.clock.daylight,craft.snow.deposits,weather.local);
-  dogs.step(dt,world.clock.day,weather.strike,journey.distance*1.8,zombies,craft.snow.deposits,weather.local);
-  crew.step(dt,zombies,craft.snow.deposits,weather.local,Math.hypot(surface.east,surface.forward)*gust,walkingLook(),skyBirds.eagles.members);
+  react(world.stepResidents(dt,{defense:zombies,eagles:skyBirds.eagles.members}));
+  chickens.step();
+  dogs.step(dt);
+  crew.step(walkingLook());
   arsenal.step(dt, cabTravel);
   if (guns.active || struggle.active) {
-    craft.doors.approach(player, 0, 0);
-    craft.doors.advance(dt);
+    react(world.stepPlayers(dt,stats));
     return;
   }
   const eyes = walkingLook() && !cabUI.seated;
@@ -1010,13 +1030,8 @@ function step(dt: number) {
   const digging = shovelHeld ? buriedCell() : undefined;
   if (digging) {
     heading = walkControls.follow(0, 0, walker.side);
-    const start = performance.now();
-    if (!shovel(craft.snow.deposits, digging, dt*.6)) walker.snowTarget = undefined;
-    stats.snowPhysicsMs += performance.now()-start;
     const from = walker.doorPosition, to = isVan(structure.plan) ? vanLocal(digging) : digging;
     const dx = to.x-from.x, dz = to.z-from.z;
-    // Hold an automatic door open while working through it.
-    craft.doors.approach(from, dx, dz);
     if (Math.hypot(dx,dz) > .01) actor.rotation.y = Math.atan2(-dx, -dz);
     if ((scrape -= dt) <= 0) {
       scrape = .7;
@@ -1024,33 +1039,11 @@ function step(dt: number) {
       mixer?.hit(620,.09,.12,true,.38);
     }
   } else scrape = 0;
-  send({do:"move",...heading,run:thumb.amount ? thumb.run : runEnabled || keys.has("shift"),effort:thumb.effort,dig:shovelHeld});
-  const {move:stride} = me.controls;
-  walker.held = stride.held;
-  walker.effort = stride.effort;
-  walker.approach(stride.x, stride.z);
-  craft.doors.advance(dt);
-  const { x, z, climbing } = walker.step(
-    stride.x, stride.z,
-    dt,
-    isVan(structure.plan) ? journey.canToggleSteps : journey.stairLift === 0 && journey.speed === 0,
-    stride.run,
-    cabUI.seated || digging ? undefined : wind,
-    craft.snow.deposits,
-  );
+  send({do:"move",...heading,run:thumb.amount ? thumb.run : runEnabled || keys.has("shift"),effort:thumb.effort,dig:!!digging});
+  react(world.stepPlayers(dt,stats));
+  const { x, z, climbing } = rider.stride;
   const walking = x !== 0 || z !== 0;
   movedThisFrame ||= walking || climbing;
-  if (craft.doors.leaves.some(d=>d.open>0)) {
-    const start=performance.now();
-    spillDoors(craft.snow.deposits,craft.doors);
-    stats.snowPhysicsMs+=performance.now()-start;
-  }
-  if (walking) {
-    const start=performance.now();
-    if(player.deck===-2 && !walker.route && (isVan(structure.plan) || player.z < -11.5)) tracks.step(player,x,z);
-    else leaveTracks(craft.snow.deposits,walker.snowPosition,x,z);
-    stats.snowPhysicsMs+=performance.now()-start;
-  }
   if (walking || climbing) {
     if (walking) actor.rotation.y = Math.atan2(-x, -z);
     if (heading.x || heading.z) mixer?.step(walker, footing(craft.snow.deposits, walker.snowPosition));
@@ -1134,10 +1127,7 @@ function render() {
   cockpit.walls.greenhouseDoor.visible = factoryBody(structure.plan) && levels[2].visible;
   rear.base.visible = cockpit.walls.greenhouseDoor.visible;
   const fightNotice=el("animalFight");
-  const currentFights=chickens.fights();
-  for(const fight of currentFights)if(!penFights.includes(fight))cctv.activity(fight);
-  penFights=currentFights;
-  const fights=[...dogs.fights(),...currentFights];
+  const fights=[...dogs.fights(),...household.henhouse.fights()];
   fightNotice.hidden=!fights.length;
   if(fights.length)setText(fightNotice,fights.join("\n"));
   chickens.render(levels);
@@ -1529,13 +1519,9 @@ let last = performance.now(),
 function applyLayout(plan:Layout){
   standUp();
   voyage.install(plan);
-  crew.release();
   habitat.rebuild();
-  chickens.rebuild();
-  penFights=[];
+  chickens.refresh();
   cctv.reset();
-  dogs.pack.reset(dogs.pack.save());
-  crew.crew.reset(crew.crew.save());
   for (let i = -1; i < 3; i++) {
     const old = i === -1 ? truck.engineering : levels[i];
     const parent = i === -1 ? shell : vehicle;
@@ -1565,7 +1551,10 @@ if(departure){
   if(!route) journey.command("stop");
 }
 const management=menu(new LocalStore(),walker,
-  ()=>capture(journey,walker,weather,{overview,fast:world.fast,run:runEnabled,ammo:arsenal.save(),...cabUI.settings()},dogs.pack.save(),chickens.save(),crew.crew.save()),
+  ()=>{
+    const {dogs,flock,crew}=household.save();
+    return capture(journey,walker,weather,{overview,fast:world.fast,run:runEnabled,ammo:arsenal.save(),...cabUI.settings()},dogs,flock,crew);
+  },
   save=>{
     introSeconds = null;
     applyLayout(save.layout);
@@ -1585,10 +1574,9 @@ const management=menu(new LocalStore(),walker,
     const {snow,...climate}=save.weather;
     craft.snow.restore(snow);
     Object.assign(weather,climate);
-    crew.release();
-    chickens.restore(save.flock);
-    dogs.restore(save.dogs,weather.strike);
-    crew.restore(save.crew);
+    household.restore(save,world.clock.hour,weather.strike);
+    world.take(); // Nothing from before the save happened.
+    for (const view of [chickens,dogs,crew]) view.refresh();
     world.refresh();
     Object.assign(player,save.player);
     walker.route=save.route??undefined;

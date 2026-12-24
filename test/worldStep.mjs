@@ -14,11 +14,11 @@ function setOut(plan = homeship()) {
   const world = new World(), craft = new Vehicle(new Structure(plan));
   const voyage = world.launch(craft, { mapped: false, obstacles: new Obstacles(), tracks: new GroundTracks() });
   const { journey: j } = voyage, walker = new Walker({ x: 0, z: -7, deck: 0 }, craft);
-  voyage.aboard.push(walker);
   world.weather.seed = 7;
   world.weather.cells.length = 0;
   Object.assign(j, { stepsRequestedUp: true, stairLift: 1, requested: false, extension: 0, autopilot: true, speed: j.cruise });
   const player = hands(walker, world, "Ann", undefined, j);
+  voyage.board(player.me, walker);
   return { world, craft, voyage, j, walker, ...player,
     run(seconds) {
       const events = [];
@@ -130,10 +130,10 @@ test("everyone hears the same conversations, at the same moment", () => {
 });
 
 test("a semi stops for anyone standing on its trailer", () => {
-  const { j, voyage, craft, run } = setOut(semiLayout());
+  const { world, j, voyage, craft, run } = setOut(semiLayout());
   run(1);
   assert.ok(j.speed > 0);
-  voyage.aboard.push(new Walker({ x: 0, z: 5, deck: -2 }, craft));
+  voyage.board(world.join("Bo"), new Walker({ x: 0, z: 5, deck: -2 }, craft));
   run(3);
   assert.deepEqual([j.autopilot, j.speed], [false, 0]);
 });

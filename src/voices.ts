@@ -28,7 +28,7 @@ export type Speech = { i: number; name: string; clip: string; text: string; unti
 type Cue = { i: number; key: string; level: number; at: number; tags: string[]; done?: () => void; then?: () => void; part?: Line; thread?: number };
 export type Surroundings = {
   alive: (name: string) => boolean; // Pets by name, "dog" or "cat".
-  hears: (i: number) => boolean; // Close enough to the player for ordinary speech.
+  hears: (i: number) => boolean; // Close enough to some player for ordinary speech.
   night: () => boolean;
   weather?: (i: number) => "rain" | "snow" | "wind" | undefined;
 };
@@ -99,12 +99,12 @@ export class Voices {
   private pace(i: number, kind: string, level: number) {
     return level === ambient || personal.has(kind) ? this.crew.members[i].name + kind : kind;
   }
-  // The nearest person who is awake speaks for everyone.
-  witness(p?: { x: number; z: number; deck: number }) {
+  // Whoever is awake and nearest any of these people speaks for everyone.
+  witness(...people: readonly { x: number; z: number; deck: number }[]) {
     let best = -1, near = Infinity;
     this.crew.members.forEach((m, i) => {
       if (!this.able(i, urgent)) return;
-      const d = p ? Math.hypot(m.x - p.x, m.z - p.z) + 12 * Math.abs(m.deck - p.deck) : 0;
+      const d = people.length ? Math.min(...people.map((p) => Math.hypot(m.x - p.x, m.z - p.z) + 12 * Math.abs(m.deck - p.deck))) : 0;
       if (d < near) { best = i; near = d; }
     });
     return best;

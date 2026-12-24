@@ -1,10 +1,15 @@
 import type { Clock } from "./clock.ts";
+import { tornadoWarning } from "./consoles.ts";
 import { supply } from "./electrical.ts";
+import type { Emit } from "./events.ts";
 import { extent } from "./extent.ts";
 import type { GroundTracks } from "./groundTracks.ts";
+import { Household } from "./household.ts";
 import type { Obstacles } from "./obstacles.ts";
+import type { Player } from "./player.ts";
 import { Journey } from "./power.ts";
 import { Receiver } from "./radar.ts";
+import type { Rider } from "./riders.ts";
 import { driveStep, routeSpeed } from "./route.ts";
 import { isVan, type Layout, type Walker } from "./ship.ts";
 import { sectionCover, wingLoad } from "./snow.ts";
@@ -27,17 +32,25 @@ export class Voyage {
   readonly craft: Vehicle;
   readonly journey: Journey;
   readonly receiver = new Receiver(); // The weather radar and instruments.
-  readonly aboard: Walker[] = [];
+  readonly riders: Rider[] = []; // The players aboard.
+  readonly household: Household; // Everyone else aboard.
   travel = 0; // How far it moved this tick, in the vehicle's own units.
   readonly surroundings: Surroundings;
   #scale: number;
   #cover: number[] = []; // Reused each tick.
   #shell?: { plan: Layout; hull: ReturnType<typeof envelope> };
-  constructor(craft: Vehicle, clock: Clock, surroundings: Surroundings) {
+  constructor(craft: Vehicle, clock: Clock, surroundings: Surroundings, emit: Emit = () => {}) {
     this.craft = craft;
     this.journey = new Journey(craft.structure, clock);
     this.surroundings = surroundings;
+    this.household = new Household(craft, this.journey, this.riders, emit);
     this.#scale = surroundings.mapped ? horizontalScale : 1;
+  }
+  get aboard() { return this.riders.map((r) => r.walker); }
+  board(player: Player, walker: Walker) {
+    const rider: Rider = { player, walker, stride: { x: 0, z: 0, climbing: false } };
+    this.riders.push(rider);
+    return rider;
   }
   // How far along the road it is, in metres as the weather measures it.
   get road() { return this.journey.distance * metres; }
@@ -54,6 +67,8 @@ export class Voyage {
       j.stepsRequestedUp = true;
       j.stairLift = 1;
     }
+    this.household.rebuild();
+    this.craft.consoles.monitors.reset();
   }
   shade(weather: Weather) {
     this.journey.setSun(weather.local, sectionCover(this.craft.snow.deposits, this.#cover));
@@ -82,8 +97,8 @@ export class Voyage {
     }
   }
   // Once per tick, after any fast-forwarding.
-  finish(weather: Weather, timings?: Timings) {
-    const { journey, craft: { snow, structure }, surroundings: { tracks }, receiver } = this;
+  finish(dt: number, weather: Weather, timings?: Timings) {
+    const { journey, craft: { snow, structure, consoles: { siren, monitors } }, surroundings: { tracks }, receiver } = this;
     for (const walker of this.aboard) walker.trailerAngle = journey.trailerAngle;
     const start = performance.now();
     tracks?.update(snow.deposits.at(-1)!, (journey.reversed ? -1 : 1) * this.#scale * journey.distance);
@@ -95,7 +110,14 @@ export class Voyage {
     }
     supply(journey.effective, journey.enabled, receiver.online, journey.bus.auxiliary);
     receiver.observe(weather, this.road);
-    this.craft.consoles.siren.watch(!!receiver.rotation);
+    siren.watch(!!receiver.rotation);
+    monitors.units.forEach((unit, side) => {
+      const id = side ? "cameraRight" : "cameraLeft", on = journey.switches[id] && receiver.online[id];
+      if (unit.powered !== on) monitors.power(unit, on);
+    });
+    // The roof camera has to be working to turn to a tornado.
+    monitors.warn(receiver.rotation && journey.auxiliaryFeed("cameras") && monitors.available(monitors.roofFeed) ? tornadoWarning : undefined);
+    monitors.step(dt);
   }
 }
 function windSpeed({ local: { surface, gust } }: Weather) { return Math.hypot(surface.east, surface.forward) * gust; }

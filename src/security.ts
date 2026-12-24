@@ -170,8 +170,8 @@ export function security(overhead:T.Group, structure:Structure, pen:()=>Run|unde
   const switchedOn=(r:Receiver)=>power.switches[r.device];
   function refreshPower(r:Receiver){
     const powered=switchedOn(r) && online[r.device];
-    if(powered===r.powered)return;
-    monitors.power(r.unit,powered);
+    if(powered!==r.powered)monitors.power(r.unit,powered);
+    if(powered===r.display.visible)return;
     r.display.visible=powered;
     r.video.color.setHex(0);
     r.online=false;
@@ -201,7 +201,7 @@ export function security(overhead:T.Group, structure:Structure, pen:()=>Run|unde
     sides.forEach((b,i)=>b.setAttribute("aria-pressed",String(active.side===i)));
     pad.hidden=!active.powered || active.index!==roofIndex || !!warning || !ptz?.available();
     eventLabel.textContent=!active.powered?"":active.index===roofIndex && warning ? warning.title+" · Tracking" :
-      active.mode==="Motion" && monitors.latest && monitors.latest.until>performance.now()
+      active.mode==="Motion" && monitors.latest && monitors.latest.until>monitors.time
       ?monitors.latest.title:"";
   }
   // Redraw each monitor whose picture was chosen again, by anyone.
@@ -240,9 +240,6 @@ export function security(overhead:T.Group, structure:Structure, pen:()=>Run|unde
     active=receivers[side];
     sync();
   }
-  function activity(title:string,pet?:number,partner?:number){
-    if(monitors.activity(title,pet,partner))notice();
-  }
   function notice(){
     follow();
     // A driver can jump directly to an alert without interrupting an open feed.
@@ -253,14 +250,13 @@ export function security(overhead:T.Group, structure:Structure, pen:()=>Run|unde
   }
   function weatherAlert(target?:WeatherTarget){
     if(!ptz)return;
-    if(!ptz.available())target=undefined;
-    const changed=monitors.warn(target?.title);
+    if(!monitors.warning)target=undefined;
+    const changed=target?.title!==warning?.title;
     warning=target;
     if(target || changed)ptz.point(target);
     // New radar fixes move the head without restarting the preview timer.
     if(!changed)return;
-    if(target)notice();
-    else follow();
+    follow();
     for(const r of receivers)if(r.index===roofIndex)r.next=0;
     sync();
   }
@@ -314,12 +310,18 @@ export function security(overhead:T.Group, structure:Structure, pen:()=>Run|unde
   const ortho=new T.OrthographicCamera(-1,1,1,-1,0,2);
   ortho.position.z=1;
   const point=new T.Vector3();
-  function update(now=performance.now()){
-    const title=monitors.latest?.title;
+  let alerts=monitors.alerts, shown:string|undefined;
+  function update(){
     for(const r of receivers)refreshPower(r);
-    monitors.step(now);
-    if(title && !monitors.latest?.title)sync();
-    follow();
+    if(alerts!==monitors.alerts){
+      alerts=monitors.alerts;
+      notice();
+    }else follow();
+    const title=monitors.latest?.title;
+    if(title!==shown){
+      shown=title;
+      sync();
+    }
     if(!warning)ptz?.follow();
   }
   function due(r:Receiver,camera:T.PerspectiveCamera,near:boolean){
@@ -399,14 +401,12 @@ export function security(overhead:T.Group, structure:Structure, pen:()=>Run|unde
       }
     });
   }
-  return {receivers,panel,switchedOn,togglePower,select,activity,weatherAlert,update,due,pending,
+  return {receivers,panel,switchedOn,togglePower,select,weatherAlert,update,due,pending,
     setMode(r:Receiver,mode:Mode=modes[(modes.indexOf(r.mode)+1)%modes.length]){
       configure(r,mode);
     },
     reset(){
-      monitors.latest=undefined;
       weatherAlert();
-      monitors.reset();
       follow();
     },
     rotary(r:Receiver){

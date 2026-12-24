@@ -1,29 +1,12 @@
-import {conditionsAt,encounter,weatherState,reactionSeconds,type Sky} from "./animalWeather.ts";
-import {record} from "./experiences.ts";
-import type {Deposit} from "./snow.ts";
+import {reactionSeconds} from "./animalWeather.ts";
 import { spar } from "./animalDisplay.ts";
 import { fade, clucks } from "./affection.ts";
-import { inReach, type AnimalTarget } from "./petting.ts";
-import type { Position, Structure, Walker } from "./ship.ts";
-import type { CabDoors } from "./doors.ts";
+import type { AnimalTarget } from "./petting.ts";
+import type { Position, Walker } from "./ship.ts";
 import * as T from "three";
 import { Parts, elevation } from "./model.ts";
-import {
-  names,
-  petBird,
-  birdResponse,
-  newFlock,
-  upgradeFlock,
-  settle,
-  startle,
-  loseBird,
-  breakUp,
-  living,
-  stepFlock,
-  type Flock,
-  type FlockSound,
-} from "./chickens.ts";
-import { pens } from "./pen.ts";
+import { names, living, type Flock, type FlockSound } from "./chickens.ts";
+import type { Henhouse } from "./henhouse.ts";
 import type { Hold } from "./holds.ts";
 import type { Snatch } from "./snatch.ts";
 import type { Animal } from "./hunt.ts";
@@ -79,7 +62,8 @@ function chicken(color: number, rooster = false) {
   body.add(head);
   return { body, head };
 }
-export function coop(vehicle: T.Group, structure: Structure, activity?:(title:string)=>void) {
+// Draws one vehicle's flock.
+export function coop(vehicle: T.Group, house: Henhouse) {
   const root = new T.Group(),
     egg = new T.Mesh(
       new T.SphereGeometry(0.075, 12, 8),
@@ -106,39 +90,14 @@ export function coop(vehicle: T.Group, structure: Structure, activity?:(title:st
   ].map((color) => chicken(color));
   for (const { body } of models) root.add(body);
   const list = document.getElementById("flock")!;
-  let flock = newFlock(),
-    active = pens(structure.plan)[0],
-    next = 0;
-  let wasNight: boolean | undefined,
-    crowUntil = 0,
-    lastTweet = -10,
-    lastSquawk = -10;
+  let next = 0;
   const pending = new Map<
     FlockSound,
     { x: number; y: number; z: number; strength: number }
   >();
-  function sound(kind: FlockSound, p: { x: number; z: number }, strength = 1) {
-    if (kind === "crow") activity?.("Rooster crowing");
-    if (kind === "crack") activity?.("A chick hatched");
-    if (kind === "tweet" && flock.elapsed - lastTweet < 2.5) return;
-    if (kind === "squawk" && flock.elapsed - lastSquawk < 0.65) return;
-    if (kind === "tweet") lastTweet = flock.elapsed;
-    if (kind === "squawk") lastSquawk = flock.elapsed;
-    flock.sounds[kind] = (flock.sounds[kind] ?? 0) + 1;
-    if (active) {
-      flock.recentSounds.push({
-        time: flock.elapsed,
-        kind,
-        deck: active.deck,
-        x: p.x,
-        z: p.z,
-      });
-      if (flock.recentSounds.length > 20) flock.recentSounds.shift();
-    }
-    pending.set(kind, { x: p.x, y: root.position.y + 0.48, z: p.z, strength });
-  }
-  const pets = new Map<number, { start: number; strength: number }>();
+  const { pets, held, reactions } = house;
   function bob(id: number, head: T.Group) {
+    const { flock } = house;
     const pet = pets.get(id);
     if (!pet) return;
     const age = flock.elapsed - pet.start;
@@ -147,7 +106,6 @@ export function coop(vehicle: T.Group, structure: Structure, activity?:(title:st
     head.position.y += lift * (0.115 + 0.055 * nod);
     head.rotation.z += lift * (0.48 + 0.36 * nod);
   }
-  const reactions=names.map(()=>weatherState());
   // Birds face along X, and beat their wings in vain until there is nothing left.
   function flap(hold: Hold<Animal> | Snatch<Animal>, body: T.Group, size: number) {
     hold.brace(body);
@@ -158,55 +116,12 @@ export function coop(vehicle: T.Group, structure: Structure, activity?:(title:st
   }
   const gone = (hold?: Hold<Animal> | Snatch<Animal>) => hold?.kind === "eagle" && hold.phase === "gone";
   function current(id:number){
+    const { flock } = house;
     const r=reactions[id].reaction;
     return r && flock.elapsed-r.start<reactionSeconds?r:undefined;
   }
-  function position() {
-    reactions.forEach((_,i)=>reactions[i]=weatherState());
-    pets.clear();
-    pending.clear();
-    if (!active) return;
-    settle(flock, active);
-    root.position.y = elevation(active.deck);
-    basket.position.set(active.nest.x, 0, active.nest.z);
-    const first = active.cells[0];
-    rooster.body.position.set(first.x + 0.18, 0.6, first.z - 0.47);
-  }
-  position();
-  // The rooster is bird -1 here, as he is for petting.
-  const held = new Map<number, Hold<Animal> | Snatch<Animal>>();
-  function quarry(id: number): Animal {
-    const self = () => id < 0 ? flock.rooster : flock.birds[id];
-    const at = () => id < 0 ? rooster.body.position : flock.birds[id];
-    const chick = () => id >= 0 && flock.birds[id].age < 120;
-    return {
-      name: id < 0 ? "Rusty" : names[id], size: 0.56, spine: 0.16,
-      get damage() { return chick() ? 0.5 : 0.28; },
-      get effort() { return id < 0 ? 0.14 : 0.05 + 0.06 * flock.birds[id].bold; },
-      get x() { return at().x; },
-      get z() { return at().z; },
-      get deck() { return active?.deck ?? NaN; },
-      get health() { return self().health; },
-      set health(n) { self().health = n; },
-      exposed: () => !!active && !!self() && !self().dead && !held.has(id),
-      seized(hold) {
-        held.set(id, hold);
-        if (id >= 0) breakUp(flock, flock.birds[id]);
-        sound("squawk", at());
-        // The rest of the flock scatters.
-        for (let i = 0; active && i < 3; i++) startle(flock, active, at(), sound);
-      },
-      freed() { held.delete(id); },
-      killed() {
-        if (id < 0) flock.rooster.dead = true;
-        else loseBird(flock, id, held.get(id)?.kind === "skitter" ? "Skitter" : "Zombie");
-        describe();
-      },
-      finished() { held.delete(id); },
-    };
-  }
-  const prey = [-1, ...names.keys()].map(quarry);
   function label(b: Flock["birds"][number]) {
+    const { flock } = house;
     const trait =
       b.age < 120
         ? "Chick"
@@ -236,9 +151,10 @@ export function coop(vehicle: T.Group, structure: Structure, activity?:(title:st
     );
   }
   function describe() {
-    list.textContent = active
+    const { flock, pen } = house;
+    list.textContent = pen
       ? [
-          decks[active.deck] +
+          decks[pen.deck] +
             " · Hens & chicks " +
             living(flock).length +
             " / " +
@@ -247,9 +163,9 @@ export function coop(vehicle: T.Group, structure: Structure, activity?:(title:st
               ? " · Egg " + Math.floor((flock.brood / 36) * 100) + "%"
               : ""),
           "Rusty · Rooster · " +
-            (flock.rooster.dead ? "Eaten" : wasNight
+            (flock.rooster.dead ? "Eaten" : house.roosting
               ? "Roosting"
-              : flock.elapsed < crowUntil
+              : flock.elapsed < house.crowUntil
                 ? "Crowing"
                 : "On watch"),
           ...living(flock).map(label),
@@ -260,113 +176,27 @@ export function coop(vehicle: T.Group, structure: Structure, activity?:(title:st
         ].join("\n")
       : "Place a Chicken pen in Edit layout to resume the flock.";
   }
-  // Birds awake enough to be petted by someone standing here.
-  function reachable(p: Position, doors: CabDoors) {
-    if (!active || active.deck !== p.deck) return [];
-    const { deck } = active, { x, z } = rooster.body.position;
-    return [
-      ...flock.birds.filter(b => !b.dead && b.fightUntil <= flock.elapsed)
-        .map(b => ({ id: b.id, name: names[b.id], body: models[b.id].body, x: b.x, z: b.z })),
-      ...(flock.rooster.dead ? [] : [{ id: -1, name: "Rooster", body: rooster.body, x, z }]),
-    ].filter(b => !held.has(b.id) && flock.elapsed - (pets.get(b.id)?.start ?? -Infinity) >= 4 &&
-      inReach(p, { deck, x: b.x, z: b.z }, doors, true));
-  }
+  describe();
   return {
-    get pen(){return active;},
-    get prey(){return active ? prey.slice(0, flock.birds.length + 1) : [];},
     targets(walker: Walker, pet: (name: string) => void): AnimalTarget[] {
-      return reachable(walker.p, walker.doors).map(({ name, body, x, z }) => ({
-        name, body, distance: Math.hypot(walker.p.x - x, walker.p.z - z), pet: () => pet(name),
+      return house.reachable(walker.p, walker.doors).map(({ id, name, x, z }) => ({
+        name, body: (id < 0 ? rooster : models[id]).body, distance: Math.hypot(walker.p.x - x, walker.p.z - z), pet: () => pet(name),
       }));
     },
-    pet(who: Position & { name: string }, name: string, doors: CabDoors) {
-      const bird = reachable(who, doors).find(b => b.name === name);
-      if (!bird) return false;
-      const strength = birdResponse(flock, bird.id);
-      if (!petBird(flock, bird.id, who.name)) return false;
-      pets.set(bird.id, { start: flock.elapsed, strength });
-      sound("cluck", bird, strength);
-      return true;
-    },
-    // A crew member reaches over the fence to the closest waking bird.
-    tend(who: Position & { name: string }, doors: CabDoors) {
-      if (!active) return;
-      const { deck } = active;
-      const bird = flock.birds
-        .filter((b) => !b.dead && !held.has(b.id) && b.fightUntil <= flock.elapsed && b.action !== "Sleeping" &&
-          inReach(who, { deck, x: b.x, z: b.z }, doors, true))
-        .sort((a, b) => Math.hypot(a.x - who.x, a.z - who.z) - Math.hypot(b.x - who.x, b.z - who.z))[0];
-      if (!bird) return;
-      const strength = birdResponse(flock, bird.id);
-      const name = petBird(flock, bird.id, who.name);
-      if (!name) return;
-      pets.set(bird.id, { start: flock.elapsed, strength });
-      sound("cluck", bird, strength * 0.6);
-      return name;
-    },
-    fights() {
-      if (!active) return [];
-      const deck = decks[active.deck];
-      return flock.birds.flatMap((b) =>
-        b.id < b.opponent && b.fightUntil > flock.elapsed
-          ? [names[b.id] + " vs " + names[b.opponent] + " · " + deck]
-          : [],
-      );
-    },
-    save: () => structuredClone(flock),
-    restore(save?: Flock) {
-      flock = save ? structuredClone(save) : newFlock();
-      upgradeFlock(flock);
-      wasNight = undefined;
-      crowUntil = 0;
-      lastTweet = lastSquawk = -10;
-      position();
+    // After loading or changing the layout.
+    refresh() {
+      pending.clear();
       next = 0;
       describe();
     },
-    rebuild() {
-      active = pens(structure.plan)[0];
-      position();
+    hear(kind: FlockSound, at: Position, strength: number) {
+      pending.set(kind, { x: at.x, y: elevation(at.deck) + 0.48, z: at.z, strength });
+    },
+    step() {
+      const { flock, pen } = house;
+      if (!pen || flock.elapsed < next || !list.closest("details")?.open) return;
       describe();
-    },
-    gunshot(source?: { x: number; z: number }) {
-      if (active && source && flock.elapsed - lastSquawk > 3)
-        startle(flock, active, source, sound);
-    },
-    step(dt: number, night: boolean,snow?:Deposit[],sky?:Sky) {
-      const dawn = wasNight && !night;
-      wasNight = night;
-      if (!active) return;
-      if (dawn && !flock.rooster.dead) {
-        sound("crow", rooster.body.position);
-        crowUntil = flock.elapsed + 3.55;
-      }
-      stepFlock(flock, dt, night, active, sound, held);
-      if (!held.has(-1) && !flock.rooster.dead) flock.rooster.health = Math.min(1, flock.rooster.health + 0.004 * dt);
-      if(Math.floor(flock.elapsed*4)!==Math.floor((flock.elapsed-dt)*4)){
-        for(const b of flock.birds){
-          if(b.dead||held.has(b.id)||b.fightUntil>flock.elapsed||!["Roaming","Socializing","Pecking"].includes(b.action))continue;
-          const moving=Math.hypot(b.x-b.goal.x,b.z-b.goal.z)>.01;
-          const conditions=conditionsAt({deck:active.deck,x:b.x,z:b.z},snow,sky).filter(c=>moving||c.kind!=="snow underfoot");
-          if(!conditions.length)continue;
-          const r=encounter(reactions[b.id],flock.elapsed,conditions,{
-            activity:b.age<120?.8:.5,curiosity:b.social,confidence:b.bold,sensitivity:1-b.bold
-          },()=>.5);
-          if(!r)continue;
-          const actor=names[b.id];
-          record(flock.journal,{actor,kind:r.label,other:r.kind,time:flock.elapsed,at:Math.round(b.x)+","+Math.round(b.z),changes:{}},48);
-          activity?.(actor+" · "+r.label);
-          sound(r.mood==="Dislike"?"squawk":b.age<120?"tweet":"cluck",b);
-          if(r.mood==="Dislike"){
-            const dry=active.cells.find(c=>!conditionsAt({...c,deck:active!.deck},snow,sky).length);
-            if(dry)b.goal={x:dry.x,z:dry.z};
-          }
-        }
-      }
-      if (flock.elapsed >= next && list.closest("details")?.open) {
-        describe();
-        next = flock.elapsed + 0.5;
-      }
+      next = flock.elapsed + 0.5;
     },
     listen(ear: Listener) {
       for (const [kind, at] of pending)
@@ -374,11 +204,13 @@ export function coop(vehicle: T.Group, structure: Structure, activity?:(title:st
       pending.clear();
     },
     render(levels: T.Group[]) {
-      root.visible = !!active && levels[active.deck].visible;
-      if (!root.visible || !active) return;
-      const run = active,
-        nest = run.nest;
-      const crow = flock.elapsed < crowUntil;
+      const { flock, pen: run } = house;
+      root.visible = !!run && levels[run.deck].visible;
+      if (!root.visible || !run) return;
+      const { nest } = run;
+      root.position.y = elevation(run.deck);
+      basket.position.set(nest.x, 0, nest.z);
+      const crow = flock.elapsed < house.crowUntil, wasNight = house.roosting;
       rooster.head.position.set(
         0.13,
         wasNight
@@ -394,9 +226,9 @@ export function coop(vehicle: T.Group, structure: Structure, activity?:(title:st
           ? -0.6
           : 0.1 * Math.sin(flock.elapsed * 1.5);
       bob(-1, rooster.head);
-      const first = run.cells[0], lost = held.get(-1);
+      const { perch } = house, lost = held.get(-1);
       rooster.body.visible = (!flock.rooster.dead || !!lost) && !gone(lost);
-      rooster.body.position.set(first.x + 0.18, 0.6, first.z - 0.47);
+      rooster.body.position.set(perch.x, 0.6, perch.z);
       rooster.body.rotation.set(0, Math.PI, 0);
       rooster.body.scale.setScalar(1.12);
       if (lost) flap(lost, rooster.body, 1.12);

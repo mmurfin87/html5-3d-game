@@ -13,7 +13,7 @@ import { Company } from "../src/company.ts";
 import { Hunt } from "../src/hunt.ts";
 import { Vehicle } from "../src/vehicle.ts";
 import { World } from "../src/world.ts";
-import { coop } from "../src/coop.ts";
+import { Henhouse } from "../src/henhouse.ts";
 import { hands } from "./support/hands.mjs";
 import { stepDoors } from "./support/walk.mjs";
 
@@ -187,8 +187,7 @@ test("an attacker is hidden only from the player it holds, and others can shoot 
 function visitors(name = "Dez") {
   const f = crewed(name, 0, -4), animals = [], events = [];
   const hunt = new Hunt(() => animals);
-  globalThis.document ??= { getElementById: () => ({ closest: () => null }) };
-  const flock = coop(new Group(), structure);
+  const flock = new Henhouse(structure);
   const company = new Company(f.pack, flock, f.crew, hunt);
   company.onPet = (who, name) => events.push(who.name + " pets " + name);
   company.onTalk = (who, name) => events.push(who.name + " talks to " + name);

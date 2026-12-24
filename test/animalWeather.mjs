@@ -5,8 +5,7 @@ import { conditionsAt } from "../src/animalWeather.ts";
 import { newSnow, seedExterior } from "../src/snow.ts";
 import { drifts } from "../src/walkSnow.ts";
 import { exposed } from "../src/exposure.ts";
-import { coop } from "../src/coop.ts";
-import { Group } from "three";
+import { Henhouse } from "../src/henhouse.ts";
 import { Structure, homeship } from "../src/ship.ts";
 import { CabDoors } from "../src/doors.ts";
 import { stepDoors } from "./support/walk.mjs";
@@ -76,11 +75,7 @@ test("Snow walking on a clear roof and snowfall on bare ground are separate expe
   assert.equal(cat.tasks[4].target, "Call");
 });
 test("A sheltered flock ignores a storm but reacts to a pen drift", (t) => {
-  globalThis.document = { getElementById: () => ({ closest: () => null }) };
-  t.after(() => {
-    delete globalThis.document;
-    structure.install({});
-  });
+  t.after(() => structure.install({}));
   structure.install({
     ...Object.fromEntries(
       [2, 3].flatMap((x) =>
@@ -90,7 +85,7 @@ test("A sheltered flock ignores a storm but reacts to a pen drift", (t) => {
     "0,-4,1": "pen",
     "0,-4,2": "pen",
   });
-  const c = coop(new Group(), structure),
+  const c = new Henhouse(structure),
     snow = newSnow();
   for (let i = 0; i < 90; i++) c.step(1 / 30, false, snow, rain);
   assert.ok(!c.save().journal.recent.some((e) => e.other === "rain"));

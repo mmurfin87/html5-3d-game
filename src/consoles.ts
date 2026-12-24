@@ -32,7 +32,8 @@ export class CameraMount {
 
 export const feedModes = ["Stay", "Tour", "Motion"] as const;
 export type FeedMode = typeof feedModes[number];
-export const tourMs = 8000;
+export const tourSeconds = 8;
+export const tornadoWarning = "Tornado warning";
 // The fixed cameras come first, then one for each pet, then the roof.
 const greenhouse = 2, pen = 3, firstPet = 4;
 type Unit = {
@@ -46,12 +47,14 @@ type Unit = {
 // The pair of camera monitors over the windshield.
 export class Monitors {
   pets = 0;
+  time = 0; // Seconds.
+  alerts = 0; // Goes up whenever the monitors on Motion turn to something new.
   roof = true; // Whether the roof camera is among the feeds.
   // The last thing worth watching, and the weather warning that outranks it.
   latest?: { feed: number; partner?: number; title: string; until: number };
   warning?: string;
   readonly units: readonly Unit[] = ([["Tour", 0], ["Motion", pen]] as const).map(([mode, feed]) =>
-    ({ mode, feed, powered: true, advance: performance.now() + tourMs, revision: 0 }));
+    ({ mode, feed, powered: true, advance: tourSeconds, revision: 0 }));
   private readonly structure: Structure;
   constructor(structure: Structure) { this.structure = structure; }
   get roofFeed() { return firstPet + this.pets; }
@@ -63,9 +66,9 @@ export class Monitors {
     if (feed === pen) return pens(plan).length > 0;
     return feed < this.roofFeed;
   }
-  tune(unit: Unit, feed = unit.feed, now = performance.now()) {
+  tune(unit: Unit, feed = unit.feed) {
     unit.feed = feed;
-    unit.advance = now + tourMs;
+    unit.advance = this.time + tourSeconds;
     unit.revision++;
   }
   // On Motion, a warning or the latest activity chooses the picture.
@@ -79,24 +82,24 @@ export class Monitors {
     if (on) this.tune(unit, unit.mode === "Motion" && this.warning ? this.roofFeed : unit.feed);
   }
   private jump(feed: number) {
+    this.alerts++;
     for (const unit of this.units) if (unit.powered && unit.mode === "Motion") this.tune(unit, feed);
   }
-  // Returns whether the monitors followed it.
   activity(title: string, pet?: number, partner?: number) {
     const feed = pet === undefined ? pen : firstPet + pet;
-    if (feed >= this.count) return false;
-    this.latest = { feed, title, partner, until: performance.now() + 10000 };
+    if (feed >= this.count) return;
+    this.latest = { feed, title, partner, until: this.time + 10 };
     if (!this.warning) this.jump(feed);
-    return !this.warning;
   }
-  // Returns whether this is news.
   warn(title?: string) {
-    if (title === this.warning) return false;
+    if (title === this.warning) return;
     this.warning = title;
+    const { alerts } = this;
     this.jump(title ? this.roofFeed : this.latest?.feed ?? pen);
-    return true;
+    if (!title) this.alerts = alerts; // An all-clear is nothing to look at.
   }
-  step(now: number) {
+  step(dt: number) {
+    const now = this.time += dt;
     if (this.latest && now >= this.latest.until) {
       this.latest.title = "";
       this.latest.partner = undefined;
@@ -105,11 +108,12 @@ export class Monitors {
       if (!unit.powered || unit.mode !== "Tour" || now < unit.advance) continue;
       let feed = unit.feed;
       do feed = (feed + 1) % this.count; while (!this.available(feed));
-      this.tune(unit, feed, now);
+      this.tune(unit, feed);
     }
   }
+  // After the vehicle is rebuilt or a save is loaded.
   reset() {
-    this.latest = undefined;
+    this.latest = this.warning = undefined;
     for (const unit of this.units) this.tune(unit, unit.mode === "Motion" ? pen : unit.feed);
   }
 }

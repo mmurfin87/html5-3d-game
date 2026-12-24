@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CameraMount, Monitors, tourMs } from "../src/consoles.ts";
+import { CameraMount, Monitors, tourSeconds } from "../src/consoles.ts";
 import { Navigator } from "../src/navigator.ts";
 import { checkRefit } from "../src/refit.ts";
 import { Journey } from "../src/power.ts";
@@ -79,23 +79,25 @@ test("the roof camera turns only with power, while someone watches it and no war
 test("monitors tour, follow activity and give way to warnings", () => {
   const m = new Monitors(new Structure(homeship())), [left, right] = m.units;
   m.pets = 2;
-  assert.ok(m.activity("Scout chases Miso", 1, 0));
+  m.activity("Scout chases Miso", 1, 0);
   assert.deepEqual([left.feed, right.feed, m.latest.partner], [0, 5, 0]);
-  assert.ok(!m.activity("Nobody", 9));
-  assert.ok(m.warn("Tornado warning"));
-  assert.ok(!m.warn("Tornado warning"));
-  assert.ok(!m.activity("Chicken fight"));
+  assert.equal(m.alerts, 1);
+  m.activity("Nobody", 9);
+  assert.equal(m.alerts, 1);
+  for (let i = 0; i < 2; i++) m.warn("Tornado warning");
+  m.activity("Chicken fight");
+  assert.equal(m.alerts, 2, "one warning, which outranks the fight");
   assert.equal(right.feed, m.roofFeed);
   m.warn();
-  assert.equal(right.feed, 3);
+  assert.deepEqual([right.feed, m.alerts], [3, 2]);
   const seen = [];
-  for (let i = 1; i < 9; i++) { m.step(left.advance + i); seen.push(left.feed); }
+  for (let i = 1; i < 9; i++) { m.step(tourSeconds); seen.push(left.feed); }
   assert.deepEqual(seen, [1, 2, 3, 4, 5, 6, 0, 1]);
   const turn = left.advance;
-  m.step(turn - 1);
+  m.step(tourSeconds - 1);
   assert.equal(left.feed, 1);
-  m.step(turn);
-  assert.deepEqual([left.feed, left.advance], [2, turn + tourMs]);
+  m.step(1);
+  assert.deepEqual([left.feed, left.advance], [2, turn + tourSeconds]);
   // A van has none of these but the pets.
   const van = new Monitors(new Structure(camperVan()));
   assert.deepEqual([2, 3, van.roofFeed].map((f) => van.available(f)), [false, false, false]);

@@ -1,6 +1,6 @@
 import {coatView,pawTrail} from "./coatView.ts";
 import {shakeSeconds} from "./petCoat.ts";
-import {reactionSeconds,type Sky} from "./animalWeather.ts";
+import {reactionSeconds} from "./animalWeather.ts";
 import { fillRows, meter, pct } from "./inspector.ts";
 import { spar, exchange, rubSeconds } from "./animalDisplay.ts";
 import { fade } from "./affection.ts";
@@ -10,14 +10,12 @@ import * as T from "three";
 import { elevation, Parts } from "./model.ts";
 import { article } from "./struggle.ts";
 import { mixer } from "./audio.ts";
-import { isCat, Pack, type Defense } from "./dogs.ts";
-import type { Deposit } from "./snow.ts";
-import { decks, type Walker } from "./ship.ts";
+import { isCat } from "./dogs.ts";
+import { decks, type Position, type Walker } from "./ship.ts";
 import type { Send } from "./commands.ts";
 import type { Player } from "./player.ts";
 import type { World } from "./world.ts";
-import type { Strike } from "./severe.ts";
-import { strikeDistance } from "./thunder.ts";
+import type { Household } from "./household.ts";
 
 const fur = [0x596377, 0xe9ac58, 0xb45132, 0xf2a149, 0x424759],
   collars = [0x54debe, 0xff7180, 0x69bdff, 0x68e8c4, 0xda94fc];
@@ -148,21 +146,14 @@ export function companions(
   world: World,
   me: Player,
   send: Send,
-  flock: () => import("./chickens.ts").Flock,
-  activity:(title:string,pet:number,partner?:number)=>void=()=>{},
+  { pack, henhouse }: Household,
 ) {
   const player = walker.p,
-    pack = new Pack(walker.doors),
     root = new T.Group(),
     models = fur.map((_, i) => model(i));
   const coats=models.map(({body},i)=>coatView(body,isCat(i)));
   const trail=pawTrail(root);
   let generation=pack.tasks;
-  pack.onPrint=(p,yaw,wet,cat)=>trail.add(p,yaw,wet,cat,pack.time);
-  pack.onShake=(i,flakes)=>{
-    activity(pack.dogs[i].name+(flakes?" shakes off snow":" shakes off water"),i);
-    for(let j=0;j<9;j++)mixer?.hit(1100+700*(j%2),.13*(1-j/12),.17,true,j*.21);
-  };
   vehicle.add(root);
   for (const m of models) root.add(m.body);
   const panel = document.getElementById("petInspector")!;
@@ -175,7 +166,7 @@ export function companions(
   const report = document.querySelector<HTMLTextAreaElement>("#behaviorText")!;
   report.onkeydown = (event) => event.stopPropagation();
   exportButton.onclick = async () => {
-    const text = pack.behaviorReport(flock());
+    const text = pack.behaviorReport(henhouse.save());
     report.hidden = true;
     report.value = "";
     exportButton.disabled = true;
@@ -201,53 +192,12 @@ export function companions(
   document.getElementById("petDog")!.onclick = () => key("KeyK");
   let selected = 0,
     until = 0,
-    refresh = 0,
-    last: Strike | undefined;
-  let nextWeather=0;
-  pack.weatherNotice=(i,r)=>{
-    if(pack.time<nextWeather||pack.time<until)return;
-    nextWeather=pack.time+10;
-    const message=pack.dogs[i].name+" · "+r.label;
-    activity(message,i);
-    toast.textContent=message;
-    toast.hidden=false;
-    until=pack.time+reactionSeconds;
-    if(isCat(i))mixer?.meow(i);
-    else if(r.mood==="Play")mixer?.bark(i);
-  };
-  pack.meow = (i) => mixer?.meow(i);
-  pack.chaseNotice = (dog, cat, site) => {
-    const hunter=pack.dogs.findIndex(d=>d.name===dog);
-    activity(dog+" chases "+cat,pack.dogs.findIndex(d=>d.name===cat),hunter);
-    mixer?.bark(hunter);
-    toast.textContent =
-      dog + " chased " + cat + "! · " + decks[site.entry.deck];
-    toast.hidden = false;
-    until = pack.time + 6;
-  };
-  pack.dispute = (i, j, kind) => {
-    activity(pack.dogs[i].name+(kind==="Scuffle"?" vs ":" warns off ")+pack.dogs[j].name,i,j);
-    if (isCat(i)) mixer?.meow(i);
-    else mixer?.bark(i);
-    if (kind === "Scuffle") return;
-    toast.textContent = pack.dogs[i].name + " warns off " + pack.dogs[j].name;
-    toast.hidden = false;
-    until = pack.time + 6;
-  };
-  pack.alert = (i, deck, x) => {
-    activity(pack.dogs[i].name+" spots a zombie",i);
-    mixer?.bark(i);
-    toast.textContent =
-      pack.dogs[i].name +
-      " barks! Zombie aboard · " +
-      (deck === -1 && Math.abs(x) > 6 ? (x < 0 ? "Port" : "Starboard") + " catwalk" : deck === -1 ? "Engineering" : (decks[deck] ?? "Stairs"));
-    toast.hidden = false;
-    until = pack.time + 7;
-  };
-  function notify(message: string) {
+    refresh = 0;
+  const cry = (i: number) => { if (isCat(i)) mixer?.meow(i); else mixer?.bark(i); };
+  function notify(message: string, seconds = 4) {
     toast.textContent = message;
     toast.hidden = false;
-    until = pack.time + 4;
+    until = pack.time + seconds;
   }
   function key(code: string, index?: number) {
     if (code === "F7") {
@@ -420,25 +370,12 @@ export function companions(
     ]);
   }
   const baseYaw = models.map(() => 0);
-  function step(
-    dt: number,
-    day: number,
-    strike: Strike,
-    road: number,
-    defense: Defense,
-    snow: Deposit[],sky?:Sky,
-  ) {
-    if (last !== strike && strike.time >= 0) {
-      const m = strikeDistance(
-        { x: 0, y: 0, z: 0, rightX: 1, rightZ: 0 },
-        strike,
-        road,
-      );
-      pack.sound("Thunder", strike.intensity / (1 + m / 800));
-    }
-    last = strike;
+  // Forget old paw prints once the pack is replaced, before any new ones arrive.
+  function startAfresh() {
     if(generation!==pack.tasks){trail.clear();generation=pack.tasks;}
-    pack.step(dt, [{ ...walker.snowPosition, name: me.id }], day, defense, snow,sky);
+  }
+  function step(dt: number) {
+    startAfresh();
     models.forEach(({ body, legs, tail }, i) => {
       const d = pack.dogs[i],
         t = pack.tasks[i];
@@ -500,8 +437,7 @@ export function companions(
           exchange(remaining, dt) &&
           t.challenger === (Math.floor(remaining) % 2 === 0)
         ) {
-          if (isCat(i)) mixer?.meow(i);
-          else mixer?.bark(i);
+          cry(i);
         }
       }
       body.scale.y =
@@ -672,11 +608,17 @@ export function companions(
     },
     key,
     step,
-    pack,
-    restore(save: Parameters<Pack["reset"]>[0], strike: Strike) {
-      last = strike;
-      pack.reset(save);
-      nextWeather=0;
+    cry,
+    notice(text: string, seconds: number, minor = false) {
+      if (!minor || pack.time >= until) notify(text, seconds);
+    },
+    shake() { for (let j = 0; j < 9; j++) mixer?.hit(1100+700*(j%2),.13*(1-j/12),.17,true,j*.21); },
+    print(p: Position, yaw: number, wet: number, cat: boolean) {
+      startAfresh();
+      trail.add(p, yaw, wet, cat, pack.time);
+    },
+    // After loading.
+    refresh() {
       report.hidden = true;
       report.value = status.textContent = "";
       refresh = until = 0;

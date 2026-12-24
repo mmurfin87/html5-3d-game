@@ -7,10 +7,10 @@ import { withinReach } from "./gunSites.ts";
 import type { mounts } from "./mounts.ts";
 import { systems, wings } from "./electrical.ts";
 import type { Journey } from "./power.ts";
-import type { coop } from "./coop.ts";
+import type { Henhouse } from "./henhouse.ts";
 
-type Guns = Pick<ReturnType<typeof mounts>, "posts" | "crew" | "relieve">;
-type Flock = Pick<ReturnType<typeof coop>, "pen" | "tend">;
+export type Guns = Pick<ReturnType<typeof mounts>, "posts" | "crew" | "relieve">;
+type Flock = Pick<Henhouse, "pen" | "tend">;
 
 export function gunJobs(crew: Crew, guns: Guns) {
   const lastSeen = new Map<number, number>();

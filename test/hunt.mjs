@@ -11,16 +11,15 @@ import { living, loseBird, newFlock, stepFlock, validFlock } from "../src/chicke
 import { validCrew } from "../src/crew.ts";
 import { Structure, homeship } from "../src/ship.ts";
 import { CabDoors } from "../src/doors.ts";
+import { Henhouse } from "../src/henhouse.ts";
 import { pens } from "../src/pen.ts";
 
 const structure = new Structure(homeship());
 
-globalThis.document ??= { getElementById: () => ({ closest: () => null }) };
-const { coop } = await import("../src/coop.ts");
 const away = { x: 0, z: -13, deck: -2, name: "p1" };
 
 function fixture({ birds = false } = {}) {
-  const pack = new Pack(new CabDoors(structure)), h = horde(new T.Scene(), structure, []), flock = coop(new T.Group(), structure);
+  const pack = new Pack(new CabDoors(structure)), h = horde(new T.Scene(), structure, []), flock = new Henhouse(structure);
   const log = [];
   let only;
   const hunt = new Hunt(() => (birds ? flock.prey : pack.prey).filter((a) => !only || a.name === only));

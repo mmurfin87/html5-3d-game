@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { Group } from "three";
 import { Pack } from "../src/dogs.ts";
 import { coop } from "../src/coop.ts";
+import { Henhouse } from "../src/henhouse.ts";
 import {
   birdResponse,
   petBird,
@@ -45,17 +46,17 @@ test("Shy birds warm up to petting and retain that trust after loading", () => {
 test("Petting in the pen raises the bird's head and logs one cluck phrase", (t) => {
   globalThis.document = { getElementById: () => ({ closest: () => null }) };
   t.after(() => delete globalThis.document);
-  const c = coop(new Group(), structure),
+  const h = new Henhouse(structure), c = coop(new Group(), h),
     levels = [new Group(), new Group(), new Group()];
   const walker = { p: { deck: 2, x: 1, z: 3 }, doors: new Pack(new CabDoors(structure)).doors };
-  const target = c.targets(walker, (name) => c.pet({ ...walker.p, name: "p1" }, name, walker.doors)).find((a) => a.name === "Poppy");
+  const target = c.targets(walker, (name) => h.pet({ ...walker.p, name: "p1" }, name, walker.doors)).find((a) => a.name === "Poppy");
   c.render(levels);
   const head = target.body.children.at(-1),
     y = head.position.y;
   target.pet();
-  c.step(0.2, false);
+  h.step(0.2, false);
   c.render(levels);
   assert.ok(head.position.y > y);
-  assert.equal(c.save().sounds.cluck, 1);
-  assert.ok(validFlock(c.save()));
+  assert.equal(h.save().sounds.cluck, 1);
+  assert.ok(validFlock(h.save()));
 });

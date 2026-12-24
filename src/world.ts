@@ -1,17 +1,15 @@
 import { Clock } from "./clock.ts";
 import { Controls } from "./commands.ts";
+import type { WorldEvent } from "./events.ts";
+import type { Threats } from "./household.ts";
 import type { Player } from "./player.ts";
 import { Airwaves } from "./radio.ts";
+import { walk } from "./riders.ts";
 import { Struggle } from "./struggle.ts";
 import type { Vehicle } from "./vehicle.ts";
 import { Voyage, type Surroundings, type Timings } from "./voyage.ts";
 import { Loadout } from "./weapons.ts";
-import type { Strike } from "./severe.ts";
 import { Weather } from "./weather.ts";
-
-// What happened during a tick, for whoever draws it, plays it or reacts to it.
-// `distance` is where the vehicle was on its road at that moment.
-export type WorldEvent = { is: "strike"; strike: Strike; distance: number };
 
 // What every vehicle and player shares.
 export class World {
@@ -20,6 +18,7 @@ export class World {
   readonly band = new Airwaves();
   readonly players: Player[] = [];
   readonly voyages: Voyage[] = [];
+  #events: WorldEvent[] = [];
   // Settings for everyone.
   paused = false;
   keepsRunning = false; // Even with nobody there.
@@ -28,14 +27,23 @@ export class World {
   get rate() { return this.fast ? 8 : 1; }
   get stopped() { return this.paused || !this.players.length && !this.keepsRunning; }
   launch(craft: Vehicle, surroundings: Surroundings) {
-    const voyage = new Voyage(craft, this.clock, surroundings);
+    const voyage = new Voyage(craft, this.clock, surroundings, (event) => { this.#events.push(event); });
     this.voyages.push(voyage);
     return voyage;
   }
-  // Advance everything by `dt` real seconds.
+  // Everything that has happened since the last call, including what players did
+  // between ticks. Each step hands these over too.
+  take() {
+    const events = this.#events;
+    this.#events = [];
+    return events;
+  }
+  // A tick is these three in order, each for `dt` real seconds. Birds, enemies and
+  // weapons still take their turns between them, in the browser.
+  // First: time, weather and vehicles.
   step(dt: number, timings?: Timings) {
-    const events: WorldEvent[] = [];
-    if (this.stopped) return events;
+    if (this.stopped) return [];
+    const events = this.#events;
     const { weather, clock, voyages, rate, climateRate } = this;
     // The weather is only worked out around the first vehicle so far.
     const lead = voyages[0];
@@ -56,8 +64,21 @@ export class World {
       clock.advance(dt);
       for (const voyage of voyages) voyage.drive(dt, weather, timings);
     }
-    for (const voyage of voyages) voyage.finish(weather, timings);
-    return events;
+    for (const voyage of voyages) voyage.finish(dt, weather, timings);
+    return this.take();
+  }
+  // Second: the crew and animals.
+  stepResidents(dt: number, threats?: Threats) {
+    if (this.stopped) return [];
+    for (const voyage of this.voyages) voyage.household.step(dt, this.weather, voyage.road, threats);
+    return this.take();
+  }
+  // Third: the players on foot. What they did is in each rider's `stride`.
+  stepPlayers(dt: number, timings?: Timings) {
+    if (this.stopped) return [];
+    const { surface, gust } = this.weather.local, wind = { east: surface.east * gust, forward: surface.forward * gust };
+    for (const { riders, craft, journey, surroundings } of this.voyages) walk(riders, craft, journey, dt, wind, surroundings.tracks, timings);
+    return this.take();
   }
   // Work out the weather again after the time or a vehicle was changed directly.
   refresh() {

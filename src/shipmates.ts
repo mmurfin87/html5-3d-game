@@ -1,33 +1,21 @@
 import * as T from "three";
 import { locate, type Listener } from "./acoustics.ts";
-import { conditionsAt, type Sky } from "./animalWeather.ts";
 import { mixer } from "./audio.ts";
-import type { coop } from "./coop.ts";
-import { Crew, hurt, onShift, roster, skills, traits } from "./crew.ts";
-import { animalJobs, breakerJobs, doorJobs, gunJobs, lockdownJobs } from "./crewJobs.ts";
-import { isCat, type Defense, type Pack } from "./dogs.ts";
-import { Hunt, type Animal } from "./hunt.ts";
-import type { Hold } from "./holds.ts";
+import { hurt, onShift, roster, skills, traits } from "./crew.ts";
+import type { Household } from "./household.ts";
 import { fillRows, meter, pct } from "./inspector.ts";
 import { nearbySofa } from "./lounge.ts";
-import { roadHeight } from "./exterior.ts";
 import { elevation, eyeScale, outfit, person } from "./model.ts";
 import type { mounts } from "./mounts.ts";
 import type { AnimalTarget } from "./petting.ts";
-import { record } from "./experiences.ts";
 import type { Journey } from "./power.ts";
 import { article, captor, requiredPresses } from "./struggle.ts";
-import type { Eagle, Quarry } from "./birds.ts";
-import type { Snatch } from "./snatch.ts";
-import { decks, type Position, type Walker } from "./ship.ts";
+import { decks, type Walker } from "./ship.ts";
 import type { Send } from "./commands.ts";
-import { Company } from "./company.ts";
-import { isPlayer, type Player } from "./player.ts";
+import type { Player } from "./player.ts";
 import type { World } from "./world.ts";
-import { exposed } from "./exposure.ts";
 import { captionOnly } from "./crewLines.ts";
-import { Voices } from "./voices.ts";
-import type { Deposit } from "./snow.ts";
+import type { Speech } from "./voices.ts";
 
 const clothes: Record<string, Partial<typeof outfit>> = {
   Mara: { shirt: 0x4d5d3c, sleeve: 0x65784d, trim: 0xc7b07a, skin: 0x8a5638, hair: 0x9c2f2a, pack: 0x2f2b28 },
@@ -62,27 +50,17 @@ function stepLeg({ leg }: Limb, angle: number) {
   leg.position.set(leg.position.x, 0.43 - 0.215 * Math.cos(angle), -0.215 * Math.sin(angle));
 }
 
+// Draws one vehicle's crew, with their captions and the crew panel.
 export function shipmates(
   vehicle: T.Group,
   walker: Walker,
   world: World,
   me: Player,
   send: Send,
-  pack: Pack,
-  flock: ReturnType<typeof coop>,
+  { crew, hunt, voices }: Household,
   guns: ReturnType<typeof mounts>,
   journey: Journey,
 ) {
-  const crew = new Crew(pack);
-  const hunt = new Hunt(() => [...pack.prey, ...flock.prey]);
-  crew.hunt = hunt;
-  const providers = [
-    lockdownJobs(crew),
-    doorJobs(crew),
-    gunJobs(crew, guns),
-    breakerJobs(crew, journey),
-    animalJobs(crew, pack, flock, () => !journey.clock.daylight),
-  ];
   const models = new Map(roster.map((r) => [r.name, model(r.name)]));
   const root = new T.Group();
   vehicle.add(root);
@@ -98,114 +76,7 @@ export function shipmates(
     toast.hidden = false;
     until = crew.time + seconds;
   }
-  crew.notice = (message) => tell(message);
-  // Struggles on other decks are muffled by the floors between.
-  const near = (i: number) => {
-    const m = crew.members[i];
-    return m.deck === walker.p.deck && Math.hypot(walker.p.x - m.x, walker.p.z - m.z) < 9;
-  };
-  crew.bitten = (i) => { if (near(i)) mixer?.bite(); };
-
-  // Everything the crew say aloud, with a caption for each line.
   const caption = field("Speech");
-  let outside: { snow?: Deposit[]; sky?: Sky; gust: number } = { gust: 0 };
-  const voices = new Voices(crew, {
-    alive: (name) => name === "Rusty" ? flock.prey.some((a) => a.name === name && a.health > 0)
-      : pack.dogs.some((d, k) => !d.dead && (d.name === name || name === (isCat(k) ? "cat" : "dog"))),
-    hears: near,
-    night: () => !journey.clock.daylight,
-    weather: (i) => {
-      const m = crew.members[i], kinds = conditionsAt(m, outside.snow, outside.sky).map((c) => c.kind);
-      return kinds.includes("rain") ? "rain" : kinds.includes("falling snow") ? "snow"
-        : exposed(m) && outside.gust > 45 ? "wind" : undefined;
-    },
-  });
-  voices.onSpeak = ({ name, text, clip }) => {
-    caption.textContent = name + ": “" + text + "”";
-    if (captionOnly(clip)) mixer?.speech.stop();
-    else mixer?.speech.play(clip);
-  };
-  crew.cue = (i, key, tags) => { voices.say(i, key, tags); };
-  crew.onGreet = (i, player, away) => voices.greet(i, player, away);
-  crew.onTalk = (i, j, chat) => voices.converse(i, j, chat.turns) ? chat.seconds : 5;
-  // For something the whole ship notices, whoever is awake nearest you.
-  const anyone = (key: string) => voices.say(voices.witness(walker.p), key);
-  pack.heard = (s, intensity) => {
-    crew.sound(s, intensity);
-    if (s === "Thunder" && intensity > 0.35) anyone("thunder");
-  };
-  const siege = { swarm: false, boarded: false, harm: false, over: false };
-  // Going to bed, getting up, and getting hurt or better.
-  const before = new Map<string, { asleep: boolean; bed: boolean; health: number; low: boolean }>();
-  function routines() {
-    crew.members.forEach((m, i) => {
-      const old = before.get(m.name), job = crew.tasks[i].job;
-      const asleep = crew.asleep(i), bed = job?.kind === "Sleep", low = m.health < hurt || !!old?.low && m.health < 0.85;
-      before.set(m.name, { asleep, bed, health: m.health, low });
-      if (!old) return;
-      if (old.asleep && !asleep) (m.said ??= {}).slept = crew.time;
-      if (crew.helpless(i) || job?.critical) return;
-      if (bed && !old.bed && !asleep) voices.say(i, m.health < hurt ? "hurt" : "bed");
-      if (old.low && !low) voices.say(i, "healed", [], { level: 1 });
-      else if (old.asleep && !asleep && m.health >= 0.8) voices.say(i, "up");
-    });
-  }
-  let heapSeen = -Infinity;
-  function besieged(defense: Defense) {
-    // Warn once per heap, as soon as one is standing on another's back.
-    const heaped = defense.voices.find((a) => a.under && !a.delay && a.y > roadHeight + 0.9);
-    if (heaped && crew.time > heapSeen + 20) tell("Zombies are piling up at the " + (Math.abs(heaped.x) > 5 ? (heaped.x < 0 ? "port" : "starboard") + " catwalk!" : heaped.z < 0 ? "front steps!" : "motor catwalk!"));
-    if (heaped) heapSeen = crew.time;
-    const { lockdown } = crew, struggling = crew.holds.length > 0 || hunt.holds.length > 0 || crew.snatches.length > 0 || hunt.snatches.length > 0;
-    // The doors reopen once nothing is outside, but it is not over with one still loose aboard.
-    if (siege.over && !struggling && !defense.voices.some((a) => a.aboard && !a.delay)) {
-      siege.over = false;
-      anyone(siege.harm ? "clearHurt" : "clear");
-      if (siege.swarm && !siege.boarded) for (const m of crew.members)
-        record(m.journal, { time: crew.time, actor: m.name, kind: "Held off", other: "Held off a swarm", at: m.anchor, changes: {} });
-    }
-    if (!lockdown.alarm && !siege.over) return;
-    siege.swarm ||= lockdown.swarm;
-    siege.boarded ||= defense.voices.some((a) => a.aboard && a.skitter && !a.delay);
-    siege.harm ||= struggling || world.players.some((p) => p.struggle.active);
-  }
-  crew.lockdown.onAlarm = () => {
-    Object.assign(siege, { swarm: crew.lockdown.swarm, boarded: false, harm: false, over: false });
-    const i = voices.witness(walker.p);
-    if (i >= 0) voices.say(i, !siege.swarm ? "skitter" : voices.times(i, "Knocked out", "By a skitter") ? "swarmAgain" : "swarm");
-    tell(crew.lockdown.swarm ? "Skitters! All hands to the doors and guns!" : "Skitter closing in! Shut the doors!");
-  };
-  crew.lockdown.onClear = () => {
-    tell("All clear. Doors back to normal");
-    siege.over = true;
-  };
-  const heard = new WeakSet<object>();
-  const close = (a: Animal) => a.deck === walker.p.deck && Math.hypot(walker.p.x - a.x, walker.p.z - a.z) < 9;
-  hunt.onSeize = (a, by) => tell((by === "eagle" ? "An " : "A ") + by + " has " + a.name + "!");
-  hunt.onBite = (a) => { if (close(a)) mixer?.bite(); };
-  hunt.onFree = (a, by, helper) => {
-    tell(helper ? helper + " saved " + a.name : a.name + " got away from the " + by);
-    const k = crew.members.findIndex((m) => m.name === helper);
-    if (k >= 0) {
-      crew.experience(k, a.name, "Rescued", 0.12);
-      voices.say(k, "petSaved");
-    }
-    if (isPlayer(helper)) for (const m of crew.members)
-      record(m.journal, { time: crew.time, actor: m.name, kind: "Saw a rescue", other: helper + " saved " + a.name, at: m.anchor, changes: {} });
-  };
-  hunt.onTaken = (a) => tell("An eagle carried " + a.name + " off!", 8);
-  hunt.onHome = (a) => tell(a.name + " is back aboard");
-  hunt.onKill = (a, by) => {
-    tell(a.name + " was killed by a " + by, 8);
-    // Only those who saw it know. With no witness, the nearest person finds out first.
-    const pet = crew.species(a.name) !== "hen", first = voices.witness(a);
-    crew.members.forEach((m, i) => {
-      const saw = m.deck === a.deck && Math.hypot(m.x - a.x, m.z - a.z) < 9 && !crew.asleep(i);
-      if (pet && !saw && i !== first) return;
-      crew.mourn(i, a.name);
-      if (pet) (m.facts ??= {})["lost:" + a.name] = crew.time;
-    });
-  };
 
   const tabs = roster.map(({ name }) => {
     const button = document.createElement("button"), status = document.createElement("small");
@@ -284,19 +155,6 @@ export function shipmates(
     send({ do: "holdFire", on: !crew.holdFire });
     inspect();
   };
-  const company = new Company(pack, flock, crew, hunt);
-  company.onOrder = (who, holding) => {
-    tell(holding ? "Crew holding fire" : "Crew free to fire", 3);
-    // Whoever is awake nearest the one who gave the order answers.
-    voices.say(voices.witness(who), holding ? "holdFire" : "fireAtWill");
-  };
-  company.onPull = (who) => {
-    if (who.name !== me.id) return;
-    mixer?.hit(170, 0.14, 0.12);
-    mixer?.hit(900, 0.12, 0.09, true);
-  };
-  company.onTalk = (who) => { if (who.name === me.id) mixer?.hit(420, 0.04, 0.1); };
-
   function pose(i: number) {
     const m = crew.members[i], t = crew.tasks[i];
     const { actor, limbs, blanket, ball, bandage } = models.get(m.name)!;
@@ -424,36 +282,17 @@ export function shipmates(
     else if (kind === "Stroll") actor.rotation.y += 0.004 * Math.sin(time * 0.9);
   }
   return {
-    crew,
-    company,
-    get prey() { return [...crew.prey, ...hunt.prey]; },
-    // Everyone an eagle could swoop on, out in the open.
-    get quarries(): Quarry[] {
-      const spot = (kind: Quarry["kind"]) => (p: Position): Quarry => ({ victim: p, kind, feet: new T.Vector3(p.x, elevation(p.deck), p.z) });
-      return [...crew.prey.filter(exposed).map(spot("person")), ...hunt.prey.filter(exposed).map(spot("animal"))];
+    tell,
+    // Caption a line, and play it if it was recorded.
+    speak({ name, text, clip }: Speech) {
+      caption.textContent = name + ": “" + text + "”";
+      if (captionOnly(clip)) mixer?.speech.stop();
+      else mixer?.speech.play(clip);
     },
-    // Before the pack, flock or crew are rebuilt underneath a struggle.
-    release() { hunt.clear(); crew.lockdown.reset(); voices.reset(); before.clear(); siege.over = false; },
-    step(dt: number, defense: Defense, snow: Deposit[], sky: Sky, gust: number, firstPerson: boolean, eagles: readonly Eagle[] = []) {
+    step(firstPerson: boolean) {
       eyes = firstPerson;
-      hunt.step(dt, walker.doors, defense, eagles);
-      crew.step(dt, {
-        players: walker.p.deck >= -1 ? [{ id: me.id, at: walker.snowPosition, struggle: me.struggle }] : [],
-        hour: journey.clock.hour, jobs: () => providers.flatMap((p) => p()), defense, snow, sky, gust, eagles,
-      });
-      outside = { snow, sky, gust };
-      besieged(defense);
-      routines();
-      voices.step(dt);
       caption.hidden = !voices.now;
       crew.members.forEach((_, i) => pose(i));
-      for (const h of [...crew.holds, ...hunt.holds]) {
-        if (heard.has(h)) continue;
-        heard.add(h);
-        const { victim } = h;
-        if (victim.deck === walker.p.deck && Math.hypot(walker.p.x - victim.x, walker.p.z - victim.z) < 9)
-          h.attacker.skitter ? mixer?.shriek() : mixer?.snarl();
-      }
       if (crew.time >= until) toast.hidden = true;
       if (!panel.hidden && crew.time >= refresh) {
         inspect();
@@ -516,12 +355,10 @@ export function shipmates(
         ball.visible = shown && job?.kind === "Play" && job.seconds >= 7 && crew.tasks[i].arrived > 0 && !crew.tasks[i].waypoint;
       }
     },
-    restore(save?: ReturnType<Crew["save"]>) {
-      crew.reset(save, journey.clock.hour);
+    // After loading.
+    refresh() {
       until = refresh = 0;
       toast.hidden = caption.hidden = true;
-      voices.reset();
-      before.clear();
     },
   };
 }
