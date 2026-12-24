@@ -103,14 +103,15 @@ test("monitors tour, follow activity and give way to warnings", () => {
 
 test("anyone at the radar silences the siren for everyone", () => {
   const { consoles: { siren }, seats, ann } = pair();
-  assert.equal(siren.update(true, 0, true), 1);
+  const update = (active, ...at) => { siren.watch(active); return siren.glow(...at); };
+  assert.equal(update(true, 0, true), 1);
   ann.send({ do: "silence" });
-  assert.equal(siren.update(true, 1, true), 1);
+  assert.equal(update(true, 1, true), 1);
   seats.take("driver", "p1");
   ann.send({ do: "silence" });
-  assert.equal(siren.update(true, 2, true), 0);
-  siren.update(false, 3, true);
-  assert.equal(siren.update(true, 4, true), 1, "the next warning sounds again");
+  assert.equal(update(true, 2, true), 0);
+  update(false, 3, true);
+  assert.equal(update(true, 4, true), 1, "the next warning sounds again");
 });
 
 test("destinations are chosen at the map, and everyone there sees the result", async () => {

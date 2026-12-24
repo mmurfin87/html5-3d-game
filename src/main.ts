@@ -19,23 +19,20 @@ import { climatePlant } from "./thermostats.ts";
 import {coop} from "./coop.ts";
 import { companions } from "./companions.ts";
 import { shipmates } from "./shipmates.ts";
-import { advanceRooms, envelope, roomAt } from "./thermal.ts";
+import { roomAt } from "./thermal.ts";
 import { breath, windowIce } from "./cold.ts";
 import { switchboard } from "./switchboard.ts";
 import {Obstacles} from "./obstacles.ts";
-import {extent} from "./extent.ts";
-import {definitionOf} from "./definitions.ts";
 import {highwayTileLength} from "./exterior.ts";
 import { faces } from "./doors.ts";
 import { Vehicle } from "./vehicle.ts";
 import { World } from "./world.ts";
-import {requestDestination,restoreDestination,laneCenter,driveStep,routeSpeed,clearRoute,roadFrame,roadMotion,alignedRoad,pavementLift} from "./route.ts";
+import { requestDestination, restoreDestination, laneCenter, clearRoute, roadFrame, roadMotion, alignedRoad, pavementLift } from "./route.ts";
 import { captor, stepStruggles } from "./struggle.ts";
 import { grabView } from "./grabView.ts";
 import { beattyDrive } from "./beattyDrive.ts";
 import { combat } from "./combat.ts";
 import { cabinet } from "./cabinet.ts";
-import { supply } from "./electrical.ts";
 import {Navigator} from "./navigator.ts";
 import { mixer, installAudio } from "./audio.ts";
 import {radioReceiver} from "./radio.ts";
@@ -45,7 +42,7 @@ import { horde } from "./horde.ts";
 import {weatherStation} from "./weatherStation.ts";
 import {spillDoors} from "./walkSnow.ts";
 import { FrameStats, ticksDue, tickSeconds } from "./performance.ts";
-import { wingLoad, sectionCover, solarCover, roofIndex, leaveTracks, footing, shovel, snowLimit, snowPace, snowReport } from "./snow.ts";
+import { solarCover, roofIndex, leaveTracks, footing, shovel, snowLimit, snowPace, snowReport } from "./snow.ts";
 import { snowCover } from "./snowCover.ts";
 import { shelterFog } from "./shelterFog.ts";
 import { reading } from "./atmosphere.ts";
@@ -61,10 +58,8 @@ import {camper,vanOffset} from "./camper.ts";
 import {cargoHeight,pin} from "./trailer.ts";
 import {semiTruck} from "./semi.ts";
 import {move,isSemi,semiLayout,camperVan,homeship,Structure,isVan,factoryBody,levelCount,type Layout} from "./ship.ts";
-import {Weather} from "./weather.ts";
 import {storm, windshield} from "./storm.ts";
 import { cabControls } from "./cabControls.ts";
-import { Journey } from "./power.ts";
 import { solar } from "./solar.ts";
 import { gangwayPitch } from "./solarGeometry.ts";
 import { highway,type CarSurface,type CarFootprint } from "./highway.ts";
@@ -133,8 +128,8 @@ const deposits=snowCover(scene,tracks,cars,land);
 // The layout of the vehicle on screen, shared by everything aboard it.
 const structure = new Structure(homeship());
 const craft = new Vehicle(structure);
-const world = new World();
-const journey = new Journey(structure, world.clock);
+const world = new World(), {weather} = world;
+const voyage = world.launch(craft,{mapped:beatty,obstacles,tracks}), {journey} = voyage;
 const departure=atlas?.starts.northbound;
 if(departure){
   journey.street=departure.street;
@@ -147,7 +142,7 @@ journey.requested = false;
 journey.extension = 0;
 journey.autopilot = true;
 journey.speed = journey.cruise;
-const weather=new Weather(), precipitation=storm(scene);
+const precipitation=storm(scene);
 let seatBlend=0, frameSeconds=0;
 
 const arrays = solar();
@@ -174,7 +169,7 @@ const rear = rearGangway(structure.plan);
 const gangs = wheelGangs();
 const routes = new Navigator(journey,beatty);
 const cockpit = cab(send,routes,beatty);
-const station=weatherStation(levels[roofDeck],cockpit.barometer,cockpit.radarMap,weather,journey,send,craft.consoles);
+const station=weatherStation(levels[roofDeck],cockpit.barometer,cockpit.radarMap,weather,journey,send,craft.consoles,voyage.receiver);
 const wetGlass = windshield(cockpit.root);
 vehicle.add(
   rear.base, rear.top,
@@ -198,7 +193,6 @@ vehicle.traverse((obj) => {
 const ice = windowIce();
 const exhale = breath(scene);
 const shelter = shelterFog(ice);
-let hull = envelope(structure.plan);
 shelter.install(vehicle);
 scene.add(vehicle);
 const lamps = new Parts();
@@ -359,8 +353,7 @@ addEventListener("pageshow", resize);
 const introHold = 2;
 const introDuration = introHold + 8;
 let introSeconds: number | null = reducedMotion.matches ? null : 0;
-let overview = true,
-  fast = false;
+let overview = true;
 const el = (id: string) => document.getElementById(id)!;
 const bridgeView=el("bridgeView");
 let bridgeCamera=0;
@@ -375,13 +368,15 @@ function toggleOverview(mouse: boolean) {
   if (mouse && walkingLook()) captureMouse();
 }
 el("view").onclick = (e) => toggleOverview(e.pointerType === "mouse");
-el("time").onclick = () => (fast = !fast);
+const togglePace = () => send({do:"pace",fast:!world.fast});
+el("time").onclick = togglePace;
 const player = { x: -5, z: -8, deck: 0 };
 const walker = new Walker(player, craft);
+voyage.aboard.push(walker);
 const me = world.join("Driver");
 // Everything this player does aboard goes through here. Online, the commands
 // will go to the server instead.
-const hands=()=>({player:me,walker,arms:arsenal.arms,company:crew.company,journey,navigator:routes,yard:{aboard:[walker],rebuild:applyLayout}});
+const hands=()=>({player:me,walker,arms:arsenal.arms,company:crew.company,journey,navigator:routes,yard:{aboard:voyage.aboard,rebuild:applyLayout},world});
 function send(command: Command) {
   attend();
   perform(hands(),command);
@@ -432,7 +427,6 @@ function togglePerspective(mouse: boolean) {
 }
 el("perspective").onclick = (e) => togglePerspective(e.pointerType === "mouse");
 const healthy = journey.healthy;
-const panelSnow: number[] = [];
 const infinitePower=document.querySelector<HTMLInputElement>("#infinitePower")!;
 try { infinitePower.checked=localStorage.getItem("homeship-infinite-power")==="on"; } catch {}
 journey.infinitePower=infinitePower.checked;
@@ -442,7 +436,7 @@ infinitePower.onchange=()=>{
 };
 const enemyMode = document.getElementById("enemies") as HTMLSelectElement;
 try { enemyMode.value = localStorage.getItem("homeship-enemies") === "on" ? "on" : "off"; } catch {}
-const lab = weatherLab(weather, craft.snow, journey,healthy);
+const lab = weatherLab(weather, craft.snow, journey,healthy,world);
 const enemyPanel = enemyLab(enemySettings,{
   enabled: () => enemyMode.value === "on",
   count: zombies.count,
@@ -488,8 +482,7 @@ function weatherReport(detail = false) {
     + "\n" + snowReport(craft.snow.deposits)
     + "\nRoof " + Math.round(craft.snow.deposits[roofIndex].depth*100) + " cm · Solar cover " + Math.round(solarCover(craft.snow.deposits)*100) + "%";
 }
-const radio=radioReceiver(weather);
-let broadcastTime=0;
+const radio=radioReceiver(weather,world.band);
 const ptz=roofCamera(levels[roofDeck],structure,craft.consoles.mount);
 const cctv=security(cockpit.overhead,structure,()=>chickens.pen,dogs.pack,dogs.position,ptz,journey,station.rx.online,craft.consoles.monitors,send);
 for(const receiver of cctv.receivers)receiver.lens.far=camera.far;
@@ -584,7 +577,7 @@ canvas.addEventListener("pointermove", (e) => {
   if (hoverLook && !mouseLocked() && e.pointerType === "mouse" && (!e.buttons || guns.active))
     mouseLook(e);
 });
-el("rate").onclick=()=>fast=!fast;
+el("rate").onclick=togglePace;
 const runButton = el("run");
 const stamina = el("stamina") as HTMLProgressElement;
 let runEnabled = false;
@@ -795,7 +788,7 @@ addEventListener("keydown", (e) => {
     if (e.code === "Space") arsenal.shoot();
     if (e.code === "KeyF") togglePerspective(true);
     if (e.code === "KeyV" && !cabUI.seated && !guns.active) toggleOverview(true);
-    if (e.code === "KeyT") fast = !fast;
+    if (e.code === "KeyT") togglePace();
   }
   if ((canLook() || (!overview && !cabUI.seated)) && e.code === "Space") e.preventDefault();
   keys.add(e.key.toLowerCase());
@@ -889,39 +882,8 @@ function step(dt: number) {
 
   seatBlend=T.MathUtils.clamp(seatBlend+(cabUI.seated?1:-1)*dt*2,0,1);
   const previousRoad = roadFrame(journey,beatty);
-  let cabTravel=0;
-  const steps = fast ? 8 : 1;
-  for (let i = 0; i < steps; i++) {
-    const weatherStart=performance.now();
-    const previousStrike = weather.strike, previousBolt = weather.visibleStrike;
-    const readings=weather.step(dt/steps,steps,lab.rate(),world.clock.hour,journey.distance*1.8,journey.extension);
-    craft.snow.fall(readings,journey.extension,steps,lab.rate(),stats);
-    if (weather.strike !== previousStrike) {
-      journey.lightning(weather.strike.target);
-      zombies.groundStrike(weather.strike,journey.distance);
-    }
-    if (weather.visibleStrike !== previousBolt && weather.visibleStrike !== weather.strike)
-      zombies.groundStrike(weather.visibleStrike,journey.distance);
-    const { surface, gust } = weather.local;
-    journey.setWingLoad(wingLoad(craft.snow.deposits), Math.hypot(surface.east, surface.forward) * gust);
-    stats.weatherMs+=performance.now()-weatherStart;
-    world.clock.dayLength=weather.local.hours;
-    journey.setSun(weather.local,sectionCover(craft.snow.deposits, panelSnow));
-    const extension=journey.extension;
-    if(isSemi(structure.plan) && player.deck===-2) journey.command("stop");
-    const beforeStep = journey.distance;
-    world.clock.advance(dt);
-    const conditioning=journey.step(dt,routeSpeed(journey,beatty),surface.temperature);
-    advanceRooms(journey.rooms, journey.frost, hull, craft.doors, dt, surface.temperature,
-      weather.local.irradiance, Math.hypot(surface.east,surface.forward)*gust, journey.driveKW, conditioning);
-    cabTravel+=travelScale*driveStep(journey,beforeStep,beatty,{obstacles,extent:extent(structure.plan,beatty)});
-    if(journey.extension<extension){
-      const start=performance.now();
-      craft.snow.retract(extension,journey.extension);
-      stats.snowPhysicsMs+=performance.now()-start;
-    }
-  }
-  walker.trailerAngle=journey.trailerAngle;
+  for (const {strike,distance} of world.step(dt,stats)) zombies.groundStrike(strike,distance);
+  const cabTravel = voyage.travel;
   station.spin(dt,journey.speed);
   updateStick();
   const thumb = stickMode === "walk" ? stick.value : rest;
@@ -940,12 +902,6 @@ function step(dt: number) {
   attend();
   settle();
   if(horizontal||vertical)standUp();
-  const trackStart=performance.now();
-  tracks.update(craft.snow.deposits.at(-1)!,(journey.reversed ? -1 : 1)*travelScale*journey.distance);
-  tracks.roll(cabTravel,definitionOf(structure.plan).tires);
-  const trackMs=performance.now()-trackStart;
-  stats.groundTrackMs+=trackMs;
-  stats.snowPhysicsMs+=trackMs;
   const {surface,gust} = weather.local;
   const wind = {east:surface.east*gust,forward:surface.forward*gust};
   const motion = roadMotion(previousRoad,journey,beatty);
@@ -1553,9 +1509,9 @@ function render() {
   setText(el("perspective"), eyes ? "Top down" : "First person");
   setText(el("view"), overview ? "Walk" : tractor ? "Semi view" : compact ? "Van view" : "Truck view");
   setText(el("cameraLabel"), overview ? "Truck" : eyes ? "1st" : "Top");
-  setText(el("time"), fast ? "Time ×8" : "Time ×1");
-  if (el("time").getAttribute("aria-pressed") !== String(fast))
-    el("time").setAttribute("aria-pressed", String(fast));
+  setText(el("time"), world.fast ? "Time ×8" : "Time ×1");
+  if (el("time").getAttribute("aria-pressed") !== String(world.fast))
+    el("time").setAttribute("aria-pressed", String(world.fast));
   setText(
     el("hint"),
     "Solar +"+journey.generationKW.toFixed(1)+" kW"+(journey.snowCover>=.005 ? " · Snow "+Math.round(journey.snowCover*100)+"%" : ""),
@@ -1572,13 +1528,7 @@ let last = performance.now(),
   carry = 0;
 function applyLayout(plan:Layout){
   standUp();
-  if(!isSemi(plan) || !isSemi(structure.plan)) journey.trailerAngle=0;
-  structure.install(plan);
-  if (isVan(structure.plan)) {
-    journey.stepsRequestedUp = true;
-    journey.stairLift = 1;
-  }
-  hull = envelope(plan);
+  voyage.install(plan);
   crew.release();
   habitat.rebuild();
   chickens.rebuild();
@@ -1615,7 +1565,7 @@ if(departure){
   if(!route) journey.command("stop");
 }
 const management=menu(new LocalStore(),walker,
-  ()=>capture(journey,walker,weather,{overview,fast,run:runEnabled,ammo:arsenal.save(),...cabUI.settings()},dogs.pack.save(),chickens.save(),crew.crew.save()),
+  ()=>capture(journey,walker,weather,{overview,fast:world.fast,run:runEnabled,ammo:arsenal.save(),...cabUI.settings()},dogs.pack.save(),chickens.save(),crew.crew.save()),
   save=>{
     introSeconds = null;
     applyLayout(save.layout);
@@ -1639,9 +1589,7 @@ const management=menu(new LocalStore(),walker,
     chickens.restore(save.flock);
     dogs.restore(save.dogs,weather.strike);
     crew.restore(save.crew);
-    weather.refresh(world.clock.hour,journey.distance*1.8);
-    world.clock.dayLength=weather.local.hours;
-    journey.setSun(weather.local,sectionCover(craft.snow.deposits, panelSnow));
+    world.refresh();
     Object.assign(player,save.player);
     walker.route=save.route??undefined;
     walker.stamina=save.stamina;
@@ -1655,7 +1603,7 @@ const management=menu(new LocalStore(),walker,
     side=sideTarget=walker.side;
     firstPerson = false;
     overview=save.settings.overview;
-    fast=save.settings.fast;
+    world.fast=save.settings.fast;
     runEnabled=save.settings.run;
     runButton.setAttribute("aria-pressed",String(runEnabled));
     cabUI.restore(save.settings);
@@ -1677,9 +1625,9 @@ const management=menu(new LocalStore(),walker,
 // The touch layout moves occasional controls and readings into the menu.
 function describeJourney() {
   setText(el("quickStatus"), [speed.textContent,el("pilot").textContent,el("hint").textContent,weatherReport()].join("\n"));
-  setText(el("quickTime"), fast ? "Time ×8" : "Time ×1");
+  setText(el("quickTime"), world.fast ? "Time ×8" : "Time ×1");
 }
-el("quickTime").onclick = () => { fast = !fast; describeJourney(); };
+el("quickTime").onclick = () => { togglePace(); describeJourney(); };
 for (const [id,source] of [["quickPets","pets"],["quickCrew","crew"]])
   el(id).onclick = () => { management.close(); el(source).click(); };
 management.onclose=()=>{keys.clear();viewportChanged=true;last=performance.now()};
@@ -1689,16 +1637,17 @@ Object.assign(window,{
     if(reset) stats.reset();
     return {...stats.snapshot(), width:canvas.width, height:canvas.height,
       view:overview ? "truck" : firstPerson ? "first person" : "top down",
-      weather:weather.local.type, gameRate:fast ? 8 : 1, climateRate:lab.rate()};
+      weather:weather.local.type, gameRate:world.rate, climateRate:world.climateRate};
   }
 });
 document.addEventListener("visibilitychange",()=>stats.pause());
 last=performance.now();
 renderer.setAnimationLoop((now) => {
   if ((mouseLocked() || hoverLook) && !canLook()) releaseMouse();
-  if(management.open){stats.pause();last=now;carry=0;return;}
+  // Nobody else is here to mind.
+  world.paused=management.open;
+  if(world.paused){stats.pause();last=now;carry=0;return;}
   const elapsed = Math.max(0, (now - last) / 1000);
-  broadcastTime += elapsed;
   // Start on the first rendered frame and keep camera timing independent of simulation speed.
   if (introSeconds !== null && renderedOverview !== undefined) {
     introSeconds += elapsed;
@@ -1720,19 +1669,17 @@ renderer.setAnimationLoop((now) => {
     step(tickSeconds);
     carry -= tickSeconds;
   }
-  supply(journey.effective, journey.enabled, station.rx.online, journey.bus.auxiliary);
   ptz.setPower(journey.auxiliaryFeed("cameras"));
   radioBeacon.color.setHex(journey.auxiliaryFeed("radio")?0xff482a:0x3a1610);
-  station.update(journey.distance*1.8);
-  if(radio.update(cabUI.channel,journey.distance*1.8,station.rx.online.radio,world.clock.hour,broadcastTime,journey.switches.radio)) cockpit.radioMap.needsUpdate=true;
+  station.update(voyage.road);
+  if(radio.update(cabUI.channel,journey.distance*1.8,station.rx.online.radio,world.clock.hour,journey.switches.radio)) cockpit.radioMap.needsUpdate=true;
   const rotation=station.rx.rotation;
   cctv.weatherAlert(rotation?tornadoTarget(rotation,journey.distance*1.8,weather.local.funnel):undefined);
-  const tornado=!!rotation;
-  const intensity=lamp.update(tornado,now/1000,reducedMotion.matches);
+  const intensity=lamp.glow(now/1000,reducedMotion.matches);
   mixer?.tornadoAlarm(intensity>0);
   radarClear.disabled=!intensity;
   radarClear.hidden=!intensity;
-  const caption=tornado && !intensity ? "Warning acknowledged" : "Clear siren & light";
+  const caption=rotation && !intensity ? "Warning acknowledged" : "Clear siren & light";
   if(radarClear.textContent!==caption) radarClear.textContent=caption;
   redLight.intensity=intensity*3.8;
   beacon.material.color.setHex(0x500b0b).lerp(lampOn,intensity);

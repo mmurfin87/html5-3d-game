@@ -45,6 +45,8 @@ export type Command =
   | { do: "holdFire"; on: boolean }
   // Rebuild the vehicle, from anywhere aboard and even on the move.
   | { do: "layout"; plan: Layout }
+  // Speed up time for everyone in the world.
+  | { do: "pace"; fast: boolean }
   | PanelCommand;
 export type Send = (command: Command) => void;
 
@@ -69,6 +71,7 @@ export type Body = { readonly player: Player; readonly walker: Walker; readonly 
   readonly journey: Journey;
   readonly navigator: Pick<Navigator, "go" | "clear">;
   readonly yard: Yard;
+  readonly world: { fast: boolean };
   readonly company: Pick<Company, "call" | "pet" | "talk" | "pull" | "order"> };
 
 // Is this seat close enough to get into?
@@ -115,6 +118,9 @@ export function perform(body: Body, command: Command) {
       return company.order(who, command.on);
     case "resist":
       return struggle.press();
+    case "pace":
+      body.world.fast = command.fast === true;
+      return;
     case "layout":
       return refit(body.yard, command.plan);
     case "steer":

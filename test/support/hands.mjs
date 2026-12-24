@@ -14,5 +14,5 @@ export function hands(walker, world = new World(), name = "Ann", company = stran
   } = {}) {
   const me = world.join(name);
   const arms = { train() {}, trigger(held) { me.controls.trigger = held; }, launch() {}, reload() {} };
-  return { me, arms, journey, send: (command) => perform({ player: me, walker, arms, company, journey, navigator, yard }, command) };
+  return { me, arms, journey, send: (command) => perform({ player: me, walker, arms, company, journey, navigator, yard, world }, command) };
 }

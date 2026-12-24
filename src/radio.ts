@@ -93,6 +93,21 @@ export function schedule(random=Math.random){
   };
 }
 
+// What is on the air, for every radio in the world. It keeps real time, so
+// speeding up the game does not speed up the voices.
+export class Airwaves {
+  time=0;
+  #at=schedule();
+  event=this.#at(0);
+  step(dt:number){
+    this.time+=dt;
+    this.event=this.#at(this.time);
+  }
+  call(channel:number,conversation:number){
+    this.event=this.#at(this.time,{channel,turns:conversations[conversation]});
+  }
+}
+
 export function tune(channel:number){
   return (Math.floor(channel)-1+channels)%channels+1;
 }
@@ -193,31 +208,29 @@ export function spectrum(time:number,seed:number,road:number,charge:Charge,event
 export const defaultRadioSound={volume:80,muted:false,auto:true,squelch:30};
 export type RadioSound=typeof defaultRadioSound;
 
-export function radioReceiver(weather:Weather){
+export function radioReceiver(weather:Weather,band:Airwaves){
   const canvas=document.querySelector<HTMLCanvasElement>("#spectrum")!;
   const c=canvas.getContext("2d")!;
   const sound={...defaultRadioSound};
-  const broadcast=schedule();
   const staticLevel=lightningNoise();
   const developer=document.querySelector<HTMLDetailsElement>("#radioDev")!;
   const report=document.getElementById("radioLive")!;
   const overrides=new Map<string,number>();
   let last=-1,selected=0,status="";
-  let requested:Parameters<typeof broadcast>[1];
-  function trigger(channel:number,index:number){
-    requested={channel,turns:conversations[index]};
-  }
+  let triggered:Broadcast | undefined;
   let reception:ReturnType<typeof spectrum>[number] | undefined;
-  function update(channel:number,road:number,online:boolean,hour:number,t:number,switchedOn=true){
+  function update(channel:number,road:number,online:boolean,hour:number,switchedOn=true){
+    const {time:t,event}=band;
     const interference=staticLevel(weather,road,t,online);
-    const event=broadcast(t,requested);
     // Monitor the transmitted dialogue even with the mast offline or tuned away.
     if(developer.open && !developer.parentElement!.hidden){
       const text=broadcastReport(t,event);
       if(report.textContent!==text) report.textContent=text;
     }
-    if(requested) last=-1;
-    requested=undefined;
+    if(event.triggered && event!==triggered){
+      triggered=event;
+      last=-1;
+    }
     if(!online) reception=undefined;
     if(!online){
       const message=switchedOn?"Radio mast offline":"Radio off";
@@ -288,5 +301,5 @@ export function radioReceiver(weather:Weather){
     c.stroke(signal);
     return true;
   }
-  return {canvas,update,trigger,overrides,sound,get reception(){return reception;},get status(){return status;}};
+  return {canvas,update,trigger:band.call.bind(band),overrides,sound,get reception(){return reception;},get status(){return status;}};
 }

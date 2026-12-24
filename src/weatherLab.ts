@@ -20,7 +20,7 @@ function layers(air: Conditions) {
     `Dew ${formatTemp(air.dew)} · Ground ${formatTemp(air.ground)} · Δ ${air.tendency.toFixed(1)} hPa/15s\nCharge ${Math.round(air.charge*100)}% · Shear ${formatSpeed(air.shear)}`;
 }
 
-export function weatherLab(w: Weather, snow: Snowpack, j: Journey, online:Record<Device,boolean>) {
+export function weatherLab(w: Weather, snow: Snowpack, j: Journey, online:Record<Device,boolean>, pace:{climateRate:number}) {
   const panel = document.createElement("dialog");
   panel.id = "weather-lab";
   panel.setAttribute("aria-label","Weather console");
@@ -136,6 +136,11 @@ export function weatherLab(w: Weather, snow: Snowpack, j: Journey, online:Record
   };
   const keep = panel.querySelector<HTMLInputElement>("[type=checkbox]")!;
   const rate = panel.querySelector<HTMLSelectElement>(".rate")!;
+  const setRate = (value: number) => {
+    rate.value = String(value);
+    pace.climateRate = value;
+  };
+  rate.onchange = () => setRate(Number(rate.value));
   const layer = panel.querySelector<HTMLSelectElement>(".layer")!;
   const grid = panel.querySelector<HTMLElement>(".grid")!;
   const center = 144;
@@ -243,7 +248,7 @@ export function weatherLab(w: Weather, snow: Snowpack, j: Journey, online:Record
   }
   panel.querySelector<HTMLButtonElement>(".powder")!.onclick = () => {
     w.queueSnow(j.clock.hour,j.distance*1.8);
-    if(rate.value==="0") rate.value="1";
+    if(rate.value==="0") setRate(1);
     update();
   };
   const scenario = panel.querySelector<HTMLSelectElement>(".seed select")!;
@@ -252,7 +257,7 @@ export function weatherLab(w: Weather, snow: Snowpack, j: Journey, online:Record
     const kind = scenario.value as Scenario;
     const ok = w.trigger(kind,x,j.distance*1.8+y);
     if (ok) seeded=w.cells.at(-1);
-    if (ok && rate.value==="0") rate.value="1";
+    if (ok && rate.value==="0") setRate(1);
     layer.selectedIndex = ["Thunderstorm","Tornado","Hail"].includes(kind) ? 4 : kind==="Dense fog" ? 3 : 2;
     panel.querySelector(".seed [role=status]")!.textContent = ok
       ? kind+" developing toward "+(pinned===undefined?"your current location":"the pin")+". Allow 15–45 climate seconds."
@@ -271,7 +276,7 @@ export function weatherLab(w: Weather, snow: Snowpack, j: Journey, online:Record
   panel.querySelector(".close")!.addEventListener("click",()=>panel.close());
   let timer = 0;
   panel.onclose = () => {
-    rate.value = "1";
+    setRate(1);
     hud.hidden = !keep.checked;
     if (keep.checked) update();
     else clearInterval(timer);
@@ -289,7 +294,6 @@ export function weatherLab(w: Weather, snow: Snowpack, j: Journey, online:Record
       cells.forEach(cell => cell.classList.remove("active"));
       update();
       timer = window.setInterval(update,200);
-    },
-    rate: () => panel.open ? Number(rate.value) : 1
+    }
   };
 }

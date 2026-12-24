@@ -1,3 +1,4 @@
+import { Receiver } from "../src/radar.ts";
 import { Consoles } from "../src/consoles.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -125,7 +126,7 @@ test("bolts aimed at gangway equipment and each solar section trip its own break
   const barometer=new Group(), face=new Mesh();
   face.name="weather.display";
   barometer.add(face);
-  weatherStation(roof,barometer,{},new Weather(),journey,()=>{},new Consoles(structure));
+  weatherStation(roof,barometer,{},new Weather(),journey,()=>{},new Consoles(structure),new Receiver());
   arrays.update(1);
   ship.updateMatrixWorld(true);
   const strike=(x,z)=>{

@@ -138,8 +138,7 @@ function draw(screen:HTMLCanvasElement, rx:Receiver, road:number, time:number,ve
   c.fillText(rx.lastSweep===undefined?"SCAN…":"SCAN "+Math.floor(time-rx.lastSweep)+"s",-232,225);
 }
 
-export function weatherStation(roof:T.Group, barometer:T.Group, texture:T.CanvasTexture, weather:Weather, journey:Journey, send:Send, {radar}:Consoles){
-  const rx=new Receiver();
+export function weatherStation(roof:T.Group, barometer:T.Group, texture:T.CanvasTexture, weather:Weather, journey:Journey, send:Send, {radar}:Consoles, rx:Receiver){
   const updatePanel=instrumentPanel(journey,rx,send);
   const updateFace=weatherFace(barometer);
   const screen=document.querySelector<HTMLCanvasElement>("#scope")!;
@@ -205,7 +204,6 @@ export function weatherStation(roof:T.Group, barometer:T.Group, texture:T.Canvas
   }
   let last=-1;
   function update(road:number){
-    rx.observe(weather,road);
     const d=rx.online, current=rx.history.at(-1);
     if(d.scanner && d.receiver) scanner.rotation.y=-rx.angle;
     if(shown!==radar.view+radar.range) show(); // Someone else can switch it.

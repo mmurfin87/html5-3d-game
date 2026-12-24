@@ -1,16 +1,21 @@
 // Acknowledgement belongs to one uninterrupted alert, not each radar return.
 export class WarningLamp {
   private start?:number;
+  private active=false;
   private acknowledged=false;
 
   clear(){
-    if(this.start!==undefined) this.acknowledged=true;
+    if(this.active) this.acknowledged=true;
+  }
+  // Whether there is a warning right now. An all-clear forgets the acknowledgement.
+  watch(active:boolean){
+    this.active=active;
+    if(!active) this.acknowledged=false;
   }
 
-  update(active:boolean, seconds:number, reducedMotion:boolean){
-    if(!active){
+  glow(seconds:number, reducedMotion:boolean){
+    if(!this.active){
       this.start=undefined;
-      this.acknowledged=false;
       return 0;
     }
     this.start??=seconds;
