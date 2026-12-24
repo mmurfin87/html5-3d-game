@@ -123,7 +123,9 @@ export class Arsenal {
       const direction = new T.Vector3(Math.cos(angle) * spread, Math.sin(angle) * spread, -1).applyQuaternion(aim).normalize();
       const along = (distance: number) => origin.clone().addScaledVector(direction, distance), end = along(range);
       targets.hit(origin, look.auto ? along(clearRange(origin, end, walker)) :
-        walker.afoot && walker.ground ? along(walker.ground.sight(origin, end)) : end, scale);
+        walker.afoot && walker.ground ? along(walker.ground.sight(origin, end)) : end, scale,
+        // A weapon that finds its own target needs no allowance.
+        look.auto ? 0 : player.lag);
     };
     if (weapon === "rifle") {
       const angle = Math.random() * 2 * Math.PI, spread = .01 * Math.sqrt(Math.random());

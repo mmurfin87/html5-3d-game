@@ -3,7 +3,7 @@ import { cabItems } from "./furniture.ts";
 import { bedOf } from "./beds.ts";
 import { sofaOf } from "./lounge.ts";
 import { elevation, eyeScale, outfit, person } from "./model.ts";
-import { lieInBed } from "./passing.ts";
+import { gone, lieInBed, perish } from "./passing.ts";
 import type { Player } from "./player.ts";
 import { feet } from "./stance.ts";
 import type { Voyage } from "./voyage.ts";
@@ -63,7 +63,7 @@ export function friends(vehicle: T.Group, voyage: Voyage, me: Player) {
     return friend;
   }
   function pose(rider: ReturnType<typeof others>[number], dt: number) {
-    const { player, walker } = rider, { controls: { look, move }, loadout } = player, friend = model(player), { actor, limbs, spade, tag } = friend;
+    const { player, walker } = rider, { controls: { look, move }, loadout, struggle: { active, elapsed, lost } } = player, friend = model(player), { actor, limbs, spade, tag } = friend;
     const seat = walker.vehicle.seats.seat(player.id), sofa = sofaOf(seat), bed = bedOf(seat), scale = eyes ? eyeScale : 1;
     const mount = seat?.startsWith("gun:") ? voyage.battery.stations[Number(seat.slice(4))] : undefined;
     const at = feet(walker), { last } = friend;
@@ -82,7 +82,7 @@ export function friends(vehicle: T.Group, voyage: Voyage, me: Player) {
       actor.position.set(sofa.x, elevation(sofa.deck) + 0.3, sofa.z);
       actor.rotation.y = sofa.yaw;
     }
-    friend.gun.visible = !!loadout.drawn && !seat;
+    friend.gun.visible = !!loadout.drawn && !seat && !active && !lost;
     const digging = move.dig && !seat, swing = Math.sin(friend.phase) * friend.stir * (went > 3.6 ? .8 : .57);
     for (const { leg, arm, s } of limbs) {
       const a = sitting ? 1.45 : s * swing;
@@ -95,6 +95,15 @@ export function friends(vehicle: T.Group, voyage: Voyage, me: Player) {
       arm.position.z = -Math.sin(lift) * 0.16;
     }
     if (bed) lieInBed(friend, bed);
+    if (active) {
+      // Stagger about, reaching for whatever is on their head.
+      actor.rotation.set(.12 * Math.sin(elapsed * 3.1), look.yaw + .2 * Math.sin(elapsed * 2.3), .13 * Math.sin(elapsed * 5.2), "YXZ");
+      for (const { arm, s } of limbs) {
+        const lift = 2.6 + .25 * Math.sin(elapsed * 17 + 2 * s);
+        arm.rotation.x = lift;
+        arm.position.set(arm.position.x, .7575 - .1775 * Math.cos(lift), -.1775 * Math.sin(lift));
+      }
+    } else if (lost) perish(friend, lost.elapsed, lost);
     spade.visible = digging;
     tag.write(player.name);
     tag.sprite.position.set(actor.position.x, actor.position.y + (bed ? .5 : 1.3 * scale), actor.position.z);
@@ -110,7 +119,8 @@ export function friends(vehicle: T.Group, voyage: Voyage, me: Player) {
         // Never fill the view from inside someone standing on the same cell.
         const inside = eyes && Math.hypot(camera.position.x - actor.position.x, camera.position.z - actor.position.z) < 0.4 &&
           Math.abs(camera.position.y - actor.position.y) < 1.6;
-        actor.visible = tag.sprite.visible = !!rider && !!last && !inside && (height < 0 || !!levels[Math.min(3, Math.floor(height))]?.visible);
+        const aloft = !!rider?.player.struggle.lost?.flight;
+        actor.visible = tag.sprite.visible = !!rider && !!last && !inside && !gone(rider.player.struggle.lost) && (aloft || height < 0 || !!levels[Math.min(3, Math.floor(height))]?.visible);
         if (!rider) models.get(id)!.last = undefined;
       }
     },

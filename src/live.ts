@@ -1,3 +1,4 @@
+import { menace, plight } from "./menace.ts";
 import type { World } from "./world.ts";
 
 // What everyone sees that a save has no need of, because the next tick would work
@@ -33,7 +34,8 @@ function residents({ henhouse, pack, crew, voices }: Voyage["household"]) {
   };
 }
 
-function vehicle({ id, craft, journey, household, battery, arsenal }: Voyage) {
+function vehicle(voyage: Voyage) {
+  const { id, craft, journey, household, battery, arsenal } = voyage;
   const { doors, seats, consoles: { siren, monitors } } = craft;
   return {
     id,
@@ -46,6 +48,7 @@ function vehicle({ id, craft, journey, household, battery, arsenal }: Voyage) {
     monitors: { time: tenth(monitors.time), alerts: monitors.alerts, latest: monitors.latest, warning: monitors.warning,
       units: monitors.units.map(({ powered, advance, revision }) => ({ powered, advance, revision })) },
     rounds: arsenal.rounds.map(({ by, p, v, scale, age, spent }) => ({ by, p: { ...p }, v: { ...v }, scale, age, spent })),
+    menace: menace(voyage),
     ...residents(household),
   };
 }
@@ -55,8 +58,10 @@ export function live(world: World) {
   return {
     band: { time: band.time, event: band.event },
     vehicles: voyages.map(vehicle),
-    players: players.map(({ id, controls: { move, look, attention }, loadout: { drawn, pump, bolt, cooldown, loading, loadingFor } }) =>
-      ({ id, move, look, attention, hands: { drawn, pump, bolt, cooldown, loading, loadingFor } })),
+    players: players.map((player) => {
+      const { id, controls: { move, look, attention }, loadout: { drawn, pump, bolt, cooldown, loading, loadingFor } } = player;
+      return { id, move, look, attention, hands: { drawn, pump, bolt, cooldown, loading, loadingFor }, plight: plight(player) };
+    }),
   };
 }
 export type Live = ReturnType<typeof live>;

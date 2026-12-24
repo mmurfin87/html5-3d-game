@@ -24,6 +24,8 @@ export type Player = {
   readonly struggle: Struggle;
   // What they are doing with their hands and feet.
   readonly controls: Controls;
+  // How many seconds late they see the world, when it runs on a server.
+  lag?: number;
 };
 // Where a player stands. Crew and animals go by `name`, so an ID stands in for
 // one here.

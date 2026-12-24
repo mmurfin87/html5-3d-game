@@ -19,7 +19,7 @@ Stereo follows the camera orientation and your position on the truck. Listen for
 
 If someone has [put the game online with its server](docs/deploy-server.md), open their link and enter a name. Otherwise:
 
-One of you [runs a server](docs/server.md), which keeps one world for everyone. The rest open **Menu → Play with friends** and enter its address, a name and the password. You share one homeship, its crew and its animals, and see each other by name. The world pauses once everyone has the menu open or has left. **Leave this world** goes back to playing alone, and your own saves are untouched. Worlds on a server have the plain highway and no enemies so far.
+One of you [runs a server](docs/server.md), which keeps one world for everyone. The rest open **Menu → Play with friends** and enter its address, a name and the password. You share one homeship, its crew and its animals, and see each other by name. The world pauses once everyone has the menu open or has left. **Leave this world** goes back to playing alone, and your own saves are untouched. Worlds on a server have the plain highway, and Skitters and eagles once anyone turns **Menu → Enemies** on. Zombies do not come to them yet.
 
 ## Cruising and charging
 
@@ -146,7 +146,7 @@ Any hit or near miss sends an eagle with empty talons back to a safe distance, w
 
 Eagles arrive in groups, three on average, and take turns to swoop. Each has 20 health, which does not recover: a bullet takes 1 and an explosion 4. The next group comes about a minute after the last eagle falls. Fallen eagles stay on the ground during the session.
 
-**Enemies** defaults to **Off** in the game menu. Switching it off clears zombies, Skitters, mutant eagles and their Crows. Wild Crows remain and weather continues normally. Your browser remembers this setting across journeys.
+**Enemies** defaults to **Off** in the game menu. Switching it off clears zombies, Skitters, mutant eagles and their Crows. Wild Crows remain and weather continues normally. Your browser remembers this setting across journeys. When you play with friends, the switch is shared by everyone, and the server remembers it.
 
 **Menu → Enemies console** has a switch, an average group size and spawn buttons for each kind of enemy. The defaults are 15 zombies, 7 Skitters and 3 eagles, and each group varies by up to half either way. Turning a kind off removes it from the world. Your browser remembers these settings too.
 

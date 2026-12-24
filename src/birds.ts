@@ -47,7 +47,7 @@ export function clearFlight(from:T.Vector3,to:T.Vector3) {
 export const restingHeight = roadHeight+.38;
 export type Crow = Bird & {gone:number; retreat:number; flight?:Flight};
 // An eagle's own Crows, unlike the wild ones, can be sent to attack.
-export type Minion = Crow & {hp:number; phase:"escort"|"attack"};
+export type Minion = Crow & {id:number; hp:number; phase:"escort"|"attack"};
 
 function sweep(b:{p:T.Vector3;v:T.Vector3;flight?:Flight},core:ReturnType<typeof touchdown>,dt:number) {
   if (!core && !b.flight) return;
@@ -102,7 +102,11 @@ export class Eagle {
   private target?:object;
   catch?:Quarry;
 
-  constructor(index=0,count=1) {
+  readonly id:number; // Tells it from the others for as long as the world runs.
+  private hatched=0;
+
+  constructor(index=0,count=1,id=0) {
+    this.id=id;
     this.angle = -.6+index*Math.min(.3,2*Math.PI/count);
     this.orbit(standoff);
     this.p.copy(this.goal);
@@ -172,6 +176,7 @@ export class Eagle {
     const count=5+Math.floor(Math.random()*4);
     this.sent=false;
     this.crows=Array.from({length:count},(_,i)=>({
+      id:++this.hatched,
       p:this.p.clone().addScaledVector(outward,18+Math.floor(i/3)*2).add(new V(i%3*1.6-1.6,1+Math.sin(i),i%3*1.6-1.6)),
       v:outward.clone().multiplyScalar(-8),force:new V(),gone:0,retreat:0,hp:1,phase:"escort",
     }));
@@ -335,6 +340,7 @@ export class Eagles {
   remains:{p:T.Vector3; heading:T.Vector3}[] = [];
   readonly setting:GroupSetting;
   private enabled = false;
+  private hatched = 0;
 
   constructor(setting:GroupSetting=enemyDefaults().eagles) {
     this.setting=setting;
@@ -346,7 +352,7 @@ export class Eagles {
   get crows():(Crow | Minion)[] { return [...this.wild.filter(c=>!c.gone),...this.minions]; }
   spawn(size=groupSize(this.setting.size)) {
     const count=this.enabled ? Math.max(0,Math.min(size,maxEagles-this.live.length)) : 0;
-    for (let i=0;i<count;i++) this.members.push(new Eagle(i,count));
+    for (let i=0;i<count;i++) this.members.push(new Eagle(i,count,++this.hatched));
     return count;
   }
   setEnabled(enabled:boolean) {
@@ -469,13 +475,12 @@ export class Flock {
     }
     // A dive keeps its aim on the deck, which moves with the truck.
   }
-  step(dt:number,prey:readonly Quarry[]=[],motion?:T.Matrix4,storm?:Pick<Storm,"distance"|"funnel">) {
-    const {eagles,pecked}=this, goal=this.#goal, t=this.time+=dt;
+  // Only the wild Crows, for a copy of a server's world. The server says where the rest are.
+  wander(dt:number,storm:Pick<Storm,"distance"|"funnel">) { this.#fly(this.#calm(dt,touchdown(storm)),dt,this.#goal); }
+  #calm(dt:number,core:ReturnType<typeof touchdown>) {
+    const goal=this.#goal, t=this.time;
     goal.set(18*Math.cos(t*.32),11+2*Math.sin(t*.6),17*Math.sin(t*.42));
-    if (motion) this.#slide(motion);
-    const core=touchdown(storm);
-    const event=eagles.step(dt,prey,core);
-    const calm=eagles.wild.filter(b=>{
+    return this.eagles.wild.filter(b=>{
       if (!b.gone) {
         if (sweep(b,core,dt)==="landed") b.gone=40;
         return !b.gone;
@@ -487,9 +492,17 @@ export class Flock {
       b.v.set(0,0,6);
       return true;
     });
+  }
+  step(dt:number,prey:readonly Quarry[]=[],motion?:T.Matrix4,storm?:Pick<Storm,"distance"|"funnel">) {
+    const {eagles,pecked}=this;
+    this.time+=dt;
+    if (motion) this.#slide(motion);
+    const core=touchdown(storm);
+    const event=eagles.step(dt,prey,core);
+    const calm=this.#calm(dt,core);
     this.#peckDelay=Math.max(0,this.#peckDelay-dt);
     pecked.clear();
-    let peck=this.#fly(calm,dt,goal);
+    let peck=this.#fly(calm,dt,this.#goal);
     for (const eagle of eagles.members) {
       for (const c of eagle.crows) if (sweep(c,core,dt)==="landed") c.gone=40;
       if (eagle.hp) {

@@ -55,17 +55,8 @@ export class Passing {
       actor.visible = this.outside && this.back > .3;
       return;
     }
-    actor.visible = true;
-    const { flight } = lost ?? {};
-    if (flight?.phase === "gone") actor.visible = false;
-    else if (flight && (flight.phase !== "fall" || flight.offset.y > 0)) {
-      flight.stance(actor);
-      const t = flight.elapsed;
-      for (const { leg, arm, s } of limbs) {
-        swing(leg, .43, .215, .3 * Math.sin(t * 4 + s));
-        swing(arm, .7575, .1775, .35 + .3 * Math.sin(t * 3 + 2 * s));
-      }
-    } else collapse({ actor, limbs }, this.#time);
+    actor.visible = !gone(lost);
+    perish({ actor, limbs }, this.#time, lost);
   }
   // Move a camera that is already showing the view of the whole vehicle. `eye` is
   // what the player would see for themselves.
@@ -108,6 +99,21 @@ export class Passing {
   }
 }
 
+// Carried out of sight.
+export const gone = (lost: Loss | undefined) => lost?.flight?.phase === "gone";
+// Someone who did not get loose, this long ago. `actor` stands at their feet.
+export function perish({ actor, limbs }: Figure, time: number, lost?: Loss) {
+  const flight = lost?.flight;
+  if (!flight || flight.phase === "fall" && flight.offset.y <= 0) return collapse({ actor, limbs }, time);
+  flight.stance(actor);
+  flail(limbs, flight.elapsed);
+}
+function flail(limbs: Figure["limbs"], t: number) {
+  for (const { leg, arm, s } of limbs) {
+    swing(leg, .43, .215, .3 * Math.sin(t * 4 + s));
+    swing(arm, .7575, .1775, .35 + .3 * Math.sin(t * 3 + 2 * s));
+  }
+}
 // Turn an arm or a leg about its upper end.
 function swing(limb: T.Object3D, top: number, half: number, angle: number) {
   limb.rotation.x = angle;

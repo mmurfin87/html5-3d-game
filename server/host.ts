@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { perform, type Arms, type Command } from "../src/commands.ts";
+import { enemyDefaults } from "../src/enemySettings.ts";
 import type { WorldEvent } from "../src/events.ts";
 import { terrain } from "../src/highway.ts";
 import { live } from "../src/live.ts";
@@ -24,6 +25,7 @@ export type Link = { send(text: string): void; close(code: number, reason: Reaso
 // What the server keeps between runs. Only hashes of the tokens are stored.
 export type Stored = { version: 1; tokens: Partial<Record<PlayerId, string>>; save: Save;
   last?: number; // The highest number any player has had, so that no one else gets it.
+  enemies?: boolean; // Whether they are on.
   start?: string }; // What HOMESHIP_START_OVER was when this world began.
 type Guest = { readonly link: Link; readonly player: Player; done: number; since: number; spare: number };
 export type Settings = {
@@ -35,6 +37,7 @@ export type Settings = {
 };
 
 const digest = (text: string) => createHash("sha256").update(text).digest();
+const mostLag = .4; // Seconds.
 const known = 50; // As many players as a save can hold.
 // A browser sends about two commands per tick. Anything far beyond that is broken.
 const rate = 300;
@@ -82,8 +85,10 @@ export class Host {
     this.#log = log;
     const { world } = this, obstacles = new Obstacles(highwayTileLength);
     terrain([], [], obstacles);
-    // The plain highway, with no enemies yet.
-    const surroundings: Surroundings = { mapped: false, obstacles };
+    // The plain highway. Zombies cannot come yet: there are too many to tell everyone about.
+    const settings = enemyDefaults();
+    settings.zombies.enabled = false;
+    const surroundings: Surroundings = { mapped: false, obstacles, enemies: { settings, on: !!stored?.enemies } };
     if (stored) {
       if (stored.version !== 1) throw Error("This world was saved by a newer server.");
       restore(world, decode(JSON.stringify(stored.save)), surroundings);
@@ -102,7 +107,7 @@ export class Host {
   store(): Stored {
     const save = record(this.world);
     decode(JSON.stringify(save));
-    return { version: 1, tokens: { ...this.#tokens }, save, last: this.#last };
+    return { version: 1, tokens: { ...this.#tokens }, save, last: this.#last, enemies: this.world.voyages[0].outdoors.on };
   }
 
   // Someone has connected. Pass on what they send, and say when they have gone.
@@ -135,6 +140,9 @@ export class Host {
         if (!command || !Number.isSafeInteger(m.n)) return refuse("protocol");
         guest.done = m.n as number;
         guest.since = 0;
+        // Allow for how late they see the world when they shoot, up to a point.
+        const late = typeof m.at === "number" ? this.#clock - m.at : 0;
+        guest.player.lag = late > 0 ? Math.min(mostLag, late) : 0;
         if (command.do === "layout") this.#layouts.set(guest.player, command);
         else this.#perform(guest.player, command);
         this.#refit();
@@ -201,6 +209,9 @@ export class Host {
     this.#perform(player, { do: "steer", throttle: 0, steering: 0 });
     this.#perform(player, { do: "trigger", held: false });
     player.controls.halt();
+    player.lag = 0;
+    // Nothing goes for someone who is not there to fight it off.
+    if (player.controls.attention !== "pause") player.controls.attention = "menu";
   }
   #refit() {
     const [next] = this.#layouts;

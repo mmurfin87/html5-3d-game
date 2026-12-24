@@ -5,14 +5,15 @@ import type { PlayerId } from "./player.ts";
 // What a server and the browsers playing on it say to each other, as JSON.
 
 // Change this whenever either side would misunderstand the other.
-export const protocolVersion = 2;
+export const protocolVersion = 3;
 
 export type ToServer =
   // The first message. `key` is the world's password. `token` is what the server
   // gave this browser last time, so that it gets the same player back.
   | { t: "hello"; version: number; key: string; name: string; token?: string }
   // Commands are numbered from 1, so the browser knows which have been carried out.
-  | { t: "do"; n: number; command: Command };
+  // `at` is the moment of the server's time that this browser was showing.
+  | { t: "do"; n: number; at?: number; command: Command };
 export type ToBrowser =
   // `run` changes whenever the server restarts.
   | { t: "welcome"; you: PlayerId; token: string; run?: string; state: unknown }
@@ -82,6 +83,7 @@ const commands: { [K in Command["do"]]: { [P in Exclude<keyof Extract<Command, {
   holdFire: { on: flag },
   layout: { plan },
   pace: { fast: flag },
+  enemies: { on: flag },
   steer: { throttle: number, steering: number },
   pilot: { on: flag },
   steps: { up: flag },

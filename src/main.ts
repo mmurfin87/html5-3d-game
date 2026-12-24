@@ -473,7 +473,10 @@ function react(events: readonly WorldEvent[]) {
       break;
     }
     case "lost":
-      if (e.who!==me.id) break;
+      if (e.who!==me.id) {
+        crew.tell(e.by==="eagle" ? "An eagle carried "+e.who+" off!" : e.who+" was killed by a "+e.by,6);
+        break;
+      }
       if (e.by==="eagle") mixer?.hit(1380,.12,.9,false,.3,0,.07);
       else {
         mixer?.hit(62,.5,.35,false,.55);
@@ -565,6 +568,7 @@ function applyEnemyMode() {
 }
 applyEnemyMode();
 enemyMode.onchange = () => {
+  if (online) return send({do:"enemies",on:enemyMode.value==="on"});
   applyEnemyMode();
   try { localStorage.setItem("homeship-enemies",enemyMode.value); } catch {}
 };
@@ -1702,6 +1706,7 @@ const management=menu(new LocalStore(),walker,
 function describeFriends() {
   describeContact();
   const {names}=mates;
+  if(online && document.activeElement!==enemyMode) enemyMode.value=outdoors.on ? "on" : "off";
   setText(el("friendsHere"), !online ? "" : names.length ? "Here now: "+names.join(", ") : "Nobody else is here yet.");
 }
 // The touch layout moves occasional controls and readings into the menu.

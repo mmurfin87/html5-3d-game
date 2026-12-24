@@ -105,7 +105,7 @@ Each change keeps single-player behavior and passes `npm test` and `npm run buil
 9. **Done.** Give seats, guns, weapons and struggles to individual players.
    - `Seats` in `seats.ts` records who is in the driver's seat, at each gun and on each sofa, by player ID or crew name. Each vehicle has one. A player relieves crew, but nobody can turn a player out. Crew sitting on sofas do not claim them yet. Gun positions moved into the vehicle definitions as `guns`.
    - Each `Player` has a `loadout` (ammo, reloads and the weapon in hand) and a `struggle`. `stepStruggles` steps everyone's struggles, and a skitter takes whichever player it landed nearest. Turret grenades are still counted in each player's `Loadout`.
-   - A player asleep holds a `bed:` seat, so two people cannot share one. `Player.bed` is the last bed they slept in, which is saved and sent to the mirror. A lost struggle is timed in the simulation, which then puts the player in that bed; only the camera work is in the browser. The server runs no enemies yet, so nobody dies online, and losses are not mirrored.
+   - A player asleep holds a `bed:` seat, so two people cannot share one. `Player.bed` is the last bed they slept in, which is saved and sent to the mirror. A lost struggle is timed in the simulation, which then puts the player in that bed; only the camera work is in the browser. Everyone else sees it happen too.
 10. **Done.** Accept lists of people in dogs, crew, birds and the horde.
    - An enemy goes for the closest player it can reach, passing over anyone driving, struggling or in a menu while someone else is available. It changes its mind only for someone clearly closer, and never in mid-leap.
    - Pets come to whoever called and follow that player. Otherwise they treat every player as they do the crew.
@@ -153,7 +153,11 @@ Each change keeps single-player behavior and passes `npm test` and `npm run buil
    - Your own player walks at once. Each message says which of your commands it includes and for how many ticks, so the browser repeats the steps after that and corrects any difference. Seats, doors, switches, dials, guns and hand weapons work the same way: `Mirror.send` does it here first, then passes it on. A change to the controls is put back after each message until the server's copy includes the command, so a dial never jumps back while it turns. Your gun and ammunition are worked out again from the server's count and what you have done since. Your own shots and blasts are shown once, when you fire. What shots hit, how the truck drives, and everything the crew and animals do still wait for the server.
    - `connection.ts` gets in, and back in after losing touch. `online.ts` is the form and the notices. `friends.ts` draws the other players.
    - A page out of sight counts as having the menu open.
-   - Still to come online: enemies, maps other than the highway, and other players' footprints on the road.
+   - **Done: Skitters and eagles.** `menace.ts` is what the server says about them and whoever they hold, and how a mirror shows that. They are off until someone sends the `enemies` command. What moves is packed into one string for each creature, so 15 Skitters and 4 eagles bring a player's traffic from about 40 to 90 KB a second.
+   - Each press to break free counts at once in your browser. The server still decides whether you got loose.
+   - Each command says which moment the browser was showing. The server keeps the last 0.6 seconds of where creatures were (`trail.ts`), and tests a player's shots against what they saw, up to 0.4 seconds back.
+   - Nothing attacks someone whose connection dropped.
+   - Still to come online: zombies, which come by the hundred and need a smaller message, maps other than the highway, and other players' footprints on the road.
 
 ### D. Leaving the vehicle
 

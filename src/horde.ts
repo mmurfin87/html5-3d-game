@@ -33,6 +33,7 @@ import { loose, pickUp, reach, seek, settle } from "./carry.ts";
 import { heap, topple, type Breach } from "./pile.ts";
 import { notice, provoke, rally, sprintSpeed, step as stepSprint, type Runner, type Sprint } from "./sprint.ts";
 import * as T from "three";
+import { Trails } from "./trail.ts";
 import { blood, shape, spots, type Visitor } from "./bodies.ts";
 import type { Emit } from "./events.ts";
 
@@ -48,7 +49,7 @@ const skitterHits = 0.4;
 const shoveDrag = 6; // Per second. A shove covers its speed divided by this.
 const shoveCone = Math.cos(35 * Math.PI / 180);
 export const capacity = 420;
-function spawn(i: number, group: Encounter, plan: Layout) {
+function spawn(i: number, group: Encounter, plan: Layout, id = 0) {
   const skitter = !!group.skitter;
   const angle = i * 2.399963;
   const radius = 0.85 * Math.sqrt(i);
@@ -58,6 +59,7 @@ function spawn(i: number, group: Encounter, plan: Layout) {
       group.z + Math.cos(angle) * radius,
       group.heading,
     ),
+    id, // Tells it from the others for as long as the world runs.
     skitter,
     rise: 0, // How far the ground here is above the vehicle's own level patch.
     size: skitter ? 1 : zombieScale, // Zombies only. Skitters have one fixed size.
@@ -135,6 +137,8 @@ function spawn(i: number, group: Encounter, plan: Layout) {
     centers: Array.from({ length: skitter ? 10 : 6 }, () => new vector()),
   };
 }
+// A skitter with no mind of its own, for showing one that lives on a server.
+export const puppet = (id: number, plan: Layout) => spawn(0, { x: 0, z: 0, heading: 0, count: 1, skitter: true }, plan, id) as Zombie;
 export type Zombie = Omit<ReturnType<typeof spawn>, "club" | "carrier" | "fetch" | "under"> & { club?: Zombie; carrier?: Zombie; fetch?: Zombie; under?: Zombie };
 // A player the horde can go after. Leave out anyone on the stairs.
 export type Hunted = DeckTarget & { readonly id: PlayerId; deck: number };
@@ -153,6 +157,8 @@ export function horde(
   const nav = navigation(structure);
   let tires = definitionOf(structure.plan).tires;
   const crowd: Zombie[] = [];
+  const trails = new Trails();
+  let born = 0;
   const pile = heap<Zombie>({ claim: (a, at) => nav.claim(a as Zombie, at), land: (a, at) => nav.land(a as Zombie, at) });
   let enemies = true;
   const active = (kind: EnemyKind) => enemies && settings[kind].enabled;
@@ -160,7 +166,7 @@ export function horde(
   function spawnGroup(group: Encounter) {
     if (!active(kindOf(group))) return 0;
     const count = Math.min(group.count, capacity - crowd.length);
-    for (let i = 0; i < count; i++) crowd.push(spawn(i, group, structure.plan) as Zombie);
+    for (let i = 0; i < count; i++) crowd.push(spawn(i, group, structure.plan, ++born) as Zombie);
     return count;
   }
   function spawnKind(kind: EnemyKind, near = true, driving = false) {
@@ -728,16 +734,19 @@ export function horde(
   const ray = new T.Ray(),
     sphere = new T.Sphere(),
     point = new vector();
-  function trace(ray: T.Ray, nearest: number, scale: number) {
+  const shift = new vector();
+  function trace(ray: T.Ray, nearest: number, scale: number, ago: number) {
     let victim: Zombie | undefined,
       part = 0;
     for (const a of crowd) {
-      if (a.delay > 0 || ray.distanceSqToPoint(a.centers[0]) > 1.8 * scale * scale + (scale > 1 ? 1 : 0)) continue;
+      if (a.delay > 0) continue;
+      trails.back(a, ago, shift);
+      if (ray.distanceSqToPoint(point.addVectors(a.centers[0], shift)) > 1.8 * scale * scale + (scale > 1 ? 1 : 0)) continue;
       const centers = spots(a, scale);
-      if (ray.distanceSqToPoint(centers[0]) > 1.8) continue;
+      if (ray.distanceSqToPoint(point.addVectors(centers[0], shift)) > 1.8) continue;
       for (let j = 0; j < centers.length; j++) {
         if (a.missing & (1 << j)) continue;
-        sphere.center.copy(centers[j]);
+        sphere.center.addVectors(centers[j], shift);
         sphere.radius = j === 0 ? 0.38 : j === 1 ? 0.28 : 0.235;
         sphere.radius *= a.skitter ? skitterHits : a.size * scale;
         if (!ray.intersectSphere(sphere, point)) continue;
@@ -768,17 +777,18 @@ export function horde(
     }
     burst(crow.p,ray.direction,4);
   }
-  // `scale` is how much larger than life the shooter sees zombies.
-  function hit(start: T.Vector3, end: T.Vector3, scale = 1) {
+  // `scale` is how much larger than life the shooter sees zombies, and `ago` is how
+  // many seconds behind they see everything.
+  function hit(start: T.Vector3, end: T.Vector3, scale = 1, ago = 0) {
     ray.origin.copy(start);
     ray.direction.subVectors(end, start).normalize();
-    const {victim, part, nearest} = trace(ray,start.distanceToSquared(end),scale);
+    const {victim, part, nearest} = trace(ray,start.distanceToSquared(end),scale,ago);
     let closest=nearest;
     let crow: Eagles["crows"][number] | undefined;
     let giant:Eagle | undefined;
     if (eagles) {
       for (const b of eagles.crows) {
-        sphere.center.copy(b.p);
+        sphere.center.copy(b.p).add(trails.back(b,ago,shift));
         sphere.radius=.31;
         if (ray.intersectSphere(sphere,point) && start.distanceToSquared(point)<=closest && clearFlight(start,point)) {
           closest=start.distanceToSquared(point);
@@ -786,7 +796,7 @@ export function horde(
         }
       }
       for (const eagle of eagles.live) {
-        sphere.center.copy(eagle.p);
+        sphere.center.copy(eagle.p).add(trails.back(eagle,ago,shift));
         sphere.radius=.73;
         if (ray.intersectSphere(sphere,point) && start.distanceToSquared(point)<=closest && clearFlight(start,point)) {
           closest=start.distanceToSquared(point);
@@ -901,6 +911,15 @@ export function horde(
   step(0, 0);
   return {
     step,
+    // Note where everything is, for shots from players who see it late.
+    remember(dt: number) {
+      trails.note(dt, function* (): Generator<[object, T.Vector3Like]> {
+        for (const a of crowd) if (!a.delay) yield [a, a];
+        for (const b of [...eagles?.live ?? [], ...eagles?.crows ?? []]) yield [b, b.p];
+      }());
+    },
+    // What the server of this world says, on a copy of it.
+    tally: "",
     setEnemies(enabled: boolean) {
       enemies = enabled;
       refresh();
@@ -983,7 +1002,7 @@ export function horde(
         if (!a.delay && !a.haul && (a.under || a.riders) && a.centers[0].distanceTo(center) < radius + 1.5) topple(a);
     },
     get status() {
-      return "KILLS " + kills + (timer > 0 ? " · " + feedback : "");
+      return this.tally || "KILLS " + kills + (timer > 0 ? " · " + feedback : "");
     },
   };
 }

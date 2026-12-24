@@ -23,7 +23,7 @@ export class Snatch<V extends Position = Position> {
   readonly remains = 1;
   // How far the victim has been carried from where they stood.
   readonly offset = new Vector3();
-  private readonly yaw: number;
+  private yaw: number;
   private readonly slip: number; // Grip lost each second to struggling alone.
   private drop = { height: 1, speed: 0 };
   private away = awaySeconds;
@@ -35,6 +35,12 @@ export class Snatch<V extends Position = Position> {
     this.yaw = Math.atan2(attacker.v.x, attacker.v.z);
     this.slip = (random() < chance ? 1 / (0.4 + 0.5 * random()) : 0.5) / attacker.liftDelay;
   }
+  // For a copy of this somewhere else, along with who holds whom.
+  record() {
+    const { phase, grip, helper, yaw } = this;
+    return { phase, grip, helper, yaw };
+  }
+  follow({ phase, grip, helper, yaw }: ReturnType<Snatch["record"]>) { Object.assign(this, { phase, grip, helper, yaw }); }
   // Out of reach once off the ground.
   get latched() { return this.phase === "grip"; }
   // There is little time, so each pull counts for more than on a boarder.

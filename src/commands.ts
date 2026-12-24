@@ -50,6 +50,8 @@ export type Command =
   | { do: "layout"; plan: Layout }
   // Speed up time for everyone in the world.
   | { do: "pace"; fast: boolean }
+  // Let enemies come after everyone aboard, or not.
+  | { do: "enemies"; on: boolean }
   | PanelCommand;
 export type Send = (command: Command) => void;
 
@@ -72,7 +74,7 @@ export type Arms = {
 };
 export type Body = { readonly player: Player; readonly walker: Walker; readonly arms: Arms;
   readonly journey: Journey;
-  readonly ship: Pick<Voyage, "id" | "muster">;
+  readonly ship: Pick<Voyage, "id" | "muster" | "threaten">;
   readonly navigator: Pick<Navigator, "go" | "clear">;
   readonly yard: Yard;
   readonly world: { fast: boolean };
@@ -129,6 +131,8 @@ export function perform(body: Body, command: Command) {
     case "pace":
       body.world.fast = command.fast === true;
       return;
+    case "enemies":
+      return body.ship.threaten(command.on === true, player.id);
     case "layout":
       return refit(body.yard, command.plan);
     case "steer":

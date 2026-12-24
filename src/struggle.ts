@@ -103,6 +103,15 @@ export class Struggle {
     this.elapsed = this.pried = this.presses = this.recoil = this.impact = 0;
     this.remaining = escapeWindow;
   }
+  // On a copy of a server's world, carry on until it says what became of them.
+  coast(dt: number) {
+    this.impact = Math.max(0, this.impact - dt * 7);
+    if (this.lost) this.lost.elapsed += dt;
+    if (!this.attacker) return;
+    this.elapsed += dt;
+    if (this.recoil && !(this.recoil = Math.max(0, this.recoil - dt))) this.attacker = undefined;
+    else if (this.drop === 1 && !this.recoil) this.remaining = Math.max(0, this.remaining - dt);
+  }
   // An eagle has landed on the player. Something else may have got there first.
   seize(a: Raptor) {
     if (!this.ready) a.letGo();

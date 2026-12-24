@@ -53,10 +53,15 @@ export class Outdoors {
     this.#emit = emit;
     this.flock = new Flock(settings.eagles);
     this.horde = horde(craft.structure, on ? undefined : [], (source) => household.gunshot(source), this.flock.eagles, settings, emit);
-    this.horde.setEnemies(on);
+    this.enable(on);
   }
+  #on = false;
+  get on() { return this.#on; }
+  // On a copy of a server's world, which says when this changes.
+  set on(on) { this.#on = on; }
   // Turn enemies on or off, or take up changes to the settings.
   enable(on: boolean) {
+    this.#on = on;
     for (const { player: { struggle } } of this.#riders)
       if (struggle.attacker && (!on || !this.#settings[`${captor(struggle.attacker)}s`].enabled)) struggle.step(0, this.horde.voices, false);
     this.horde.setEnemies(on);
@@ -100,6 +105,7 @@ export class Outdoors {
         ...storm, cars: this.#ground.cars ?? [], gust: { east: surface.east * gust, forward: surface.forward * gust },
         impact: (x) => this.#emit({ is: "impact", x }),
       }, motion, this.#household.prey, this.#scenery(), this.#land);
+    if (people.some(({ rider }) => rider.player.lag)) this.horde.remember(dt);
     stepStruggles(dt, this.horde.voices, people.map(({ rider: { player: { id, struggle }, walker }, available }) =>
       ({ id, struggle, at: walker.p, available, doors })));
     // Whatever has caught a gunner drags them off the gun.

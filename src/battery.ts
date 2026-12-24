@@ -13,7 +13,7 @@ import { Weapon } from "./weapons.ts";
 // What a shot can do to whatever is outside.
 export type Range = {
   gunshot(source: { x: number; z: number }): void;
-  hit(start: T.Vector3, end: T.Vector3): unknown;
+  hit(start: T.Vector3, end: T.Vector3, scale?: number, ago?: number): unknown;
   airburst?(path: T.Line3, radius: number): boolean;
   blast?(center: T.Vector3, radius: number): void;
   readonly voices?: readonly Foe[];
@@ -82,8 +82,10 @@ export class Shot {
   travel = 0;
   flak = false;
   #shooter?: Gunner;
+  #ago = 0; // How far behind whoever fired it sees its targets.
   readonly #path = new T.Line3();
-  launch(s: Station, shooter: Gunner | undefined, range: Range, burst: (at: T.Vector3) => void) {
+  launch(s: Station, shooter: Gunner | undefined, range: Range, burst: (at: T.Vector3) => void, ago = 0) {
+    this.#ago = ago;
     this.origin.copy(s.post.origin);
     s.turn(this.turn);
     this.flak = s.weapon.aa === "flak";
@@ -118,7 +120,7 @@ export class Shot {
         burst(path.end);
         return;
       }
-    } else if (range.hit(path.start, path.end)) {
+    } else if (range.hit(path.start, path.end, 1, this.#ago)) {
       this.#score();
       this.live = false;
       return;
@@ -201,14 +203,14 @@ export class Battery {
       s.slide = s.weapon.cooldown * kick;
     }
   }
-  #work(s: Station, dt: number, firing: boolean, gunner: Gunner | undefined, range: Range, burst: (at: T.Vector3) => void, own = false) {
+  #work(s: Station, dt: number, firing: boolean, gunner: Gunner | undefined, range: Range, burst: (at: T.Vector3) => void, own = false, ago = 0) {
     const { weapon: w } = s;
     if (w.step(dt, firing)) {
       this.#emit({ is: "fired", gun: s.index, barrel: w.barrel });
       range.gunshot(s.site);
       const shot = this.shots[this.#next++ % this.shots.length];
       shot.own = own;
-      shot.launch(s, gunner, range, burst);
+      shot.launch(s, gunner, range, burst, ago);
     }
     s.slide = w.cooldown * kick;
   }
@@ -224,7 +226,7 @@ export class Battery {
       const player = this.#riders.find((r) => r.player.id === who)?.player;
       const firing = player ? player.controls.trigger
         : !!gunner && this.fitted(s) && gunner.step(dt, s.post, s.aim, voices, raiders);
-      this.#work(s, dt, firing, gunner, range, burst);
+      this.#work(s, dt, firing, gunner, range, burst, false, player?.lag);
     }
   }
 }

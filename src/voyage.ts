@@ -12,7 +12,7 @@ import type { CarSurface } from "./highway.ts";
 import { Household } from "./household.ts";
 import type { Obstacles } from "./obstacles.ts";
 import { Outdoors, type Enemies } from "./outdoors.ts";
-import type { Player } from "./player.ts";
+import type { Player, PlayerId } from "./player.ts";
 import { Journey } from "./power.ts";
 import { Receiver } from "./radar.ts";
 import { walk, type Rider } from "./riders.ts";
@@ -159,6 +159,12 @@ export class Voyage {
   // Whose home this is, but who are not aboard. It must not move without them.
   get overboard() {
     return this.#players.filter((p) => p.home === this.id && !p.away && !this.riders.some((r) => r.player === p && !r.walker.offboard));
+  }
+  // Let the enemies come, or send them away.
+  threaten(on: boolean, who: PlayerId) {
+    if (on === this.outdoors.on) return;
+    this.outdoors.enable(on);
+    this.#emit({ is: "notice", about: "crew", text: `${who} turned enemies ${on ? "on" : "off"}`, seconds: 5 });
   }
   // Whether it can set off. If not, warn everyone here who is missing.
   muster() {

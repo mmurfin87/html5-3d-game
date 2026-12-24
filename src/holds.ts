@@ -66,6 +66,21 @@ export class Hold<V extends Position = Position> {
     this.wounds = this.injuries;
     this.pose();
   }
+  // For a copy of this somewhere else, along with who holds whom.
+  record() {
+    const { grip, yaw, helper, meal, from, start } = this;
+    return { grip, yaw, helper, meal, from: from.toArray(), start: start.toArray() };
+  }
+  follow({ grip, yaw, helper, meal, from, start }: ReturnType<Hold["record"]>) {
+    Object.assign(this, { grip, yaw, helper, meal });
+    this.from.fromArray(from);
+    this.start.fromArray(start);
+  }
+  // Show it as it is this long after it began.
+  show(elapsed: number) {
+    this.elapsed = elapsed;
+    this.pose();
+  }
   get kind(): "skitter" | "zombie" { return this.attacker.skitter ? "skitter" : "zombie"; }
   private get injuries() {
     let n = Number(this.attacker.wounded);

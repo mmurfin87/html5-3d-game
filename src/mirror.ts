@@ -3,6 +3,7 @@ import { handheld } from "./arsenal.ts";
 import { perform, type Body, type Command } from "./commands.ts";
 import type { WorldEvent } from "./events.ts";
 import type { Live } from "./live.ts";
+import { Haunting, posesOf as creatures, unpack } from "./menace.ts";
 import type { Player } from "./player.ts";
 import { amend, compare, type Change, type ToBrowser } from "./protocol.ts";
 import { restore, type PlayerRecord, type Save, type VehicleRecord } from "./records.ts";
@@ -42,7 +43,7 @@ const repeat = 30; // Ticks before saying again what has not changed.
 const leap = 3; // Anything that went this far since the last message did not walk there.
 // These only happen on the server: everyone aboard has a part in them, or they take
 // long to work out. Everything else happens here first.
-const theirs = new Set<Command["do"]>(["layout", "destination", "resist", "pull", "pet", "talk", "call", "holdFire"]);
+const theirs = new Set<Command["do"]>(["layout", "destination", "resist", "pull", "pet", "talk", "call", "holdFire", "enemies"]);
 // These change nothing but the player and what they hold.
 const personal = new Set<Command["do"]>(["move", "aim", "attend", "draw", "trigger", "launch", "reload"]);
 const drive = ["distance", "lateral", "longitudinal", "yaw", "trailerAngle", "odometer", "speed", "stairLift", "extension"] as const;
@@ -50,17 +51,19 @@ const drive = ["distance", "lateral", "longitudinal", "yaw", "trailerAngle", "od
 function posesOf({ world: { weather }, vehicles, players, live }: State): Poses {
   const poses: Poses = { sky: [weather.climateTime, weather.elapsed] };
   for (const [i, { id, journey, dogs, flock, crew }] of vehicles.entries()) {
-    const { doors, aims, pets } = live.vehicles[i];
+    const { doors, aims, pets, menace } = live.vehicles[i];
     poses[id] = drive.map((k) => journey[k]);
     poses[id + " doors"] = doors.map((d) => d.open);
+    creatures(id, menace, poses);
     aims.forEach((aim, n) => { poses[`${id} gun ${n}`] = aim; });
-    poses[id + " times"] = [dogs?.time ?? 0, crew?.time ?? 0, flock?.elapsed ?? 0];
+    poses[id + " times"] = [dogs?.time ?? 0, crew?.time ?? 0, flock?.elapsed ?? 0, menace.now];
     dogs?.dogs.forEach(({ x, z }, n) => { poses[`${id} pet ${n}`] = [x, z, pets[n].facing]; });
     crew?.members.forEach(({ name, x, z }) => { poses[`${id} ${name}`] = [x, z]; });
     flock?.birds.forEach(({ x, z }, n) => { poses[`${id} bird ${n}`] = [x, z]; });
   }
   players.forEach(({ id, at, route }) => { poses[id] = [at.x, at.z, route?.progress ?? 0]; });
   live.players.forEach(({ id, look }) => { poses[id + " look"] = [look.yaw, look.pitch]; });
+  for (const { id, plight } of live.players) if (plight?.lost?.flight) poses[id + " flight"] = unpack(plight.lost.flight.offset);
   return poses;
 }
 function between(from: readonly number[] | undefined, to: readonly number[] | undefined, t: number) {
@@ -123,6 +126,9 @@ export class Mirror {
   #acts: Act[] = []; // Since the last tick.
   #seat?: { n: number; to?: Seat }; // Where they last sat down or got up to.
   #closing = new Map<Voyage["craft"]["doors"]["leaves"][number], { n: number; until: number }>(); // Doors they are shutting.
+  #presses: number[] = []; // Commands to fight something off that the server may not have heard.
+  #free?: { from: object; n: number }; // What they threw off here, and with which command.
+  readonly #haunts = new Map<Voyage, Haunting>();
   #blasts: { blast: Blast; until: number }[] = []; // Shown before the server told of them.
   constructor(to: Settings, state: unknown) {
     this.#to = to;
@@ -145,6 +151,8 @@ export class Mirror {
     this.#forget();
     this.#acts = [];
     this.#blasts = [];
+    this.#presses = [];
+    this.#free = undefined;
     this.#seat = undefined;
     this.#sent = this.#drew = this.#reached = this.#now = this.#at = 0;
     this.#move = "";
@@ -173,6 +181,7 @@ export class Mirror {
     const { voyage: { arsenal, household: { crew } } } = this.#to, n = this.#sent + 1;
     if (command.do === "trigger" || command.do === "launch" || command.do === "reload")
       this.#acts.push({ n, command, from: arsenal.supply(this.#me) });
+    if (command.do === "resist") this.#resist(n);
     if (personal.has(command.do)) perform(this.#to.body(), command);
     else if (command.do === "holdFire") this.#expect(n, () => { crew.holdFire = command.on; });
     else if (!theirs.has(command.do)) this.#expect(n, () => perform(this.#to.body(), command));
@@ -185,9 +194,17 @@ export class Mirror {
     }
     this.#told.set(++this.#sent, this.#tick);
     if (command.do === "draw") this.#drew = this.#sent;
-    this.#to.link.send(JSON.stringify({ t: "do", n: this.#sent, command }));
+    this.#to.link.send(JSON.stringify({ t: "do", n: this.#sent, at: Math.round(this.#now * 1e3) / 1e3, command }));
   }
 
+  // Each press counts at once.
+  #resist(n: number) {
+    const { struggle } = this.#me;
+    if (!struggle.active || struggle.recoil) return;
+    struggle.press();
+    this.#presses.push(n);
+    if (struggle.recoil) this.#free = { from: struggle.attacker!, n };
+  }
   // Work the controls, and keep them that way until the server has heard.
   #expect(n: number, act: () => void) {
     const { world, voyage, voyage: { craft: { seats } } } = this.#to, { id } = this.#me;
@@ -219,12 +236,13 @@ export class Mirror {
       if (v === voyage) v.battery.coast(dt, station, trigger);
       else v.battery.coast(dt);
       // The Crows overhead are only for show.
-      v.outdoors.flock.step(dt, [], undefined, { funnel: weather.local.funnel, distance: v.journey.distance });
+      v.outdoors.flock.wander(dt, { funnel: weather.local.funnel, distance: v.journey.distance });
       if (v === voyage) v.arsenal.handle(rider, dt);
       v.arsenal.fly(dt, v.travel, me.id);
     }
+    for (const { struggle } of world.players) struggle.coast(dt);
     // Then walk, as the server will when it hears.
-    const { surface, gust } = weather.local, { move } = this.#me.controls, still = !!dug(rider) || !!rider.walker.vehicle.seats.seat(this.#me.id);
+    const { surface, gust } = weather.local, { move } = this.#me.controls, still = !!dug(rider) || me.struggle.helpless || !!rider.walker.vehicle.seats.seat(this.#me.id);
     this.#steps.push({ tick: this.#tick++, ...move, ...(still ? { x: 0, z: 0 } : {}), sheltered: still,
       gun: station?.index, trigger, from, acts: this.#acts });
     this.#acts = [];
@@ -304,6 +322,7 @@ export class Mirror {
       if (voyage) this.#vehicle(voyage, r, live.vehicles[i]);
     });
     for (const r of players) this.#player(r, live.players.find((p) => p.id === r.id)!);
+    this.#grip();
     for (const { change } of this.#hopes) adjust(world, this.#to.voyage, change);
     world.refresh();
   }
@@ -346,6 +365,12 @@ export class Mirror {
     arsenal.rounds.splice(0, Infinity, ...own, ...l.rounds.filter((round) => round.by !== this.#me.id).map((round) =>
       ({ ...round, p: new Vector3().copy(round.p), v: new Vector3().copy(round.v) })));
     this.#residents(household, r, l);
+    this.#haunt(voyage).sync(l.menace);
+  }
+  #haunt(voyage: Voyage) {
+    let haunting = this.#haunts.get(voyage);
+    if (!haunting) this.#haunts.set(voyage, haunting = new Haunting(voyage));
+    return haunting;
   }
   #residents({ henhouse, pack, crew, voices }: Voyage["household"], { dogs, flock, crew: people }: VehicleRecord, l: Live["vehicles"][number]) {
     voices.now = l.speech;
@@ -386,7 +411,7 @@ export class Mirror {
       henhouse.reactions.forEach((r, i) => { r.reaction = l.birds.reactions[i] ?? undefined; });
     }
   }
-  #player(r: PlayerRecord, { move, look, attention, hands }: Live["players"][number]) {
+  #player(r: PlayerRecord, { move, look, attention, hands, plight }: Live["players"][number]) {
     const { world, voyage: here } = this.#to, voyage = world.voyages.find((v) => v.id === r.vehicle) ?? here;
     const player = world.players.find((p) => p.id === r.id) ?? world.join(r.name, r.id);
     player.name = r.name;
@@ -414,6 +439,7 @@ export class Mirror {
     if (!list.includes(rider)) list.push(rider);
     const { walker } = rider;
     Object.assign(walker.p, r.at);
+    this.#haunt(voyage).seize(player.struggle, plight, walker.p);
     walker.route = r.route ? { ...r.route } : undefined;
     walker.trailerAngle = voyage.journey.trailerAngle;
     walker.arrive(r.afoot?.storey, r.afoot?.raised);
@@ -433,7 +459,8 @@ export class Mirror {
       return from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * t;
     };
     [weather.climateTime, weather.elapsed] = at("sky")!;
-    for (const { id, craft: { seats }, journey, battery, household: { crew, pack, henhouse: { flock } }, riders } of world.voyages) {
+    for (const voyage of world.voyages) {
+      const { id, craft: { seats }, journey, battery, household: { crew, pack, henhouse: { flock } }, riders, outdoors } = voyage, haunting = this.#haunt(voyage);
       const pose = at(id);
       if (!pose) continue;
       drive.forEach((k, i) => { journey[k] = pose[i]; });
@@ -445,11 +472,14 @@ export class Mirror {
         aim.y = turn(`${id} gun ${index}`, 0);
         aim.x = turn(`${id} gun ${index}`, 1);
       }
-      [pack.time, crew.time, flock.elapsed] = at(id + " times")!;
+      [pack.time, crew.time, flock.elapsed, outdoors.flock.time] = at(id + " times")!;
       pack.dogs.forEach((d, i) => { if (put(d, `${id} pet ${i}`)) pack.tasks[i].facing = turn(`${id} pet ${i}`, 2); });
       for (const m of crew.members) put(m, `${id} ${m.name}`);
       flock.birds.forEach((b, i) => { put(b, `${id} bird ${i}`); });
+      haunting.place(at, turn);
+      crew.players = riders.map(({ player: { id, struggle }, walker }) => ({ id, at: walker.snowPosition, struggle }));
       for (const { player, walker } of riders) {
+        haunting.carry(player.struggle, at(player.id + " flight"));
         if (player === this.#me) continue;
         const p = put(walker.p, player.id);
         if (walker.route && p && next[player.id]?.[2]) walker.route.progress = p[2];
@@ -483,7 +513,22 @@ export class Mirror {
       if (seat.to) seats.take(seat.to, this.#me.id);
       else seats.vacate(this.#me.id);
     } else this.#seat = undefined;
+    this.#heard = done;
+    this.#grip();
     if (done >= this.#drew) this.#me.loadout.drawn = live.players.find((p) => p.id === this.#me.id)?.hands.drawn;
+  }
+  #heard = 0; // The last command that `#newest` includes.
+  // What has hold of this player, as soon as it is known. What they do about it counts
+  // here before the server hears.
+  #grip() {
+    const { struggle } = this.#me, { voyage, rider: { walker } } = this.#to;
+    const plight = this.#newest.live.players.find((p) => p.id === this.#me.id)?.plight;
+    this.#presses = this.#presses.filter((n) => n > this.#heard);
+    const free = this.#free;
+    if (free && plight?.by && !plight.lost && (this.#heard < free.n || plight.recoil) &&
+      (plight.by.eagle ?? plight.by.skitter) === (free.from as { id: number }).id) return;
+    this.#free = undefined;
+    this.#haunt(voyage).seize(struggle, plight, walker.p, this.#presses.length);
   }
   // The server says where this player was once it had heard `done`. Work out where
   // that puts them by now, and go there: gently if it is close.
