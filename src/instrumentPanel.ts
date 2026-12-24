@@ -10,6 +10,7 @@ export const sensorY=(i:number)=>.088-i*.05;
 
 import type {Device} from "./devices.ts";
 import type {Journey} from "./power.ts";
+import type {Send} from "./commands.ts";
 import type {Receiver} from "./radar.ts";
 import {deviceKW} from "./electrical.ts";
 
@@ -45,7 +46,7 @@ function digits(canvas:HTMLCanvasElement,text:string){
   }
 }
 
-export function instrumentPanel(j:Journey,rx:Receiver){
+export function instrumentPanel(j:Journey,rx:Receiver,send:Send){
   const buttons=new Map<Device,HTMLButtonElement>();
   function power(parent:HTMLElement,id:Device,label:string,compact=false){
     const button=document.createElement("button");
@@ -54,7 +55,7 @@ export function instrumentPanel(j:Journey,rx:Receiver){
     button.dataset.device=id;
     button.setAttribute("aria-label",label+" power");
     button.title=label+" · "+deviceKW[id]*1000+" W";
-    button.onclick=()=>{j.switches[id]=!j.switches[id];};
+    button.onclick=()=>{send({do:"device",id,on:!j.switches[id]});};
     if(!compact) button.textContent=label;
     parent.prepend(button);
     buttons.set(id,button);

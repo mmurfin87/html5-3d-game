@@ -4,8 +4,9 @@ import { rooms, type Room } from "./thermal.ts";
 import { capacityKWh, systems, wings } from "./electrical.ts";
 import { mainRating, priorities, type Priority } from "./protection.ts";
 import type { Journey } from "./power.ts";
+import type { Send } from "./commands.ts";
 
-export function cabinet(journey: Journey) {
+export function cabinet(journey: Journey, send: Send) {
   const panel = document.querySelector<HTMLDialogElement>("#cabinet")!;
   const meter = panel.querySelector("output")!;
   const rows: Array<(bus: Journey["bus"]) => void> = [];
@@ -13,7 +14,7 @@ export function cabinet(journey: Journey) {
   choice.textContent = "Shed first below 5 kWh ";
   const priority = document.createElement("select");
   for (const id of priorities) priority.add(new Option(systems[1].circuits[id], id));
-  priority.onchange = () => { journey.firstShed = priority.value as Priority; update(); };
+  priority.onchange = () => { send({ do: "shedFirst", id: priority.value as Priority }); update(); };
   choice.append(priority);
   panel.append(choice);
 
@@ -27,7 +28,7 @@ export function cabinet(journey: Journey) {
     const mode=document.createElement("select");
     mode.ariaLabel=room+" mode";
     for(const name of modes) mode.add(new Option(name,name));
-    mode.onchange=()=>{journey.controls[room].mode=modes[mode.selectedIndex];update()};
+    mode.onchange=()=>{send({do:"climate",room,mode:modes[mode.selectedIndex]});update()};
     card.append(info,mode);
     function button(label:string,act:()=>void) {
       const b=document.createElement("button");
@@ -37,9 +38,9 @@ export function cabinet(journey: Journey) {
       card.append(b);
       return b;
     }
-    const down=button("−",()=>journey.controls[room].target--);
-    const up=button("+",()=>journey.controls[room].target++);
-    const vent=button("Vent",()=>journey.controls[room].vent=!journey.controls[room].vent);
+    const down=button("−",()=>send({do:"climate",room,target:journey.controls[room].target-1}));
+    const up=button("+",()=>send({do:"climate",room,target:journey.controls[room].target+1}));
+    const vent=button("Vent",()=>send({do:"climate",room,vent:!journey.controls[room].vent}));
     climate.append(card);
     rows.push(({air})=>{
       if(card.hidden)return;
@@ -96,9 +97,9 @@ export function cabinet(journey: Journey) {
     const reset = document.createElement("button");
     reset.textContent = "Reset";
     reset.setAttribute("aria-label", "Reset " + label);
-    reset.onclick = () => { journey.resetBreaker(id); update(); };
+    reset.onclick = () => { send({ do: "resetBreaker", id }); update(); };
     toggle.onclick = () => {
-      journey.toggleBreaker(id);
+      send({ do: "breaker", id, closed: !journey.circuits[id] });
       update();
     };
     row.append(info, toggle, reset);

@@ -4,7 +4,9 @@ import { select } from "./furniture.ts";
 import { truckGuns, withinReach } from "./gunSites.ts";
 import { nearbySofa } from "./lounge.ts";
 import type { Company } from "./company.ts";
+import { atStation, operate, steer, type PanelCommand } from "./panels.ts";
 import type { Player } from "./player.ts";
+import type { Journey } from "./power.ts";
 import { sofaSeat, type Seat } from "./seats.ts";
 import type { Walker } from "./ship.ts";
 import type { Handheld } from "./weapons.ts";
@@ -13,7 +15,7 @@ import type { Handheld } from "./weapons.ts";
 // menu that covers the screen.
 export type Attention = "ship" | "overview" | "menu";
 
-// Everything a player can ask their own body to do. Keys, buttons and touches
+// Everything a player can do aboard. Keys, buttons and touches
 // all turn into these, and so will messages from other players' browsers.
 export type Command =
   // These four last until the next one of the same kind.
@@ -38,7 +40,8 @@ export type Command =
   | { do: "talk"; to: string }
   // Call the dogs and cats, or tell the crew to hold fire or not.
   | { do: "call" }
-  | { do: "holdFire"; on: boolean };
+  | { do: "holdFire"; on: boolean }
+  | PanelCommand;
 export type Send = (command: Command) => void;
 
 // The commands that last, as a player last gave them.
@@ -46,6 +49,7 @@ export class Controls {
   move = { x: 0, z: 0, held: false, run: false, effort: 1, dig: false };
   look = { yaw: 0, pitch: 0, auto: false };
   trigger = false;
+  steering = false; // Pushing on the driving controls.
   attention: Attention = "ship";
   halt() { this.move = { ...new Controls().move, effort: this.move.effort }; }
 }
@@ -58,6 +62,7 @@ export type Arms = {
   reload(): void;
 };
 export type Body = { readonly player: Player; readonly walker: Walker; readonly arms: Arms;
+  readonly journey: Journey;
   readonly company: Pick<Company, "call" | "pet" | "talk" | "pull" | "order"> };
 
 // Is this seat close enough to get into?
@@ -74,10 +79,7 @@ export function canReach(walker: Walker, seat: Seat) {
 }
 
 // The doors are all worked from the security panel, which the driver can reach too.
-function atDoorPanel({ player, walker }: Body) {
-  return !walker.route && (walker.vehicle.seats.occupant("driver") === player.id ||
-    select(walker.p, undefined, "solar") === "solar");
-}
+const atDoorPanel = (body: Body) => atStation(body, "solar");
 
 // Carry out one player's command, or ignore it if they cannot do that now. The
 // sender finds out by looking at the world, never from here: it may be far away.
@@ -107,7 +109,10 @@ export function perform(body: Body, command: Command) {
       return company.order(who, command.on);
     case "resist":
       return struggle.press();
+    case "steer":
+      return steer(body, command.throttle, command.steering);
     case "stand":
+      if (seats.seat(player.id) === "driver") steer(body, 0, 0);
       controls.trigger = false;
       return seats.vacate(player.id);
     case "trigger":
@@ -150,5 +155,8 @@ export function perform(body: Body, command: Command) {
       if (!atDoorPanel(body)) return;
       if (command.auto) doors.setAuto(true);
       else doors.lockdown();
+      return;
+    default:
+      operate(body, command);
   }
 }

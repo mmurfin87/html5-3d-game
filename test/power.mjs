@@ -239,31 +239,7 @@ for (const mode of ["auto", 1, -1]) {
     assert.notEqual(j.distance, end);
   });
 }
-import { Walker, Structure, homeship } from "../src/ship.ts";
-test("vehicle commands require the corresponding cab station in walk view", () => {
-  const j = readyTruck();
-  const w = new Walker({ x: 0, z: 0, deck: 1 }, new Vehicle(structure));
-  j.operate(w, false);
-  assert.equal(j.requested, true);
-  assert.equal(j.autopilot, false);
-  w.p = { x: -1, z: -8, deck: 0 };
-  j.operate(w, true);
-  assert.equal(j.requested, true);
-  j.operate(w, false);
-  assert.equal(j.requested, false);
-  j.clock.hour = 20;
-  run(j, 10);
-  assert.equal(j.distance, 0);
-  w.p.x = -2;
-  w.p.z = -8.5;
-  j.operate(w, false);
-  assert.equal(j.requested, false);
-  run(j, 5);
-  assert.equal(j.speed, 5);
-  j.operate(w, false);
-  run(j, 3);
-  assert.equal(j.speed, 0);
-});
+import { Structure, homeship } from "../src/ship.ts";
 
 import {newSnow, surfaces, solarCover, panelCover} from "../src/snow.ts";
 import {eaveStep, sweepPanels} from "../src/eaveSnow.ts";

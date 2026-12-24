@@ -3,13 +3,15 @@ import { formatTemp } from "./units.ts";
 import * as T from "three";
 import { Parts, rise } from "./model.ts";
 import type { Journey } from "./power.ts";
+import type { Send } from "./commands.ts";
+import { next, thermostatReach, thermostatSites } from "./panels.ts";
 import { modes } from "./hvac.ts";
 import { knobGesture } from "./knob.ts";
 import { tapSlop } from "./touch.ts";
 import type { Room } from "./thermal.ts";
 
 // A vertical trunk behind the cab bulkhead feeds the forward wall of each deck.
-export function climatePlant(j:Journey) {
+export function climatePlant(j:Journey, send:Send) {
   const root=new T.Group();
   const steel=0x516469, brass=0xd49854, dark=0x132329;
   const plant=new Parts();
@@ -28,7 +30,8 @@ export function climatePlant(j:Journey) {
   const ray=new T.Raycaster();
   const span=Math.PI*.75;
   const centre=new T.Vector2();
-  function station(room:Room,deck:number,x:number,z:number,reverse=false) {
+  function station(room:Room,reverse=false) {
+    const {deck,x,z}=thermostatSites[room];
     const group=new T.Group();
     group.position.set(x,deck*rise,z);
     if(reverse) group.rotation.y=Math.PI;
@@ -100,15 +103,14 @@ export function climatePlant(j:Journey) {
         const c=settings();
         if(c.target>=30)direction=-1;
         if(c.target<=5)direction=1;
-        c.target+=direction;
+        send({do:"climate",room,target:c.target+direction});
       },{angle:()=>span*(settings().target-17.5)/12.5,
-        turn:a=>{settings().target=Math.round(17.5+12.5*a/span);}}),
+        turn:a=>{send({do:"climate",room,target:Math.round(17.5+12.5*a/span)});}}),
       control("MODE",.351,.117,.128,.19,()=>{
-        const c=settings();
-        c.mode=modes[(modes.indexOf(c.mode)+1)%modes.length];
+        send({do:"climate",room,mode:next(modes,settings().mode)});
       },{angle:()=>span*(modes.indexOf(settings().mode)/1.5-1),
-        turn:a=>{settings().mode=modes[Math.round(1.5*(1+a/span))];}}),
-      control("VENT",.282,-.09,.26,.136,()=>{settings().vent=!settings().vent;}),
+        turn:a=>{send({do:"climate",room,mode:modes[Math.round(1.5*(1+a/span))]});}}),
+      control("VENT",.282,-.09,.26,.136,()=>{send({do:"climate",room,vent:!settings().vent});}),
     ];
     // The LCD still opens the full zone diagnostics.
     const lcd=control("",-.135,0,.54,.37,()=>{});
@@ -144,13 +146,13 @@ export function climatePlant(j:Journey) {
     }
     return {group,room,deck,update,orient,controls,screen,lcd};
   }
-  const stations=[station("Engineering",-1,-1.6,-9.21),station("Cab",0,-1,-7.65,true),
-    station("Storage",0,-2,-7.36),station("Habitat",1,-2,-7.36),station("Greenhouse",2,-2,-7.36)];
+  const stations=[station("Engineering"),station("Cab",true),
+    station("Storage"),station("Habitat"),station("Greenhouse")];
   type Item=typeof stations[number]["controls"][number];
   let focus:Item|undefined;
   function nearby(room:Room|undefined,player:{x:number,z:number}) {
     const s=stations.find(s=>s.room===room);
-    if(!s?.group.visible || Math.hypot(player.x-s.group.position.x,player.z-s.group.position.z)>2.2)return;
+    if(!s?.group.visible || Math.hypot(player.x-s.group.position.x,player.z-s.group.position.z)>thermostatReach)return;
     return s;
   }
   function target(camera:T.Camera,room:Room|undefined,player:{x:number,z:number},ndc=centre) {

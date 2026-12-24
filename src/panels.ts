@@ -1,0 +1,161 @@
+import { definitionOf } from "./definitions.ts";
+import type { Device } from "./devices.ts";
+import { select, type Target } from "./furniture.ts";
+import { modes } from "./hvac.ts";
+import type { Player } from "./player.ts";
+import type { Journey } from "./power.ts";
+import { priorities, type Priority } from "./protection.ts";
+import { tile, type Layout, type Walker } from "./ship.ts";
+import { roomAt, type Room } from "./thermal.ts";
+
+// What the switches and dials around a vehicle do. Each command gives the setting
+// it wants, so two people who press the same switch at once agree on the result.
+export type PanelCommand =
+  // Lasts until the next one. The driver's controls, or the sliders beside them.
+  | { do: "steer"; throttle: number; steering: number }
+  | { do: "stop" }
+  | { do: "pilot"; on: boolean }
+  | { do: "steps"; up: boolean }
+  | { do: "panels"; out: boolean }
+  | { do: "cruise"; speed: number }
+  | { do: "headlights"; to: Headlights }
+  | { do: "cabLight"; to: CabLight }
+  // The ceiling, the kitchen, or a reading lamp by its bed's "x,z".
+  | { do: "light"; name: string; on: boolean }
+  // An instrument, the radio or a camera monitor.
+  | { do: "device"; id: Device; on: boolean }
+  | { do: "breaker"; id: string; closed: boolean }
+  | { do: "resetBreaker"; id: string }
+  | { do: "shedFirst"; id: Priority }
+  | { do: "climate"; room: Room; target?: number; mode?: typeof modes[number]; vent?: boolean };
+
+export const headlightSettings = ["Auto", "On", "Off"] as const;
+export type Headlights = typeof headlightSettings[number];
+export const cabLights = ["Off", "White", "Red"] as const;
+export type CabLight = typeof cabLights[number];
+// The setting after this one, starting again at the end.
+export function next<T>(settings: readonly T[], now: T) {
+  return settings[(settings.indexOf(now) + 1) % settings.length];
+}
+
+// Where each room's thermostat hangs, and how far away it can be used.
+export const thermostatSites: Readonly<Record<Room, { deck: number; x: number; z: number }>> = {
+  Engineering: { deck: -1, x: -1.6, z: -9.21 },
+  Cab: { deck: 0, x: -1, z: -7.65 },
+  Storage: { deck: 0, x: -2, z: -7.36 },
+  Habitat: { deck: 1, x: -2, z: -7.36 },
+  Greenhouse: { deck: 2, x: -2, z: -7.36 },
+};
+export const thermostatReach = 2.2;
+
+// The Habitat's light switches. A player sees them from up to `lightReach` away.
+export const lightSites = {
+  main: { x: -.52, z: -7.43 },
+  kitchen: { x: .52, z: -7.43 },
+  hall: { x: -.85, z: -1.92 },
+};
+export const lightReach = 2.05;
+export const hasHallSwitch = (plan: Layout) => tile(1, -1, -2, plan) === "wall";
+
+type At = { x: number; z: number };
+const within = (a: At, b: At, reach: number) => Math.hypot(a.x - b.x, a.z - b.z) <= reach;
+
+type Operator = { readonly player: Player; readonly walker: Walker; readonly journey: Journey };
+
+// The driver reaches every panel in the cab without getting up.
+export function atStation({ player, walker }: Omit<Operator, "journey">, ...stations: Target[]) {
+  return !walker.route && (walker.vehicle.seats.occupant("driver") === player.id ||
+    stations.some((id) => select(walker.p, undefined, id) === id));
+}
+export function atSwitchboard({ p, route, side }: Walker) {
+  return !route && !side && p.deck === -1 && p.z >= -9.5 && p.z < -7.5;
+}
+function atThermostat(walker: Walker, room: Room) {
+  if (atSwitchboard(walker)) return true;
+  return !walker.route && roomAt(walker.snowPosition) === room &&
+    within(walker.p, thermostatSites[room], thermostatReach);
+}
+function atLight({ p, route, structure: { plan } }: Walker, name: string) {
+  if (route || p.deck !== 1) return false;
+  const sites: At[] = [];
+  if (name === "ceiling") sites.push(lightSites.main, ...hasHallSwitch(plan) ? [lightSites.hall] : []);
+  else if (name === "kitchen") sites.push(lightSites.kitchen);
+  else {
+    const [x, z] = name.split(",").map(Number);
+    if (name === x + "," + z && tile(1, x, z, plan) === "bed") sites.push({ x: x + .21, z: z + .39 });
+  }
+  // Half a switch wider than the view reaches.
+  return sites.some((at) => within(p, at, lightReach + .15));
+}
+
+// Move the driving controls, or let go of them. Whoever pushed them can always let
+// go, even after being dragged away.
+export function steer(who: Operator, throttle: number, steering: number) {
+  const { player: { id, controls, struggle }, walker, journey } = who;
+  if (![throttle, steering].every(Number.isFinite)) return;
+  const pushing = !!(throttle || steering);
+  const allowed = !struggle.active && atStation(who, "nav") && !walker.vehicle.seats.taken("driver", id);
+  if (!allowed && (pushing || !controls.steering)) return;
+  controls.steering = pushing;
+  journey.manual(throttle, steering);
+}
+
+// Work a switch or dial, or do nothing if this player cannot reach it.
+export function operate(who: Operator, command: Exclude<PanelCommand, { do: "steer" }>) {
+  const { walker, journey: j } = who;
+  switch (command.do) {
+    case "stop":
+      if (atStation(who, "nav", "map")) j.command("stop");
+      return;
+    case "pilot":
+      if (atStation(who, "nav", "map") && command.on !== j.autopilot) j.command("nav");
+      return;
+    case "steps":
+      if (atStation(who, "nav", "map") && definitionOf(walker.structure.plan).steps &&
+        command.up !== j.stepsRequestedUp) j.toggleSteps();
+      return;
+    case "panels":
+      if (atStation(who, "solar") && command.out !== j.requested) j.command("solar");
+      return;
+    case "cruise":
+      if (atStation(who, "nav") && Number.isFinite(command.speed)) j.cruise = Math.max(.5, Math.min(5, command.speed));
+      return;
+    case "headlights":
+      if (atStation(who, "dash") && headlightSettings.includes(command.to)) j.headlights = command.to;
+      return;
+    case "cabLight":
+      if (atStation(who, "dash") && cabLights.includes(command.to)) j.lights.cab = command.to;
+      return;
+    case "light": {
+      const { name, on } = command, { lights } = j;
+      if (!atLight(walker, name)) return;
+      if (name === "ceiling" || name === "kitchen") lights[name] = on;
+      else lights.bunks = [...lights.bunks.filter((id) => id !== name), ...on ? [name] : []];
+      return;
+    }
+    case "device": {
+      const { id, on } = command;
+      const station = id === "radio" || id === "cameraLeft" || id === "cameraRight" ? "radio" : "weather";
+      if (Object.hasOwn(j.switches, id) && atStation(who, station)) j.switches[id] = on;
+      return;
+    }
+    case "breaker":
+      if (atSwitchboard(walker) && Object.hasOwn(j.circuits, command.id) && command.closed !== j.circuits[command.id])
+        j.toggleBreaker(command.id);
+      return;
+    case "resetBreaker":
+      if (atSwitchboard(walker) && Object.hasOwn(j.trips, command.id)) j.resetBreaker(command.id);
+      return;
+    case "shedFirst":
+      if (atSwitchboard(walker) && priorities.includes(command.id)) j.firstShed = command.id;
+      return;
+    case "climate": {
+      const { room, target, mode, vent } = command;
+      if (!Object.hasOwn(thermostatSites, room) || !atThermostat(walker, room)) return;
+      const zone = j.controls[room];
+      if (target !== undefined && Number.isFinite(target)) zone.target = Math.max(5, Math.min(30, Math.round(target)));
+      if (mode !== undefined && modes.includes(mode)) zone.mode = mode;
+      if (vent !== undefined) zone.vent = vent;
+    }
+  }
+}

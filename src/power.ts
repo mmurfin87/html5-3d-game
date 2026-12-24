@@ -5,8 +5,7 @@ import { mainRating, motorDemand, motorRating, newTrips, strikeCircuit, type Pri
 import { devices, instruments } from "./devices.ts";
 import { sectionCount } from "./solarGeometry.ts";
 import { auxiliaryAvailable, feed, balance, capacityKWh, connectedCircuits, kwPerPercentPerSecond, secondsPerHour, solarFraction } from "./electrical.ts";
-import { select, type Target } from "./furniture.ts";
-import type { Walker } from "./ship.ts";
+import type { CabLight, Headlights } from "./panels.ts";
 import type { Clock } from "./clock.ts";
 export class Journey {
   // Private, so copying a journey into a save leaves the layout and world out.
@@ -21,10 +20,11 @@ export class Journey {
   rooms = temperatures();
   frost = zeros();
   controls = thermostats();
-  lights = {cab:"Off" as "Off"|"White"|"Red", ceiling:false, kitchen:false, bunks:[] as string[]};
-  cycleCab() {
-    this.lights.cab = this.lights.cab==="Off" ? "White" : this.lights.cab==="White" ? "Red" : "Off";
-  }
+  lights = {cab:"Off" as CabLight, ceiling:false, kitchen:false, bunks:[] as string[]};
+  // Private, because a save keeps it with the settings.
+  #headlights: Headlights = "Auto";
+  get headlights() { return this.#headlights; }
+  set headlights(to: Headlights) { this.#headlights = to; }
   #outside = 15;
   get climatePaused() { return this.#accelerationKW > 0 && this.driveKW > 35; }
   get air() {
@@ -192,11 +192,6 @@ export class Journey {
   }
   get efficiency() {
     return this.speed ? (Math.abs(this.speed) * 1.8) / this.draw : 0;
-  }
-  operate(walker: Walker, overview: boolean, target?: Target) {
-    if (overview || walker.route) return;
-    const control = select(walker.p, undefined, target);
-    if (control === "solar" || control === "nav") this.command(control);
   }
   command(control: "nav" | "solar" | "stop") {
     if (control !== "solar") this.steering = this.throttle = 0;

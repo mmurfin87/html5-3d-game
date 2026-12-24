@@ -17,6 +17,8 @@ import { cabItems, select, targets, type Target } from "./furniture.ts";
 import type { Journey } from "./power.ts";
 import { isVan, type Walker } from "./ship.ts";
 import type { Send } from "./commands.ts";
+import { definitionOf } from "./definitions.ts";
+import { cabLights, headlightSettings, next } from "./panels.ts";
 import type { Player } from "./player.ts";
 
 function clock(hour: number) {
@@ -66,7 +68,7 @@ export function cabControls(
     if (!onRoad(j,beatty)) return "Return to the road first";
   }
   function stepsRefusal() {
-    if (isVan(walker.structure.plan)) return "The van has no powered steps";
+    if (!definitionOf(walker.structure.plan).steps) return "The van has no powered steps";
     if (!j.canToggleSteps) return "Stop before lowering the steps";
   }
   function current(direct?: Target) {
@@ -91,10 +93,13 @@ export function cabControls(
     if (isVan(walker.structure.plan)) show(button.id, "Camper van");
   }
   panelSteps.onclick = () => {
-    if (active === "nav" && current("nav")) j.toggleSteps();
+    if (active === "nav" && current("nav")) toggleSteps();
   };
+  const toggleSteps = () => send({do:"steps",up:!j.stepsRequestedUp});
+  const togglePilot = () => send({do:"pilot",on:!j.autopilot});
+  const togglePanels = () => send({do:"panels",out:!j.requested});
   driverSteps.onclick = () => {
-    if (driving() && !overview()) j.toggleSteps();
+    if (driving() && !overview()) toggleSteps();
   };
   function refresh() {
     command.classList.toggle("waiting",active === "nav" ? j.pilotAlert : active === "solar" && j.panelsWaiting);
@@ -279,27 +284,28 @@ export function cabControls(
       channel = tune(channel+1);
       return;
     }
-    if (driving() && (active === "solar" || active === "nav")) return j.command(active);
-    if (active && current(active)) j.operate(walker, overview(), active);
+    if (!active || !driving() && !current(active)) return;
+    if (active === "solar") togglePanels();
+    if (active === "nav") togglePilot();
   };
   stop.onclick = () => {
     if (active === "nav" && current("nav")) {
-      j.command("stop");
+      send({do:"stop"});
     }
   };
   const el = (id: string) => document.getElementById(id)!;
   for (const [id, action] of [
-    ["auto", "nav"],
-    ["brake", "stop"],
-    ["arrays", "solar"],
+    ["auto", togglePilot],
+    ["brake", () => send({do:"stop"})],
+    ["arrays", togglePanels],
   ] as const) {
     el(id).onclick = () => {
       if (driving() && !overview()) {
-        if (action !== "solar") {
+        if (action !== togglePanels) {
           release();
           keys.clear();
         }
-        j.command(action);
+        action();
       }
     };
   }
@@ -310,7 +316,9 @@ export function cabControls(
     if (driving()) use();
   };
   const ranges = document.querySelectorAll<HTMLInputElement>(".cruise");
+  let shownCruise: number | undefined;
   function syncCruise() {
+    shownCruise = j.cruise;
     for (const input of ranges) {
       input.value = String(j.cruise);
       const value = roadSpeed(j.cruise);
@@ -319,17 +327,14 @@ export function cabControls(
     }
   }
   for (const input of ranges)
-    input.oninput = () => {
-      j.cruise = input.valueAsNumber;
-      syncCruise();
-    };
+    input.oninput = () => setSpeed(input.valueAsNumber);
   syncCruise();
 
   const walk = { yaw: 0, pitch: -0.19 };
   const view = {
     yaw: 0,
     pitch: -0.13,
-    headlights: "Auto" as "Auto" | "On" | "Off",
+    get headlights() { return j.headlights; },
     get cabLight() { return j.lights.cab!=="Off"; },
     move(dx: number, dy: number) {
       if (!driving()) {
@@ -362,16 +367,11 @@ export function cabControls(
   }
   el("center").onclick = center;
   function cycleHeadlights() {
-    view.headlights =
-      view.headlights === "Auto"
-        ? "On"
-        : view.headlights === "On"
-          ? "Off"
-          : "Auto";
+    send({do:"headlights",to:next(headlightSettings,j.headlights)});
   }
   el("headlights").onclick = cycleHeadlights;
   function toggleCabLight() {
-    j.cycleCab();
+    send({do:"cabLight",to:next(cabLights,j.lights.cab)});
   }
   el("panelCabLight").onclick = el("cabLight").onclick = toggleCabLight;
   window.addEventListener("keydown", (e) => {
@@ -410,7 +410,7 @@ export function cabControls(
       open:doors.filter(d=>d.open>0).length};
   };
   const wings=bank.panelControl(-.34,.179,"SOLAR",{station:"solar", label:() => "Solar panels",
-    powered:() => j.motorOnline && j.charge>0, active:() => j.requested, press:() => j.command("solar")});
+    powered:() => j.motorOnline && j.charge>0, active:() => j.requested, press:togglePanels});
   bank.panelControl(-.05,.179,"AUTO DOORS",{station:"solar",
     label:() => "Auto doors · Open as you approach", active:() => !walker.doors.locked,
     press:() => {
@@ -430,17 +430,17 @@ export function cabControls(
     active:() => view.cabLight, press:toggleCabLight},()=>j.lights.cab);
   const pilot=bank.panelControl(-.31,.204,"PILOT",{station:"nav", label:() => "PILOT",
     refusal:pilotRefusal,
-    powered:() => j.driveOnline && j.charge>0, active:() => j.autopilot, press:() => { release(); keys.clear(); j.command("nav"); }});
+    powered:() => j.driveOnline && j.charge>0, active:() => j.autopilot, press:() => { release(); keys.clear(); togglePilot(); }});
   bank.panelControl(.31,.204,"STOP",{station:"nav", label:() => "STOP",
-    press:() => { release(); keys.clear(); j.command("stop"); }},"stop");
+    press:() => { release(); keys.clear(); send({do:"stop"}); }},"stop");
   const frontSteps=bank.panelControl(.28,-.22,"STEPS",{station:"nav", label:() => "STEPS",
-    refusal:stepsRefusal, powered:() => j.mainOnline && j.charge>0, active:() => j.stepsRequestedUp, press:() => j.toggleSteps()});
+    refusal:stepsRefusal, powered:() => j.mainOnline && j.charge>0, active:() => j.stepsRequestedUp, press:toggleSteps});
   bank.interlock(pilot.key,frontSteps.key,()=>j.stepsUp);
   bank.interlock(pilot.key,wings.key,()=>!j.panelsWaiting,()=>!j.requested);
   let panelDrag: {rotary:Rotary, id:number, gesture:ReturnType<typeof knobGesture>, hit:T.Intersection} | undefined;
   let direction=1;
   function setSpeed(value:number) {
-    j.cruise=T.MathUtils.clamp(Math.round(value*10)/10,.5,5);
+    send({do:"cruise",speed:T.MathUtils.clamp(Math.round(value*10)/10,.5,5)});
     syncCruise();
   }
   const dial=bank.panelControl(-.345,-.22,"SET",{
@@ -487,14 +487,14 @@ export function cabControls(
   const hasSupply=(id:keyof Journey["switches"])=>j.auxiliaryFeed(feed(id)) && j.healthy[id];
   for(const [id,x,title] of [["scanner",-.275,"RADAR"],["display",-.189,"DISPLAY"]] as const){
     bank.powerSwitch(cockpit.barometer,x,.103,"radar."+title,title,()=>j.switches[id],
-      ()=>{j.switches[id]=!j.switches[id];},()=>hasSupply(id));
+      ()=>send({do:"device",id,on:!j.switches[id]}),()=>hasSupply(id));
   }
   sensors.forEach(({id,label},i)=>{
     bank.powerSwitch(cockpit.barometer,.281,sensorY(i),"weather."+id,label,()=>j.switches[id],
-      ()=>{j.switches[id]=!j.switches[id];},()=>hasSupply(id));
+      ()=>send({do:"device",id,on:!j.switches[id]}),()=>hasSupply(id));
   });
   bank.powerSwitch(cockpit.overhead.getObjectByName("radio.receiver")!,-.172,.072,"radio.power","Radio power",
-    ()=>j.switches.radio,()=>{j.switches.radio=!j.switches.radio;},()=>hasSupply("radio"));
+    ()=>j.switches.radio,()=>send({do:"device",id:"radio",on:!j.switches.radio}),()=>hasSupply("radio"));
   bank.alarmButton(cockpit.barometer,el("radarClear") as HTMLButtonElement);
   bank.receiverControl(cockpit.beacon,"weather",()=>el("radarClear").textContent||"Clear siren & light",
     ()=>el("radarClear").click());
@@ -528,7 +528,7 @@ export function cabControls(
     if (drag !== undefined && canvas.hasPointerCapture(drag))
       canvas.releasePointerCapture(drag);
     drag = undefined;
-    j.manual(0);
+    send({do:"steer",throttle:0,steering:0});
   }
   const ray = new T.Raycaster();
   let cursor: MouseEvent | undefined;
@@ -692,7 +692,7 @@ export function cabControls(
     }
     if (e.pointerId !== drag) return;
     const axis = (delta:number) => Math.abs(delta)<4 ? 0 : delta/Math.min(90,canvas.clientHeight*.17);
-    j.manual(axis(origin-e.clientY),axis(e.clientX-originX));
+    send({do:"steer",throttle:axis(origin-e.clientY),steering:axis(e.clientX-originX)});
   });
   for (const event of [
     "pointerup",
@@ -719,10 +719,10 @@ export function cabControls(
   const steer=panel.querySelector<HTMLInputElement>("#steer")!;
   function releaseThrottle(){
     throttle.value=steer.value="0";
-    j.manual(0);
+    send({do:"steer",throttle:0,steering:0});
   }
   function applySliders(){
-    if(active==="nav" && current("nav")) j.manual(throttle.valueAsNumber,steer.valueAsNumber);
+    if(active==="nav" && current("nav")) send({do:"steer",throttle:throttle.valueAsNumber,steering:steer.valueAsNumber});
   }
   for(const slider of [throttle,steer]) {
     slider.oninput=applySliders;
@@ -744,12 +744,8 @@ export function cabControls(
     if (e.repeat) return;
     if (e.type === "keydown") keys.add(key);
     else keys.delete(key);
-    j.manual(
-      Number(keys.has("w") || keys.has("arrowup")) -
-        Number(keys.has("s") || keys.has("arrowdown")),
-      Number(keys.has("d") || keys.has("arrowright")) -
-        Number(keys.has("a") || keys.has("arrowleft")),
-    );
+    const held = (letter: string, arrow: string) => Number(keys.has(letter) || keys.has("arrow" + arrow));
+    send({do:"steer", throttle:held("w","up") - held("s","down"), steering:held("d","right") - held("a","left")});
   }
   window.addEventListener("keydown", keyboard);
   window.addEventListener("keyup", keyboard);
@@ -796,6 +792,7 @@ export function cabControls(
       "heading",
       roadLabel(j,beatty)+" · " + (j.odometer * 0.0018).toFixed(2) + " km\n" + (j.faultAlert || j.state) + " · Cab " + formatTemp(j.rooms.Cab, 0),
     );
+    if (shownCruise !== j.cruise) syncCruise(); // Someone else can turn the dial.
     updateSteps(driverSteps);
     (el("auto") as HTMLButtonElement).disabled = !!pilotRefusal();
     for (const id of ["auto","barAuto"]) el(id).classList.toggle("waiting",j.pilotAlert);
@@ -890,8 +887,7 @@ export function cabControls(
       showSound();
       if (s.seated) seats.take("driver", me.id);
       else seats.leave("driver", me.id);
-      view.headlights = s.headlights as typeof view.headlights;
-
+      j.headlights = s.headlights as typeof j.headlights;
       view.yaw = s.yaw;
       view.pitch = s.pitch;
       facing.x = 0;

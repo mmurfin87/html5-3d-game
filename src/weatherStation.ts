@@ -1,3 +1,4 @@
+import type { Send } from "./commands.ts";
 import {weatherFace} from "./weatherFace.ts";
 import {deviceKW} from "./electrical.ts";
 import {instrumentPanel} from "./instrumentPanel.ts";
@@ -136,9 +137,9 @@ function draw(screen:HTMLCanvasElement, rx:Receiver, road:number, time:number,ve
   c.fillText(rx.lastSweep===undefined?"SCAN…":"SCAN "+Math.floor(time-rx.lastSweep)+"s",-232,225);
 }
 
-export function weatherStation(roof:T.Group, barometer:T.Group, texture:T.CanvasTexture, weather:Weather, journey:Journey){
+export function weatherStation(roof:T.Group, barometer:T.Group, texture:T.CanvasTexture, weather:Weather, journey:Journey, send:Send){
   const rx=new Receiver();
-  const updatePanel=instrumentPanel(journey,rx);
+  const updatePanel=instrumentPanel(journey,rx,send);
   const updateFace=weatherFace(barometer);
   const screen=document.querySelector<HTMLCanvasElement>("#scope")!;
   const outlook=document.getElementById("outlook")!;

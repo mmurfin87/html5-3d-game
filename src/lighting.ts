@@ -1,15 +1,17 @@
 import * as T from "three";
 import type { Journey } from "./power.ts";
+import type { Send } from "./commands.ts";
+import { hasHallSwitch, lightReach, lightSites } from "./panels.ts";
 import { tile, type Structure } from "./ship.ts";
 import { rise } from "./model.ts";
 
-export function habitatLights(j:Journey, structure:Structure) {
+export function habitatLights(j:Journey, structure:Structure, send:Send) {
   const root=new T.Group();
   root.position.y=rise;
   const ceiling=new T.Group();
   root.add(ceiling);
   const ray=new T.Raycaster(), center=new T.Vector2();
-  ray.far=2.05;
+  ray.far=lightReach;
   const cube=new T.BoxGeometry();
   const bronze=new T.MeshLambertMaterial({color:0x995d31});
   const ivory=new T.MeshLambertMaterial({color:0xe6d5a7});
@@ -66,12 +68,7 @@ export function habitatLights(j:Journey, structure:Structure) {
     const grip=box(plate,0,0,.054,.127,.18,.052,ivory);
     const led=box(plate,0,.064,.084,.08,.018,.012,dark);
     const selected=()=>key==="ceiling" || key==="kitchen" ? j.lights[key] : j.lights.bunks.includes(key);
-    function toggle() {
-      const l=j.lights;
-      if(key==="ceiling" || key==="kitchen")l[key]=!l[key];
-      else if(selected())l.bunks=l.bunks.filter(id=>id!==key);
-      else l.bunks.push(key);
-    }
+    const toggle=()=>send({do:"light",name:key,on:!selected()});
     function update(power:boolean) {
       const on=selected();
       grip.rotation.x=on?-.29:.29;
@@ -81,9 +78,9 @@ export function habitatLights(j:Journey, structure:Structure) {
     }
     return {plate,label,selected,toggle,update};
   }
-  const main=rocker(root,-.52,1.19,-7.43,"Ceiling lights","ceiling");
-  const kitchen=rocker(root,.52,1.19,-7.43,"Kitchen lights","kitchen");
-  const hall=rocker(root,-.85,1.18,-1.92,"Ceiling lights","ceiling");
+  const main=rocker(root,lightSites.main.x,1.19,lightSites.main.z,"Ceiling lights","ceiling");
+  const kitchen=rocker(root,lightSites.kitchen.x,1.19,lightSites.kitchen.z,"Kitchen lights","kitchen");
+  const hall=rocker(root,lightSites.hall.x,1.18,lightSites.hall.z,"Ceiling lights","ceiling");
   const ceilingLenses:T.Mesh[]=[];
   for(const z of [-4.6,0,4.6]) {
     box(ceiling,0,1.69,z,1.44,.06,.38,bronze);
@@ -118,7 +115,7 @@ export function habitatLights(j:Journey, structure:Structure) {
   }
   const lamps:ReturnType<typeof bedside>[]=[];
   function rebuild() {
-    hall.plate.visible=tile(1,-1,-2,structure.plan)==="wall";
+    hall.plate.visible=hasHallSwitch(structure.plan);
     beds.clear(); lamps.length=0;
     for(let x=-4;x<=4;x++)for(let z=-7;z<=7;z++)
       if(tile(1,x,z,structure.plan)==="bed")lamps.push(bedside(x,z));

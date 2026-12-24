@@ -71,7 +71,8 @@ function receiver(overhead:T.Group,side:number) {
 type Receiver=ReturnType<typeof receiver>;
 
 export function security(overhead:T.Group, structure:Structure, pen:()=>Run|undefined, pack?:Pack, position?:(i:number)=>T.Vector3,ptz?:ReturnType<typeof roofCamera>,
-  power={switches:instruments()}, online=power.switches) {
+  power={switches:instruments()}, online=power.switches,
+  flip=(id:"cameraLeft"|"cameraRight",on:boolean)=>{power.switches[id]=on;}) {
   const panel=document.querySelector<HTMLDialogElement>("#cctv")!;
   const mode=document.querySelector<HTMLSelectElement>("#feedRate")!;
   const knob=document.getElementById("selector")!;
@@ -170,7 +171,7 @@ export function security(overhead:T.Group, structure:Structure, pen:()=>Run|unde
     else if(r===active)sync();
   }
   function togglePower(r:Receiver){
-    power.switches[r.device]=!switchedOn(r);
+    flip(r.device,!switchedOn(r));
     refreshPower(r);
     if(r===active)sync();
   }

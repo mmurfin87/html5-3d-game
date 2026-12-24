@@ -47,7 +47,7 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   const canvas = element();
   let aim = false, armed = false, captured = true, canInteract = true;
   const sound={volume:80,muted:false,auto:true,squelch:30};
-  const {me,send} = hands(walker);
+  const {me,send} = hands(walker,undefined,undefined,undefined,j);
   const ui = cabControls(walker,me,send,j,cockpit,camera,canvas,()=>false,
     new Set(),()=>"",()=>aim,{canvas:element(),sound},false,()=>aim && captured,()=>canInteract,()=>armed,monitor);
   const door = walker.doors.leaves[2];

@@ -4,8 +4,10 @@ import * as T from "three";
 import { Journey } from "../src/power.ts";
 import { climatePlant } from "../src/thermostats.ts";
 import { rise } from "../src/model.ts";
-import { Structure, homeship } from "../src/ship.ts";
+import { Structure, Walker, homeship } from "../src/ship.ts";
 import { Clock } from "../src/clock.ts";
+import { Vehicle } from "../src/vehicle.ts";
+import { hands } from "./support/hands.mjs";
 
 const structure = new Structure(homeship());
 
@@ -14,7 +16,9 @@ test("wall thermostats expose each zone in both views and keep diagnostics on th
   globalThis.document={createElement:()=>({getContext:()=>ctx})};
   globalThis.window=new EventTarget();
   t.after(()=>{delete globalThis.document;delete globalThis.window;});
-  const j=new Journey(structure, new Clock()), plant=climatePlant(j);
+  const j=new Journey(structure, new Clock());
+  const player={x:0,z:0,deck:0}, walker=new Walker(player,new Vehicle(structure));
+  const plant=climatePlant(j,hands(walker,undefined,undefined,undefined,j).send);
   const levels=[0,1,2].map(()=>new T.Group());
   const vent=plant.root.getObjectByName("indicator");
   const color=()=>{
@@ -34,7 +38,6 @@ test("wall thermostats expose each zone in both views and keep diagnostics on th
     getBoundingClientRect:()=>({width:1000,height:700,left:0,top:0}),setPointerCapture(){}
   });
   const camera=new T.PerspectiveCamera(45,10/7,.05,100);
-  const player={x:0,z:0};
   let room,aim,armed,opened;
   const ui=plant.bind(canvas,camera,player,()=>room,()=>aim,()=>armed,r=>opened=r);
   function pointer(type,point,dx=0) {
@@ -46,7 +49,7 @@ test("wall thermostats expose each zone in both views and keep diagnostics on th
     ["Habitat",1,-7.36],["Greenhouse",2,-7.36]]) {
     room=name;
     const x=room==="Engineering"?-1.6:room==="Cab"?-1:-2, y=deck*rise+1.19, side=room==="Cab"?-1:1;
-    player.x=x;player.z=z+side;
+    Object.assign(player,{x,z:z+side,deck});
     const c=j.controls[room];
     for(const overhead of [false,true]) {
       plant.update(levels,false,overhead?room:undefined,player);

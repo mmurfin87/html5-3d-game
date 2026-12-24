@@ -2,6 +2,7 @@ import { drive, dragFrom, rest, tapSlop, thumbstick, touchLayout, withoutKey } f
 import {horizontalScale} from "./worldScale.ts";
 import {WalkControls} from "./walkControls.ts";
 import {perform,type Command} from "./commands.ts";
+import {atSwitchboard} from "./panels.ts";
 import {feet,eyes as eyePoint} from "./stance.ts";
 import {sofaSeat} from "./seats.ts";
 import {driveUrl} from "./driveUrl.ts";
@@ -162,17 +163,17 @@ const vehicle = new T.Group();
 const van = camper();
 const semi=semiTruck();
 vehicle.add(van.root,semi.root);
-const climate=climatePlant(journey);
+const climate=climatePlant(journey,send);
 journey.lights.ceiling=true;
-const habitat=habitatLights(journey,structure);
+const habitat=habitatLights(journey,structure,send);
 // Keep the light count stable when the cutaway hides a deck. Three.js
 // otherwise needs a different shader program for every lit material.
 vehicle.add(habitat.root,habitat.task);
 vehicle.add(climate.root);
 const rear = rearGangway(structure.plan);
 const gangs = wheelGangs();
-const cockpit = cab(beatty);
-const station=weatherStation(levels[roofDeck],cockpit.barometer,cockpit.radarMap,weather,journey);
+const cockpit = cab(send,beatty);
+const station=weatherStation(levels[roofDeck],cockpit.barometer,cockpit.radarMap,weather,journey,send);
 const wetGlass = windshield(cockpit.root);
 vehicle.add(
   rear.base, rear.top,
@@ -379,7 +380,7 @@ const walker = new Walker(player, craft);
 const me = world.join("Driver");
 // Everything this player does aboard goes through here. Online, the commands
 // will go to the server instead.
-const hands=()=>({player:me,walker,arms:arsenal.arms,company:crew.company});
+const hands=()=>({player:me,walker,arms:arsenal.arms,company:crew.company,journey});
 function send(command: Command) {
   attend();
   perform(hands(),command);
@@ -489,7 +490,7 @@ function weatherReport(detail = false) {
 const radio=radioReceiver(weather);
 let broadcastTime=0;
 const ptz=roofCamera(levels[roofDeck],structure);
-const cctv=security(cockpit.overhead,structure,()=>chickens.pen,dogs.pack,dogs.position,ptz,journey,station.rx.online);
+const cctv=security(cockpit.overhead,structure,()=>chickens.pen,dogs.pack,dogs.position,ptz,journey,station.rx.online,(id,on)=>send({do:"device",id,on}));
 for(const receiver of cctv.receivers)receiver.lens.far=camera.far;
 let penFights:string[]=[];
 el("cameras").onclick=()=>{
@@ -590,11 +591,10 @@ runButton.onclick = () => {
   runEnabled = !runEnabled;
   runButton.setAttribute("aria-pressed", String(runEnabled));
 };
-const electrical = cabinet(journey);
+const electrical = cabinet(journey,send);
 const breakers = document.querySelector<HTMLButtonElement>("#breakers")!;
 function inEngineering() {
-  return !overview && !struggle.active && !walker.route && !walker.side && player.deck === -1
-    && player.z >= -9.5 && player.z < -7.5;
+  return !overview && !struggle.active && atSwitchboard(walker);
 }
 function openCabinet(room?:ReturnType<typeof roomAt>) {
   keys.clear();
@@ -697,8 +697,8 @@ function useLever() {
     settle();
     return true;
   }
-  if (journey.trips[aim.id]) journey.resetBreaker(aim.id);
-  else journey.toggleBreaker(aim.id);
+  if (journey.trips[aim.id]) send({do:"resetBreaker",id:aim.id});
+  else send({do:"breaker",id:aim.id,closed:!journey.circuits[aim.id]});
   return true;
 }
 lever.onclick = useLever;
@@ -814,7 +814,7 @@ let stickMode: "walk" | "drive" | "off" = "walk";
 const stick = thumbstick(el("stick"), p => {
   if (stickMode !== "drive") return;
   const {throttle,steering} = drive(p);
-  journey.manual(throttle,steering);
+  send({do:"steer",throttle,steering});
 }, e => cabUI.tapAt(e));
 // A thumb still down from the last activity must not carry into the next one.
 function updateStick() {
@@ -1196,7 +1196,7 @@ function render() {
   const light = daylightFactor(world.clock.hour, weather.local.hours) * (1-.45*weather.local.cloud);
   lampsGroup.visible = factoryBody(structure.plan) && light < 0.72 && outside;
   const view=cabUI.view;
-  const beams = view.headlights==="Auto" ? light<0.72 : view.headlights==="On";
+  const beams = journey.headlights==="Auto" ? light<0.72 : journey.headlights==="On";
   headlights.visible = !compact && beams;
   van.lights.visible = compact && beams;
   const bus=journey.bus;

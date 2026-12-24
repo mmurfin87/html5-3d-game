@@ -1,3 +1,4 @@
+import type { Send } from "./commands.ts";
 import {buildings,streaming,city,floridaStart,region as mapId,place as mapName,mainWay} from "./region.ts";
 import * as T from "three";
 import { project,activeRoute,clearRoute,requestDestination,onRoad,terrain,blocks, roads, closestRoad, viewAt, length, type Alignment } from "./route.ts";
@@ -69,7 +70,7 @@ export function dragFacing(first:Sample, reversed:boolean) {
   };
 }
 
-function editor(canvas:HTMLCanvasElement,beatty:boolean,getSheet:()=>Sheet) {
+function editor(canvas:HTMLCanvasElement,beatty:boolean,getSheet:()=>Sheet,send:Send) {
   const toggle=document.querySelector<HTMLInputElement>("#mapDev")!;
   const hint=document.getElementById("mapHint")!;
   const dialog=canvas.closest("dialog")!;
@@ -108,9 +109,9 @@ function editor(canvas:HTMLCanvasElement,beatty:boolean,getSheet:()=>Sheet) {
   }
   start.onclick=()=>{
     if(!journey) return;
-    if(!journey.stepsUp) journey.toggleSteps();
-    else if(journey.autopilot) journey.command("stop");
-    else if(activeRoute(journey,beatty)) journey.command("nav");
+    if(!journey.stepsUp) send({do:"steps",up:!journey.stepsRequestedUp});
+    else if(journey.autopilot) send({do:"stop"});
+    else if(activeRoute(journey,beatty)) send({do:"pilot",on:true});
   };
   let selection=0;
   clear.onclick=()=>{
@@ -371,7 +372,7 @@ function dumpTruck() {
   return truck;
 }
 
-export function mapTable(width:number,depth:number,beatty:boolean) {
+export function mapTable(width:number,depth:number,beatty:boolean,send:Send) {
   const face = new T.Mesh(new T.PlaneGeometry(width,depth),new T.MeshBasicMaterial({map:chart(beatty)}));
   face.rotation.x = -Math.PI/2;
   const truck = dumpTruck();
@@ -466,7 +467,7 @@ export function mapTable(width:number,depth:number,beatty:boolean) {
     texture.colorSpace=T.SRGBColorSpace;
     face.material.map=texture;
   }
-  const preview = editor(canvas,beatty,()=>sheet);
+  const preview = editor(canvas,beatty,()=>sheet,send);
   function place(model:T.Object3D,position:Placement,z:number) {
     const p=tableMarker(position,beatty,sheet);
     model.scale.setScalar(width/512*(beatty ? .62 : 1));
