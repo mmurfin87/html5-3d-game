@@ -3,11 +3,15 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build --base=./",
+    "build": "npm run typecheck && vite build --base=./",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p server",
+    "server": "node server/main.ts",
     "test": "node --test test/*.mjs",
     "import-map": "python3 scripts/import-beatty.py",
     "predev": "node scripts/build-i4.mjs",
@@ -15,10 +19,13 @@
   },
   "dependencies": {
     "@msgpack/msgpack": "^3.1.3",
-    "three": "^0.187.0"
+    "three": "^0.187.0",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
+    "@types/node": "^24.19.5",
     "@types/three": "^0.187.0",
+    "@types/ws": "^8.18.2",
     "typescript": "^7.1.2",
     "vite": "^8.4.4"
   }

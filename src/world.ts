@@ -25,9 +25,10 @@ export class World {
   fast = false;
   climateRate = 1; // How much faster than the game the weather moves.
   get rate() { return this.fast ? 8 : 1; }
+  get present() { return this.players.filter((p) => !p.away); }
   // One player in the main menu does not hold up the others.
-  get paused() { return !!this.players.length && this.players.every((p) => p.controls.attention === "pause"); }
-  get stopped() { return this.paused || !this.players.length && !this.keepsRunning; }
+  get paused() { return !!this.present.length && this.present.every((p) => p.controls.attention === "pause"); }
+  get stopped() { return this.paused || !this.present.length && !this.keepsRunning; }
   launch(craft: Vehicle, surroundings: Surroundings, id: VehicleId = `v${next(this.voyages)}`) {
     const voyage = new Voyage(id, craft, this.clock, surroundings, this.players, (event) => { this.#events.push(event); });
     this.voyages.push(voyage);
@@ -87,6 +88,26 @@ export class World {
     const player: Player = { id, name, loadout: new Loadout(), struggle: new Struggle(), controls: new Controls() };
     this.players.push(player);
     return player;
+  }
+  // Someone stops playing. They leave the world, but keep a place in their home.
+  leave(player: Player) {
+    const from = this.voyages.find((v) => v.riders.some((r) => r.player === player));
+    if (!from) return;
+    const rider = from.riders.find((r) => r.player === player)!;
+    from.part(rider);
+    player.away = true;
+    (this.voyages.find((v) => v.id === player.home) ?? from).keep(rider, from);
+  }
+  // They are back, aboard their home wherever it is by now.
+  return(player: Player) {
+    for (const { resting, riders } of this.voyages) {
+      const i = resting.findIndex((r) => r.player === player);
+      if (i < 0) continue;
+      const [rider] = resting.splice(i, 1);
+      riders.push(rider);
+      player.away = false;
+      return rider;
+    }
   }
   // The simulation writes IDs into its messages and memories. Put them into
   // words for whoever is reading.

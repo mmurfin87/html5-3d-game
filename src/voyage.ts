@@ -16,7 +16,8 @@ import { Journey } from "./power.ts";
 import { Receiver } from "./radar.ts";
 import { walk, type Rider } from "./riders.ts";
 import { driveStep, routeSpeed } from "./route.ts";
-import { isVan, type Layout, type Walker } from "./ship.ts";
+import { validateLayout } from "./layout.ts";
+import { fitsFloor, isVan, Walker, type Layout, type Position } from "./ship.ts";
 import { sectionCover, wingLoad } from "./snow.ts";
 import type { SnowStats } from "./snowpack.ts";
 import { advanceRooms, envelope } from "./thermal.ts";
@@ -45,6 +46,7 @@ export class Voyage {
   readonly journey: Journey;
   readonly receiver = new Receiver(); // The weather radar and instruments.
   readonly riders: Rider[] = []; // The players aboard.
+  readonly resting: Rider[] = []; // Those whose home this is, but who are away.
   readonly household: Household; // Everyone else aboard.
   readonly outdoors: Outdoors;
   readonly battery: Battery; // The guns fixed to it.
@@ -81,15 +83,59 @@ export class Voyage {
     player.home ??= this.id;
     return rider;
   }
+  // A spot in the cab, which every vehicle has.
+  get berth(): Position { return { deck: 0, x: -1, z: -8 }; }
+  // Is there still floor under this?
+  #solid(p: Position) {
+    if (p.deck < -1) return false;
+    try { validateLayout(this.craft.structure.plan, p); } catch { return false; }
+    return fitsFloor(p, this.craft.structure.plan);
+  }
+  // Take a player out of play, letting go of whatever they hold or holds them.
+  part(rider: Rider) {
+    const { player: { id, struggle, controls, loadout } } = rider, { seats } = this.craft;
+    if (struggle.active) struggle.step(0, this.outdoors.horde.voices, false);
+    if (controls.steering || seats.occupant("driver") === id) this.journey.manual(0);
+    seats.vacate(id);
+    controls.halt();
+    Object.assign(controls, { trigger: false, steering: false, attention: "ship" });
+    loadout.drawn = undefined;
+    this.riders.splice(this.riders.indexOf(rider), 1);
+  }
+  // Keep a place for someone who is away: where they were, if that was in here.
+  keep({ player, walker }: Rider, from: Voyage) {
+    const p = from === this && !walker.offboard && !walker.route ? { ...walker.p } : this.berth;
+    const kept = from === this ? walker : new Walker(p, this.craft);
+    if (kept !== walker) {
+      const { stamina, exhausted, recoveryDelay } = walker;
+      Object.assign(kept, { stamina, exhausted, recoveryDelay });
+    }
+    kept.route = undefined;
+    Object.assign(kept.p, p);
+    kept.ground = this.ground;
+    kept.arrive();
+    kept.resetInput();
+    this.resting.push({ player, walker: kept, stride: { x: 0, z: 0, climbing: false } });
+    this.#tidy();
+  }
+  // Nobody comes back inside a wall that was built while they were away.
+  #tidy() {
+    for (const { walker: { p } } of this.resting) if (!this.#solid(p)) Object.assign(p, this.berth);
+  }
   // Whose home this is, but who are not aboard. It must not move without them.
   get overboard() {
-    return this.#players.filter((p) => p.home === this.id && !this.riders.some((r) => r.player === p && !r.walker.offboard));
+    return this.#players.filter((p) => p.home === this.id && !p.away && !this.riders.some((r) => r.player === p && !r.walker.offboard));
   }
   // Whether it can set off. If not, warn everyone here who is missing.
   muster() {
     const missing = this.overboard.map((p) => p.id);
     if (missing.length) this.#emit({ is: "overboard", vehicle: this.id, missing });
     return !missing.length;
+  }
+  // Under way on autopilot, with the steps up and the panels in.
+  setOff() {
+    const { journey: j } = this;
+    Object.assign(j, { stepsRequestedUp: true, stairLift: 1, requested: false, extension: 0, autopilot: true, speed: j.cruise });
   }
   // How far along the road it is, in metres as the weather measures it.
   get road() { return this.journey.distance * metres; }
@@ -106,6 +152,7 @@ export class Voyage {
       j.stepsRequestedUp = true;
       j.stairLift = 1;
     }
+    this.#tidy();
     this.household.rebuild();
     this.craft.consoles.monitors.reset();
   }

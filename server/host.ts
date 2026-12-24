@@ -1,0 +1,225 @@
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { perform, type Arms, type Command } from "../src/commands.ts";
+import type { WorldEvent } from "../src/events.ts";
+import { terrain } from "../src/highway.ts";
+import { Navigator } from "../src/navigator.ts";
+import { Obstacles } from "../src/obstacles.ts";
+import { highwayTileLength } from "../src/exterior.ts";
+import type { Player, PlayerId } from "../src/player.ts";
+import { compare, protocolVersion, readCommand, reasons, type Reason, type ToBrowser } from "../src/protocol.ts";
+import { record, restore, type Save } from "../src/records.ts";
+import type { Rider } from "../src/riders.ts";
+import { decode } from "../src/saves.ts";
+import { homeship, Structure, Walker } from "../src/ship.ts";
+import { Vehicle } from "../src/vehicle.ts";
+import type { Surroundings, Voyage } from "../src/voyage.ts";
+import { World } from "../src/world.ts";
+
+// One world and everyone connected to it. This knows nothing about sockets,
+// files or the time of day.
+
+// A connection to one browser.
+export type Link = { send(text: string): void; close(code: number, reason: Reason): void };
+// What the server keeps between runs. Only hashes of the tokens are stored.
+export type Stored = { version: 1; tokens: Partial<Record<PlayerId, string>>; save: Save };
+type Guest = { readonly link: Link; readonly player: Player; done: number; spare: number };
+export type Settings = {
+  readonly key: string; // The password to get in.
+  readonly most?: number; // Players at once.
+  // How long someone who lost their connection stays put before they count as away.
+  readonly patience?: number;
+  readonly log?: (text: string) => void;
+};
+
+const digest = (text: string) => createHash("sha256").update(text).digest();
+const known = 50; // As many players as a save can hold.
+// A browser sends about two commands per tick. Anything far beyond that is broken.
+const rate = 300;
+
+export class Host {
+  readonly world = new World();
+  readonly #key: Buffer;
+  readonly #most: number;
+  readonly #patience: number;
+  readonly #log: (text: string) => void;
+  readonly #tokens: Stored["tokens"] = {};
+  readonly #guests = new Set<Guest>();
+  readonly #lost = new Map<Player, number>(); // Seconds left before they are away.
+  readonly #arms = new WeakMap<Rider, Arms>();
+  readonly #navigators = new WeakMap<Voyage, Navigator>();
+  #events: WorldEvent[] = [];
+  #shown: unknown; // The state every browser has.
+
+  constructor({ key, most = 8, patience = 20, log = () => {} }: Settings, stored?: Stored) {
+    this.#key = digest(key);
+    this.#most = most;
+    this.#patience = patience;
+    this.#log = log;
+    const { world } = this, obstacles = new Obstacles(highwayTileLength);
+    terrain([], [], obstacles);
+    // The plain highway, with no enemies yet.
+    const surroundings: Surroundings = { mapped: false, obstacles };
+    if (stored) {
+      if (stored.version !== 1) throw Error("This world was saved by a newer server.");
+      restore(world, decode(JSON.stringify(stored.save)), surroundings);
+      for (const { id } of world.players) if (stored.tokens[id]) this.#tokens[id] = stored.tokens[id];
+      for (const player of world.present) world.leave(player);
+    } else {
+      const ship = world.launch(new Vehicle(new Structure(homeship())), surroundings);
+      ship.setOff();
+      ship.journey.lights.ceiling = true;
+    }
+    this.#shown = this.#state();
+  }
+  get connected() { return this.#guests.size; }
+  // Throws instead of handing over a world that could not be loaded again.
+  store(): Stored {
+    const save = record(this.world);
+    decode(JSON.stringify(save));
+    return { version: 1, tokens: { ...this.#tokens }, save };
+  }
+
+  // Someone has connected. Pass on what they send, and say when they have gone.
+  connect(link: Link) {
+    let guest: Guest | undefined, over = false;
+    const refuse = (reason: Reason) => {
+      if (over) return;
+      over = true;
+      if (guest) this.#lose(guest);
+      link.close(reasons[reason], reason);
+    };
+    return {
+      get admitted() { return !!guest; },
+      receive: (text: string) => {
+        if (over) return;
+        let m: Record<string, unknown>;
+        try { m = JSON.parse(text); } catch { return refuse("protocol"); }
+        if (typeof m !== "object" || m === null) return refuse("protocol");
+        if (!guest) {
+          const entry = this.#admit(link, m);
+          if (typeof entry === "string") return refuse(entry);
+          guest = entry;
+          return;
+        }
+        // Someone else has since come in with this player's token.
+        if (!this.#guests.has(guest)) return;
+        const command = m.t === "do" ? readCommand(m.command) : undefined;
+        if (!command || !Number.isSafeInteger(m.n) || --guest.spare < 0) return refuse("protocol");
+        guest.done = m.n as number;
+        this.#perform(guest.player, command);
+      },
+      gone: () => {
+        over = true;
+        if (guest) this.#lose(guest);
+      },
+    };
+  }
+
+  #admit(link: Link, m: Record<string, unknown>): Guest | Reason {
+    if (m.t !== "hello") return "protocol";
+    if (m.version !== protocolVersion) return "version";
+    if (typeof m.key !== "string" || !timingSafeEqual(digest(m.key), this.#key)) return "key";
+    const name = typeof m.name === "string" ? m.name.replace(/[\p{C}\s]+/gu, " ").trim().slice(0, 24).trim() : "";
+    if (!name) return "protocol";
+    const { world } = this;
+    let token = typeof m.token === "string" ? m.token : "", player = this.#owner(token);
+    const before = [...this.#guests].find((g) => g.player === player);
+    if (!before && this.#guests.size >= this.#most || !player && world.players.length >= known) return "full";
+    if (before) {
+      this.#guests.delete(before);
+      before.link.close(reasons.replaced, "replaced");
+    }
+    if (player) {
+      if (player.away) world.return(player);
+      this.#lost.delete(player);
+      this.#idle(player);
+      player.controls.attention = "ship";
+      player.name = name;
+    } else {
+      player = world.join(name);
+      const [ship] = world.voyages;
+      ship.board(player, new Walker(ship.berth, ship.craft));
+      token = randomBytes(24).toString("base64url");
+      this.#tokens[player.id] = digest(token).toString("hex");
+    }
+    // Bring everyone up to date first, so that what they all have is the same.
+    this.broadcast();
+    if (!this.#guests.size) this.#shown = this.#state();
+    const guest: Guest = { link, player, done: 0, spare: rate };
+    this.#guests.add(guest);
+    this.#send(link, { t: "welcome", you: player.id, token, state: this.#shown });
+    this.#log(`${player.id} connected (${this.#guests.size} here)`);
+    return guest;
+  }
+  #owner(token: string) {
+    if (!token) return;
+    const hash = digest(token);
+    return this.world.players.find(({ id }) => this.#tokens[id] && timingSafeEqual(Buffer.from(this.#tokens[id], "hex"), hash));
+  }
+  #lose(guest: Guest) {
+    if (!this.#guests.delete(guest)) return;
+    this.#idle(guest.player);
+    this.#lost.set(guest.player, this.#patience);
+    this.#log(`${guest.player.id} disconnected (${this.#guests.size} here)`);
+  }
+  // Let go of everything that would otherwise carry on.
+  #idle(player: Player) {
+    this.#perform(player, { do: "steer", throttle: 0, steering: 0 });
+    this.#perform(player, { do: "trigger", held: false });
+    player.controls.halt();
+  }
+  #perform(player: Player, command: Command) {
+    const { world } = this, voyage = world.voyages.find((v) => v.riders.some((r) => r.player === player));
+    if (!voyage) return;
+    const rider = voyage.riders.find((r) => r.player === player)!, { journey, household: { company } } = voyage;
+    let arms = this.#arms.get(rider), navigator = this.#navigators.get(voyage);
+    if (!arms) this.#arms.set(rider, arms = voyage.arsenal.arms(rider));
+    if (!navigator) this.#navigators.set(voyage, navigator = new Navigator(journey, voyage.surroundings.mapped));
+    try {
+      perform({ player, walker: rider.walker, arms, journey, ship: voyage, navigator, world, company,
+        yard: { aboard: voyage.aboard, rebuild: (plan) => { voyage.install(plan); } } }, command);
+    } catch (error) {
+      this.#log(`${player.id} "${command.do}" failed: ${error instanceof Error ? error.stack : error}`);
+    }
+  }
+
+  // One tick of the world, for `dt` seconds.
+  tick(dt: number) {
+    for (const guest of this.#guests) guest.spare = Math.min(rate, guest.spare + rate * dt);
+    for (const [player, left] of this.#lost) {
+      if (left > dt) this.#lost.set(player, left - dt);
+      else {
+        this.#lost.delete(player);
+        this.world.leave(player);
+      }
+    }
+    this.#events.push(...this.world.step(dt), ...this.world.take());
+  }
+  #state() {
+    const { world } = this, { savedAt: _, ...rest } = record(world);
+    const live = {
+      paused: world.paused,
+      // What everyone sees move that a save has no need of.
+      vehicles: world.voyages.map(({ craft: { doors, seats }, battery }) => ({
+        doors: doors.leaves.map((d) => d.open),
+        driver: seats.occupant("driver"),
+        guns: battery.stations.map(({ seat, aim }) => ({ by: seats.occupant(seat), yaw: aim.y, pitch: aim.x })),
+      })),
+      players: world.players.map(({ id, controls: { move, look, attention }, loadout }) => ({ id, move, look, attention, drawn: loadout.drawn })),
+    };
+    // A copy, in the form it will have at the other end.
+    return JSON.parse(JSON.stringify({ ...rest, live }, (_, v) => typeof v === "number" ? Math.round(v * 1e4) / 1e4 : v));
+  }
+  // Tell everyone what has changed since last time.
+  broadcast() {
+    if (!this.#guests.size) {
+      this.#events = [];
+      return;
+    }
+    const state = this.#state(), change = compare(this.#shown, state), events = this.#events;
+    this.#events = [];
+    this.#shown = state;
+    for (const { link, done } of this.#guests) this.#send(link, { t: "tick", done, change, events });
+  }
+  #send(link: Link, message: ToBrowser) { link.send(JSON.stringify(message)); }
+}

@@ -270,6 +270,7 @@ function checkPlayer(r: PlayerRecord, vehicles: VehicleRecord[]) {
   const ship = vehicles.find((v) => v.id === r.vehicle), { at: p } = r;
   check(ship);
   if (r.home !== undefined) check(vehicles.some((v) => v.id === r.home) && (!r.driving || r.home === r.vehicle));
+  check(r.away === undefined || r.away === true && !r.driving && !r.route && p.deck >= -1);
   fields(p, { deck: 0, x: 0, z: 0 });
   const semiOutside = ship.layout.vehicle === "semi" && p.deck === -2;
   if (semiOutside) check(semiRoadFits(p, ship.journey.trailerAngle));

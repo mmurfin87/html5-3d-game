@@ -137,16 +137,23 @@ Each change keeps single-player behavior and passes `npm test` and `npm run buil
    - `saves.ts` checks a save. `legacySaves.ts` turns version 1 into version 2 first, as `v1` and `p1`.
    - Not saved: enemies, struggles, shots in the air, and unlimited power, which each browser keeps.
 
-**Homes: done.** Each player has a home vehicle, `Player.home`, kept in saves. It is the first one they board, then whichever they last sat down to drive. A vehicle cannot move until everyone whose home it is is aboard (`Voyage.muster`), and trying to drive it shows a "Man overboard" warning to everyone there. Decide how this treats players who have disconnected when the server is built.
+**Homes: done.** Each player has a home vehicle, `Player.home`, kept in saves. It is the first one they board, then whichever they last sat down to drive. A vehicle cannot move until everyone whose home it is is aboard (`Voyage.muster`), and trying to drive it shows a "Man overboard" warning to everyone there. Nobody waits for a player who is away.
 
 **Online milestone:** two friends aboard one moving homeship. Use the plain highway with enemies off, which avoids map streaming and outdoor creatures. Items 1–5 and 7–13 are required. Item 6 can wait until after the milestone, but must come before item 18.
+
+- **Done: the server.** `server/host.ts` runs one world and everyone connected to it, and `server/main.ts` gives it sockets, a file and a clock. [How to run it](server.md).
+   - `protocol.ts` defines the messages. A browser says hello with the password, and gets its player ID, a token to come back with, and the whole state. After that it sends commands, and receives what changed 20 times a second along with sounds and notices.
+   - The state is a save plus `live`: doors, seats, gun angles and what each player is doing.
+   - `readCommand` checks everything a browser sends before `perform` sees it.
+   - Someone whose connection drops stays where they are for 20 seconds. Then `World.leave` takes them out of play, and nobody waits for them. `World.return` puts them back aboard their home: where they were if that was in it, otherwise in the cab.
+- **Next: the browser.** Join a server from the menu, draw the world from its state, show the other players, and move your own player without waiting for the reply.
 
 ### D. Leaving the vehicle
 
 14. Define world units and vehicle poses. Keep outdoor creatures, tracks and shots in world coordinates, and center only the drawing on the local player.
 15. Sample weather at a map position for each vehicle and walker.
 16. Make map data belong to a world. Load tiles around every active vehicle and player, and release them when nobody needs them.
-17. Walking over terrain with scenery collision is done. Give people on foot their own place in the world, so a vehicle can leave without them. Add boarding any vehicle.
+17. Walking over terrain with scenery collision is done. People on foot stay behind when a vehicle leaves. Add boarding any vehicle.
 18. Run a second vehicle, driven independently.
 
 ## Main risks

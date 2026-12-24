@@ -13,6 +13,8 @@ export type Player = {
   // The vehicle that will not leave without them: the first they board, then
   // whichever they last sat down to drive.
   home?: VehicleId;
+  // Not playing just now. Their place is kept, but nobody waits for them.
+  away?: boolean;
   // What they carry, and whatever has hold of them.
   loadout: Loadout;
   readonly struggle: Struggle;

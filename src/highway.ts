@@ -164,8 +164,17 @@ function sign() {
   panel.position.set(14.5, 2.7, -42);
   return panel;
 }
+const posts = [13, 16];
+// The scenery and everything solid in it. This needs no browser, so a server
+// uses it to know what is in the way.
+export function terrain(cars:CarSurface[],footprints:CarFootprint[],obstacles:Obstacles) {
+  const land = landscape(cars,footprints,obstacles), buildings = roadside();
+  for (const x of posts) obstacles.add(x,-42,.2);
+  obstacles.roadside=buildings.near;
+  return {land,buildings};
+}
 export function highway(scene: T.Scene,cars:CarSurface[],footprints:CarFootprint[],obstacles:Obstacles) {
-  const land = landscape(cars,footprints,obstacles),
+  const {land,buildings} = terrain(cars,footprints,obstacles),
     marker = sign();
   land.traverse(
     (o) =>
@@ -173,8 +182,7 @@ export function highway(scene: T.Scene,cars:CarSurface[],footprints:CarFootprint
         o instanceof T.InstancedMesh && o.geometry.type === "BoxGeometry"),
   );
   land.add(marker);
-  for (const x of [13, 16]) {
-    obstacles.add(x,-42,.2);
+  for (const x of posts) {
     const pole = new T.Mesh(
       new T.BoxGeometry(0.12, 3, 0.1),
       new T.MeshStandardMaterial({ color: 0x665446 }),
@@ -215,8 +223,6 @@ export function highway(scene: T.Scene,cars:CarSurface[],footprints:CarFootprint
   roadway.add(...tiles);
   scene.add(roadway);
   const surfaces=[...cars,...footprints].map(item=>({item,x:item.x,z:item.z}));
-  const buildings=roadside();
-  obstacles.roadside=buildings.near;
   // The scenery follows whoever is looking, who may have walked a long way from the truck.
   return (distance:number,j:import("./power.ts").Journey,viewer?:{x:number;z:number}) => {
     roadway.rotation.y=j.yaw+(j.reversed ? Math.PI : 0);

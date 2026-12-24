@@ -53,6 +53,7 @@ function recordPlayer({ player, walker: w }: Rider, vehicle: Voyage["id"]) {
     vehicle,
     // Missing from the first saves of this version.
     home: player.home as typeof player.home | undefined,
+    ...(player.away ? { away: true } : {}) as { away?: true },
     at: { ...w.p },
     // The storey of the building they are in, and any bridge they are standing on.
     ...(w.afoot ? { afoot: { storey: w.footing.storey, raised: w.footing.raised ?? 0 } } : {}) as { afoot?: { storey: number; raised: number } },
@@ -79,7 +80,7 @@ export function record(world: World, view?: View) {
       fast, keepsRunning,
     },
     vehicles: voyages.map(recordVehicle),
-    players: voyages.flatMap((v) => v.riders.map((r) => recordPlayer(r, v.id))),
+    players: voyages.flatMap((v) => [...v.riders, ...v.resting].map((r) => recordPlayer(r, v.id))),
     ...(view ? { view } : {}),
   };
 }
@@ -138,11 +139,18 @@ function restorePlayer(world: World, r: PlayerRecord) {
   const player = world.players.find((p) => p.id === r.id) ?? world.join(r.name, r.id), voyage = world.voyages.find((v) => v.id === r.vehicle)!;
   player.name = r.name;
   player.home = r.home ?? r.vehicle;
-  for (const { riders } of world.voyages) if (riders !== voyage.riders) {
-    const i = riders.findIndex((x) => x.player === player);
-    if (i >= 0) riders.splice(i, 1);
+  player.away = !!r.away;
+  let rider = [...voyage.riders, ...voyage.resting].find((x) => x.player === player);
+  for (const { riders, resting } of world.voyages) for (const list of [riders, resting]) {
+    const i = list.findIndex((x) => x.player === player);
+    if (i >= 0) list.splice(i, 1);
   }
-  const { walker } = voyage.riders.find((x) => x.player === player) ?? voyage.board(player, new Walker({ ...r.at }, voyage.craft));
+  if (!rider) {
+    rider = voyage.board(player, new Walker({ ...r.at }, voyage.craft));
+    voyage.riders.pop();
+  }
+  (r.away ? voyage.resting : voyage.riders).push(rider);
+  const { walker } = rider;
   Object.assign(walker.p, r.at);
   walker.route = r.route ?? undefined;
   walker.trailerAngle = voyage.journey.trailerAngle;
