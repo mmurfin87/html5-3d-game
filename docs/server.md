@@ -1,6 +1,6 @@
 # Running a server
 
-The server keeps one world going for a few friends. It is part of the [multiplayer plan](multiplayer.md).
+The server keeps one world going for a few friends. It is part of the [multiplayer plan](multiplayer.md). To put it online, see [deploying the server](deploy-server.md).
 
 It needs Node 22.18 or later and has no build step:
 
@@ -14,8 +14,11 @@ HOMESHIP_KEY='a long password for your friends' npm run server
 | `HOMESHIP_KEY` | none | The password to get in, at least 12 characters. Required. Make it long and random, for example with `openssl rand -base64 18`. |
 | `PORT` | `8080` | The port to listen on. |
 | `HOMESHIP_WORLD` | `data/world.json` | Where to keep the world. |
+| `DATABASE_URL` | none | Keep the world in this Postgres database instead of a file, for places whose disk does not last. |
+| `DATABASE_CA_CERT` | none | The certificate that proves the database is the right one, if it is not signed by a public authority. |
+| `HOMESHIP_REMOVE` | none | Players to remove when the server starts, such as `p3,p4`. |
 | `HOMESHIP_ALWAYS` | off | Set to `1` to keep the world going with nobody there. |
-| `HOMESHIP_PROXY` | off | Set to `1` when the server is behind a proxy that adds HTTPS, so that it can tell visitors apart. The proxy must add each visitor's address to the end of `X-Forwarded-For`. Leave it off otherwise, or visitors can make up an address. |
+| `HOMESHIP_PROXY` | off | Set this when the server is behind a proxy that adds HTTPS, so that it can tell visitors apart. It is the name of the header with the visitor's address, or `1` for the last address in `X-Forwarded-For`. The proxy must set it itself. Leave this off otherwise, or visitors can make up an address. |
 | `HOMESHIP_PAGES` | the published game | The web pages that may connect, such as `https://play.example.com`, separated by commas. Pages on the same computer always may. |
 
 The world is saved every minute, whenever everyone has left, and when the server is told to stop. The file before that is kept beside it as `.bak`. If the file cannot be read, the server stops instead of starting a new world over it. Delete both files to start again.
@@ -38,7 +41,7 @@ npm run players
 npm run players remove p3 p4
 ```
 
-Stop the server before removing anyone. They count as someone new if they come back.
+Stop the server before removing anyone, or start it again with `HOMESHIP_REMOVE`. They count as someone new if they come back.
 
 ## What holds off strangers
 

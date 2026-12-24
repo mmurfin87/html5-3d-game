@@ -49,11 +49,11 @@ export class Porch<T> {
   leave(guest: T) { this.#waiting.delete(guest); }
 }
 
-// Whose address this is. A proxy adds the one it saw to the end of the list, and
-// anything before that could be made up. One home has many IPv6 addresses, which
+// Whose address this is. A proxy passes on the one it saw, at the end of a list if
+// there is one, and anything before that could be made up. One home has many IPv6 addresses, which
 // all start the same.
-export function addressOf(socket: string | undefined, forwarded: string | undefined, proxied: boolean) {
-  const last = proxied ? forwarded?.split(",").at(-1)?.trim() : undefined;
+export function addressOf(socket: string | undefined, forwarded?: string) {
+  const last = forwarded?.split(",").at(-1)?.trim();
   const address = (last && isIP(last) ? last : socket ?? "").replace(/^::ffff:(?=\d+\.)/i, "");
   if (isIP(address) !== 6) return address;
   const [head, tail] = address.toLowerCase().split("::").map((half) => half.split(":").filter(Boolean));

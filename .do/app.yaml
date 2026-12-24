@@ -1,0 +1,51 @@
+# The multiplayer server on DigitalOcean App Platform (docs/deploy-server.md).
+#
+# App Platform builds nothing: it runs the image GitHub Actions pushed to the account's
+# container registry. Nothing deploys on a push. To deploy, set the tag to a commit.
+#
+# A secret has no value here. Each is set once on the app, so never apply this file as it is
+# to an app that exists: that would clear them.
+name: homeship
+region: nyc
+
+ingress:
+  rules:
+    - match:
+        path:
+          prefix: /
+      component:
+        name: server
+
+services:
+  - name: server
+    image:
+      registry_type: DOCR
+      repository: homeship
+      tag: latest
+      deploy_on_push:
+        enabled: false
+    http_port: 8080
+    # Never more: one server has the world, and any others would only wait.
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-0.5gb
+    # Saving takes a moment. The new server waits for the old one to finish.
+    termination:
+      grace_period_seconds: 60
+    health_check:
+      http_path: /health
+    envs:
+      # The password for everyone who plays.
+      - key: HOMESHIP_KEY
+        scope: RUN_TIME
+        type: SECRET
+      # The disk here goes with each deployment, so the world is kept in Postgres.
+      - key: DATABASE_URL
+        scope: RUN_TIME
+        type: SECRET
+      - key: DATABASE_CA_CERT
+        scope: RUN_TIME
+        type: SECRET
+      # App Platform puts the visitor's address here. X-Forwarded-For has its own.
+      - key: HOMESHIP_PROXY
+        scope: RUN_TIME
+        value: do-connecting-ip

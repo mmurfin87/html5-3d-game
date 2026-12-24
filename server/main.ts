@@ -1,26 +1,42 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
-import { dirname } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { reasons, type Reason } from "../src/protocol.ts";
-import { load, store } from "./files.ts";
 import { addressOf, Allowance, Porch, welcomes } from "./gate.ts";
-import { Host, type Stored } from "./host.ts";
+import { Host, without, type Stored } from "./host.ts";
+import { keeper } from "./keeper.ts";
 
 const { env } = process;
-const key = env.HOMESHIP_KEY ?? "", port = Number(env.PORT ?? 8080), path = env.HOMESHIP_WORLD ?? "data/world.json";
+const key = env.HOMESHIP_KEY ?? "", port = Number(env.PORT ?? 8080);
 if (key.length < 12) {
   console.error("Set HOMESHIP_KEY to a password of at least 12 characters. Everyone who plays needs it.");
   process.exit(1);
 }
 // The web pages that may connect, besides any on this computer.
 const pages = (env.HOMESHIP_PAGES ?? "https://mmurfin87.github.io").split(",").map((page) => page.trim().replace(/\/$/, ""));
-const proxied = env.HOMESHIP_PROXY === "1";
+// The header a proxy in front puts each visitor's address in.
+const proxy = env.HOMESHIP_PROXY === "1" ? "x-forwarded-for" : env.HOMESHIP_PROXY?.toLowerCase();
 const log = (text: string) => console.log(new Date().toISOString(), text);
-const stored = await load(path) as Stored | undefined;
-const host = new Host({ key, log }, stored);
-// By default the world stops when nobody is there.
-host.world.keepsRunning = env.HOMESHIP_ALWAYS === "1";
+const kept = await keeper(env, (why) => {
+  log("Lost the world, so stopping: " + why);
+  process.exit(1);
+});
+// Another server may still have the world, while this one takes over from it.
+let host: Host | undefined;
+async function begin() {
+  if (!await kept.claim("server")) return false;
+  let stored = await kept.read() as Stored | undefined;
+  // Nobody gets these numbers again, so it does no harm to leave this set.
+  const gone = (env.HOMESHIP_REMOVE ?? "").split(",").map((id) => id.trim()), leaving = stored?.save.players.filter((p) => gone.includes(p.id)) ?? [];
+  if (stored && leaving.length) stored = without(stored, gone);
+  const next = new Host({ key, log }, stored);
+  // By default the world stops when nobody is there.
+  next.world.keepsRunning = env.HOMESHIP_ALWAYS === "1";
+  host = next;
+  for (const { id } of leaving) log(`Removed ${id}`);
+  log(stored ? "Loaded the world" : "Started a new world");
+  run(next);
+  return true;
+}
 
 // Save one at a time, and once more if something asked for it meanwhile.
 let saving: Promise<void> | undefined, again = false;
@@ -32,7 +48,7 @@ function save(): Promise<void> {
   return saving = (async () => {
     do {
       again = false;
-      await store(path, host.store());
+      if (host) await kept.write(host.store());
     } while (again);
   })().finally(() => { saving = undefined; });
 }
@@ -50,7 +66,7 @@ http.maxConnections = 2000;
 // goes, but few wrong passwords.
 const now = () => performance.now() / 1000;
 const visits = new Allowance(30, 2), guesses = new Allowance(10, 60), warned = new Set<string>();
-const from = (request: IncomingMessage) => addressOf(request.socket.remoteAddress, request.headers["x-forwarded-for"]?.toString(), proxied);
+const from = (request: IncomingMessage) => addressOf(request.socket.remoteAddress, proxy && request.headers[proxy]?.toString());
 function warn(text: string) {
   if (warned.size >= 20 || warned.has(text)) return;
   warned.add(text);
@@ -59,12 +75,14 @@ function warn(text: string) {
 const sockets = new WebSocketServer({
   server: http, maxPayload: 64 * 1024,
   verifyClient({ req }, answer) {
-    if (!proxied && req.headers["x-forwarded-for"]) warn("Connections are coming through a proxy, so everyone seems to have one address. Set HOMESHIP_PROXY=1.");
+    if (!proxy && req.headers["x-forwarded-for"]) warn("Connections are coming through a proxy, so everyone seems to have one address. Set HOMESHIP_PROXY.");
+    if (proxy && !req.headers[proxy]) warn(`Connections are coming without ${proxy}, so everyone seems to have one address. Check HOMESHIP_PROXY.`);
     const { origin } = req.headers;
     if (!welcomes(pages, origin)) {
       warn(`Turned away the page ${JSON.stringify(origin?.slice(0, 100))}. Add it to HOMESHIP_PAGES if it is yours.`);
       answer(false, 403);
-    } else if (!visits.take(from(req), now())) answer(false, 429);
+    } else if (!host) answer(false, 503); // They will try again.
+    else if (!visits.take(from(req), now())) answer(false, 429);
     else answer(true);
   },
 });
@@ -79,6 +97,7 @@ function turnAway(socket: WebSocket, reason: Reason) {
 sockets.on("connection", (socket, request) => {
   // Before anything else, because an error that nobody handles stops the server.
   socket.on("error", () => socket.terminate());
+  if (!host) return socket.terminate();
   const address = from(request);
   strangers.enter(socket, address)?.terminate();
   alive.add(socket);
@@ -120,30 +139,32 @@ setInterval(() => {
 }, 10_000);
 
 const tick = 1 / 60;
-let last = performance.now(), carry = 0, ticks = 0, stopped = host.world.stopped;
-setInterval(() => {
-  const now = performance.now();
-  // After a stall, carry on from here instead of racing to catch up.
-  carry = Math.min(.25, carry + (now - last) / 1000);
-  last = now;
-  for (; carry >= tick; carry -= tick) {
-    host.tick(tick);
-    if (++ticks % 3 === 0) host.broadcast();
-  }
-  if (host.world.stopped !== stopped) {
-    stopped = host.world.stopped;
-    log(stopped ? "The world has stopped" : "The world is running");
-    if (stopped) void trySave();
-  }
-}, 8);
-setInterval(() => { if (!host.world.stopped) void trySave(); }, 60_000);
+function run(host: Host) {
+  let last = performance.now(), carry = 0, ticks = 0, stopped = host.world.stopped;
+  setInterval(() => {
+    const now = performance.now();
+    // After a stall, carry on from here instead of racing to catch up.
+    carry = Math.min(.25, carry + (now - last) / 1000);
+    last = now;
+    for (; carry >= tick; carry -= tick) {
+      host.tick(tick);
+      if (++ticks % 3 === 0) host.broadcast();
+    }
+    if (host.world.stopped !== stopped) {
+      stopped = host.world.stopped;
+      log(stopped ? "The world has stopped" : "The world is running");
+      if (stopped) void trySave();
+    }
+  }, 8);
+  setInterval(() => { if (!host.world.stopped) void trySave(); }, 60_000);
+}
 
 let leaving = false;
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => {
   if (leaving) return;
   leaving = true;
-  save().then(() => {
-    log("Saved the world");
+  save().then(() => kept.release()).then(() => {
+    if (host) log("Saved the world");
     process.exit(0);
   }, (error) => {
     log("Could not save the world: " + error);
@@ -154,11 +175,14 @@ http.on("error", (error) => {
   log("Could not start: " + error.message);
   process.exit(1);
 });
+// If the world cannot be read, find out before taking over from a server that can.
+new Host({ key }, await kept.read() as Stored | undefined);
+const ready = await begin();
 http.listen(port, () => {
   const at = http.address();
-  // For `npm run players`, which must not change the file while this runs.
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path + ".pid", String(process.pid));
-  process.on("exit", () => rmSync(path + ".pid", { force: true }));
-  log(`${stored ? "Loaded the world. " : "Started a new world. "}Listening on port ${at && typeof at === "object" ? at.port : port}`);
+  log(`Listening on port ${at && typeof at === "object" ? at.port : port}`);
 });
+if (!ready) {
+  log("Another server has the world. Waiting for it to finish");
+  while (!await begin()) await new Promise((resolve) => setTimeout(resolve, 500));
+}

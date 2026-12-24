@@ -40,9 +40,9 @@ test("someone waiting at the door makes room for the next", () => {
 });
 
 test("an address cannot be made up", () => {
-  for (const [socket, forwarded, proxied, address] of [["::ffff:10.0.0.1", undefined, false, "10.0.0.1"], ["127.0.0.1", "9.9.9.9", false, "127.0.0.1"], ["127.0.0.1", "9.9.9.9, 8.8.8.8", true, "8.8.8.8"],
-    ["127.0.0.1", "nonsense", true, "127.0.0.1"], ["2001:db8:1:2:3:4:5:6", undefined, false, "2001:db8:1:2::"], ["2001:DB8:1:0002::9", undefined, false, "2001:db8:1:2::"], ["::1", undefined, false, "0:0:0:0::"]])
-    assert.equal(addressOf(socket, forwarded, proxied), address);
+  for (const [socket, forwarded, address] of [["::ffff:10.0.0.1", undefined, "10.0.0.1"], ["127.0.0.1", "9.9.9.9, 8.8.8.8", "8.8.8.8"],
+    ["127.0.0.1", "nonsense", "127.0.0.1"], ["2001:db8:1:2:3:4:5:6", undefined, "2001:db8:1:2::"], ["2001:DB8:1:0002::9", undefined, "2001:db8:1:2::"], ["::1", undefined, "0:0:0:0::"]])
+    assert.equal(addressOf(socket, forwarded), address);
 });
 
 test("only the game's own pages may connect", () => {
