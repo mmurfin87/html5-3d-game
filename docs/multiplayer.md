@@ -157,7 +157,11 @@ Each change keeps single-player behavior and passes `npm test` and `npm run buil
    - Each press to break free counts at once in your browser. The server still decides whether you got loose.
    - Each command says which moment the browser was showing. The server keeps the last 0.6 seconds of where creatures were (`trail.ts`), and tests a player's shots against what they saw, up to 0.4 seconds back.
    - Nothing attacks someone whose connection dropped.
-   - Still to come online: zombies, which come by the hundred and need a smaller message, maps other than the highway, and other players' footprints on the road.
+   - **Done: zombies.** The horde is deterministic: what it leaves to chance comes from a seed (`chance.ts`), so the same seed and the same events give the same horde. Browsers do not run the whole simulation, because they see players late and compute sines slightly differently, and would drift apart. Instead both sides share the rules in `march.ts` for how a zombie carries on, and the server tells of one only when it does something else.
+      - A movement says where it was, when, and how it goes on from there. The server works out where that puts it by now, and sends another only once the zombie is somewhere else. On the road it is measured along the road, so the truck's own speed does not matter. Browsers ease from one movement into the next.
+      - A sense event says what it has noticed or suffered: attacking, sprinting, screaming, wounded, limbs lost, climbing, dead. Strides, swings, falls and clubs follow from these.
+      - Each zombie takes about one movement a second. Thirty add about 2 KB a second for each player, and 240 add about 24. A server allows 240 zombies and Skitters at once, so that a small one keeps up.
+   - Still to come online: maps other than the highway, and other players' footprints on the road.
 
 ### D. Leaving the vehicle
 

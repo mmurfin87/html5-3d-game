@@ -1,3 +1,4 @@
+import { chance } from "./chance.ts";
 import { truckTires, axles, axleHeight, tireRadius } from "./tires.ts";
 import type { Point } from "./roaming.ts";
 import { nearbyTarget } from "./roaming.ts";
@@ -458,7 +459,7 @@ export function climb(a: Crawler, step: number, scroll: number, player: DeckTarg
       const left = hull.distances(goal);
       // Any panel nearer the goal will do, so a swarm spreads out.
       const ways = panel.links.filter(l=>left[l.to.id]+l.length<left[panel.id]+.5 && left[l.to.id]<left[panel.id]);
-      const way = ways[Math.floor(Math.random()*ways.length)];
+      const way = ways[Math.floor(chance()*ways.length)];
       if (!way) return;
       search.panel = way.to;
       if (way.via) search.path.push({p:way.via,n:panel.normal});
@@ -519,12 +520,12 @@ export function climb(a: Crawler, step: number, scroll: number, player: DeckTarg
         left = doorways.filter(p=>p!==panel);
       }
       // Try the doorways nearest the prey, with a look around in between.
-      search.scouting = !left.length || !search.scouting && search.checked.size>0 && Math.random()<.5;
+      search.scouting = !left.length || !search.scouting && search.checked.size>0 && chance()<.5;
       const cost = (p: Panel) => reach[p.id]+(target ? Math.hypot(p.x-target.x,3*(p.deck-wanted),p.z-target.z) : 0);
       if (!search.scouting) search.goal = left.reduce((best,p)=>cost(p)<cost(best) ? p : best);
       else {
         const open = hull.panels.filter(p=>p!==panel && isFinite(reach[p.id]));
-        search.goal = open[Math.floor(Math.random()*open.length)];
+        search.goal = open[Math.floor(chance()*open.length)];
       }
     }
     if (search.goal) follow(search.goal);

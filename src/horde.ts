@@ -1,3 +1,5 @@
+import { by, chance, stream } from "./chance.ts";
+import { express, hold, reel, swingSeconds } from "./march.ts";
 import { clearFlight, type Eagle, type Eagles } from "./birds.ts";
 import { enemyDefaults, groupSize, type EnemyKind } from "./enemySettings.ts";
 import type { Strike } from "./severe.ts";
@@ -28,7 +30,7 @@ import type { Deposit } from "./snow.ts";
 import { localSnow } from "./walkSnow.ts";
 import { ladderFoot, ladderTop, midpoint, roadHeight } from "./exterior.ts";
 import { approach, navigation } from "./zombieNavigation.ts";
-import { clubPose, ease, gaitOf, impact, pace as paces, prone } from "./gait.ts";
+import { ease, gaitOf, impact, pace as paces, prone } from "./gait.ts";
 import { loose, pickUp, reach, seek, settle } from "./carry.ts";
 import { heap, topple, type Breach } from "./pile.ts";
 import { notice, provoke, rally, sprintSpeed, step as stepSprint, type Runner, type Sprint } from "./sprint.ts";
@@ -40,7 +42,6 @@ import type { Emit } from "./events.ts";
 export const ground = -4.42;
 const shirts = [0x78342e, 0x364956, 0x946636, 0x454632, 0x684259];
 const skin = [0x94ab72, 0x738c79, 0xb1ad82];
-const rand = () => Math.random();
 const vector = T.Vector3;
 
 // The body below is drawn 1.93 units tall, then scaled to match people.
@@ -89,7 +90,7 @@ function spawn(i: number, group: Encounter, plan: Layout, id = 0) {
     knock: 0,
     hop: 0,
     cycle: 0,
-    speed: 1.2 * (0.65 + rand() * 1.55),
+    speed: 1.2 * (0.65 + chance() * 1.55),
     sprint: undefined as Sprint | undefined,
     cue: undefined as Runner["cue"],
     rest: 0,
@@ -125,20 +126,21 @@ function spawn(i: number, group: Encounter, plan: Layout, id = 0) {
     dx: 0,
     dy: 0,
     dz: 0,
-    phase: rand() * 6,
+    phase: chance() * 6,
     flight: undefined as Flight | undefined,
     wounded: false,
     fall: 0,
     missing: 0,
     crushed: 0,
 
-    shirt: shirts[i % shirts.length],
-    face: skin[i % skin.length],
+    // By number, so that everyone who knows it draws it the same.
+    shirt: shirts[id % shirts.length],
+    face: skin[id % skin.length],
     centers: Array.from({ length: skitter ? 10 : 6 }, () => new vector()),
   };
 }
-// A skitter with no mind of its own, for showing one that lives on a server.
-export const puppet = (id: number, plan: Layout) => spawn(0, { x: 0, z: 0, heading: 0, count: 1, skitter: true }, plan, id) as Zombie;
+// One with no mind of its own, for showing an enemy that lives on a server.
+export const puppet = (id: number, plan: Layout, skitter = true) => spawn(0, { x: 0, z: 0, heading: 0, count: 1, skitter }, plan, id) as Zombie;
 export type Zombie = Omit<ReturnType<typeof spawn>, "club" | "carrier" | "fetch" | "under"> & { club?: Zombie; carrier?: Zombie; fetch?: Zombie; under?: Zombie };
 // A player the horde can go after. Leave out anyone on the stairs.
 export type Hunted = DeckTarget & { readonly id: PlayerId; deck: number };
@@ -153,7 +155,10 @@ export function horde(
   eagles?: Eagles,
   settings = enemyDefaults(),
   emit: Emit = () => {},
+  // With a seed, they do the same every time as long as the same happens around them.
+  { seed, most = capacity }: { seed?: number; most?: number } = {},
 ) {
+  const luck = seed === undefined ? undefined : stream(seed);
   const nav = navigation(structure);
   let tires = definitionOf(structure.plan).tires;
   const crowd: Zombie[] = [];
@@ -165,7 +170,7 @@ export function horde(
   const kindOf = (a: { skitter?: boolean }) => a.skitter ? "skitters" : "zombies";
   function spawnGroup(group: Encounter) {
     if (!active(kindOf(group))) return 0;
-    const count = Math.min(group.count, capacity - crowd.length);
+    const count = Math.min(group.count, most - crowd.length);
     for (let i = 0; i < count; i++) crowd.push(spawn(i, group, structure.plan, ++born) as Zombie);
     return count;
   }
@@ -173,12 +178,14 @@ export function horde(
     if (kind === "eagles") return eagles?.spawn() ?? 0;
     return spawnGroup(encounter(groupSize(settings[kind].size), near, driving, kind === "skitters"));
   }
-  if (initial) for (const group of initial) spawnGroup(group);
-  else for (let i = 1 + Math.floor(rand() * 3); i > 0; i--) spawnKind("zombies", false);
+  by(luck, () => {
+    if (initial) for (const group of initial) spawnGroup(group);
+    else for (let i = 1 + Math.floor(chance() * 3); i > 0; i--) spawnKind("zombies", false);
+  });
   // Skitters are the greater threat, so their groups arrive less often.
-  const interval = { zombies: () => 10 + rand() * 15, skitters: () => 40 + rand() * 40 };
+  const interval = { zombies: () => 10 + chance() * 15, skitters: () => 40 + chance() * 40 };
   const herds = ["zombies", "skitters"] as const;
-  const nextSpawn = { zombies: interval.zombies(), skitters: interval.skitters() };
+  const nextSpawn = by(luck, () => ({ zombies: interval.zombies(), skitters: interval.skitters() }));
   const present = { zombies: active("zombies"), skitters: active("skitters") };
   function refresh() {
     for (const kind of herds) {
@@ -186,7 +193,7 @@ export function horde(
       if (on === present[kind]) continue;
       present[kind] = on;
       if (on) {
-        nextSpawn[kind] = 10 + rand() * 15;
+        nextSpawn[kind] = 10 + chance() * 15;
         if (kind === "zombies") spawnKind(kind, false);
       } else for (let i = crowd.length - 1; i >= 0; i--)
         if (kindOf(crowd[i]) === kind) {
@@ -207,34 +214,12 @@ export function horde(
     kills++;
     a.flight = undefined;
     // Bodies in a heap lie there long enough to be climbed.
-    a.delay = (2 + rand() * 3) * (a.gather ? 5 : 1);
+    a.delay = (2 + chance() * 3) * (a.gather ? 5 : 1);
     a.attacking = false;
     a.strike = 0;
     nav.release(a);
     feedback = message;
     timer = 0.6;
-  }
-
-  // Carry a limbless zombie overhead, wherever the swing has got to.
-  function hold(a: Zombie, b: Zombie, dt: number) {
-    a.hoist = Math.min(1, a.hoist + dt / 0.6);
-    const { height, front, tilt } = clubPose(a);
-    const k = 1 - Math.exp(-(a.swing ? 40 : 4 + 10 * a.hoist) * dt);
-    b.fall = Math.max(0, b.fall - 4 * dt);
-    b.pivot += (height - b.pivot) * k;
-    b.hunch += (tilt - b.hunch) * k;
-    const x = a.x + front * a.size * Math.sin(a.yaw), z = a.z + front * a.size * Math.cos(a.yaw);
-    const near = a.hoist < 1 ? 1 - Math.exp(-12 * dt) : 1;
-    b.x += (x - b.x) * near;
-    b.z += (z - b.z) * near;
-    b.y = a.y;
-    b.yaw = a.yaw;
-    b.aboard = a.aboard;
-    b.deck = a.deck;
-    b.waypoint = a.waypoint;
-    b.heading = a.heading;
-    b.stray = true;
-    b.swing = a.swing;
   }
 
   // A spray of blood, limbs or splinters, for the view to scatter.
@@ -280,10 +265,10 @@ export function horde(
   function lightningBlast(x:number,z:number,direct?:Zombie) {
     emit({ is: "erupt", x, z });
     for (let i=0; i<32 && missiles.length<96; i++) {
-      const angle = i*Math.PI/16, speed = 13+rand()*6;
+      const angle = i*Math.PI/16, speed = 13+chance()*6;
       missiles.push({
         p:new vector(x,roadHeight+.24,z),
-        v:new vector(speed*Math.cos(angle),3.8+rand()*2,speed*Math.sin(angle)),
+        v:new vector(speed*Math.cos(angle),3.8+chance()*2,speed*Math.sin(angle)),
         angle, color:i%2 ? 0x785638 : 0x51453c, rock:true,
       });
     }
@@ -292,7 +277,7 @@ export function horde(
       const dx = a.x-x, dz = a.z-z;
       const r = a===direct ? 0 : Math.hypot(dx,dz,a.y-roadHeight);
       if (r>=6) continue;
-      const angle = dx || dz ? Math.atan2(dz,dx) : rand()*Math.PI*2;
+      const angle = dx || dz ? Math.atan2(dz,dx) : chance()*Math.PI*2;
       const dir = new vector(Math.cos(angle),.8,Math.sin(angle));
       nav.release(a);
       a.stun = 0;
@@ -306,7 +291,7 @@ export function horde(
       burst(a.centers[0],dir,10);
       const limbs = a.centers.map((_,i)=>i).filter(i=>i>=2 && !(a.missing & (1<<i)));
       for (let n=r<2.5 ? 3 : r<4.5 ? 1 : 0; n && limbs.length; n--) {
-        const [part] = limbs.splice(Math.floor(rand()*limbs.length),1);
+        const [part] = limbs.splice(Math.floor(chance()*limbs.length),1);
         a.missing |= 1<<part;
         burst(a.centers[part],dir,1,a.skitter ? new vector(.05,.2,.05) : zombieLimb(a),
           a.skitter ? 0x292332 : part>=4 ? 0x292833 : a.face);
@@ -320,7 +305,7 @@ export function horde(
       while (launch >= 1) {
         launch--;
         angle += 2.399963;
-        if (missiles.length < 64) missiles.push(projectile(core, angle, rand()));
+        if (missiles.length < 64) missiles.push(projectile(core, angle, chance()));
       }
     }
     for (let i = missiles.length-1; i >= 0; i--) {
@@ -543,7 +528,7 @@ export function horde(
           a.shoved.x *= Math.exp(-shoveDrag*dt);
           a.shoved.z *= Math.exp(-shoveDrag*dt);
           // Reel back from it.
-          if (!a.skitter) a.lean += (-1.8-a.lean)*(1-Math.exp(-14*dt));
+          if (!a.skitter) reel(a, dt);
           else if (a.aboard) a.waypoint = nav.ceilingRoute({deck,x:Math.round(a.x),z:Math.round(a.z)},{deck,x:a.x,z:a.z},true) ?? a.waypoint;
           if (!a.stun) a.shoved = undefined;
         }
@@ -650,7 +635,7 @@ export function horde(
         if (!attached) a.attacking = false; // Only a pounce can catch anyone.
         // Occasionally bound during a long rush, keeping the ground navigation intact.
         if (a.aboard || a.leap || a.pounce || a.attacking) a.hop = 0;
-        else if (a.cycle<dt && speed && Math.hypot(a.x-x,a.z-z)>0 && rand()<.32) a.hop = .38;
+        else if (a.cycle<dt && speed && Math.hypot(a.x-x,a.z-z)>0 && chance()<.32) a.hop = .38;
         else a.hop = Math.max(0,a.hop-dt);
       }
       if (windy && !a.climbing && !a.aboard) {
@@ -669,8 +654,7 @@ export function horde(
         crowd.splice(i, 1);
         continue;
       }
-      a.lean += (Number(!!a.sprint && !a.attacking) - a.lean) * (1 - Math.exp(-8 * dt));
-      a.strike += (Number(a.attacking) - a.strike) * (1 - Math.exp(-12 * dt));
+      express(a, dt);
       const pace = a.aboard && !a.skitter ? Math.min(1, Math.hypot(a.dx, a.dz) / Math.max(1e-6, dt * speed)) : a.climbing || a.aboard ? 1 : Math.hypot(a.driftX, a.driftZ);
       // Bounds and swings cover more ground than steps.
       const beat = gait === "hound" ? 2.4 : gait === "hop" || gait === "hands" ? 3 : 4;
@@ -683,7 +667,7 @@ export function horde(
     // Swing at whoever it has reached, and note each blow that lands.
     function wield(a: Zombie, player?: Hunted, target?: DeckTarget) {
       const before = a.swing;
-      if (a.attacking || a.swing) a.swing += dt / 1.25;
+      if (a.attacking || a.swing) a.swing += dt / swingSeconds;
       if (before < impact && a.swing >= impact && a.attacking) {
         const on = a.aboard ? target : nearbyTarget(a.x, a.z, player, range) === player ? player : undefined;
         const close = on && (!a.aboard || (on.deck ?? 0) === a.deck) && Math.hypot(on.x - a.x, on.z - a.z) < 1.4;
@@ -908,9 +892,10 @@ export function horde(
     a.surface = a.wallTurn = a.hop = 0;
     a.tuck = 0.54;
   }
-  step(0, 0);
+  const lucky = <A extends unknown[], R>(act: (...given: A) => R) => (...given: A) => by(luck, () => act(...given));
+  by(luck, () => step(0, 0));
   return {
-    step,
+    step: lucky(step),
     // Note where everything is, for shots from players who see it late.
     remember(dt: number) {
       trails.note(dt, function* (): Generator<[object, T.Vector3Like]> {
@@ -922,24 +907,22 @@ export function horde(
     tally: "",
     setEnemies(enabled: boolean) {
       enemies = enabled;
-      refresh();
+      by(luck, refresh);
     },
-    spawnGroup,
-    spawnKind: (kind: EnemyKind) => spawnKind(kind),
+    spawnGroup: lucky(spawnGroup),
+    spawnKind: lucky((kind: EnemyKind) => spawnKind(kind)),
     count: (kind: EnemyKind) => kind === "eagles" ? eagles?.live.length ?? 0
       : crowd.filter((a) => !a.delay && kindOf(a) === kind).length,
     // Eagles, and the Crows they have sent to attack.
     get raiders() { return eagles ? [...eagles.members,...eagles.minions.filter(c=>c.phase==="attack")] : []; },
-    groundStrike,
-    strikeVictim(a: Zombie) {
+    groundStrike: lucky(groundStrike),
+    strikeVictim: lucky((a: Zombie) => {
       // Keep the bolt on the picked limb, but center the shockwave under the victim.
       if (!a.aboard && !a.grabbed) return lightningBlast(a.x,a.z,a);
       burst(a.centers[0],downward,10);
       kill(a,"LIGHTNING");
-    },
-    spawnSkitter() {
-      return spawnGroup({x: 0, z: -13, heading: 0, count: 1, skitter: true});
-    },
+    }),
+    spawnSkitter: lucky(() => spawnGroup({x: 0, z: -13, heading: 0, count: 1, skitter: true})),
     get voices() { return crowd; },
     // Whatever the storm or lightning has thrown into the air.
     missiles: missiles as readonly Missile[],
@@ -947,7 +930,7 @@ export function horde(
     get blows(): readonly Blow[] { return blows; },
     // A few drops where the jaws close.
     gnaw(a: Zombie) { burst(a.centers[1],downward,3); },
-    bite(a: Zombie, source = "DOG", from: Point = a) {
+    bite: lucky((a: Zombie, source = "DOG", from: Point = a) => {
       if (!crowd.includes(a) || !a.aboard || a.climbing || a.delay || !vulnerable(a) ||
           (a.clasp && a.clasp.wrap<1)) return;
       if (a.clasp && a.wounded) {
@@ -969,17 +952,17 @@ export function horde(
         provoke(a.carrier ?? a, from.x - a.x, from.z - a.z);
         timer = 0.6;
       }
-    },
+    }),
     gunshot(source?: {x:number,z:number}) {
       onShot?.(source);
       shotAge = 0;
     },
-    hit,
-    shove,
+    hit: lucky(hit),
+    shove: lucky(shove),
     airburst(path:T.Line3,radius:number) {
       return eagles?.proximity(path,radius) ?? false;
     },
-    blast(center: T.Vector3, radius: number) {
+    blast: lucky((center: T.Vector3, radius: number) => {
       if (eagles) for (const b of eagles.crows) {
         if (b.p.distanceTo(center)<radius && clearFlight(center,b.p)) {
           ray.direction.subVectors(b.p,center).normalize();
@@ -1000,7 +983,7 @@ export function horde(
       // The blast knocks down anyone else perched nearby.
       for (const a of crowd)
         if (!a.delay && !a.haul && (a.under || a.riders) && a.centers[0].distanceTo(center) < radius + 1.5) topple(a);
-    },
+    }),
     get status() {
       return this.tally || "KILLS " + kills + (timer > 0 ? " · " + feedback : "");
     },

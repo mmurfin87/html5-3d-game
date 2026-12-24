@@ -4,6 +4,7 @@ import { perform, type Body, type Command } from "./commands.ts";
 import type { WorldEvent } from "./events.ts";
 import type { Live } from "./live.ts";
 import { Haunting, posesOf as creatures, unpack } from "./menace.ts";
+import { Follower } from "./march.ts";
 import type { Player } from "./player.ts";
 import { amend, compare, type Change, type ToBrowser } from "./protocol.ts";
 import { restore, type PlayerRecord, type Save, type VehicleRecord } from "./records.ts";
@@ -48,13 +49,13 @@ const theirs = new Set<Command["do"]>(["layout", "destination", "resist", "pull"
 const personal = new Set<Command["do"]>(["move", "aim", "attend", "draw", "trigger", "launch", "reload"]);
 const drive = ["distance", "lateral", "longitudinal", "yaw", "trailerAngle", "odometer", "speed", "stairLift", "extension"] as const;
 
-function posesOf({ world: { weather }, vehicles, players, live }: State): Poses {
+function posesOf({ world: { weather }, vehicles, players, live }: State, follower: Follower): Poses {
   const poses: Poses = { sky: [weather.climateTime, weather.elapsed] };
   for (const [i, { id, journey, dogs, flock, crew }] of vehicles.entries()) {
     const { doors, aims, pets, menace } = live.vehicles[i];
     poses[id] = drive.map((k) => journey[k]);
     poses[id + " doors"] = doors.map((d) => d.open);
-    creatures(id, menace, poses);
+    creatures(id, menace, poses, journey.distance, follower);
     aims.forEach((aim, n) => { poses[`${id} gun ${n}`] = aim; });
     poses[id + " times"] = [dogs?.time ?? 0, crew?.time ?? 0, flock?.elapsed ?? 0, menace.now];
     dogs?.dogs.forEach(({ x, z }, n) => { poses[`${id} pet ${n}`] = [x, z, pets[n].facing]; });
@@ -112,6 +113,7 @@ export class Mirror {
   #shown!: State; // As drawn.
   #poses!: Poses;
   #queue: Update[] = [];
+  #follower!: Follower;
   #now = 0; // The server's time, as drawn.
   #at = 0; // Of `#shown`.
   #tick = 0;
@@ -144,7 +146,8 @@ export class Mirror {
     const save = decode(JSON.stringify({ ...copy, savedAt: 0 }));
     this.#newest = structuredClone(state) as State;
     this.#shown = structuredClone(state) as State;
-    this.#poses = posesOf(this.#shown);
+    this.#follower = new Follower();
+    this.#poses = posesOf(this.#shown, this.#follower);
     this.#queue = [];
     this.#steps = [];
     this.#told.clear();
@@ -168,7 +171,7 @@ export class Mirror {
 
   receive({ at, done, since, change, events }: Tick) {
     this.#newest = amend(this.#newest, structuredClone(change)) as State;
-    this.#queue.push({ at, done, change, events, poses: posesOf(this.#newest) });
+    this.#queue.push({ at, done, change, events, poses: posesOf(this.#newest, this.#follower) });
     // Nobody is looking. Keep up with where things are, and let the rest pass.
     if (this.#queue.length > backlog) {
       this.#adopt(this.#queue.shift()!);
@@ -526,7 +529,7 @@ export class Mirror {
     this.#presses = this.#presses.filter((n) => n > this.#heard);
     const free = this.#free;
     if (free && plight?.by && !plight.lost && (this.#heard < free.n || plight.recoil) &&
-      (plight.by.eagle ?? plight.by.skitter) === (free.from as { id: number }).id) return;
+      (plight.by.eagle ?? plight.by.other) === (free.from as { id: number }).id) return;
     this.#free = undefined;
     this.#haunt(voyage).seize(struggle, plight, walker.p, this.#presses.length);
   }

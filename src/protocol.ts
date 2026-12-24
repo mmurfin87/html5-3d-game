@@ -5,7 +5,7 @@ import type { PlayerId } from "./player.ts";
 // What a server and the browsers playing on it say to each other, as JSON.
 
 // Change this whenever either side would misunderstand the other.
-export const protocolVersion = 3;
+export const protocolVersion = 4;
 
 export type ToServer =
   // The first message. `key` is the world's password. `token` is what the server

@@ -3,18 +3,18 @@ import { shape } from "./bodies.ts";
 import { Eagle, type Quarry } from "./birds.ts";
 import { names } from "./chickens.ts";
 import { Hold } from "./holds.ts";
-import { puppet, type Zombie } from "./horde.ts";
+import { puppet, type Horde, type Zombie } from "./horde.ts";
 import type { Animal } from "./hunt.ts";
 import type { Player } from "./player.ts";
 import type { Position } from "./ship.ts";
+import { carryOn, Crier, Follower, onRoad } from "./march.ts";
 import { crawlPose } from "./skitter.ts";
 import { Snatch } from "./snatch.ts";
 import type { Struggle } from "./struggle.ts";
 import type { Voyage } from "./voyage.ts";
 
-// The skitters and eagles around a vehicle, and whoever they have hold of: what a
-// server says of them, and showing that on a copy of its world. Zombies stay at home
-// for now.
+// The enemies around a vehicle, and whoever they have hold of: what a server says of
+// them, and showing that on a copy of its world.
 
 // What moves goes in one string, because it nearly all changes every time.
 const pack = (numbers: readonly number[], unit = 100) => numbers.map((n) => Math.round(n * unit) / unit || "").join();
@@ -31,6 +31,34 @@ function skitter(a: Zombie) {
     deck, missing, mark: a.grabbed && !a.prey ? a.mark : undefined,
   };
 }
+// Zombies come in hundreds. They follow rules that browsers know, so only their
+// movements and what they sense are told, when they change. See `march.ts`.
+const senses = ["aboard", "climbing", "dead", "grabbed", "attacking", "wounded", "sprinting", "screaming", "down", "reeling",
+  "flying", "climber", "flung", "hauled", "bearing", "perched"] as const;
+type Sense = typeof senses[number];
+function sense(a: Zombie) {
+  const is: Record<Sense, unknown> = { aboard: a.aboard, climbing: a.climbing, dead: a.delay > 0, grabbed: a.grabbed, attacking: a.attacking, wounded: a.wounded,
+    sprinting: a.sprint, screaming: a.scream, down: a.sprawl, reeling: a.shoved, flying: a.flight,
+    climber: a.mount, flung: a.mount?.leap !== undefined, hauled: a.haul, bearing: a.riders, perched: a.under };
+  return [senses.reduce((bits, s, i) => bits | Number(!!is[s]) << i, 0).toString(36), a.missing, a.crushed, a.deck, a.carrier?.id, a.grabbed && !a.prey ? a.mark : ""]
+    .map((v) => v || "").join().replace(/,+$/, "");
+}
+function readSense(text: string) {
+  const [bits, missing, crushed, deck, carrier, mark] = text.split(","), is = parseInt(bits || "0", 36);
+  return { is: (s: Sense) => !!(is & 1 << senses.indexOf(s)), missing: Number(missing ?? 0), crushed: Number(crushed ?? 0), deck: Number(deck ?? 0),
+    carrier, mark: mark ? mark as Zombie["mark"] : undefined };
+}
+const criers = new WeakMap<Horde, Crier>();
+function zombies(horde: Horde, time: number, distance: number) {
+  let crier = criers.get(horde);
+  if (!crier) criers.set(horde, crier = new Crier());
+  const all = horde.voices.filter((a) => !a.skitter);
+  return {
+    // One used as a club goes where its carrier does.
+    movements: Object.fromEntries(all.filter((a) => !a.carrier).map((a) => [a.id, crier.tell(a, time, distance)])),
+    senses: Object.fromEntries(all.map((a) => [a.id, sense(a)])),
+  };
+}
 const nameOf = (v: object) => (v as { name?: string }).name;
 function eagle(e: Eagle, now: number) {
   return {
@@ -41,12 +69,13 @@ function eagle(e: Eagle, now: number) {
   };
 }
 // Holds and snatches began at a moment on the crew's clock.
-export function menace({ outdoors: { on, horde, flock }, household: { crew, hunt } }: Voyage) {
+export function menace({ journey, outdoors: { on, horde, flock }, household: { crew, hunt } }: Voyage) {
   const hold = (h: Hold<Position>) => [h.attacker.id, { who: nameOf(h.victim)!, began: crew.time - h.elapsed, ...h.record() }] as const;
   const snatch = (h: Snatch<Position>) => ({ by: h.attacker.id, who: nameOf(h.victim)!, began: crew.time - h.elapsed, ...h.record(), offset: pack(h.offset.toArray()) });
   return {
     on, now: flock.time, tally: on ? horde.status : "",
     skitters: Object.fromEntries(horde.voices.filter((a) => a.skitter).map((a) => [a.id, skitter(a)])),
+    zombies: zombies(horde, flock.time, journey.distance),
     eagles: Object.fromEntries(flock.eagles.members.map((e) => [e.id, eagle(e, flock.time)])),
     holds: Object.fromEntries([...crew.holds, ...hunt.holds].map(hold)),
     // By victim, because an eagle can be back for more before the last one is home.
@@ -62,13 +91,16 @@ export function plight({ struggle: s }: Player) {
     flight: lost.flight && { ...lost.flight.record(), offset: pack(lost.flight.offset.toArray()) } } };
   if (!a) return;
   const { elapsed, remaining, presses, pried, helper, recoil, from } = s;
-  const by: { eagle?: number; skitter?: number } = a instanceof Eagle ? { eagle: a.id } : { skitter: (a as Zombie).id };
+  const by: { eagle?: number; other?: number } = a instanceof Eagle ? { eagle: a.id } : { other: (a as Zombie).id };
   return { lost: undefined, by, elapsed, remaining, presses, pried, helper, recoil, from };
 }
 export type Plight = NonNullable<ReturnType<typeof plight>>;
 
 type Poses = Record<string, readonly number[]>;
-export function posesOf(id: string, { skitters, eagles, snatches }: Menace, poses: Poses) {
+export function posesOf(id: string, { now, skitters, zombies: { movements, senses }, eagles, snatches }: Menace, poses: Poses, distance: number, follower: Follower) {
+  const is = (n: string, s: Sense) => readSense(senses[n]).is(s);
+  for (const [n, text] of Object.entries(movements)) poses[`${id} zombie ${n}`] = follower.place(`${id} ${n}`, text, onRoad({ aboard: is(n, "aboard"), climbing: is(n, "climbing") }), now, distance);
+  follower.keep(new Set(Object.keys(movements).map((n) => `${id} ${n}`)));
   for (const [n, { at }] of Object.entries(skitters)) poses[`${id} skitter ${n}`] = unpack(at);
   for (const [n, { at, crows }] of Object.entries(eagles)) {
     poses[`${id} eagle ${n}`] = unpack(at);
@@ -79,13 +111,17 @@ export function posesOf(id: string, { skitters, eagles, snatches }: Menace, pose
 // Where something is by now, by name.
 type At = (name: string) => readonly number[] | undefined;
 
+const nowhere = { t: 0, x: 0, y: 0, z: 0 };
 // The same on a copy of that world.
 export class Haunting {
   readonly #voyage: Voyage;
-  readonly #skitters = new Map<string, Zombie>();
+  readonly #crowd = new Map<string, Zombie>(); // Skitters and zombies.
+  readonly #tumbles = new Map<Zombie, { down: boolean; reeling: boolean }>();
+  #time = 0;
   readonly #eagles = new Map<string, Eagle>();
   readonly #began = new Map<Hold | Snatch, number>();
   readonly #eagleBegan = new Map<Eagle, number>();
+  #bearers = new Map<Zombie, Zombie>();
   constructor(voyage: Voyage) { this.#voyage = voyage; }
 
   #victim(name: string): Position | undefined {
@@ -99,10 +135,11 @@ export class Haunting {
     horde.tally = r.tally;
     const crowd = horde.voices;
     crowd.length = 0;
-    for (const id of this.#skitters.keys()) if (!r.skitters[id]) this.#skitters.delete(id);
+    const { senses } = r.zombies;
+    for (const id of this.#crowd.keys()) if (!r.skitters[id] && senses[id] === undefined) this.#crowd.delete(id);
     for (const [id, s] of Object.entries(r.skitters)) {
-      let a = this.#skitters.get(id);
-      if (!a) this.#skitters.set(id, a = puppet(Number(id), plan));
+      let a = this.#crowd.get(id);
+      if (!a) this.#crowd.set(id, a = puppet(Number(id), plan));
       const is = (flag: Flag) => !!(s.is & 1 << flags.indexOf(flag));
       Object.assign(a, {
         deck: s.deck, missing: s.missing, mark: s.mark, prey: undefined, clasp: undefined, layout: plan,
@@ -113,6 +150,34 @@ export class Haunting {
       });
       crowd.push(a);
     }
+    this.#tumbles.clear();
+    for (const [id, text] of Object.entries(senses)) {
+      const { is, missing, crushed, deck, mark } = readSense(text), old = this.#crowd.get(id), a = old ?? puppet(Number(id), plan, false);
+      Object.assign(a, {
+        deck, missing, crushed, mark, prey: undefined, layout: plan, club: undefined, carrier: undefined,
+        aboard: is("aboard"), climbing: is("climbing"), delay: Number(is("dead")), grabbed: is("grabbed"), attacking: is("attacking"),
+        wounded: is("wounded"), sprint: is("sprinting") ? { heading: 0, age: 0 } : undefined, scream: Number(is("screaming")), riders: Number(is("bearing")),
+        flight: is("flying") ? a.flight ?? { age: 0, angle: 0, radius: 0, velocity: new Vector3() } : undefined,
+        mount: is("climber") ? { ...nowhere, leap: is("flung") ? 0 : undefined } : undefined, haul: is("hauled") ? nowhere : undefined,
+        under: is("perched") ? a : undefined,
+      });
+      const tumble = { down: is("down"), reeling: is("reeling") };
+      this.#tumbles.set(a, tumble);
+      if (!old) {
+        this.#crowd.set(id, a);
+        carryOn(a, 5, tumble); // It has been at this for a while.
+      }
+      if (!a.grabbed) a.maul = 0;
+      crowd.push(a);
+    }
+    for (const [id, text] of Object.entries(senses)) {
+      const b = this.#crowd.get(id)!, a = this.#crowd.get(readSense(text).carrier ?? "");
+      if (!a) continue;
+      if (this.#bearers.get(b) !== a) a.hoist = a.swing = 0;
+      b.carrier = a;
+      a.club = b;
+    }
+    this.#bearers = new Map(crowd.filter((b) => b.carrier).map((b) => [b, b.carrier!]));
     for (const id of this.#eagles.keys()) if (!r.eagles[id]) this.#eagles.delete(id);
     this.#eagleBegan.clear();
     flock.eagles.members = Object.entries(r.eagles).map(([id, { hp, phase, grounded, began, crows }]) => {
@@ -134,7 +199,7 @@ export class Haunting {
     crew.snatches = [];
     hunt.snatches = [];
     for (const [id, h] of Object.entries(r.holds)) {
-      const a = this.#skitters.get(id), v = this.#victim(h.who);
+      const a = this.#crowd.get(id), v = this.#victim(h.who);
       if (!a || !v) continue;
       const animal = "spine" in v ? v as Animal : undefined;
       const hold = old.find((o): o is Hold => o instanceof Hold && o.attacker === a && o.victim === v) ?? new Hold<Position>(a, v, animal);
@@ -174,7 +239,20 @@ export class Haunting {
   // Move everything to where it is by now. Facing goes the short way round.
   place(at: At, turn: (name: string, i: number) => number) {
     const { id, outdoors: { flock }, household: { crew, hunt } } = this.#voyage, turned = new Quaternion();
-    for (const [n, a] of this.#skitters) {
+    const dt = Math.max(0, Math.min(.25, flock.time - this.#time));
+    this.#time = flock.time;
+    for (const [n, a] of this.#crowd) {
+      if (a.skitter) continue;
+      const name = `${id} zombie ${n}`, p = at(name);
+      if (p && !a.carrier) {
+        [a.x, a.y, a.z, , a.phase, a.dx] = p;
+        a.yaw = turn(name, 3);
+      } else if (a.carrier) a.phase += 9 * dt;
+    }
+    // After everyone is where they should be, because some carry others.
+    for (const [a, tumble] of this.#tumbles) carryOn(a, dt, tumble);
+    for (const [n, a] of this.#crowd) {
+      if (!a.skitter) continue;
       const name = `${id} skitter ${n}`, p = at(name);
       if (!p) continue;
       [a.x, a.y, a.z] = p;
@@ -189,14 +267,17 @@ export class Haunting {
       e.time = Math.max(0, flock.time - (this.#eagleBegan.get(e) ?? 0));
       for (const c of e.crows) this.#fly(c, at(`${id} eagle ${n}.${c.id}`));
     }
-    for (const h of [...crew.holds, ...hunt.holds]) (h as Hold<Position>).show(Math.max(0, crew.time - this.#began.get(h as Hold)!));
+    for (const h of [...crew.holds, ...hunt.holds]) {
+      (h as Hold<Position>).show(Math.max(0, crew.time - this.#began.get(h as Hold)!));
+      if (h.kind === "zombie") h.attacker.maul = h.snap;
+    }
     for (const s of [...crew.snatches, ...hunt.snatches] as Snatch[]) {
       s.elapsed = Math.max(0, crew.time - this.#began.get(s)!);
       const offset = at(`${id} snatch ${nameOf(s.victim)}`);
       if (offset) s.offset.fromArray(offset);
     }
     // Where shots would hit them, for weapons that find their own target.
-    for (const a of this.#skitters.values()) if (!a.delay) shape(a, { joint: (part, x, y, z) => { a.centers[part].set(x, y, z); } });
+    for (const a of this.#crowd.values()) if (!a.delay) shape(a, { joint: (part, x, y, z) => { a.centers[part].set(x, y, z); } });
   }
   #fly({ p, v }: { p: Vector3; v: Vector3 }, to?: readonly number[]) {
     if (!to) return;
@@ -227,7 +308,7 @@ export class Haunting {
       s.attacker = undefined;
       return;
     }
-    const a = r.by.eagle !== undefined ? this.#eagles.get(String(r.by.eagle)) : this.#skitters.get(String(r.by.skitter));
+    const a = r.by.eagle !== undefined ? this.#eagles.get(String(r.by.eagle)) : this.#crowd.get(String(r.by.other));
     // It has only just arrived, and is yet to be shown.
     if (!a) return;
     if (a instanceof Eagle) this.#clutch(a, victim, "player");

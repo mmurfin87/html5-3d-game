@@ -1,3 +1,5 @@
+import { chance } from "./chance.ts";
+
 // An injured zombie screams and charges the way the injury came from. For the
 // first second it sets off others close by, and each of those does the same.
 export const sprintSeconds = 20;
@@ -55,7 +57,7 @@ export function rally(crowd: readonly Runner[], dt: number) {
     }
     if (!a.cue) {
       const leader = leaders.find((b) => b.aboard === a.aboard && Math.hypot(a.x - b.x, a.z - b.z) <= rallyRange);
-      if (leader) a.cue = { sprint: leader.sprint!, wait: Math.random() * (rallySeconds - leader.sprint!.age) };
+      if (leader) a.cue = { sprint: leader.sprint!, wait: chance() * (rallySeconds - leader.sprint!.age) };
     }
     if (a.cue && (a.cue.wait -= dt) <= 0) start(a, a.cue.sprint.heading);
   }

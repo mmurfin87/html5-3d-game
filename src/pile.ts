@@ -1,3 +1,4 @@
+import { chance } from "./chance.ts";
 import { midpoint, roadHeight } from "./exterior.ts";
 import { gaitOf, prone } from "./gait.ts";
 import { elevation } from "./model.ts";
@@ -61,11 +62,11 @@ export function gatherPoint(a: { x: number; z: number; gather?: Breach }) {
 export function topple<A extends Stacker<A>>(a: A) {
   a.under = a.mount = undefined;
   a.eager = 0;
-  a.sprawl = 0.9 + Math.random();
+  a.sprawl = 0.9 + chance();
   // Away from the hull, and to one side or the other.
-  const across = (Math.random() - 0.5) * 2.4, { x, z } = a.gather?.inward ?? { x: 0, z: 0 };
+  const across = (chance() - 0.5) * 2.4, { x, z } = a.gather?.inward ?? { x: 0, z: 0 };
   a.vy = 0.6;
-  const out = 0.8 + Math.random() * 1.6;
+  const out = 0.8 + chance() * 1.6;
   a.vx = across * Math.abs(z) - out * x;
   a.vz = across * Math.abs(x) - out * z;
 }
@@ -150,7 +151,7 @@ export function heap<A extends Stacker<A>>(nav: Steps) {
     }
     if (!onto) return false;
     const leap = wild ? Math.hypot(onto.x - a.x, onto.z - a.z) : 0;
-    if (leap > arm && !a.under && Math.random() < flying.miss) {
+    if (leap > arm && !a.under && chance() < flying.miss) {
       // Too low. It slams into the heap and goes down at the foot of it.
       topple(a);
       a.sprawl *= 0.5;
@@ -163,8 +164,8 @@ export function heap<A extends Stacker<A>>(nav: Steps) {
     a.under = onto;
     onto.riders++;
     a.eager = 0;
-    a.offX = (Math.random() - 0.5) * 0.24;
-    a.offZ = (Math.random() - 0.5) * 0.24;
+    a.offX = (chance() - 0.5) * 0.24;
+    a.offZ = (chance() - 0.5) * 0.24;
     a.mount = { t: 0, x: a.x, y: a.y, z: a.z, leap: wild ? leap : undefined };
     return true;
   }
@@ -191,7 +192,7 @@ export function heap<A extends Stacker<A>>(nav: Steps) {
         a.haul = undefined;
         a.gather = undefined;
         nav.land(a, at);
-        rest.set(at, a.sprint ? 0.15 : 1.5 + 2.5 * Math.random());
+        rest.set(at, a.sprint ? 0.15 : 1.5 + 2.5 * chance());
       }
       return true;
     }

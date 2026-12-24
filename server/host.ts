@@ -37,6 +37,7 @@ export type Settings = {
 };
 
 const digest = (text: string) => createHash("sha256").update(text).digest();
+const horde = 240; // Zombies and skitters at once. A small server can keep up with these.
 const mostLag = .4; // Seconds.
 const known = 50; // As many players as a save can hold.
 // A browser sends about two commands per tick. Anything far beyond that is broken.
@@ -56,6 +57,7 @@ export function without(stored: Stored, ids: readonly string[]): Stored {
     save: { ...save, players: save.players.filter((p) => !gone(p)) } };
 }
 
+const rounded = <T>(value: T): T => JSON.parse(JSON.stringify(value, (_, v) => typeof v === "number" ? Math.round(v * 1e4) / 1e4 : v));
 export class Host {
   readonly world = new World();
   readonly #key: Buffer;
@@ -85,10 +87,8 @@ export class Host {
     this.#log = log;
     const { world } = this, obstacles = new Obstacles(highwayTileLength);
     terrain([], [], obstacles);
-    // The plain highway. Zombies cannot come yet: there are too many to tell everyone about.
-    const settings = enemyDefaults();
-    settings.zombies.enabled = false;
-    const surroundings: Surroundings = { mapped: false, obstacles, enemies: { settings, on: !!stored?.enemies } };
+    // The plain highway.
+    const surroundings: Surroundings = { mapped: false, obstacles, enemies: { settings: enemyDefaults(), on: !!stored?.enemies, most: horde } };
     if (stored) {
       if (stored.version !== 1) throw Error("This world was saved by a newer server.");
       restore(world, decode(JSON.stringify(stored.save)), surroundings);
@@ -257,7 +257,7 @@ export class Host {
   #state() {
     const { savedAt: _, ...rest } = record(this.world);
     // A copy, in the form it will have at the other end.
-    return JSON.parse(JSON.stringify({ ...rest, live: live(this.world) }, (_, v) => typeof v === "number" ? Math.round(v * 1e4) / 1e4 : v));
+    return rounded({ ...rest, live: live(this.world) });
   }
   // Tell everyone what has changed since last time.
   broadcast() {
@@ -265,7 +265,7 @@ export class Host {
       this.#events = [];
       return;
     }
-    const state = this.#state(), change = compare(this.#shown, state), events = this.#events;
+    const state = this.#state(), change = compare(this.#shown, state), events = this.#events.map(rounded);
     this.#events = [];
     this.#shown = state;
     const at = Math.round(this.#clock * 1e3) / 1e3;

@@ -1,3 +1,5 @@
+import { chance } from "./chance.ts";
+
 export const enemyKinds = ["zombies", "skitters", "eagles"] as const;
 export type EnemyKind = typeof enemyKinds[number];
 export type GroupSetting = { enabled: boolean; size: number }; // Size is the average group.
@@ -13,7 +15,7 @@ export const enemyDefaults = (): EnemySettings => ({
 // Vary each group evenly, by up to half, around the average.
 export function groupSize(average: number) {
   const spread = Math.floor(average / 2);
-  return average - spread + Math.floor(Math.random() * (2 * spread + 1));
+  return average - spread + Math.floor(chance() * (2 * spread + 1));
 }
 
 // Browser storage can hold anything, so take only what makes sense.

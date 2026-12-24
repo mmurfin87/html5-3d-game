@@ -44,6 +44,7 @@ const lost = (me, who) => me.events.filter((e) => e.is === "lost" && e.who === w
 
 test("anyone can turn enemies on, everyone sees them where they are, and the server remembers", () => {
   const { host, join, run, ship } = network(far), ann = join("Ann"), bo = join("Bo");
+  ship.surroundings.enemies.settings.zombies.enabled = false; // They have tests of their own.
   run(.5);
   assert.ok(!ship.outdoors.on && !ann.voyage.outdoors.on);
   bo.mirror.send({ do: "enemies", on: true });
@@ -54,7 +55,6 @@ test("anyone can turn enemies on, everyone sees them where they are, and the ser
   }
   const { horde, flock } = ship.outdoors, there = () => [...horde.voices].filter((a) => !a.delay);
   assert.ok(horde.spawnKind("skitters") > 0 && flock.eagles.members.length);
-  assert.ok(horde.voices.every((a) => a.skitter), "zombies stay away");
   let worst = 0, last = new Map();
   run(8, () => {
     for (const a of ann.voyage.outdoors.horde.voices) {

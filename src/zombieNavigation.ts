@@ -1,3 +1,4 @@
+import { chance } from "./chance.ts";
 import { factoryBody, tile, fitsFloor, interiorStairs, type Structure, type Position } from "./ship.ts";
 import { directions } from "./staircase.ts";
 import type { CabDoors } from "./doors.ts";
@@ -176,7 +177,7 @@ function deckRoutes(structure: Structure, overhead = false) {
   function anywhere(cell: Position, range: number) {
     if (!edges.size || plan !== structure.plan) rebuild();
     const options = [...edges.keys()].filter((p) => p.deck === cell.deck && Math.hypot(p.x - cell.x, p.z - cell.z) < range && hop(cell, p));
-    return options[Math.floor(Math.random() * options.length)];
+    return options[Math.floor(chance() * options.length)];
   }
   return Object.assign(route, { steps, togo, anywhere });
 }
@@ -347,7 +348,7 @@ export function navigation(structure: Structure) {
     const x = a.x + (dx + aside * dz) * step, z = a.z + (dz - aside * dx) * step;
     if (enters(a, x, z, scroll, lowered, obstructed)) {
       a.driftX = a.driftZ = 0;
-      a.heading = heading + Math.PI + Math.random() - 0.5;
+      a.heading = heading + Math.PI + chance() - 0.5;
       a.turnIn = 8;
       return true;
     }
@@ -473,7 +474,7 @@ export function navigation(structure: Structure) {
       a.held = (a.held ?? 0) + dt;
       const to = a.held > 1 ? route.anywhere(cell, 6) : undefined;
       if (to) {
-        a.prowl = { to, time: 4 + 5 * Math.random() };
+        a.prowl = { to, time: 4 + 5 * chance() };
         a.held = 0;
       }
     } else a.held = 0;
@@ -552,8 +553,8 @@ export function navigation(structure: Structure) {
     if (roaming) {
       a.turnIn -= dt;
       if (a.turnIn <= 0) {
-        a.heading += (Math.random() - 0.5) * 1.6;
-        a.turnIn = 6 + Math.random() * 12;
+        a.heading += (chance() - 0.5) * 1.6;
+        a.turnIn = 6 + chance() * 12;
       }
     }
     const striking = a.attacking;
@@ -579,7 +580,7 @@ export function navigation(structure: Structure) {
         !landed()
       ) {
         a.tried = true;
-        if (Math.random() < 0.35) {
+        if (chance() < 0.35) {
           climber = a;
           a.climbing = true;
         }
