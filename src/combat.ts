@@ -104,22 +104,8 @@ export function combat(scene: T.Scene, me: Player, walker: Walker, send: Send, c
   }
   // The gun mounts let go of their own triggers.
   function release() { if (me.controls.trigger && !guns.active) send({ do: "trigger", held: false }); }
-  function heard({ weapon }: WorldEvent & { is: "shot" }) {
-    if (weapon === "grenade") mixer?.hit(165,.24,.18);
-    else if (weapon === "rifle") {
-      mixer?.hit(1750,.5,.1,true,0,0,.001);
-      mixer?.hit(4200,.3,.045,true,0,0,.001);
-      mixer?.hit(150,.34,.13,false,0,0,.002);
-    } else {
-      mixer?.hit(95,.55,.36);
-      mixer?.hit(950,.45,.24,true);
-      mixer?.hit(470,.16,.13,true,.38);
-    }
-  }
-  function exploded() {
-    mixer?.hit(62,.65,.65);
-    mixer?.hit(340,.5,.46,true);
-  }
+  function heard({ weapon }: WorldEvent & { is: "shot" }) { mixer?.handgun(weapon); }
+  function exploded() { mixer?.explosion(); }
   function throwGrenade() {
     if (!source()) return;
     face();
