@@ -3,6 +3,7 @@ import { doorReach } from "./doors.ts";
 import { select } from "./furniture.ts";
 import { truckGuns, withinReach } from "./gunSites.ts";
 import { nearbySofa } from "./lounge.ts";
+import type { Company } from "./company.ts";
 import type { Player } from "./player.ts";
 import { sofaSeat, type Seat } from "./seats.ts";
 import type { Walker } from "./ship.ts";
@@ -30,8 +31,14 @@ export type Command =
   | { do: "stand" }
   | { do: "door"; name: string }
   | { do: "doors"; auto: boolean }
-  // Fight off whatever has hold of them.
-  | { do: "resist" };
+  // Fight off whatever has hold of them, or of someone else.
+  | { do: "resist" }
+  | { do: "pull"; from: string }
+  | { do: "pet"; name: string }
+  | { do: "talk"; to: string }
+  // Call the dogs and cats, or tell the crew to hold fire or not.
+  | { do: "call" }
+  | { do: "holdFire"; on: boolean };
 export type Send = (command: Command) => void;
 
 // The commands that last, as a player last gave them.
@@ -50,7 +57,8 @@ export type Arms = {
   launch(): void;
   reload(): void;
 };
-export type Body = { readonly player: Player; readonly walker: Walker; readonly arms: Arms };
+export type Body = { readonly player: Player; readonly walker: Walker; readonly arms: Arms;
+  readonly company: Pick<Company, "call" | "pet" | "talk" | "pull" | "order"> };
 
 // Is this seat close enough to get into?
 export function canReach(walker: Walker, seat: Seat) {
@@ -74,8 +82,8 @@ function atDoorPanel({ player, walker }: Body) {
 // Carry out one player's command, or ignore it if they cannot do that now. The
 // sender finds out by looking at the world, never from here: it may be far away.
 export function perform(body: Body, command: Command) {
-  const { player, walker, arms } = body, { controls, struggle } = player;
-  const { seats, doors } = walker.vehicle;
+  const { player, walker, arms, company } = body, { controls, struggle } = player;
+  const { seats, doors } = walker.vehicle, who = { ...walker.p, name: player.id };
   switch (command.do) {
     case "attend":
       controls.attention = command.to;
@@ -93,6 +101,10 @@ export function perform(body: Body, command: Command) {
       else controls.look = { yaw, pitch, auto };
       return;
     }
+    case "call":
+      return company.call(who);
+    case "holdFire":
+      return company.order(who, command.on);
     case "resist":
       return struggle.press();
     case "stand":
@@ -105,6 +117,12 @@ export function perform(body: Body, command: Command) {
   // The rest take free hands.
   if (struggle.active) return;
   switch (command.do) {
+    case "pull":
+      return company.pull(who, command.from);
+    case "pet":
+      return company.pet(who, command.name);
+    case "talk":
+      return company.talk(who, command.to);
     case "launch":
       return arms.launch();
     case "reload":

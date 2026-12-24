@@ -5,7 +5,6 @@ import { spar } from "./animalDisplay.ts";
 import { fade, clucks } from "./affection.ts";
 import { inReach, type AnimalTarget } from "./petting.ts";
 import type { Position, Structure, Walker } from "./ship.ts";
-import type { Player } from "./player.ts";
 import type { CabDoors } from "./doors.ts";
 import * as T from "three";
 import { Parts, elevation } from "./model.ts";
@@ -80,7 +79,7 @@ function chicken(color: number, rooster = false) {
   body.add(head);
   return { body, head };
 }
-export function coop(vehicle: T.Group, structure: Structure, me: Player, activity?:(title:string)=>void) {
+export function coop(vehicle: T.Group, structure: Structure, activity?:(title:string)=>void) {
   const root = new T.Group(),
     egg = new T.Mesh(
       new T.SphereGeometry(0.075, 12, 8),
@@ -261,50 +260,33 @@ export function coop(vehicle: T.Group, structure: Structure, me: Player, activit
         ].join("\n")
       : "Place a Chicken pen in Edit layout to resume the flock.";
   }
+  // Birds awake enough to be petted by someone standing here.
+  function reachable(p: Position, doors: CabDoors) {
+    if (!active || active.deck !== p.deck) return [];
+    const { deck } = active, { x, z } = rooster.body.position;
+    return [
+      ...flock.birds.filter(b => !b.dead && b.fightUntil <= flock.elapsed)
+        .map(b => ({ id: b.id, name: names[b.id], body: models[b.id].body, x: b.x, z: b.z })),
+      ...(flock.rooster.dead ? [] : [{ id: -1, name: "Rooster", body: rooster.body, x, z }]),
+    ].filter(b => !held.has(b.id) && flock.elapsed - (pets.get(b.id)?.start ?? -Infinity) >= 4 &&
+      inReach(p, { deck, x: b.x, z: b.z }, doors, true));
+  }
   return {
     get pen(){return active;},
     get prey(){return active ? prey.slice(0, flock.birds.length + 1) : [];},
-    targets(walker: Walker, heart: (name: string) => void) {
-      const targets: AnimalTarget[] = [];
-      if (!active || active.deck !== walker.p.deck) return targets;
-      const deck = active.deck;
-      function add(
-        id: number,
-        name: string,
-        body: T.Group,
-        x: number,
-        z: number,
-      ) {
-        if (
-          held.has(id) ||
-          flock.elapsed - (pets.get(id)?.start ?? -Infinity) < 4 ||
-          !inReach(walker.p, { deck, x, z }, walker.doors, true)
-        )
-          return;
-        targets.push({
-          name,
-          body,
-          distance: Math.hypot(walker.p.x - x, walker.p.z - z),
-          pet: () => {
-            const strength = birdResponse(flock, id);
-            if (!petBird(flock, id, me.id)) return;
-            pets.set(id, { start: flock.elapsed, strength });
-            sound("cluck", { x, z }, strength);
-            heart(name);
-          },
-        });
-      }
-      for (const b of flock.birds)
-        if (!b.dead && b.fightUntil <= flock.elapsed)
-          add(b.id, names[b.id], models[b.id].body, b.x, b.z);
-      if (!flock.rooster.dead) add(
-        -1,
-        "Rooster",
-        rooster.body,
-        rooster.body.position.x,
-        rooster.body.position.z,
-      );
-      return targets;
+    targets(walker: Walker, pet: (name: string) => void): AnimalTarget[] {
+      return reachable(walker.p, walker.doors).map(({ name, body, x, z }) => ({
+        name, body, distance: Math.hypot(walker.p.x - x, walker.p.z - z), pet: () => pet(name),
+      }));
+    },
+    pet(who: Position & { name: string }, name: string, doors: CabDoors) {
+      const bird = reachable(who, doors).find(b => b.name === name);
+      if (!bird) return false;
+      const strength = birdResponse(flock, bird.id);
+      if (!petBird(flock, bird.id, who.name)) return false;
+      pets.set(bird.id, { start: flock.elapsed, strength });
+      sound("cluck", bird, strength);
+      return true;
     },
     // A crew member reaches over the fence to the closest waking bird.
     tend(who: Position & { name: string }, doors: CabDoors) {

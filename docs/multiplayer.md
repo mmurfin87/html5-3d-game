@@ -117,8 +117,8 @@ Each change keeps single-player behavior and passes `npm test` and `npm run buil
 11. Turn player and panel actions into commands.
    - **Done: the player's own actions.** `commands.ts` defines them: moving and digging, aiming, firing, reloading, drawing a weapon, sitting, standing, doors, and breaking free. `perform` checks each one against the world and ignores what that player cannot do, such as using a gun out of reach. Interface code calls `send`, then shows whatever the world says happened.
    - `Player.controls` holds what lasts between commands: direction, view, trigger, and whether the player is watching the ship, the overview or a menu.
-   - **Next: animals and crew.** Petting, calling, talking, giving orders, and pulling attackers off others.
-   - **Then: the ship.** Driving, power, climate, lights, radio, cameras, map and layout.
+   - **Done: animals and crew.** Petting, calling, talking, ordering the crew to hold fire, and pulling attackers off others. `company.ts` checks and carries these out by name, and reports what came of each one so that only the right player sees or hears it.
+   - **Next: the ship.** Driving, power, climate, lights, radio, cameras, map and layout.
 12. Extract `World.step(dt, commands)` from `main.ts`. It returns events for sounds and notices. Make pausing and time speed world settings.
 13. Introduce save version 2 with world, vehicle and player records. Include a vehicle ID and world pose. Load version 1 saves.
 

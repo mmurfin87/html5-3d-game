@@ -379,19 +379,20 @@ const walker = new Walker(player, craft);
 const me = world.join("Driver");
 // Everything this player does aboard goes through here. Online, the commands
 // will go to the server instead.
+const hands=()=>({player:me,walker,arms:arsenal.arms,company:crew.company});
 function send(command: Command) {
   attend();
-  perform({player:me,walker,arms:arsenal.arms},command);
+  perform(hands(),command);
 }
 // A weapon stays lowered, and creatures hold off, while the player looks elsewhere.
 function attend() {
   const to = document.querySelector("dialog[open]") ? "menu" : overview ? "overview" : "ship";
-  if (to !== me.controls.attention) perform({player:me,walker,arms:arsenal.arms},{do:"attend",to});
+  if (to !== me.controls.attention) perform(hands(),{do:"attend",to});
 }
 const walkControls = new WalkControls();
 const keys = new Set<string>();
-const chickens=coop(vehicle,structure,me,title=>cctv.activity(title));
-const dogs = companions(vehicle, walker, world, me, chickens.save, (title,i,j)=>cctv.activity(title,i,j));
+const chickens=coop(vehicle,structure,title=>cctv.activity(title));
+const dogs = companions(vehicle, walker, world, me, send, chickens.save, (title,i,j)=>cctv.activity(title,i,j));
 let savedEnemies: string | null = null;
 try { savedEnemies = localStorage.getItem("homeship-enemy-groups"); } catch {}
 const enemySettings = readEnemySettings(savedEnemies);
@@ -409,7 +410,8 @@ zombies.viewer = me.id;
 skyBirds.viewer = player;
 const drawGrab = grabView(struggle, captureMouse, text => world.describe(text, me), send);
 const guns = mounts(vehicle, levels, walker, me, send, canvas, keys, zombies);
-const crew = shipmates(vehicle,walker,world,me,dogs.pack,chickens,guns,journey);
+const crew = shipmates(vehicle,walker,world,me,send,dogs.pack,chickens,guns,journey);
+crew.company.onPet=(who,name)=>{if(who.name===me.id)dogs.heart(name);};
 let firstPerson = false;
 const walkingLook = () => !struggle.active && firstPerson && !overview && !guns.active;
 function togglePerspective(mouse: boolean) {
@@ -647,7 +649,7 @@ function crewTargets(){
 function animalTargets():AnimalTarget[]{
   if (overview || walker.route || cabUI.seated || reclining || guns.active ||
       struggle.active || !lab.stopStrike.hidden || document.querySelector("dialog[open]")) return [];
-  return [...dogs.targets(), ...chickens.targets(walker,dogs.heart), ...crewTargets()]
+  return [...dogs.targets(), ...chickens.targets(walker,name=>send({do:"pet",name})), ...crewTargets()]
     .sort((a,b)=>a.distance-b.distance);
 }
 

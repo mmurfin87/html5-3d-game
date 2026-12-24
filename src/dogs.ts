@@ -898,11 +898,15 @@ export class Pack {
       inReach(player, this.dogs[i], this.doors)
     );
   }
-  pet(player: Presence, index?: number) {
+  // The closest pet, if it can be petted now.
+  pettable(player: Position) {
     const candidates = this.dogs.filter((_, j) => this.able(j) && !this.tasks[j].shelter);
     if (!candidates.length) return;
-    const i = index ?? this.dogs.indexOf(nearest(candidates, player) as Dog);
-    if (!this.canPet(player, i)) return;
+    const i = this.dogs.indexOf(nearest(candidates, player) as Dog);
+    return this.canPet(player, i) ? i : undefined;
+  }
+  pet(player: Presence, i = this.pettable(player)) {
+    if (i === undefined || !this.canPet(player, i)) return;
     const d = this.dogs[i],
       t = this.tasks[i];
     t.pet = true;

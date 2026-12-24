@@ -13,6 +13,7 @@ import { mixer } from "./audio.ts";
 import { isCat, Pack, type Defense } from "./dogs.ts";
 import type { Deposit } from "./snow.ts";
 import { decks, type Walker } from "./ship.ts";
+import type { Send } from "./commands.ts";
 import type { Player } from "./player.ts";
 import type { World } from "./world.ts";
 import type { Strike } from "./severe.ts";
@@ -146,6 +147,7 @@ export function companions(
   walker: Walker,
   world: World,
   me: Player,
+  send: Send,
   flock: () => import("./chickens.ts").Flock,
   activity:(title:string,pet:number,partner?:number)=>void=()=>{},
 ) {
@@ -242,6 +244,11 @@ export function companions(
     toast.hidden = false;
     until = pack.time + 7;
   };
+  function notify(message: string) {
+    toast.textContent = message;
+    toast.hidden = false;
+    until = pack.time + 4;
+  }
   function key(code: string, index?: number) {
     if (code === "F7") {
       panel.hidden = !panel.hidden;
@@ -254,20 +261,18 @@ export function companions(
       let message = "Return aboard to interact with your pets";
       if (player.deck >= -1) {
         if (code === "KeyJ") {
-          pack.sound("Call", 1, undefined, me.id);
+          send({ do: "call" });
           message = "Called the dogs and cats";
         } else {
-          const name = pack.pet({ ...player, name: me.id }, index);
-          const pet = pack.dogs.findIndex((d) => d.name === name);
-          if (isCat(pet)) mixer?.purr(pack.tasks[pet].delight);
-          message = name
-            ? "♥  " + name
-            : "Get close to a pet or wait for its next activity";
+          const pet = me.struggle.active ? undefined : index ?? pack.pettable(player);
+          message = "Get close to a pet or wait for its next activity";
+          if (pet !== undefined) {
+            message = "";
+            send({ do: "pet", name: pack.dogs[pet].name });
+          }
         }
       }
-      toast.textContent = message;
-      toast.hidden = false;
-      until = pack.time + 4;
+      if (message) notify(message);
     } else return false;
     if (!panel.hidden) inspect();
     refresh = 0;
@@ -644,10 +649,11 @@ export function companions(
           : [],
       );
     },
+    // This player has petted a dog, cat or bird.
     heart(name: string) {
-      toast.textContent = "♥  " + name;
-      toast.hidden = false;
-      until = pack.time + 4;
+      const pet = pack.dogs.findIndex((d) => d.name === name);
+      if (pet >= 0 && isCat(pet)) mixer?.purr(pack.tasks[pet].delight);
+      notify("♥  " + name);
     },
     visibility(levels: T.Group[]) {
       trail.show(pack.time,levels);

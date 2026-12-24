@@ -20,6 +20,8 @@ import { article, captor, requiredPresses } from "./struggle.ts";
 import type { Eagle, Quarry } from "./birds.ts";
 import type { Snatch } from "./snatch.ts";
 import { decks, type Position, type Walker } from "./ship.ts";
+import type { Send } from "./commands.ts";
+import { Company } from "./company.ts";
 import { isPlayer, type Player } from "./player.ts";
 import type { World } from "./world.ts";
 import { exposed } from "./exposure.ts";
@@ -65,6 +67,7 @@ export function shipmates(
   walker: Walker,
   world: World,
   me: Player,
+  send: Send,
   pack: Pack,
   flock: ReturnType<typeof coop>,
   guns: ReturnType<typeof mounts>,
@@ -278,11 +281,21 @@ export function shipmates(
   document.getElementById("closeCrew")!.onclick = () => show(false);
   document.getElementById("pets")!.addEventListener("click", () => show(false));
   hold.onclick = () => {
-    crew.holdFire = !crew.holdFire;
-    tell(crew.holdFire ? "Crew holding fire" : "Crew free to fire", 3);
-    anyone(crew.holdFire ? "holdFire" : "fireAtWill");
+    send({ do: "holdFire", on: !crew.holdFire });
     inspect();
   };
+  const company = new Company(pack, flock, crew, hunt);
+  company.onOrder = (who, holding) => {
+    tell(holding ? "Crew holding fire" : "Crew free to fire", 3);
+    // Whoever is awake nearest the one who gave the order answers.
+    voices.say(voices.witness(who), holding ? "holdFire" : "fireAtWill");
+  };
+  company.onPull = (who) => {
+    if (who.name !== me.id) return;
+    mixer?.hit(170, 0.14, 0.12);
+    mixer?.hit(900, 0.12, 0.09, true);
+  };
+  company.onTalk = (who) => { if (who.name === me.id) mixer?.hit(420, 0.04, 0.1); };
 
   function pose(i: number) {
     const m = crew.members[i], t = crew.tasks[i];
@@ -412,6 +425,7 @@ export function shipmates(
   }
   return {
     crew,
+    company,
     get prey() { return [...crew.prey, ...hunt.prey]; },
     // Everyone an eagle could swoop on, out in the open.
     get quarries(): Quarry[] {
@@ -456,51 +470,26 @@ export function shipmates(
     },
     // Urgent targets only: someone nearby who needs pulling free.
     targets(urgent = false): AnimalTarget[] {
-      const hands = { ...walker.p, name: me.id };
-      const friends = crew.aidable(hands).map(({ id, struggle }) => {
-        const kind = captor(struggle.attacker!);
-        return {
-          name: say(id), body: root, distance: 0,
-          prompt: "Pull the " + kind + " off " + say(id) + " · " + struggle.effort + "/" + requiredPresses,
-          pet: () => {
-            crew.aid(hands, id);
-            mixer?.hit(170, 0.14, 0.12);
-            mixer?.hit(900, 0.12, 0.09, true);
-          },
-        };
-      });
+      const pull = (name: string) => () => send({ do: "pull", from: name });
+      const friends = crew.aidable({ ...walker.p, name: me.id }).map(({ id, struggle }) => ({
+        name: say(id), body: root, distance: 0, pet: pull(id),
+        prompt: "Pull the " + captor(struggle.attacker!) + " off " + say(id) + " · " + struggle.effort + "/" + requiredPresses,
+      }));
       if (friends.length || crew.holds.length || hunt.holds.length || crew.snatches.length || hunt.snatches.length) {
-        const pull = (h: Hold | Snatch) => {
-          h.loosen(0.2, me.id);
-          mixer?.hit(170, 0.14, 0.12);
-          mixer?.hit(900, 0.12, 0.09, true);
-        };
-        const pets = [...hunt.holds, ...hunt.snatches].filter((h) => h.latched && !h.meal && h.victim.deck === walker.p.deck &&
-          Math.hypot(walker.p.x - h.victim.x, walker.p.z - h.victim.z) < 1.8 &&
-          !walker.doors.blocksSkitter(walker.p, h.victim, 0.15, walker.p.deck))
-          .map((h) => ({
-            name: h.victim.name, body: root, distance: 0,
-            prompt: "Pull the " + h.kind + " off " + h.victim.name + " · " + pct(h.grip),
-            pet: () => pull(h),
-          }));
+        const pets = hunt.within(walker.p, walker.doors).map((h) => ({
+          name: h.victim.name, body: root, distance: 0, pet: pull(h.victim.name),
+          prompt: "Pull the " + h.kind + " off " + h.victim.name + " · " + pct(h.grip),
+        }));
         const rescues = crew.members.flatMap((m, i) => crew.canRescue(walker.p, i) ? [{
-          name: m.name, body: models.get(m.name)!.actor, distance: 0,
+          name: m.name, body: models.get(m.name)!.actor, distance: 0, pet: pull(m.name),
           prompt: "Pull the " + crew.held(i)!.kind + " off " + m.name + " · " + pct(crew.held(i)!.grip),
-          pet: () => {
-            crew.rescue({ ...walker.p, name: me.id }, i);
-            mixer?.hit(170, 0.14, 0.12);
-            mixer?.hit(900, 0.12, 0.09, true);
-          },
         }] : []);
         if (friends.length || rescues.length || pets.length || urgent) return [...friends, ...rescues, ...pets];
       } else if (urgent) return [];
       return crew.members.flatMap((m, i) => crew.canTalk(walker.p, i) ? [{
         name: m.name, prompt: "Talk to " + m.name, body: models.get(m.name)!.actor,
         distance: Math.hypot(walker.p.x - m.x, walker.p.z - m.z),
-        pet: () => {
-          crew.talk({ ...walker.p, name: me.id }, i);
-          mixer?.hit(420, 0.04, 0.1);
-        },
+        pet: () => send({ do: "talk", to: m.name }),
       }] : []);
     },
     // Place the speaker's voice in the room. Floors muffle everything but a shout.

@@ -40,6 +40,11 @@ export class Hunt {
     return this.animals().filter((a) => a.exposed() && !this.holds.some((h) => h.victim === a) && !this.snatches.some((h) => h.victim === a) &&
       !(this.spared.get(a.name)! > this.time));
   }
+  // The struggles someone standing here can lend a hand with.
+  within(p: Position, doors: CabDoors) {
+    return [...this.holds, ...this.snatches].filter((h) => h.latched && !h.meal && h.victim.deck === p.deck &&
+      Math.hypot(p.x - h.victim.x, p.z - h.victim.z) < 1.8 && !doors.blocksSkitter(p, h.victim, 0.15, p.deck));
+  }
   // Let go of everything, as when the ship is rebuilt or another save loads.
   clear() {
     for (const h of this.holds) {

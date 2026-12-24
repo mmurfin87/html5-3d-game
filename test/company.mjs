@@ -1,14 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Scene, Vector3 } from "three";
+import { Group, Scene, Vector3 } from "three";
 import { Pack } from "../src/dogs.ts";
 import { Crew } from "../src/crew.ts";
 import { horde } from "../src/horde.ts";
 import { nearestTarget } from "../src/autoAim.ts";
 import { Struggle, requiredPresses } from "../src/struggle.ts";
 import { underside } from "../src/skitter.ts";
-import { Structure, homeship } from "../src/ship.ts";
+import { Structure, Walker, homeship } from "../src/ship.ts";
 import { CabDoors } from "../src/doors.ts";
+import { Company } from "../src/company.ts";
+import { Hunt } from "../src/hunt.ts";
+import { Vehicle } from "../src/vehicle.ts";
+import { World } from "../src/world.ts";
+import { coop } from "../src/coop.ts";
+import { hands } from "./support/hands.mjs";
 import { stepDoors } from "./support/walk.mjs";
 
 // How pets and crew treat more than one player.
@@ -175,4 +181,93 @@ test("an attacker is hidden only from the player it holds, and others can shoot 
   }
   assert.ok(a.delay, "killed");
   assert.ok(f.run(0.1, () => !f.players[1].struggle.active));
+});
+
+// Two players sending commands to the same crew and animals.
+function visitors(name = "Dez") {
+  const f = crewed(name, 0, -4), animals = [], events = [];
+  const hunt = new Hunt(() => animals);
+  globalThis.document ??= { getElementById: () => ({ closest: () => null }) };
+  const flock = coop(new Group(), structure);
+  const company = new Company(f.pack, flock, f.crew, hunt);
+  company.onPet = (who, name) => events.push(who.name + " pets " + name);
+  company.onTalk = (who, name) => events.push(who.name + " talks to " + name);
+  company.onPull = (who, name) => events.push(who.name + " pulls at " + name);
+  company.onOrder = (who, on) => events.push(who.name + (on ? " holds fire" : " frees fire"));
+  const world = new World(), craft = new Vehicle(structure);
+  const [ann, bo] = ["Ann", "Bo"].map((name) => {
+    const walker = new Walker({ x: 0, z: 5, deck: 0 }, craft);
+    return { walker, ...hands(walker, world, name, company) };
+  });
+  return { ...f, animals, hunt, flock, company, events, ann, bo };
+}
+
+test("players pet and talk only within reach, and each is remembered by ID", () => {
+  const f = visitors(), { ann, bo, events } = f, dog = f.pack.dogs[0];
+  Object.assign(dog, { x: 0, z: -5, deck: 0 });
+  const wishes = [{ do: "pet", name: dog.name }, { do: "talk", to: "Dez" }, { do: "pet", name: "Poppy" }, { do: "pet", name: "Nobody" }, { do: "talk", to: "Nobody" }];
+  for (const w of wishes) ann.send(w);
+  assert.deepEqual(events, [], "too far away, or no such name");
+  Object.assign(bo.walker.p, { x: 0, z: -4.5 });
+  for (const w of wishes) bo.send(w);
+  assert.deepEqual(events, ["p2 pets " + dog.name, "p2 talks to Dez"]);
+  assert.ok(dog.bonds.p2 && !dog.bonds.p1);
+  assert.ok(f.m.bonds.p2 && !f.m.bonds.p1);
+  // A pet wants a rest before the next one.
+  bo.send(wishes[0]);
+  assert.equal(events.length, 2);
+  Object.assign(ann.walker.p, { x: 1, z: 3, deck: 2 });
+  ann.send(wishes[2]);
+  ann.send(wishes[2]);
+  assert.deepEqual(events.slice(2), ["p1 pets Poppy"]);
+  assert.equal(f.flock.save().sounds.cluck, 1);
+});
+
+test("a call brings the pets to whoever made it, unless they are on the road", () => {
+  const f = visitors();
+  Object.assign(f.ann.walker.p, { x: 0, z: -13, deck: -2 });
+  f.ann.send({ do: "call" });
+  assert.ok(f.pack.tasks.every((t) => t.signal !== "Call"));
+  f.bo.send({ do: "call" });
+  assert.ok(f.pack.tasks.some((t) => t.signal === "Call"));
+  assert.ok(f.pack.tasks.every((t) => t.caller === "p2"));
+});
+
+test("any player can order the crew to hold fire, even with something on their face", () => {
+  const f = visitors();
+  f.ann.me.struggle.seize({ clutching: true, p: { x: 0, y: 0, z: 0 }, letGo() {} });
+  f.ann.send({ do: "holdFire", on: true });
+  f.bo.send({ do: "holdFire", on: true });
+  assert.ok(f.crew.holdFire);
+  f.bo.send({ do: "holdFire", on: false });
+  assert.deepEqual([f.crew.holdFire, f.events], [false, ["p1 holds fire", "p2 frees fire"]]);
+  // But they have no hands free for anyone else.
+  Object.assign(f.ann.walker.p, { x: 0, z: -4.5 });
+  f.ann.send({ do: "talk", to: "Dez" });
+  assert.equal(f.events.length, 2);
+});
+
+test("players pull attackers off animals and each other within reach", () => {
+  const f = visitors(), { ann, bo, events } = f;
+  const hold = { latched: true, meal: 0, victim: { name: "Miso", x: 0, z: -4, deck: 0 }, pulls: [], loosen(n, by) { this.pulls.push(by); } };
+  f.hunt.holds.push(hold);
+  ann.send({ do: "pull", from: "Miso" });
+  assert.deepEqual([hold.pulls, events], [[], []]);
+  Object.assign(ann.walker.p, { x: 0, z: -5 });
+  ann.send({ do: "pull", from: "Miso" });
+  ann.send({ do: "pull", from: "Dez" });
+  assert.deepEqual([hold.pulls, events], [["p1"], ["p1 pulls at Miso"]], "nothing has Dez");
+  hold.meal = 1;
+  ann.send({ do: "pull", from: "Miso" });
+  assert.equal(hold.pulls.length, 1, "too late");
+
+  const s = bo.me.struggle, at = bo.walker.p;
+  Object.assign(at, { x: 0, z: -4 });
+  s.seize({ clutching: true, p: { x: 0, y: 0, z: 0 }, letGo() {} });
+  s.elapsed = 1;
+  f.crew.players = [{ id: "p1", at: ann.walker.p, struggle: ann.me.struggle }, { id: "p2", at, struggle: s }];
+  ann.send({ do: "pull", from: "p2" });
+  ann.send({ do: "pull", from: "p1" });
+  bo.send({ do: "pull", from: "p2" });
+  assert.deepEqual([s.pried, s.helper], [1, "p1"]);
 });

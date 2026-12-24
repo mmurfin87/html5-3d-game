@@ -45,10 +45,10 @@ test("Shy birds warm up to petting and retain that trust after loading", () => {
 test("Petting in the pen raises the bird's head and logs one cluck phrase", (t) => {
   globalThis.document = { getElementById: () => ({ closest: () => null }) };
   t.after(() => delete globalThis.document);
-  const c = coop(new Group(), structure, { id: "p1", name: "Ann" }),
+  const c = coop(new Group(), structure),
     levels = [new Group(), new Group(), new Group()];
   const walker = { p: { deck: 2, x: 1, z: 3 }, doors: new Pack(new CabDoors(structure)).doors };
-  const target = c.targets(walker, () => {}).find((a) => a.name === "Poppy");
+  const target = c.targets(walker, (name) => c.pet({ ...walker.p, name: "p1" }, name, walker.doors)).find((a) => a.name === "Poppy");
   c.render(levels);
   const head = target.body.children.at(-1),
     y = head.position.y;
