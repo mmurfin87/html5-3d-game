@@ -7,12 +7,16 @@ import { keeper } from "./keeper.ts";
 
 const { env } = process;
 const key = env.HOMESHIP_KEY ?? "", port = Number(env.PORT ?? 8080);
-if (key.length < 12) {
-  console.error("Set HOMESHIP_KEY to a password of at least 12 characters. Everyone who plays needs it.");
+if (key.length < 8) {
+  console.error("Set HOMESHIP_KEY to a password of at least 8 characters. Everyone who plays needs it.");
   process.exit(1);
 }
-// The web pages that may connect, besides any on this computer.
-const pages = (env.HOMESHIP_PAGES ?? "https://mmurfin87.github.io").split(",").map((page) => page.trim().replace(/\/$/, ""));
+const list = (text = "") => text.split(",").map((page) => page.trim().replace(/\/$/, "")).filter(Boolean);
+// The web pages that need no password. This only spares friends from typing it:
+// a program can say it is any page.
+const open = list(env.HOMESHIP_OPEN_PAGES);
+// Those that may connect, besides any on this computer.
+const pages = [...list(env.HOMESHIP_PAGES ?? "https://mmurfin87.github.io"), ...open];
 // The header a proxy in front puts each visitor's address in.
 const proxy = env.HOMESHIP_PROXY === "1" ? "x-forwarded-for" : env.HOMESHIP_PROXY?.toLowerCase();
 const log = (text: string) => console.log(new Date().toISOString(), text);
@@ -120,7 +124,7 @@ sockets.on("connection", (socket, request) => {
       if (reason === "key") guesses.take(address, now());
       setTimeout(() => turnAway(socket, reason), reason === "key" ? 1000 : 0);
     },
-  });
+  }, !!request.headers.origin && open.includes(request.headers.origin));
   socket.on("message", (data, binary) => {
     if (binary || !guest.admitted && !guesses.left(address, now())) {
       guest.gone();

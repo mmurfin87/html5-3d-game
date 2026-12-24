@@ -760,8 +760,9 @@
       body.online .solo, body:not(.online) .together {display:none!important}
       .together h2 {outline:none}
       #joinForm {margin-top:18px}
-      #joinForm label {display:flex;align-items:center;gap:8px;margin:6px 0;font-size:14px}
-      #joinForm input {flex:1;min-width:0;padding:8px;font-size:16px;background:#203c49;color:white;border:1px solid #70c7bc;border-radius:6px}
+      #joinForm label[hidden] {display:none}
+      #joinForm label:not([hidden]), #welcome label {display:flex;align-items:center;gap:8px;margin:6px 0;font-size:14px}
+      #joinForm input, #welcome input {flex:1;min-width:0;padding:8px;font-size:16px;background:#203c49;color:white;border:1px solid #70c7bc;border-radius:6px}
       @keyframes overboard {50% {color:#ffd9d2;background:#3b0b0bf2}}
       /* An engaged control and the one it needs first */
       button.waiting {animation:waiting .7s steps(1) infinite}
@@ -1355,6 +1356,13 @@
         <button id="import">Import</button><input id="importPlan" hidden type="file" accept=".json"><button id="export">Export</button><button id="back">Cancel</button><button id="apply">Apply</button></div>
       </div>
       <div id="notice" role="status"></div>
+    </dialog>
+    <dialog id="welcome" aria-labelledby="welcomeTitle">
+      <h2 id="welcomeTitle">Sanctuary in Transit</h2>
+      <form>
+        <label>Your name <input name="name" required maxlength="24" autocomplete="nickname"></label>
+        <button>Come aboard</button><button type="button" id="welcomeAlone">Play alone</button>
+      </form>
     </dialog>
     <script type="module" src="/src/play.ts"></script>
     <dialog id="cctv" aria-label="Security monitor">

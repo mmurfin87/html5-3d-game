@@ -1,6 +1,13 @@
 # Deploying the server to DigitalOcean
 
-The [server](server.md) runs as one container on App Platform, which builds it from `main` and deploys it on every push. If the new one fails to build or start, the old one keeps running.
+App Platform builds the [server](server.md) and the game's page from `main` and deploys them together on every push, so they always match. If either fails to build or start, the old ones keep running.
+
+| Address | What is there |
+| --- | --- |
+| `/` | The game. It joins the server by itself and asks for no password. |
+| `/server` | The server, for the copy of the game on GitHub Pages: enter `ADDRESS/server` and the password there. |
+
+**Anyone who has the address can play**, and can change the ship. To ask for a password again, remove `HOMESHIP_OPEN_PAGES` from the app.
 
 | File | What it is |
 | --- | --- |
@@ -35,7 +42,7 @@ This repository is public. Keep account details such as the database cluster and
 
    | Secret | Value |
    | --- | --- |
-   | `HOMESHIP_KEY` | The password for players. Make one with `openssl rand -base64 18`. |
+   | `HOMESHIP_KEY` | The password for pages other than the app's own |
    | `DATABASE_URL` | `postgresql://homeship:PASSWORD@HOST:25060/homeship`, with the password URL-encoded |
    | `DATABASE_CA_CERT` | The cluster's certificate, from `doctl databases get-ca CLUSTER_ID`. Line breaks may be written as `\n`. |
 
@@ -73,17 +80,17 @@ doctl apps logs APP_ID server --type run
 
 A push does not apply changes to `.do/app.yaml`. Take the app's current spec, make the same change to it, and apply that. Never apply `.do/app.yaml` as it is, because that clears the secrets.
 
-The game's page updates on every push too. When a push changes `protocolVersion` in `src/protocol.ts`, players cannot join until both have finished, and may need to reload.
+The copy on GitHub Pages deploys separately. When a push changes `protocolVersion` in `src/protocol.ts`, players there cannot join until both have finished.
 
 ## Checking it
 
 ```sh
-node scripts/check-server.mjs https://ADDRESS
+node scripts/check-server.mjs https://ADDRESS/server
 ```
 
 This needs Node 22.18 or later and no packages. It does not join the world. It uses up its own address's connections, so wait a minute before playing from there.
 
-- The last check fails if visitors can make up their address. Then look at `HOMESHIP_PROXY`.
+- The last check fails if visitors can make up their address. Then look at `HOMESHIP_PROXY`. It also fails from a network that uses a different address for each connection.
 - The logs should not say that everyone seems to have one address.
 - Right after a check, join from another network, such as a phone's. If that is refused as well, the server is seeing one address for everyone.
 - Join, walk somewhere, deploy again, and see that the page reconnects with the world as it was.
