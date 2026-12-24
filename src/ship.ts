@@ -8,6 +8,8 @@ import { wallBlocked } from "./walls.ts";
 import type { CabDoors } from "./doors.ts";
 import { definitionOf, type Definition } from "./definitions.ts";
 import type { Vehicle } from "./vehicle.ts";
+import type { Ground } from "./ground.ts";
+import { Footing } from "./site.ts";
 import { blocked, consoleEdge } from "./furniture.ts";
 export const decks = ["Cockpit", "Habitat", "Greenhouse", "Roof gangway"];
 export * from "./exterior.ts";
@@ -134,7 +136,7 @@ export function buildCell(d: number, x: number, z: number) {
 }
 export function baseTile(d: number, x: number, z: number, plan: Layout) {
   if (isVan(plan)) {
-    if (d === roadDeck) return vanRoadFits({deck:d,x,z}) ? "road" : "void";
+    if (d === roadDeck) return Math.abs(x) <= 7 && Math.abs(z) <= 9 && vanRoadFits({deck:d,x,z}) ? "road" : "void";
     if (d === 0 && x >= -3 && x <= 0 && (z === -8 || z === -9)) return "cab";
     if (!vanCell(d,x,z)) return "void";
     if (x === 0 && z === -7) return "door";
@@ -247,11 +249,18 @@ export function partition(d: number, x: number, z: number, plan: Layout) {
   return { across: across || !lengthwise, lengthwise };
 }
 
+// Around the parked homeship, whose steps come down in front of the bow.
+function truckRoadFits({ x, z }: { x: number; z: number }) {
+  if (Math.abs(x) < 6 && z > -10.4 && z < 8.2) return false;
+  // Only the foot of the steps is clear beside them.
+  return !(z > ladderFoot.z - .5 + radius - 1e-6 && z <= -10.4 && x > ladderFoot.x + .5 - radius && x < ladderTop.x + 1);
+}
 export function fitsFloor(p: Position, plan: Layout, bend = 0) {
   if (isVan(plan)) {
     if (p.deck === roadDeck) return isSemi(plan) ? semiRoadFits(p,bend) : vanRoadFits(p);
     if (p.deck === 0 && p.x >= -3.5 && p.x <= .5 && vanDoorway(p.x,p.z)) return true;
   }
+  if (p.deck === roadDeck) return truckRoadFits(p);
   if (wallBlocked(p, radius, plan) || blocked(p, radius)) return false;
   for (const i of [-radius, radius]) for (const j of [-radius, radius]) {
     const x = Math.round(p.x + i), z = Math.round(p.z + j);
@@ -326,6 +335,11 @@ export function passage(
 }
 export class Walker {
   trailerAngle=0;
+  // The land around the vehicle. Without it, the road is flat and empty.
+  ground?: Ground;
+  footing = new Footing();
+  // How far their feet are above the parked vehicle's own patch of road.
+  lift = 0;
   readonly vehicle: Vehicle;
   p: Position;
   route?: Passage;
@@ -355,7 +369,52 @@ export class Walker {
     if (this.offboard) return 0;
     return Math.abs(this.p.x) >= 4.5 ? Math.sign(this.p.x) : 0;
   }
+  get afoot() { return this.p.deck === roadDeck && !this.route; }
+  // The building they are in.
+  get site() { return this.afoot ? this.footing.site : undefined; }
+  // Nothing on the ground can reach them.
+  get upstairs() { return !!this.site && this.footing.height - this.ground!.floor(this.site) > .6; }
+  // How far they are from the nearest side of the vehicle, on foot.
+  get strayed() {
+    return this.afoot ? Math.hypot(Math.max(0, Math.abs(this.p.x) - 6), Math.max(0, -11 - this.p.z, this.p.z - (isSemi(this.structure.plan) ? 40 : 8))) : 0;
+  }
+  // Work out what is underfoot after being put somewhere, such as by a save.
+  arrive(storey = 0, raised?: number) {
+    this.footing = this.afoot && this.ground ? this.ground.arrive(this.p, storey, raised) : new Footing();
+    this.lift = this.#height;
+  }
+  // The vehicle stands level, so ease onto sloping ground beside it.
+  get #height() {
+    const t = Math.min(1, this.strayed / 3);
+    return this.site ? this.footing.height : this.footing.height * t * t * (3 - 2 * t);
+  }
+  // Snow where they stand. Buildings keep it out, and beyond the detailed
+  // drifts around the vehicle, there is always a way through.
+  depth(snow: Deposit[] | undefined, p: Position) {
+    if (p.deck !== roadDeck) return footing(snow, p);
+    if (this.site && this.ground?.site(p)) return 0;
+    const depth = footing(snow, p);
+    return Math.abs(p.x) > 68 || Math.abs(p.z) > 100 ? Math.min(depth, .8) : depth;
+  }
+  // Pushed by a blow, stopping at whatever is solid.
+  shove(dx: number, dz: number) {
+    const { p } = this;
+    if (p.deck !== roadDeck) return move(p, dx, dz, this.structure.plan, this.doors);
+    if (this.tread(p.x + dx, p.z)) p.x += dx;
+    if (this.tread(p.x, p.z + dz)) p.z += dz;
+  }
+  // Try to step to a place on the road deck.
+  private tread(x: number, z: number) {
+    const { p, ground } = this;
+    const fits = (x: number, z: number) => fitsFloor({ deck: roadDeck, x, z }, this.structure.plan, this.trailerAngle);
+    if (!fits(x, z) && fits(p.x, p.z)) return false;
+    if (!ground) return true;
+    const next = ground.tread(p, { x, z }, this.footing);
+    if (next) this.footing = next;
+    return !!next;
+  }
   get exposed() {
+    if (this.site) return false;
     return this.route ? exposed(this.route.start) && exposed(this.route.end) : exposed(this.p);
   }
   // The collision deck stays at the origin until the route releases.
@@ -399,6 +458,8 @@ export class Walker {
     this.snowBlocked = false;
     const canRun = run && !this.exhausted && !!(x || z);
     const result = this.travel(x, z, dt, parked, canRun, this.exposed ? wind : undefined, snow);
+    if (!this.afoot) this.footing = new Footing();
+    this.lift += (this.#height - this.lift) * (1 - Math.exp(-14 * dt));
     const from = this.snowFrom;
     if (!this.snowBlocked && (x || z) && (result.x || result.z || result.climbing) ||
         from && (from.deck !== this.p.deck || Math.hypot(this.p.x-from.x,this.p.z-from.z) > .6))
@@ -435,7 +496,7 @@ export class Walker {
     const p = this.p;
     // Straight flights run fore and aft inside, and outboard from the walkways.
     const { side } = this, onward = side ? x * side : z;
-    const pace = snowPace(footing(snow,p));
+    const pace = snowPace(this.depth(snow,p));
     if (!this.route && !pace) return stop(p);
     // On flights, apply the destination pace after resolving wind so
     // reversing toward a clear landing remains possible during snowfall.
@@ -544,10 +605,11 @@ export class Walker {
         if (!fitsFloor(next,plan,this.trailerAngle)) return false;
         if(isSemi(plan) && outside && p.deck===roadDeck &&
           Math.abs(cargoHeight(p,this.trailerAngle)-cargoHeight(next,this.trailerAngle))>.35) return false;
-        if (footing(snow,next)>=snowLimit) {
+        if (this.depth(snow,next)>=snowLimit) {
           buried = next;
           return false;
         }
+        if (outside && !this.tread(next.x,next.z)) return false;
         Object.assign(p,next);
         local.x=nx;
         local.z=nz;
@@ -573,13 +635,17 @@ export class Walker {
       motion.dx=this.side*outward;
       motion.dz=Math.sign(motion.dz)*(Math.abs(motion.dz)-outward);
     }
-    move(p, motion.dx, motion.dz, plan, this.doors);
+    if (p.deck === roadDeck) {
+      // Slide along whatever is in the way.
+      if (this.tread(p.x + motion.dx, p.z)) p.x += motion.dx;
+      if (this.tread(p.x, p.z + motion.dz)) p.z += motion.dz;
+    } else move(p, motion.dx, motion.dz, plan, this.doors);
     // Center a doorway crossing on the narrow gangway.
     if (p.deck === -1 && this.side) p.x = Math.sign(p.x) * 7;
     if (p.deck >= 0) {
       if (this.held && this.side && Math.abs(p.x) > 5) p.x = 5 * this.side;
     }
-    if (footing(snow,p)>=snowLimit) {
+    if (this.depth(snow,p)>=snowLimit) {
       const buried = {...p};
       Object.assign(p,before);
       return stop(buried);

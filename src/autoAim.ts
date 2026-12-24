@@ -8,7 +8,7 @@ type Threat = ReturnType<typeof horde>["voices"][number];
 // Trace from the player's hands, independent of the cutaway camera.
 export function clearRange(start: Vector3, end: Vector3, walker: Walker) {
   const deck = walker.p.deck;
-  const distance = start.distanceTo(end);
+  const distance = start.distanceTo(end), wall = deck === -2 && walker.ground ? walker.ground.sight(start,end) : distance;
   const steps = Math.ceil(distance / .08);
   const { plan } = walker.structure;
   const p = {deck,x:start.x,z:start.z};
@@ -16,7 +16,7 @@ export function clearRange(start: Vector3, end: Vector3, walker: Walker) {
     p.x = start.x+(end.x-start.x)*i/steps;
     p.z = start.z+(end.z-start.z)*i/steps;
     if (deck === -2) {
-      if (Math.abs(p.x)<5 && Math.abs(p.z)<7.5) return distance*(i-1)/steps;
+      if (Math.abs(p.x)<5 && Math.abs(p.z)<7.5) return Math.min(wall,distance*(i-1)/steps);
       continue;
     }
     const x = Math.round(p.x), z = Math.round(p.z);
@@ -32,7 +32,7 @@ export function clearRange(start: Vector3, end: Vector3, walker: Walker) {
           (panel.lengthwise && Math.abs(p.x-x)<.09))))
       return distance*(i-1)/steps;
   }
-  return distance;
+  return wall;
 }
 
 export function nearestTarget(origin: Vector3, walker: Walker, crowd: Threat[]) {

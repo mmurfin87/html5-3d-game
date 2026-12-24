@@ -7,6 +7,7 @@ import {districtDrive,region,city,place,streaming} from "./region.ts";
 import {drape,type Land} from "./relief.ts";
 import {buildingModel,townBuildings} from "./architecture.ts";
 import {mergeGeometries} from "three/addons/utils/BufferGeometryUtils.js";
+import {exteriors} from "./site.ts";
 import {Obstacles,sceneryRandom} from "./obstacles.ts";
 import * as T from "three";
 import { Parts } from "./model.ts";
@@ -99,9 +100,11 @@ function townStreets(tile:T.Group,ranges?:Ranges,groundOnly=false,layers=terrain
   }
 }
 
+// Small enough that the detailed side of a block shows from anywhere inside it.
+const block=96;
 // Keep detailed facades close to the vehicle. Distant blocks share a
 // draw call for their roofs and walls, including below-grade foundations.
-function placeTown(buildings:T.Group,transform:T.Matrix4,height:Land["height"]) {
+function placeTown(buildings:T.Group,transform:T.Matrix4,height:Land["height"],copy="") {
   const cells=new Map<string,T.Group>();
   const point=new T.Vector3();
   for(const source of buildings.children) {
@@ -109,9 +112,14 @@ function placeTown(buildings:T.Group,transform:T.Matrix4,height:Land["height"]) 
     const geometry=building.geometry;
     if(!geometry.boundingBox) geometry.computeBoundingBox();
     geometry.boundingBox!.getCenter(point);
-    const key=Math.floor(point.x/160)+","+Math.floor(point.z/160);
+    const key=Math.floor(point.x/block)+","+Math.floor(point.z/block);
     point.applyMatrix4(transform);
     building.position.y=height(point.x,point.z);
+    const {site}=building.userData;
+    if(site) {
+      building.userData.site=site+copy;
+      exteriors.set(site+copy,building);
+    }
     if(!cells.has(key)) cells.set(key,new T.Group());
     cells.get(key)!.add(building);
   }
@@ -204,7 +212,7 @@ export function beattyDrive(scene: T.Scene, obstacles:Obstacles, land?:Land) {
   }
   const scenery=parts.finish();
   const world=new T.Group();
-  const count=obstacles.size;
+  const count=obstacles.count;
   const point=new T.Vector3(),matrix=new T.Matrix4();
   const height=land?.height ?? (()=>0);
   function placeSurfaces(source:T.Group,target:T.Group,transform:T.Matrix4,index=0){
@@ -229,9 +237,9 @@ export function beattyDrive(scene: T.Scene, obstacles:Obstacles, land?:Land) {
   }
   for(const [index,transform] of [new T.Matrix4(),repeat,repeat.clone().invert()].entries()) {
     if(city && index) break;
-    if(index) obstacles.repeat(transform,count);
+    if(index) obstacles.repeat(transform,count,index);
     const props=scenery.clone();
-    const town=placeTown(buildings,transform,height);
+    const town=placeTown(buildings,transform,height,index?"@"+index:"");
     for(const child of props.children) {
       const instances=child as T.InstancedMesh;
       for(let i=0;i<instances.count;i++) {
@@ -283,11 +291,12 @@ export function beattyDrive(scene: T.Scene, obstacles:Obstacles, land?:Land) {
     sceneryWindow!(tiles);
   }):undefined;
   scene.add(world);
-  const update=(distance:number,j:import("./power.ts").Journey)=>{
+  // `viewer` is where someone on foot is, in the vehicle's frame.
+  const update=(distance:number,j:import("./power.ts").Journey,viewer?:{x:number;z:number})=>{
     const view=viewAt(distance,j.airportRoad,j);
     view.decompose(world.position,world.quaternion,world.scale);
     point.setFromMatrixPosition(matrix.copy(view).invert());
-    stream?.(point);
+    stream?.(point,viewer && new T.Vector3(viewer.x,0,viewer.z).divideScalar(horizontalScale).applyMatrix4(matrix));
     world.scale.set(horizontalScale,verticalScale,horizontalScale);
     world.position.multiplyScalar(horizontalScale);
     world.position.y=-4.47-verticalScale*(height(point.x,point.z)+pavementLift(alignedRoad(j),distance-j.spurOrigin));
@@ -333,7 +342,11 @@ export function sceneryRenderer(world:T.Group,obstacles:Obstacles,height:Land["h
     group.add(town,props,ground);
     function dispose(){
       world.remove(group);
-      town.traverse(m=>{if(m instanceof T.Mesh) m.geometry.dispose();});
+      town.traverse(m=>{
+        if(!(m instanceof T.Mesh)) return;
+        m.geometry.dispose();
+        if(exteriors.get(m.userData.site)===m) exteriors.delete(m.userData.site);
+      });
       props.children.forEach(m=>(m as T.InstancedMesh).dispose());
       ground.traverse(m=>{if(m instanceof T.Mesh){m.geometry.dispose();m.material.dispose();}});
     }

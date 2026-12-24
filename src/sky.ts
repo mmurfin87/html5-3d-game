@@ -131,7 +131,7 @@ export function atmosphere(scene: T.Scene, mapped=false, flares?: Flares) {
     dusk = new T.Color(0xf18d55);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const amber = new T.Color(0xffa040), toRoad = new T.Quaternion(), burst = new T.Vector3();
-  return (hour: number, camera: T.Camera, w: Weather, focusDistance: number, roadRotation: T.Quaternion) => {
+  return (hour: number, camera: T.Camera, w: Weather, focusDistance: number, roadRotation: T.Quaternion, around?: T.Vector3) => {
     const flash = reduced.matches ? 0 : w.flash ** 3;
     const shade = Math.max(w.strength,w.local.cloud*.82);
     material.uniforms.storm.value = shade;
@@ -165,6 +165,14 @@ export function atmosphere(scene: T.Scene, mapped=false, flares?: Flares) {
     material.uniforms.light.value = light;
     material.uniforms.orange.value = orange;
     key.position.set(-26, 10 + 25 * Math.abs(elevation), -22);
+    // Shadows follow someone who has walked away from the vehicle.
+    key.target.position.set(0,0,0);
+    if(around) {
+      // Move in whole shadow map texels, so edges do not crawl.
+      key.target.position.set(Math.round(around.x*4)/4,Math.round(around.y*4)/4,Math.round(around.z*4)/4);
+      key.position.add(key.target.position);
+    }
+    key.target.updateMatrixWorld();
     key.color
       .set(0x8faeff)
       .lerp(new T.Color(0xffe3b5), light)

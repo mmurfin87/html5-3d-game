@@ -1,5 +1,5 @@
 import { drive, dragFrom, rest, tapSlop, thumbstick, touchLayout, withoutKey } from "./touch.ts";
-import {horizontalScale} from "./worldScale.ts";
+import {cellMetres,horizontalScale} from "./worldScale.ts";
 import {WalkControls} from "./walkControls.ts";
 import {perform,type Command} from "./commands.ts";
 import {atSwitchboard} from "./panels.ts";
@@ -30,6 +30,7 @@ import type { WorldEvent } from "./events.ts";
 import { World } from "./world.ts";
 import { requestDestination, restoreDestination, laneCenter, clearRoute, roadFrame, roadMotion, alignedRoad, pavementLift } from "./route.ts";
 import { captor, stepStruggles } from "./struggle.ts";
+import { interiors } from "./interiors.ts";
 import { grabView } from "./grabView.ts";
 import { beattyDrive } from "./beattyDrive.ts";
 import { combat } from "./combat.ts";
@@ -129,7 +130,7 @@ const deposits=snowCover(scene,tracks,cars,land);
 const structure = new Structure(homeship());
 const craft = new Vehicle(structure);
 const world = new World(), {weather} = world;
-const voyage = world.launch(craft,{mapped:beatty,obstacles,tracks}), {journey} = voyage;
+const voyage = world.launch(craft,{mapped:beatty,obstacles,tracks,land}), {journey} = voyage;
 const departure=atlas?.starts.northbound;
 if(departure){
   journey.street=departure.street;
@@ -396,6 +397,7 @@ const enemySettings = readEnemySettings(savedEnemies);
 const skyBirds = birds(scene,enemySettings.eagles);
 const talons = document.getElementById("talons")!;
 let scratched = 0;
+const rooms = interiors(scene,voyage.ground!,deposits.shelter);
 const zombies = horde(scene,structure,undefined,source=>household.gunshot(source),skyBirds.eagles,enemySettings,flares);
 const { struggle } = me;
 const bruise = document.getElementById("bruise")!;
@@ -894,6 +896,7 @@ function updatePrompts(door: ReturnType<typeof nearbyDoor>) {
 }
 installAudio();
 let movedThisFrame=false;
+let roam=0; // How far the camera has pulled back on foot, from 0 to 1.
 let phase = 0,
   side = walker.side, sideTarget = side;
 function step(dt: number) {
@@ -932,7 +935,7 @@ function step(dt: number) {
   const exposed = walker.exposed && !cabUI.seated && !struggle.active;
   const vortex = {funnel:weather.local.funnel,distance:journey.distance};
   const strike = skyBirds.step(dt,[
-    ...(exposed ? [{victim:player, kind:"player" as const, feet:new T.Vector3(player.x,elevation(walker.height),player.z),
+    ...(exposed ? [{victim:player, kind:"player" as const, feet:new T.Vector3(player.x,elevation(walker.height)+walker.lift,player.z),
       guarded:struggle.cooldown>0 || !!walker.route || me.controls.attention==="menu"}] : []),
     ...household.quarries,
   ],motion,vortex);
@@ -957,7 +960,7 @@ function step(dt: number) {
   // In the driver's seat, climbing stairs or in a menu, there is nobody to pounce on.
   // A gun is no shelter, and nor is a landing, where one of them stands.
   const catchable = !walker.route &&
-    !cabUI.seated && me.controls.attention!=="menu";
+    !cabUI.seated && me.controls.attention!=="menu" && !walker.upstairs;
   const quarry = {...player,id:me.id,guarded:!catchable || struggle.active || struggle.cooldown>0};
   // Zombies move in truck coordinates and the scenery is registered on the map.
   toRoad.copy(roadFrame(journey,beatty).view).invert();
@@ -976,7 +979,7 @@ function step(dt: number) {
     },
   },motion,
     overview || walkingLook() || guns.active || walker.side ? Infinity : Math.floor(walker.height),
-    household.prey, obstructed);
+    household.prey, obstructed, voyage.ground);
   stepStruggles(dt,zombies.voices,[{id:me.id,struggle,at:player,available:catchable,doors:craft.doors}]);
   // Whatever has caught a gunner drags them off the gun.
   if (struggle.active) craft.seats.vacate(me.id);
@@ -993,7 +996,7 @@ function step(dt: number) {
     // Knocked back a step by the blow, unless there is a gun to hold on to.
     if (guns.active) continue;
     const push = .5/Math.max(.1,range);
-    move(player,(player.x-attacker.x)*push,(player.z-attacker.z)*push,structure.plan,craft.doors);
+    walker.shove((player.x-attacker.x)*push,(player.z-attacker.z)*push);
   }
   bruise.style.opacity = String(.8*pummelled**2);
   settle();
@@ -1046,7 +1049,7 @@ function step(dt: number) {
   movedThisFrame ||= walking || climbing;
   if (walking || climbing) {
     if (walking) actor.rotation.y = Math.atan2(-x, -z);
-    if (heading.x || heading.z) mixer?.step(walker, footing(craft.snow.deposits, walker.snowPosition));
+    if (heading.x || heading.z) mixer?.step(walker, walker.depth(craft.snow.deposits, walker.snowPosition));
     phase += dt * (walker.running ? 20 : 13);
   }
   for (const { leg, arm, s } of limbs) {
@@ -1090,7 +1093,9 @@ function render() {
   const frontFlight = walker.route?.direction && Math.min(walker.route.start.deck,walker.route.end.deck) < 0;
   const rearFlight = walker.route?.direction && Math.max(walker.route.start.deck,walker.route.end.deck) > 2;
   const insideFlight = walker.route?.direction && !frontFlight && !rearFlight;
-  const cutaway = !compact && !eyes && !overview && (below || frontFlight || d === -2);
+  // Far enough from the homeship to see all of it again.
+  const afield = walker.strayed>3 || !!walker.site;
+  const cutaway = !compact && !eyes && !overview && (below || frontFlight || d === -2) && !afield;
   shell.visible = cockpit.root.visible = !cutaway;
   stairs.scale.y = 1 - 0.42 * journey.stairLift;
   const onTrailer=isSemi(structure.plan) && player.deck===-2 ? cargoHeight(player,journey.trailerAngle) : 0;
@@ -1102,6 +1107,7 @@ function render() {
     !!guns.active ||
     walker.height > 2 ||
     d === roofDeck ||
+    afield ||
 
     (Math.abs(side) > 0.93 && walker.side !== 0);
   const tractor=isSemi(structure.plan);
@@ -1135,7 +1141,7 @@ function render() {
   crew.visibility(levels,camera);
   rear.top.visible = rear.base.visible &&
     (eyes || outside || rearFlight || (d === 2 && Math.abs(x) > 1.25));
-  const roadRotation = road(journey.distance,journey);
+  const roadRotation = road(journey.distance,journey,walker.afoot ? player : undefined);
   const snowStart=performance.now();
   stats.groundPrepMs=deposits(craft.snow.deposits,journey.extension,(journey.reversed ? -1 : 1)*travelScale*journey.distance,canopy.visible,levels[0].visible,rear.base.visible,rear.top.visible,stairs.scale.y,frameSeconds);
   stats.snowPrepMs=performance.now()-snowStart;
@@ -1193,9 +1199,12 @@ function render() {
     center.lerp(new T.Vector3(-1.5, 0.44, -8.42), close);
     camera.position.lerp(new T.Vector3(-1.5, 0.44 + range * 0.91, -8.42 + range * 0.415), close);
   }
-  const patioZoom=cutaway ? 1 : d===0 ? T.MathUtils.smoothstep(-z,9,10) : 0;
+  roam += (Number(walker.strayed>3 && !walker.site)-roam)*(1-Math.exp(-3*frameSeconds));
+  const stride = .55*roam;
+  const patioZoom=cutaway || d===-2 ? 1 : d===0 ? T.MathUtils.smoothstep(-z,9,10) : 0;
   if (patioZoom) {
-    const range = Math.max(7.6, 9 / camera.aspect);
+    // Step back in the open, and move in between walls.
+    const range = Math.max(7.6, 9 / camera.aspect) * (1 + stride);
     camera.position.lerp(new T.Vector3(x,y+range*.96,z+range*.28),patioZoom);
     center.lerp(new T.Vector3(x,y,z),patioZoom);
   }
@@ -1285,7 +1294,11 @@ function render() {
     x: overview ? 0 : actor.position.x, y: overview ? 2 : actor.position.y, z: overview ? 0 : actor.position.z,
     rightX: camera.matrixWorld.elements[0], rightZ: camera.matrixWorld.elements[2],
   };
-  precipitation(weather,craft.snow.deposits.at(-1)!.depth,frameSeconds,journey.distance,shelter.indoors.value && !eyes && !cabUI.seated, listener, camera);
+  precipitation(weather,craft.snow.deposits.at(-1)!.depth,frameSeconds,journey.distance,shelter.indoors.value && !eyes && !cabUI.seated, listener, camera,
+    afield && !overview ? {x:player.x,y:walker.lift,z:player.z} : undefined,
+    walker.site && !overview ? (x,z)=>voyage.ground!.site({x,z})===walker.site : undefined);
+  const afootNow=walker.afoot && !overview;
+  rooms(walker,eyes,camera.position,1-light);
   const room = cabUI.seated ? "Cab" : roomAt(walker.snowPosition);
   const degrees = room ? journey.rooms[room] : weather.local.surface.temperature;
   ice.update(journey.frost);
@@ -1294,7 +1307,7 @@ function render() {
   // Leave enough room for the treads and both landings in overhead view.
   const focusDistance = overview ? camera.position.length() : guns.active || eyes ? 0 :
     camera.position.distanceTo(actor.position) + (walker.route ? 2 : 0);
-  if(!cctv.panel.open) sky(world.clock.hour, camera, weather, T.MathUtils.lerp(focusDistance, 1.25, blendSeat), roadRotation);
+  if(!cctv.panel.open) sky(world.clock.hour, camera, weather, T.MathUtils.lerp(focusDistance, 1.25, blendSeat), roadRotation, afootNow ? actor.position : undefined);
   setText(el("forecast"),weatherAlert() || (!touchLayout() && (weather.strength || weather.local.sight.metres<100 ) ? weatherReport() : ""));
   cockpit.walls.update(craft.doors,details.visible);
   van.roof.visible = details.visible;
@@ -1416,7 +1429,7 @@ function render() {
               (decks[link.end.deck] ?? "Wheel gangway"),
     );
   if (eyes && link) setText(action, "Follow the stairs to climb");
-  const depth = footing(craft.snow.deposits,walker.snowPosition);
+  const depth = walker.depth(craft.snow.deposits,walker.snowPosition);
   const pace = snowPace(depth);
   const location = tractor && overview ? "Hitch · "+Math.round(Math.abs(journey.trailerAngle)*180/Math.PI)+"°"
     : onTrailer ? "Trailer" : frontFlight ? "Front stairs"
@@ -1425,8 +1438,10 @@ function render() {
     : below ? (z < -9.5 ? "Service landing" : z < -7.5 ? "Engineering" : z < 2.5 ? "Service gangway" : "Motor catwalk")
     : flight || (d > 2 && d < roofDeck) ? "Rear stairs"
     : d === 2 && z >= 7.5 ? "Rear gangway"
+    : walker.site
+        ? walker.site.label+(walker.site.design.storeys>1 ? " · Floor "+(1+Math.round((walker.footing.height-voyage.ground!.floor(walker.site))/walker.site.rise)) : "")
     : d === -2
-        ? "Interstate"
+        ? walker.strayed>12 ? "On foot" : beatty ? "Roadside" : "Interstate"
         : patio
           ? "01 / Patio"
           : inCab
@@ -1447,6 +1462,8 @@ function render() {
   controls.classList.toggle("looking",eyes);
   const help = overview || cabUI.seated
     ? ""
+    : walker.strayed>12 ? wayHome(eyes)
+    : walker.site ? "Walk through any doorway · F for first person"
     : eyes ? mouseLocked() ? "Esc to release mouse · F for top down"
       : hoverLook ? "Move mouse to look · F for top down"
       : "Click to capture mouse · Drag on touch · F for top down"
@@ -1513,6 +1530,13 @@ function render() {
       " km · "+journey.driveKW.toFixed(1)+" kW",
   );
 }
+// Which way the vehicle is, relative to the view.
+function wayHome(eyes: boolean) {
+  const turn = Math.atan2(-player.x, player.z)+(eyes ? cabUI.walk.yaw : 0);
+  const arrow = "↑↗→↘↓↙←↖"[(Math.round(turn/(Math.PI/4))+8)%8];
+  const metres = Math.round(Math.hypot(player.x,player.z)*(beatty ? cellMetres : 1.8));
+  return arrow+" "+(isSemi(structure.plan) ? "Semi" : isVan(structure.plan) ? "Camper van" : "Homeship")+" · "+metres+" m";
+}
 let renderedOverview: boolean | undefined;
 let last = performance.now(),
   carry = 0;
@@ -1568,7 +1592,12 @@ const management=menu(new LocalStore(),walker,
       clearRoute(journey);
       journey.command("stop");
     }
-    if(mappedRoad?.preload) restoreDestination(journey,mappedRoad.preload(journey));
+    if(mappedRoad?.preload) {
+      const scenery=mappedRoad.preload(journey);
+      restoreDestination(journey,scenery);
+      // Buildings arrive with the map.
+      void scenery.then(()=>{ if(walker.afoot) walker.arrive(save.afoot?.storey,save.afoot?.raised); });
+    }
     if (!beatty) Object.assign(journey,{airportRoad:false,street:0,turnStart:0,spurOrigin:0,longitudinal:0});
     weather.clearBoltTails();
     const {snow,...climate}=save.weather;
@@ -1585,6 +1614,7 @@ const management=menu(new LocalStore(),walker,
     walker.recoveryDelay=save.recoveryDelay;
     craft.doors.setAuto(save.autoDoors);
     for (const door of craft.doors.leaves) door.manualOpen = save.openDoors.includes(door.name);
+    walker.arrive(save.afoot?.storey,save.afoot?.raised);
     walker.resetInput();
     walkControls.reset();
     craft.doors.settle([walker.doorPosition]);

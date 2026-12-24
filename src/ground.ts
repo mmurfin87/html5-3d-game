@@ -1,0 +1,156 @@
+import { Matrix4, Vector3 } from "three";
+import { roadHeight } from "./exterior.ts";
+import type { Obstacles } from "./obstacles.ts";
+import { corner, type Point } from "./outline.ts";
+import type { Journey } from "./power.ts";
+import { alignedRoad, pavementLift, pavementsAt, roadFrame } from "./route.ts";
+import { Footing, type Site } from "./site.ts";
+import { horizontalScale, verticalScale } from "./worldScale.ts";
+
+const radius = .2;
+const step = .3; // Map units. Higher edges have to be walked around.
+
+// The world as it lies around one vehicle. Everything here takes and returns
+// positions in the vehicle's frame.
+export class Ground {
+  readonly obstacles: Obstacles;
+  #journey: Journey;
+  #mapped: boolean;
+  #land?: (x: number, z: number) => number;
+  #scale: number;
+  #tall: number;
+  #pose = "";
+  #out = new Matrix4();
+  #in = new Matrix4();
+  #level = 0;
+  constructor(journey: Journey, mapped: boolean, obstacles: Obstacles, land?: (x: number, z: number) => number) {
+    this.obstacles = obstacles;
+    this.#journey = journey;
+    this.#mapped = mapped;
+    this.#land = land;
+    this.#scale = mapped ? horizontalScale : 1;
+    this.#tall = mapped ? verticalScale : 1;
+  }
+  #settle() {
+    const j = this.#journey, pose = [j.distance, j.lateral, j.longitudinal, j.yaw, j.reversed, j.street, j.airportRoad, j.turnStart, j.spurOrigin].join();
+    if (pose === this.#pose) return;
+    this.#pose = pose;
+    this.#in.copy(roadFrame(j, this.#mapped).view);
+    if (!this.#mapped) this.#in.multiply(new Matrix4().makeTranslation(0, 0, j.distance));
+    this.#out.copy(this.#in).invert();
+    this.#level = this.#lift;
+    if (this.#land) {
+      const at = this.map({ x: 0, z: 0 });
+      this.#level += this.#land(at.x, at.z);
+    }
+  }
+  get #lift() { return this.#mapped ? pavementLift(alignedRoad(this.#journey), this.#journey.distance - this.#journey.spurOrigin) : 0; }
+  // One step of the walking grid, in map units.
+  get unit() { return 1 / this.#scale; }
+  map({ x, z }: Point): Point {
+    this.#settle();
+    const p = new Vector3(x / this.#scale, 0, z / this.#scale).applyMatrix4(this.#out);
+    return { x: p.x, z: p.z };
+  }
+  scene({ x, z }: Point): Point {
+    this.#settle();
+    const p = new Vector3(x, 0, z).applyMatrix4(this.#in);
+    return { x: p.x * this.#scale, z: p.z * this.#scale };
+  }
+  // How far a building's ground floor is above the road.
+  floor(site: Site) {
+    this.#settle();
+    if (!this.#land) return -this.#lift * this.#tall;
+    const { center, corners } = site, land = this.#land, base = land(center.x, center.z);
+    // On a slope, keep the floor above the highest corner.
+    const rise = Math.min(.8, Math.max(0, ...corners.map(p => land(p.x, p.z) - base)));
+    return (base + rise - this.#level) * this.#tall;
+  }
+  site(p: Point) {
+    const { x, z } = this.map(p);
+    return this.obstacles.sitesNear(x, z).find(s => s.contains(x, z));
+  }
+  sites(p: Point) {
+    const { x, z } = this.map(p);
+    return this.obstacles.sitesNear(x, z);
+  }
+  // Take a step. Returns nothing if something is in the way.
+  tread(from: Point, to: Point, at: Footing): Footing | undefined {
+    const a = this.map(from), b = this.map(to), raised = at.raised ?? this.#lift;
+    if (this.obstacles.fixtures(b.x, b.z, radius / this.#scale, raised) && !this.obstacles.fixtures(a.x, a.z, radius / this.#scale, raised)) return;
+    const next = new Footing();
+    if (raised < step) for (const site of this.obstacles.sitesNear(b.x, b.z)) {
+      const storey = site.step(a, b, at.site === site ? at.storey : 0, radius);
+      if (storey === undefined) return;
+      if (!site.contains(b.x, b.z)) continue;
+      next.site = site;
+      next.storey = storey;
+      next.raised = 0;
+      next.height = this.floor(site) + site.height(b.x, b.z, storey);
+    }
+    if (next.site) return next;
+    // Follow the highest pavement within a step. A drop has a railing.
+    const surfaces = [0, ...this.#mapped ? pavementsAt(b.x, b.z) : []].filter(h => h <= raised + step);
+    next.raised = Math.max(...surfaces);
+    if (next.raised < raised - 2 * step) return;
+    next.height = this.#land || next.raised || this.#level ? ((this.#land?.(b.x, b.z) ?? 0) + next.raised - this.#level) * this.#tall : 0;
+    return next;
+  }
+  // Take stock after arriving some other way, such as from a save.
+  arrive(p: Point, storey = 0, raised?: number) {
+    const at = new Footing(), site = this.site(p), { x, z } = this.map(p);
+    if (!site) return this.tread(p, p, Object.assign(at, { raised })) ?? at;
+    at.site = site;
+    at.storey = Math.max(0, Math.min(site.design.storeys - 1, storey));
+    at.raised = 0;
+    at.height = this.floor(site) + site.height(x, z, at.storey);
+    return at;
+  }
+  // Whether scenery or a building is in the way of an enemy on the ground.
+  stops(x: number, z: number, radius: number) {
+    const p = this.map({ x, z });
+    return this.obstacles.stops(p.x, p.z, radius / this.#scale, this.#lift);
+  }
+  walled(x: number, z: number, radius: number) {
+    const p = this.map({ x, z });
+    return this.obstacles.sitesNear(p.x, p.z).some(s => s.stops(p.x, p.z, radius));
+  }
+  // Where to head next to get at someone, in or out of a building by its door.
+  // Nothing if there is a clear way there already.
+  toward(from: Point, to: Point): Point | undefined {
+    const site = this.site(to) ?? this.site(from);
+    if (!site) return;
+    const a = this.map(from), b = this.map(to);
+    if (site.contains(b.x, b.z)) {
+      const next = site.toward(a, b);
+      return next === b ? undefined : this.scene(next);
+    }
+    const door = site.design.openings.find(o => o.door)!, e = site.outline.edges[door.edge], mid = door.at + door.width / 2;
+    const { cell } = site.outline;
+    const out = (depth: number) => corner(site.outline, e.i + e.di * mid + e.ni * depth, e.j + e.dj * mid + e.nj * depth);
+    const sill = out(-.5), next = site.toward(a, sill);
+    return this.scene(Math.hypot(a.x - sill.x, a.z - sill.z) < .8 * cell ? out(1) : next);
+  }
+  // How far the ground is above the road, easing out from the level patch around the vehicle.
+  rise(x: number, z: number) {
+    const t = Math.min(1, Math.hypot(Math.max(0, Math.abs(x) - 6), Math.max(0, Math.abs(z) - 11)) / 3);
+    if (!t || !this.#land && !this.#lift) return 0;
+    const site = this.site({ x, z }), p = this.map({ x, z });
+    const raised = Math.max(0, ...pavementsAt(p.x, p.z).filter(h => h <= this.#lift + step));
+    return (site ? this.floor(site) : ((this.#land?.(p.x, p.z) ?? 0) + raised - this.#level) * this.#tall) * t * t * (3 - 2 * t);
+  }
+  // The length of a shot before it meets a wall.
+  sight(from: Point & { y: number }, to: Point & { y: number }) {
+    const length = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z), found = new Set<Site>();
+    for (let n = 0, count = Math.ceil(length / 8); n <= count; n++) {
+      const t = count ? n / count : 0;
+      for (const site of this.sites({ x: from.x + (to.x - from.x) * t, z: from.z + (to.z - from.z) * t })) found.add(site);
+    }
+    let free = 1;
+    for (const site of found) {
+      const y = roadHeight + this.floor(site);
+      free = Math.min(free, site.sight({ ...this.map(from), y: from.y - y }, { ...this.map(to), y: to.y - y }));
+    }
+    return length * free;
+  }
+}

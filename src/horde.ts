@@ -23,6 +23,7 @@ import {
   type Encounter,
   type Point,
 } from "./roaming.ts";
+import type { Ground } from "./ground.ts";
 import type { GroundTracks } from "./groundTracks.ts";
 import type { Deposit } from "./snow.ts";
 import { localSnow } from "./walkSnow.ts";
@@ -689,6 +690,7 @@ export function horde(
     visibleDeck = Infinity,
     crew: Position[] = [],
     obstructed?: (x: number, z: number) => boolean,
+    terrain?: Pick<Ground, "walled" | "toward" | "rise">,
   ) {
     tires = definitionOf(structure.plan).tires;
     if (motion) moveGround(motion,scroll);
@@ -772,7 +774,10 @@ export function horde(
     // Keep hit centers up to date even on floors hidden by the cutaway.
     function drawVisible(a: Zombie) {
       const count = boxes.count;
+      const lift = terrain && !a.aboard && !a.climbing && !a.haul && !a.flight ? terrain.rise(a.x, a.z) : 0;
+      a.y += lift;
       draw(a, scroll);
+      a.y -= lift;
       if (a.skitter && a.aboard && a.deck>visibleDeck) boxes.count = count;
       for (let index=count; index<boxes.count; index++) owners[index]=a;
     }
@@ -921,18 +926,29 @@ export function horde(
           lying.splice(lying.indexOf(b), 1);
           b.sprint = b.cue = undefined;
         }
-      } else if (!attached) nav.advance(
+      } else if (!attached) {
+        // Get at someone indoors by way of the door. Aim well past it to keep up the pace.
+        const via = player && !a.aboard && Math.hypot(player.x - a.x, player.z - a.z) < footRange ? terrain?.toward(a, player) : undefined;
+        const far = via && 2 / Math.max(.05, Math.hypot(via.x - a.x, via.z - a.z));
+        nav.advance(
         a,
         dt * speed,
         scroll,
         lowered && !a.skitter,
         crawling,
         dt,
-        player,
+        via && player ? { ...player, x: a.x + (via.x - a.x) * far!, z: a.z + (via.z - a.z) * far! } : player,
         range,
         walks(target) ? target : undefined,
         doors,
-      );
+        );
+      }
+      // Slide along the walls of buildings.
+      if (terrain && !a.aboard && !a.climbing && !a.flight && terrain.walled(a.x, a.z, .25) && !terrain.walled(x, z, .25)) {
+        if (!terrain.walled(a.x, z, .25)) a.z = z;
+        else if (!terrain.walled(x, a.z, .25)) a.x = x;
+        else [a.x, a.z] = [x, z];
+      }
       if (a.sprint?.found) a.sprint.heading = a.yaw;
       if (a.club) wield(a, player, target);
       if (a.skitter) {

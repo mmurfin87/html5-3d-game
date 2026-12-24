@@ -1,3 +1,4 @@
+import {inLot,roadside} from "./roadside.ts";
 import {Obstacles,sceneryRandom} from "./obstacles.ts";
 import * as T from "three";
 import { Parts } from "./model.ts";
@@ -56,6 +57,7 @@ function landscape(cars:CarSurface[],footprints:CarFootprint[],obstacles:Obstacl
     for (let j = 0; j < 9; j++) {
       const x = s * (s<0 ? 80+rand()*84 : 50+rand()*106);
       const z=rand()*160-80, w=rand()*14+7, h=rand()*7+2, d=rand()*14+7;
+      if(inLot(x,z,Math.max(w,d))) continue;
       obstacles.add(x,z,Math.max(w,d));
       b(
         x,
@@ -71,6 +73,7 @@ function landscape(cars:CarSurface[],footprints:CarFootprint[],obstacles:Obstacl
       if (x < -17 && x > -39) x -= 23;
       const z = rand() * 160 - 80,
         h = rand() * 0.44 + 0.09;
+      if(inLot(x,z,h)) continue;
       b(
         x,
         0.04,
@@ -207,18 +210,36 @@ export function highway(scene: T.Scene,cars:CarSurface[],footprints:CarFootprint
   ground.rotation.x=-Math.PI/2;
   ground.position.y=-4.52;
   scene.add(ground);
+  const shown:T.Group[]=[];
   const roadway=new T.Group();
   roadway.add(...tiles);
   scene.add(roadway);
   const surfaces=[...cars,...footprints].map(item=>({item,x:item.x,z:item.z}));
-  return (distance:number,j:import("./power.ts").Journey) => {
+  const buildings=roadside();
+  obstacles.roadside=buildings.near;
+  // The scenery follows whoever is looking, who may have walked a long way from the truck.
+  return (distance:number,j:import("./power.ts").Journey,viewer?:{x:number;z:number}) => {
     roadway.rotation.y=j.yaw+(j.reversed ? Math.PI : 0);
     roadway.position.set(-j.lateral,0,0).applyAxisAngle(T.Object3D.DEFAULT_UP,roadway.rotation.y);
     for(const {item,x,z} of surfaces) {
       item.x=(x-j.lateral)*(j.reversed ? -1 : 1);
       item.z=j.reversed ? -z : z;
     }
-    tiles.forEach((g,i)=>g.position.set(0,-4.47,(i-1)*length+tileOffset(distance)));
+    ground.position.x=viewer?.x??0;
+    ground.position.z=viewer?.z??0;
+    const along=viewer ? viewer.x*Math.sin(roadway.rotation.y)+viewer.z*Math.cos(roadway.rotation.y) : 0;
+    // Stretches of map are numbered from the start of the journey, backward along the road.
+    const near=Math.round((along-distance)/length);
+    tiles.forEach((g,i)=>{
+      const index=near+i-1;
+      g.position.set(0,-4.47,index*length+distance);
+      const {group}=buildings.stretch(index);
+      if(shown[i]!==group) {
+        shown[i]?.removeFromParent();
+        roadway.add(shown[i]=group);
+      }
+      group.position.copy(g.position);
+    });
     return roadway.quaternion;
   };
 }

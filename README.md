@@ -52,6 +52,14 @@ Select **Raise front steps** at the cyan navigation console or in the driver’s
 
 For wheel access, take either Cockpit catwalk and walk three cells toward the bow or stern from the center doorway. Hold down at a striped opening. Left and right follow the wheel gangway. Hold up at either striped landing to return to Cockpit.
 
+## Exploring on foot
+
+Park, walk down the front stairs and keep going. You can walk anywhere: across the desert, along the road or into town. The camera pulls back in the open, and an arrow above the buttons shows the way back to your vehicle and how far it is.
+
+Buildings stand along the highway in small settlements. They stay where they are when you return. On the Florida map they come from real building outlines. Every building is open. Walk in through its front door to find its own rooms, partitions and furniture, laid out inside exactly the walls and windows you saw outside. Taller ones have stairs. Walk onto the first step and keep going, and turn around to come back down. From above, the roof lifts away while you are inside.
+
+Walls stop bullets and grenades, though both pass through doors and windows. Zombies cannot walk through walls either. They look for the door. Upstairs, nothing on the ground can grab you. Wind and snow stay outside. Saving indoors brings you back to the same floor.
+
 ## Layout
 
 Cockpit measures 11 by 15 cells. Habitat and Greenhouse each measure 9 by 15 cells. The four-cell-wide cab extends two rows forward of Cockpit. The wheel gangways run at X = ±7 on level −1. Negative Z points forward.

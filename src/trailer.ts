@@ -44,6 +44,5 @@ export function semiRoadFits(p:{x:number;z:number},bend:number){
     return side<=1 && z>=rear-.4;
   }
   if(z>=rear+.35 && z<rear+3 && side>1 && side<1.35) return false;
-  return (Math.abs(p.x)<=9 && p.z>=-12 && p.z<=11) ||
-    (side<=9 && z>=pin-4 && z<=rear+7);
+  return true;
 }

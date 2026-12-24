@@ -107,7 +107,7 @@ export function combat(scene: T.Scene, structure: Structure, me: Player, walker:
       origin.copy(eyes(walker,me.id) as T.Vector3);
       return;
     }
-    origin.set(walker.p.x,elevation(walker.height)+.75,walker.p.z);
+    origin.set(walker.p.x,elevation(walker.height)+walker.lift+.75,walker.p.z);
     let target = nearestTarget(origin,walker,targets.voices);
     if (walker.exposed) for (const raider of targets.raiders) if (raider.hp && origin.distanceTo(raider.p)<(target ? origin.distanceTo(target) : 32)
         && clearFlight(origin,raider.p) && clearRange(origin,raider.p,walker)>=origin.distanceTo(raider.p))
@@ -139,7 +139,7 @@ export function combat(scene: T.Scene, structure: Structure, me: Player, walker:
     if (me.controls.look.auto) {
       const limit = clearRange(origin,end,walker);
       end.copy(origin).addScaledVector(direction,limit);
-    }
+    } else if (walker.afoot && walker.ground) end.copy(origin).addScaledVector(direction,walker.ground.sight(origin,end));
     targets.hit(origin,end);
   }
   // Tell the world where the player is looking, before anything that needs it.
@@ -271,11 +271,14 @@ export function combat(scene: T.Scene, structure: Structure, me: Player, walker:
         blast.visible = r.age < .39;
       } else if (body.visible) {
         const p = body.position, oldY = p.y;
+        direction.copy(p);
         r.age += dt;
         velocity.y -= 12 * dt;
         p.addScaledVector(velocity,dt);
         if (p.y < 0) p.z += scroll;
-        const landed = p.y <= roadHeight || floors.some((y,d) =>
+        // Land against the walls of buildings, but fly in through their windows.
+        const { ground } = walker, flown = p.distanceTo(direction);
+        const landed = p.y <= roadHeight || !!ground && walker.afoot && ground.sight(direction,p) < flown - 1e-6 || floors.some((y,d) =>
           oldY >= y && p.y <= y && open(d, Math.round(p.x), Math.round(p.z), structure.plan));
         if (!landed && r.age < 3 && !targets.voices.some(a =>
           !a.delay && a.centers.some(c => c.distanceToSquared(p) < .24))) continue;

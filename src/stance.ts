@@ -7,10 +7,10 @@ import { vanFloorHeight, vanLocal } from "./vanSpace.ts";
 // Where a player's feet are.
 export function feet(walker: Walker) {
   const { p, structure: { plan } } = walker;
-  if (!isVan(plan)) return { x: p.x, y: elevation(walker.height), z: p.z };
+  if (!isVan(plan)) return { x: p.x, y: elevation(walker.height) + walker.lift, z: p.z };
   const { x, z } = vanLocal(p);
   const trailer = isSemi(plan) && p.deck === -2 ? cargoHeight(p, walker.trailerAngle) : 0;
-  return { x, y: vanFloorHeight(p) + trailer, z };
+  return { x, y: vanFloorHeight(p) + trailer + walker.lift, z };
 }
 
 // Where a player sees and shoots from, on foot or lying back on a sofa.

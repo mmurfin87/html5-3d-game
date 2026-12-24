@@ -3,6 +3,7 @@ import { tornadoWarning } from "./consoles.ts";
 import { supply } from "./electrical.ts";
 import type { Emit } from "./events.ts";
 import { extent } from "./extent.ts";
+import { Ground } from "./ground.ts";
 import type { GroundTracks } from "./groundTracks.ts";
 import { Household } from "./household.ts";
 import type { Obstacles } from "./obstacles.ts";
@@ -24,6 +25,7 @@ export type Surroundings = {
   readonly mapped: boolean; // On a real map rather than the endless highway.
   readonly obstacles?: Obstacles; // Leave out to drive through everything.
   readonly tracks?: GroundTracks;
+  readonly land?: { height(x: number, z: number): number };
 };
 const metres = 1.8; // In one road unit.
 
@@ -36,6 +38,7 @@ export class Voyage {
   readonly household: Household; // Everyone else aboard.
   travel = 0; // How far it moved this tick, in the vehicle's own units.
   readonly surroundings: Surroundings;
+  readonly ground?: Ground; // What someone on foot finds outside.
   #scale: number;
   #cover: number[] = []; // Reused each tick.
   #shell?: { plan: Layout; hull: ReturnType<typeof envelope> };
@@ -43,12 +46,16 @@ export class Voyage {
     this.craft = craft;
     this.journey = new Journey(craft.structure, clock);
     this.surroundings = surroundings;
+    const { obstacles, mapped, land } = surroundings;
+    if (obstacles) this.ground = new Ground(this.journey, mapped, obstacles, land && ((x, z) => land.height(x, z)));
     this.household = new Household(craft, this.journey, this.riders, emit);
     this.#scale = surroundings.mapped ? horizontalScale : 1;
   }
   get aboard() { return this.riders.map((r) => r.walker); }
   board(player: Player, walker: Walker) {
     const rider: Rider = { player, walker, stride: { x: 0, z: 0, climbing: false } };
+    walker.ground = this.ground;
+    walker.arrive();
     this.riders.push(rider);
     return rider;
   }

@@ -92,6 +92,8 @@ export function capture(
     ...(dogs ? { dogs } : {}),
     ...(crew ? { crew } : {}),
     player: { ...w.p },
+    // The storey of the building they are in, and any bridge they are standing on.
+    ...(w.afoot ? { afoot: { storey: w.footing.storey, raised: w.footing.raised ?? 0 } } : {}),
     route: w.route ? structuredClone(w.route) : null,
     autoDoors: w.doors.auto,
     // Doors standing open while automatic opening is off.
@@ -497,6 +499,12 @@ export function decode(raw: string): Save {
   check(within(j.trailerAngle,-maxBend,maxBend));
   const semiOutside=s.layout?.vehicle==="semi" && p.deck===-2;
   if(semiOutside) check(Number.isFinite(p.x) && Number.isFinite(p.z) && semiRoadFits(p,j.trailerAngle));
+  if(s.afoot!==undefined) {
+    fields(s.afoot,{storey:0,raised:0});
+    check(Number.isInteger(s.afoot.storey) && within(s.afoot.storey,0,200) && within(s.afoot.raised,0,100));
+  }
+  // On foot, anywhere the vehicle itself is not.
+  if(p.deck===-2) check(within(p.x,-1e6,1e6) && within(p.z,-1e6,1e6));
   else position(p);
   check(
     within(j.charge, 0, 100) &&
