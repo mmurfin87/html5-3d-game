@@ -6,7 +6,7 @@ import { Journey } from "../src/power.ts";
 import { Weather } from "../src/weather.ts";
 import { Structure, Walker, camperVan, homeship } from "../src/ship.ts";
 import { Vehicle } from "../src/vehicle.ts";
-import { capture, decode } from "../src/saves.ts";
+import { capture, decode } from "./support/oldSaves.mjs";
 
 test("two vehicles read one clock, which moves once per tick", () => {
   const { clock } = new World();

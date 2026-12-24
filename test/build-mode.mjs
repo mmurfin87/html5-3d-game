@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { bareChassis, levelCount, tile, open, stairsFor, Walker, Structure, homeship } from "../src/ship.ts";
 import { validateLayout, cycleStair, editable } from "../src/layout.ts";
-import { capture, decode } from "../src/saves.ts";
+import { capture, decode } from "./support/oldSaves.mjs";
 import { Journey } from "../src/power.ts";
 import { Weather } from "../src/weather.ts";
 import { Vehicle } from "../src/vehicle.ts";

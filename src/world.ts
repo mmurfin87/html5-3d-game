@@ -1,13 +1,16 @@
 import { Clock } from "./clock.ts";
 import { Controls } from "./commands.ts";
 import type { WorldEvent } from "./events.ts";
-import type { Player } from "./player.ts";
+import type { Player, PlayerId } from "./player.ts";
 import { Airwaves } from "./radio.ts";
 import { Struggle } from "./struggle.ts";
 import type { Vehicle } from "./vehicle.ts";
-import { Voyage, type Surroundings, type Timings } from "./voyage.ts";
+import { Voyage, type Surroundings, type Timings, type VehicleId } from "./voyage.ts";
 import { Loadout } from "./weapons.ts";
 import { Weather } from "./weather.ts";
+
+// The number after the highest in use.
+const next = (all: readonly { id: string }[]) => 1 + Math.max(0, ...all.map((x) => Number(x.id.slice(1))));
 
 // What every vehicle and player shares.
 export class World {
@@ -24,8 +27,8 @@ export class World {
   climateRate = 1; // How much faster than the game the weather moves.
   get rate() { return this.fast ? 8 : 1; }
   get stopped() { return this.paused || !this.players.length && !this.keepsRunning; }
-  launch(craft: Vehicle, surroundings: Surroundings) {
-    const voyage = new Voyage(craft, this.clock, surroundings, (event) => { this.#events.push(event); });
+  launch(craft: Vehicle, surroundings: Surroundings, id: VehicleId = `v${next(this.voyages)}`) {
+    const voyage = new Voyage(id, craft, this.clock, surroundings, (event) => { this.#events.push(event); });
     this.voyages.push(voyage);
     return voyage;
   }
@@ -79,9 +82,8 @@ export class World {
     for (const voyage of voyages) voyage.shade(weather);
   }
   // The first player in a world is always p1, which is who older saves belong to.
-  join(name: string) {
-    const last = Math.max(0, ...this.players.map(p => Number(p.id.slice(1))));
-    const player: Player = { id: `p${last + 1}`, name, loadout: new Loadout(), struggle: new Struggle(), controls: new Controls() };
+  join(name: string, id: PlayerId = `p${next(this.players)}`) {
+    const player: Player = { id, name, loadout: new Loadout(), struggle: new Struggle(), controls: new Controls() };
     this.players.push(player);
     return player;
   }

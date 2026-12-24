@@ -21,7 +21,7 @@ export class Journey {
   frost = zeros();
   controls = thermostats();
   lights = {cab:"Off" as CabLight, ceiling:false, kitchen:false, bunks:[] as string[]};
-  // Private, because a save keeps it with the settings.
+  // Private, because a save keeps it beside the journey.
   #headlights: Headlights = "Auto";
   get headlights() { return this.#headlights; }
   set headlights(to: Headlights) { this.#headlights = to; }

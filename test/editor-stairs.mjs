@@ -18,7 +18,7 @@ import {
   cycleStair,
   rotateStair,
 } from "../src/layout.ts";
-import { capture, decode } from "../src/saves.ts";
+import { capture, decode } from "./support/oldSaves.mjs";
 import { Journey } from "../src/power.ts";
 import { Weather } from "../src/weather.ts";
 import { stepAlone } from "./support/walk.mjs";

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import {Walker,semiLayout,Structure, homeship} from "../src/ship.ts";
 import {rear,articulate,pin,cargoHeight,cargoFloor} from "../src/trailer.ts";
 import {Journey} from "../src/power.ts";
-import {capture,decode} from "../src/saves.ts";
+import { capture, decode } from "./support/oldSaves.mjs";
 import {Weather} from "../src/weather.ts";
 import { stepAlone } from "./support/walk.mjs";
 import { Vehicle } from "../src/vehicle.ts";

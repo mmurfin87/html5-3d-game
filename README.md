@@ -207,7 +207,7 @@ Walk toward the port, patio or Cockpit door from either side. It slides open aut
 
 Open **Menu** or press **M** to pause. Choose **Save** in one of three slots, then **Resume**. On a later visit, open Menu and **Load** a slot to replace the current game. Saving is manual. Slots belong to this browser profile and site. Clearing site data removes them.
 
-Each slot includes your deck edits, position and stair progress, stamina, day and time, journey, battery, solar panels, autopilot, cruise speed, weather, cockpit view and lights. Held inputs are released on pause. A manually driven truck brakes when resumed unless you apply throttle again.
+Each slot includes your deck edits, position and stair progress, stamina, day and time, journey, battery, solar panels, autopilot, cruise speed, weather, cockpit view, lights, gun ammunition, radar settings and camera monitors. Saves from earlier versions still load. Held inputs are released on pause. A manually driven truck brakes when resumed unless you apply throttle again.
 
 ## Choosing a vehicle
 

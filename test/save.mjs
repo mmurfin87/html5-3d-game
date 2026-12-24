@@ -1,7 +1,8 @@
 import {roads} from "../src/route.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LocalStore, capture, decode } from "../src/saves.ts";
+import { LocalStore } from "../src/saves.ts";
+import { capture, decode } from "./support/oldSaves.mjs";
 import {
   Walker,
   Structure,
@@ -60,7 +61,8 @@ test("save slots round-trip independently with travel, storm and custom deck", a
     await store.write("2", JSON.stringify(snapshot()));
     assert.equal(await store.read("3"), null);
     const loaded = decode(await store.read("1"));
-    assert.deepEqual(loaded, s);
+    // The cab light setting only repeated the light itself.
+    assert.deepEqual(loaded, { ...s, settings: { ...s.settings, cabLight: false } });
     assert.deepEqual(decode(await store.read("2")).layout, {});
     assert.ok(loaded.journey.speed > 0 && loaded.weather.cells.length > 0);
   } finally {

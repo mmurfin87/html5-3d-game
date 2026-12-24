@@ -3,7 +3,7 @@ import {definitions} from "../src/definitions.ts";
 import assert from "node:assert/strict";
 import {camperVan, isVan, levelCount, Structure, tile, fitsFloor, Walker, homeship} from "../src/ship.ts";
 import {editable, validateLayout} from "../src/layout.ts";
-import {capture,decode} from "../src/saves.ts";
+import { capture, decode } from "./support/oldSaves.mjs";
 import {Journey} from "../src/power.ts";
 import {Weather} from "../src/weather.ts";
 import {floor} from "../src/dogRoutes.ts";

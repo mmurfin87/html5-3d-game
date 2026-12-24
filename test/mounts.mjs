@@ -247,7 +247,7 @@ test("Right click and touch Launch spend one grenade without firing the MG", () 
   };
   press();
   for (let i=0; i<120; i++) tick();
-  assert.equal(arsenal.save().port, 5);
+  assert.equal(arsenal.ammo.port, 5);
   assert.equal(guns.active.weapon.rounds, before);
   button("mode").onclick();
   press();
@@ -259,16 +259,16 @@ test("Right click and touch Launch spend one grenade without firing the MG", () 
   guns.render(camera, false);
   button("mode").onclick();
   press();
-  assert.equal(arsenal.save().port, 4);
+  assert.equal(arsenal.ammo.port, 4);
   for (let i=0; i<60; i++) tick();
-  assert.equal(arsenal.save().port, 4);
+  assert.equal(arsenal.ammo.port, 4);
   for (let i=0; i<4; i++) press();
-  assert.equal(arsenal.save().port, 0);
+  assert.equal(arsenal.ammo.port, 0);
   arsenal.render();
   assert.match(button("grenades").textContent, /Loading/);
   for (let i=0; i<125; i++) tick();
-  assert.equal(arsenal.save().port, 5);
-  assert.equal(arsenal.save().starboard, 5);
+  assert.equal(arsenal.ammo.port, 5);
+  assert.equal(arsenal.ammo.starboard, 5);
 });
 
 test("weapons and ammo belong to the player carrying them", () => {
@@ -339,7 +339,7 @@ test("Wheel and touch cycle through both weapons and empty hands without changin
   assert.ok(!document.getElementById("throw").hidden);
   arsenal.launch();
   assert.equal(shots, 2);
-  arsenal.restore(arsenal.save());
+  arsenal.restore(arsenal.ammo);
   arsenal.render();
   assert.equal(button.textContent, "Draw shotgun");
 });
@@ -371,7 +371,7 @@ test("the rifle keeps firing until the trigger is let go, and the shotgun does n
   hold();
   assert.equal(rays - pellets, fired);
   assert.equal(shoves, 1);
-  assert.equal(arsenal.save().rifle, 30 - fired);
+  assert.equal(arsenal.ammo.rifle, 30 - fired);
 });
 
 test("top-down weapons fire from the walker and aim at the closest unobstructed enemy", () => {

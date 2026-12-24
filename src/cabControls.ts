@@ -11,7 +11,7 @@ import { speedAngle, keyBank, type Rotary } from "./cabKeys.ts";
 import { doorPlan } from "./doorPlan.ts";
 import {roadLabel,onRoad} from "./route.ts";
 import {defaultRadioSound,airtime,conversations,tune,channels,type radioReceiver} from "./radio.ts";
-import type { Settings } from "./saves.ts";
+import type { View } from "./records.ts";
 import * as T from "three";
 import { cabItems, select, targets, type Target } from "./furniture.ts";
 import type { Journey } from "./power.ts";
@@ -879,16 +879,13 @@ export function cabControls(
       release();
     },
     settings() {
-      const { headlights, cabLight, yaw, pitch } = view;
-      return { channel:consoles.channel, radioSound:{...radio.sound}, seated: driving(), headlights, cabLight, yaw, pitch };
+      const { yaw, pitch } = view;
+      return { radioSound:{...radio.sound}, yaw, pitch };
     },
-    restore(s: Settings) {
-      consoles.channel = tune(s.channel);
+    // Match the view to a world that has just been restored.
+    restore(s: View) {
       Object.assign(radio.sound,s.radioSound ?? defaultRadioSound);
       showSound();
-      if (s.seated) seats.take("driver", me.id);
-      else seats.leave("driver", me.id);
-      j.headlights = s.headlights as typeof j.headlights;
       view.yaw = s.yaw;
       view.pitch = s.pitch;
       facing.x = 0;

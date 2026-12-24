@@ -25,9 +25,9 @@ import {
 } from "./layout.ts";
 import { definitionOf } from "./definitions.ts";
 import { checkRefit } from "./refit.ts";
-import { decode, type capture, type SaveStore } from "./saves.ts";
+import type { Save } from "./records.ts";
+import { decode, type SaveStore } from "./saves.ts";
 
-type Save = ReturnType<typeof capture>;
 export function menu(
   store: SaveStore,
   walker: Walker,
@@ -106,9 +106,9 @@ export function menu(
             "Slot " +
             slot +
             " · Day " +
-            saved.journey.day +
+            saved.world.clock.day +
             " · " +
-            Math.round(saved.journey.charge) +
+            Math.round(saved.vehicles[0].journey.charge) +
             "%\n" +
             new Date(saved.savedAt).toLocaleString();
         } catch {

@@ -7,7 +7,7 @@ import type { WorldEvent } from "./events.ts";
 import type { mounts } from "./mounts.ts";
 import type { Player } from "./player.ts";
 import type { Walker } from "./ship.ts";
-import type { Ammo, Handheld } from "./weapons.ts";
+import type { Handheld } from "./weapons.ts";
 
 const radius = 4;
 const weapons: readonly (Handheld | undefined)[] = [undefined, "shotgun", "rifle"];
@@ -231,10 +231,7 @@ export function combat(scene: T.Scene, me: Player, walker: Walker, send: Send, c
   return { control, render, heard, exploded, shoot, launch: throwGrenade, reload: askReload, toggleWeapon,
     objects: [gun, marker, ...balls.flatMap(({body,blast}) => [body,blast])],
     get armed() { return !!handheld(); },
-    save: () => ({...me.loadout.ammo}),
-    restore(ammo?: Ammo) {
-      arsenal.restore(me, ammo);
-      select(false);
-    },
+    // Back to firing rounds instead of grenades.
+    lower: () => select(false),
   };
 }

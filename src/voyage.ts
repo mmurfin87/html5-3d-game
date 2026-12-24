@@ -33,8 +33,12 @@ export type Surroundings = {
 };
 const metres = 1.8; // In one road unit.
 
+// Names a vehicle for the life of the world.
+export type VehicleId = `v${number}`;
+
 // One vehicle under way: how it drives, its power, its temperature and its snow.
 export class Voyage {
+  readonly id: VehicleId;
   readonly craft: Vehicle;
   readonly journey: Journey;
   readonly receiver = new Receiver(); // The weather radar and instruments.
@@ -48,7 +52,8 @@ export class Voyage {
   #scale: number;
   #cover: number[] = []; // Reused each tick.
   #shell?: { plan: Layout; hull: ReturnType<typeof envelope> };
-  constructor(craft: Vehicle, clock: Clock, surroundings: Surroundings, emit: Emit = () => {}) {
+  constructor(id: VehicleId, craft: Vehicle, clock: Clock, surroundings: Surroundings, emit: Emit = () => {}) {
+    this.id = id;
     this.craft = craft;
     this.journey = new Journey(craft.structure, clock);
     this.surroundings = surroundings;

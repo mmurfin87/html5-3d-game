@@ -1,0 +1,147 @@
+import { tune, type RadioSound } from "./radio.ts";
+import { region } from "./region.ts";
+import type { Rider } from "./riders.ts";
+import { clearRoute, length, mapPose, roads } from "./route.ts";
+import { Structure, Walker } from "./ship.ts";
+import { Vehicle } from "./vehicle.ts";
+import type { Surroundings, Voyage } from "./voyage.ts";
+import { capacity, type Ammo } from "./weapons.ts";
+import type { World } from "./world.ts";
+
+// What a save holds, and how to put it back. This works without a browser.
+
+// How one browser was looking at the world. Only a game alone keeps this.
+export type View = { overview: boolean; run: boolean; yaw: number; pitch: number; radioSound?: RadioSound };
+
+function recordVehicle({ id, craft, journey: j, household, battery, surroundings }: Voyage) {
+  const { structure, doors, snow, consoles: { channel, radar, mount, monitors } } = craft;
+  return {
+    id,
+    layout: { ...structure.plan },
+    // Where that is on the map, in its own units. The journey still decides
+    // where a vehicle is, and an older save leaves this out.
+    pose: mapPose(j, surroundings.mapped) as ReturnType<typeof mapPose> | undefined,
+    journey: { ...j, switches: { ...j.switches }, lights: structuredClone(j.lights), controls: structuredClone(j.controls),
+      rooms: { ...j.rooms }, frost: { ...j.frost }, trips: { ...j.trips }, circuits: { ...j.circuits }, throttle: 0, steering: 0 },
+    // Road numbers can change with the map, so keep the names of those in use.
+    roads: { street: roads[j.street]?.key ?? "", destination: roads[j.destinationRoad]?.key ?? "" },
+    headlights: j.headlights,
+    snow: snow.snapshot(),
+    // Doors standing open only matter while automatic opening is off.
+    doors: { auto: doors.auto, open: doors.auto ? [] : doors.leaves
+      .filter((d) => d.secured === "Open" || (!d.secured && d.manualOpen && !d.ajar)).map((d) => d.name) },
+    channel,
+    // These two are missing from older saves.
+    ...{
+      screens: { radar: { ...radar }, camera: { yaw: mount.yaw, pitch: mount.pitch, zoom: mount.zoom },
+        monitors: monitors.units.map(({ mode, feed }) => ({ mode, feed })) },
+      guns: battery.stations.map(({ weapon: { cans, heat, overheated } }) => ({ cans: structuredClone(cans), heat, overheated })),
+    } as { screens?: Screens; guns?: Gun[] },
+    ...household.save() as Partial<ReturnType<typeof household.save>>,
+  };
+}
+type Consoles = Vehicle["consoles"];
+type Screens = { radar: Consoles["radar"]; camera: { yaw: number; pitch: number; zoom: number };
+  monitors: Pick<Consoles["monitors"]["units"][number], "mode" | "feed">[] };
+type Gun = { cans: { rounds: number; reload: number }[]; heat: number; overheated: boolean };
+
+function recordPlayer({ player: { id, name, loadout }, walker: w }: Rider, vehicle: Voyage["id"]) {
+  return {
+    id, name,
+    // Everyone is aboard something so far. `at` is in that vehicle's cells.
+    vehicle,
+    at: { ...w.p },
+    route: w.route ? structuredClone(w.route) : null,
+    // Anyone at a gun or lying down gets up.
+    driving: w.vehicle.seats.seat(id) === "driver",
+    stamina: w.stamina, exhausted: w.exhausted, recoveryDelay: w.recoveryDelay,
+    ammo: { ...loadout.ammo } as Ammo | undefined,
+  };
+}
+export type VehicleRecord = ReturnType<typeof recordVehicle>;
+export type PlayerRecord = ReturnType<typeof recordPlayer>;
+
+export function record(world: World, view?: View) {
+  const { clock, weather, voyages, fast, keepsRunning } = world;
+  return {
+    version: 2 as const,
+    savedAt: Date.now(),
+    world: {
+      map: region as string,
+      roads: { length, count: roads.length },
+      clock: { hour: clock.hour, day: clock.day },
+      weather: { ...weather, tuning: { ...weather.tuning }, strike: { ...weather.strike }, visibleStrike: { ...weather.visibleStrike }, cells: structuredClone(weather.cells) },
+      fast, keepsRunning,
+    },
+    vehicles: voyages.map(recordVehicle),
+    players: voyages.flatMap((v) => v.riders.map((r) => recordPlayer(r, v.id))),
+    ...(view ? { view } : {}),
+  };
+}
+export type Save = ReturnType<typeof record>;
+
+// Put a world back as `decode` read it. Vehicles and players already in it stay
+// the same objects, so whatever is drawing them can carry on. Any others are added.
+export function restore(world: World, save: Save, surroundings: Surroundings) {
+  const { world: past, vehicles, players } = structuredClone(save);
+  if (world.voyages.some((v) => !vehicles.some((r) => r.id === v.id)) || world.players.some((p) => !players.some((r) => r.id === p.id)))
+    throw Error("That save belongs to a different world.");
+  Object.assign(world.clock, past.clock);
+  world.fast = past.fast;
+  world.keepsRunning = past.keepsRunning;
+  world.weather.clearBoltTails();
+  Object.assign(world.weather, past.weather);
+  for (const r of vehicles) restoreVehicle(world, r, surroundings);
+  world.take(); // Nothing from before the save happened.
+  world.refresh();
+  for (const { id } of players) for (const v of world.voyages) v.craft.seats.leave("driver", id);
+  for (const r of players) restorePlayer(world, r);
+  for (const { craft, aboard } of world.voyages) craft.doors.settle(aboard.map((w) => w.doorPosition));
+}
+
+function restoreVehicle(world: World, r: VehicleRecord, surroundings: Surroundings) {
+  const voyage = world.voyages.find((v) => v.id === r.id) ?? world.launch(new Vehicle(new Structure(r.layout)), surroundings, r.id);
+  const { craft: { snow, doors, consoles }, journey: j, household, battery, surroundings: { mapped } } = voyage;
+  voyage.install(r.layout);
+  clearRoute(j);
+  Object.assign(j, r.journey);
+  j.headlights = r.headlights;
+  if (j.destinationRoad >= 0 && j.destinationBeatty !== mapped) {
+    clearRoute(j);
+    j.command("stop");
+  }
+  if (!mapped) Object.assign(j, { airportRoad: false, street: 0, turnStart: 0, spurOrigin: 0, longitudinal: 0 });
+  snow.restore(r.snow);
+  household.restore(r, world.clock.hour, world.weather.strike);
+  doors.setAuto(r.doors.auto);
+  for (const door of doors.leaves) door.manualOpen = r.doors.open.includes(door.name);
+  consoles.channel = tune(r.channel);
+  if (r.screens) {
+    const { radar, camera, monitors } = r.screens, { count } = consoles.monitors;
+    Object.assign(consoles.radar, radar);
+    Object.assign(consoles.mount, camera);
+    monitors.forEach(({ mode, feed }, side) => consoles.monitors.set(side, mode, feed < count ? feed : undefined));
+  }
+  for (const { index, weapon } of battery.stations) {
+    const { cans = [], heat = 0, overheated = false } = r.guns?.[index] ?? {};
+    Object.assign(weapon, { heat, overheated });
+    weapon.cans.forEach((can, i) => Object.assign(can, cans[i] ?? { rounds: capacity, reload: 0 }));
+  }
+}
+
+function restorePlayer(world: World, r: PlayerRecord) {
+  const player = world.players.find((p) => p.id === r.id) ?? world.join(r.name, r.id), voyage = world.voyages.find((v) => v.id === r.vehicle)!;
+  player.name = r.name;
+  for (const { riders } of world.voyages) if (riders !== voyage.riders) {
+    const i = riders.findIndex((x) => x.player === player);
+    if (i >= 0) riders.splice(i, 1);
+  }
+  const { walker } = voyage.riders.find((x) => x.player === player) ?? voyage.board(player, new Walker({ ...r.at }, voyage.craft));
+  Object.assign(walker.p, r.at);
+  walker.route = r.route ?? undefined;
+  walker.trailerAngle = voyage.journey.trailerAngle;
+  Object.assign(walker, { stamina: r.stamina, exhausted: r.exhausted, recoveryDelay: r.recoveryDelay });
+  walker.resetInput();
+  if (r.driving) voyage.craft.seats.take("driver", r.id);
+  voyage.arsenal.restore(player, r.ammo);
+}

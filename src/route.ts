@@ -249,6 +249,13 @@ function poseAt(j:Journey,distance:number,beatty:boolean) {
   return {p:new T.Vector3().setFromMatrixPosition(pose),heading:Math.atan2(-pose.elements[8],pose.elements[10])};
 }
 
+// Where a vehicle is on the map, in map units, and its heading in radians. The
+// highway and Beatty repeat, so there it is the place within one repeat.
+export function mapPose(j:Journey,mapped:boolean) {
+  const {p:{x,z},heading}=poseAt(j,j.distance,mapped);
+  return {x,z,heading};
+}
+
 export let planRoute=atlas ? localNetwork([],roads) : network([mainWay,spurWay,...streets],roads);
 const installed=new Set<WindowCurve>();
 let loadedCenter:{east:number;south:number}|undefined;

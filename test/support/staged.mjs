@@ -58,7 +58,12 @@ export function combat(scene, me, walker, send, camera, canvas, guns, targets, w
   const holder = { player: me, walker };
   const arsenal = new Arsenal(walker.vehicle, [holder], guns.battery, { voices: [], raiders: [], shove() {}, ...targets });
   const drawn = combatView(scene, me, walker, send, camera, canvas, guns, arsenal, () => targets.status ?? "", walking, mouseReady, view);
-  return join(drawn, { arms: arsenal.arms(holder), step(dt, scroll) {
+  return join(drawn, { arms: arsenal.arms(holder), get ammo() { return me.loadout.ammo; },
+    // As loading a save does.
+    restore(ammo) {
+      arsenal.restore(me, ammo);
+      drawn.lower();
+    }, step(dt, scroll) {
     drawn.control();
     arsenal.step(dt, scroll);
   } });

@@ -4,7 +4,7 @@ import { addTurn, turnOptions, validateLayout } from "../src/layout.ts";
 import { guards, turns, straight, shaftGuards } from "../src/staircase.ts";
 import { frontStairs, rearStairs, links, Structure, Walker, tile, open, homeship } from "../src/ship.ts";
 import { deck, elevation } from "../src/model.ts";
-import { capture, decode } from "../src/saves.ts";
+import { capture, decode } from "./support/oldSaves.mjs";
 import { Journey } from "../src/power.ts";
 import { Weather } from "../src/weather.ts";
 import { stepAlone } from "./support/walk.mjs";

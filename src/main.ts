@@ -28,7 +28,7 @@ import { faces } from "./doors.ts";
 import { Vehicle } from "./vehicle.ts";
 import type { WorldEvent } from "./events.ts";
 import { World } from "./world.ts";
-import { requestDestination, restoreDestination, laneCenter, clearRoute } from "./route.ts";
+import { requestDestination, restoreDestination, laneCenter } from "./route.ts";
 import { grabView } from "./grabView.ts";
 import { beattyDrive } from "./beattyDrive.ts";
 import { combat } from "./combat.ts";
@@ -51,7 +51,8 @@ import { enemyLab } from "./enemyLab.ts";
 import { readEnemySettings } from "./enemySettings.ts";
 import { mounts } from "./mounts.ts";
 import {menu} from "./menu.ts";
-import {LocalStore,capture} from "./saves.ts";
+import {record,restore} from "./records.ts";
+import {LocalStore} from "./saves.ts";
 import {buildView, disposeDeck} from "./buildView.ts";
 import {vanLocal} from "./vanSpace.ts";
 import {camper,vanOffset} from "./camper.ts";
@@ -134,7 +135,8 @@ try {
   enemiesOn = localStorage.getItem("homeship-enemies") === "on";
 } catch {}
 const enemySettings = readEnemySettings(savedEnemies);
-const voyage = world.launch(craft,{mapped:beatty,obstacles,tracks,cars,enemies:{settings:enemySettings,on:enemiesOn}});
+const surroundings = {mapped:beatty,obstacles,tracks,cars,enemies:{settings:enemySettings,on:enemiesOn}};
+const voyage = world.launch(craft,surroundings);
 const {journey,outdoors,battery} = voyage, {horde} = outdoors;
 const departure=atlas?.starts.northbound;
 if(departure){
@@ -1497,6 +1499,10 @@ let last = performance.now(),
 function applyLayout(plan:Layout){
   standUp();
   voyage.install(plan);
+  remodel();
+}
+// Draw the vehicle as it is laid out now.
+function remodel(){
   habitat.rebuild();
   chickens.refresh();
   cctv.reset();
@@ -1529,51 +1535,24 @@ if(departure){
   if(!route) journey.command("stop");
 }
 const management=menu(new LocalStore(),walker,
-  ()=>{
-    const {dogs,flock,crew}=household.save();
-    return capture(journey,walker,weather,{overview,fast:world.fast,run:runEnabled,ammo:arsenal.save(),...cabUI.settings()},dogs,flock,crew);
-  },
+  ()=>record(world,{overview,run:runEnabled,...cabUI.settings()}),
   save=>{
     introSeconds = null;
-    applyLayout(save.layout);
-    clearRoute(journey);
-    const {hour,day,...driving}=save.journey;
-    Object.assign(world.clock,{hour,day});
-    Object.assign(journey,driving);
+    standUp();
+    restore(world,save,surroundings);
     journey.infinitePower=infinitePower.checked;
-    habitat.rebuild();
-    if(journey.destinationRoad>=0 && journey.destinationBeatty!==beatty) {
-      clearRoute(journey);
-      journey.command("stop");
-    }
+    remodel();
     if(mappedRoad?.preload) restoreDestination(journey,mappedRoad.preload(journey));
-    if (!beatty) Object.assign(journey,{airportRoad:false,street:0,turnStart:0,spurOrigin:0,longitudinal:0});
-    weather.clearBoltTails();
-    const {snow,...climate}=save.weather;
-    craft.snow.restore(snow);
-    Object.assign(weather,climate);
-    household.restore(save,world.clock.hour,weather.strike);
-    world.take(); // Nothing from before the save happened.
-    for (const view of [chickens,dogs,crew]) view.refresh();
-    world.refresh();
-    Object.assign(player,save.player);
-    walker.route=save.route??undefined;
-    walker.stamina=save.stamina;
-    walker.exhausted=save.exhausted;
-    walker.recoveryDelay=save.recoveryDelay;
-    craft.doors.setAuto(save.autoDoors);
-    for (const door of craft.doors.leaves) door.manualOpen = save.openDoors.includes(door.name);
-    walker.resetInput();
+    for (const view of [dogs,crew]) view.refresh();
     walkControls.reset();
-    craft.doors.settle([walker.doorPosition]);
     side=sideTarget=walker.side;
     firstPerson = false;
-    overview=save.settings.overview;
-    world.fast=save.settings.fast;
-    runEnabled=save.settings.run;
+    if(save.view){
+      ({overview,run:runEnabled}=save.view);
+      cabUI.restore(save.view);
+    }
     runButton.setAttribute("aria-pressed",String(runEnabled));
-    cabUI.restore(save.settings);
-    arsenal.restore(save.settings.ammo);
+    arsenal.lower();
     flares.clear();
     seatBlend=Number(cabUI.seated);
     actor.rotation.y=0;
