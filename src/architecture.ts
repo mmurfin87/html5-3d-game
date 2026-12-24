@@ -2,16 +2,24 @@ import * as T from "three";
 import { buildings,city } from "./region.ts";
 import { blocks, clearOfRoads, closestRoad } from "./route.ts";
 import type { Obstacles } from "./obstacles.ts";
+import { placeStairs, type Opening, type Style } from "./floorPlan.ts";
+import { corner, gridOutline, type Outline } from "./outline.ts";
+import { Site, type Design } from "./site.ts";
+import { horizontalScale, verticalScale } from "./worldScale.ts";
 
 const stucco=[0xd69871,0xe9c891,0x93aea6,0xdfd4b6,0xcaa48a];
 const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
 type Point=T.Vector3;
+// The plan behind each exterior.
+export const built=new WeakMap<T.Mesh,{outline:Outline;design:Design}>();
 
 // Split a triangle or facade edge exactly where it crosses the roof ridge.
 function clip(points:Point[],distance:(p:Point)=>number,side:number) {
   const result:Point[]=[];
   for(const [i,p] of points.entries()) {
-    const q=points[(i+1)%points.length], a=distance(p), b=distance(q);
+    const q=points[(i+1)%points.length];
+    // A corner on the ridge belongs to both sides.
+    const [a,b]=[distance(p),distance(q)].map(d=>Math.abs(d)<1e-6 ? 0 : d);
     if(a*side>=0) result.push(p);
     if(a*b<0) result.push(p.clone().lerp(q,a/(a-b)));
   }
@@ -21,27 +29,72 @@ function clip(points:Point[],distance:(p:Point)=>number,side:number) {
 export function model(index:number,obstacles?:Obstacles) {
   return buildingModel(buildings[index],blocks[index],obstacles);
 }
-export function buildingModel({tags,id}:typeof buildings[number],points:T.Vector3[],obstacles?:Obstacles){
-  const ring=points.slice(0,-1);
+// How large a cell and the exterior model are to someone on foot.
+export type Proportions = {
+  cell:number; // One step of the walking grid, in the model's units.
+  tall:number; // How many cells high one unit is.
+  front?:T.Vector3; // Put the door in the wall that faces this way, rather than the nearest road.
+};
+const mapped:Proportions={cell:1/horizontalScale,tall:verticalScale};
+type Building=Pick<typeof buildings[number],"tags"|"id">;
+
+function use(tags:Record<string,string|undefined>,area:number,hangar:boolean):[Style,string] {
+  const {building="",shop,amenity="",office,tourism}=tags;
+  if(building==="church" || amenity==="place_of_worship") return ["church","Church"];
+  if(hangar) return ["workshop","Hangar"];
+  if(building==="hotel" || tourism) return ["motel","Motel"];
+  if(["restaurant","fast_food","cafe","bar","pub"].includes(amenity)) return ["diner","Diner"];
+  if(shop || ["retail","supermarket","kiosk"].includes(building) || amenity==="fuel") return ["shop","Store"];
+  if(["warehouse","industrial","garage","garages","barn","shed","service"].includes(building)) return ["workshop",building==="garage" ? "Garage" : building==="shed" ? "Shed" : "Warehouse"];
+  if(["apartments","dormitory"].includes(building)) return ["motel","Apartments"];
+  if(office || amenity || ["office","commercial","school","public","civic","hospital"].includes(building) || area>130) return ["office","Offices"];
+  return ["house","House"];
+}
+
+export function buildingModel({tags,id}:Building,points:T.Vector3[],obstacles?:Obstacles,{cell,tall,front}:Proportions=mapped){
   const seed=Number(id);
   const canopy=tags.building==="roof", church=tags.building==="church";
   const hotel=tags.building==="hotel" || !!tags.tourism;
   const hangar=tags.aeroway==="hangar";
+  // Everything below is built from the footprint in whole cells, so the walls
+  // outside are the walls of the rooms inside. Open canopies keep their own shape.
+  const snapped=canopy ? undefined : gridOutline(points,cell);
+  const outlined=snapped && snapped.area>=9 ? snapped : undefined;
+  const ring=outlined ? outlined.edges.map(e=>{
+    const {x,z}=corner(outlined,e.i,e.j);
+    return new T.Vector3(x,0,z);
+  }) : points.slice(0,-1);
   const outline=ring.map(p=>new T.Vector2(p.x,p.z));
   const area=T.ShapeUtils.area(outline);
-  const edges=ring.map((p,i)=>{
-    const q=ring[(i+1)%ring.length], u=q.clone().sub(p);
+  const edges=ring.map((p,index)=>{
+    const q=ring[(index+1)%ring.length], u=q.clone().sub(p);
     const length=u.length();
     u.normalize();
     const n=new T.Vector3(u.z,0,-u.x).multiplyScalar(Math.sign(area));
-    return {p,q,u,n,length};
+    return {p,q,u,n,length,index};
   }).filter(e=>e.length>.001);
   const longest=edges.reduce((a,b)=>a.length>b.length?a:b);
-  const frontage=edges.filter(e=>e.length>=Math.min(3,longest.length))
+  const frontage=front ? edges.reduce((a,b)=>b.n.dot(front)*b.length>a.n.dot(front)*a.length?b:a) : edges.filter(e=>e.length>=Math.min(3,longest.length))
     .map(edge=>({edge,gap:closestRoad(edge.p.clone().lerp(edge.q,.5)).gap}))
     .sort((a,b)=>a.gap-b.gap)[0].edge;
-  const floors=Number(tags["building:levels"]) || (hotel?2:1);
-  const height=Number(tags.height)/1.8 || (hangar?4:church?3.4:canopy?2.8:2*floors);
+  const [style,label]=use(tags,Math.abs(area),hangar);
+  const hall=hangar || church || canopy;
+  const surveyed=Number(tags.height)/1.8;
+  // Every storey needs headroom, and stairs to it.
+  let floors=hall ? 1 : Number(tags["building:levels"]) || (surveyed && !["shop","workshop"].includes(style) ? Math.max(1,Math.round(surveyed/1.95)) : hotel?2:1);
+  let height=surveyed || (hangar?4:church?3.4:canopy?2.8:2*floors);
+  if(!hall) floors=Math.max(1,Math.min(Math.round(floors),Math.floor(height/1.1)));
+  height=Math.max(height,1.75);
+  // Doors and windows take up whole cells too.
+  const span=(size:number)=>Math.max(1,Math.round(size/cell));
+  const doorWidth=span(.83), entrance:Opening|undefined=outlined && {
+    edge:frontage.index,width:Math.min(doorWidth,outlined.edges[frontage.index].length),at:0,y:0,height:Math.min(1.42,height/floors-.3),storey:0,door:true};
+  if(entrance) entrance.at=Math.floor((outlined!.edges[frontage.index].length-entrance.width)/2);
+  const stairs=outlined && entrance && floors>1 ? placeStairs(outlined,entrance,height/floors*tall,doorWidth>1) : undefined;
+  if(outlined && floors>1 && !stairs) {
+    floors=1;
+    height=Math.min(height,2.2);
+  }
   const pitched=tags["roof:shape"] ? tags["roof:shape"]==="gabled" :
     church || hangar || (!hotel && !canopy && !tags.amenity && Math.abs(area)<125 && seed%4!==0);
   const offsets=ring.map(p=>p.dot(longest.n));
@@ -53,21 +106,29 @@ export function buildingModel({tags,id}:typeof buildings[number],points:T.Vector
   const wall=tags["building:colour"] || (tower ? [0x96abb3,0xd7c6aa,0xabb8c0,0xd4d2c8][seed%4] : stucco[seed%stucco.length]);
   const roof=tags["roof:colour"] || (pitched?(seed%2?0x944635:0x505b61):0xa29481);
   const trim=canopy?0xb44229:0xf8e5b9;
-  const positions:number[]=[],colors:number[]=[];
+  const positions:number[]=[],colors:number[]=[],openings:Opening[]=[];
   const shell:number[]=[];
   let detail=false;
-  const tint=new T.Color();
+  const tint=new T.Color(),edge=new T.Vector3(),side=new T.Vector3();
   function face(color:T.ColorRepresentation,...points:Point[]) {
     tint.set(color);
-    for(let i=2;i<points.length;i++) for(const p of [points[0],points[i-1],points[i]]) {
-      if(!detail) shell.push(positions.length/3);
-      positions.push(p.x,p.y,p.z);
-      colors.push(tint.r,tint.g,tint.b);
+    for(let i=2;i<points.length;i++) {
+      const triangle=[points[0],points[i-1],points[i]];
+      // Splitting along a grid line can leave three points in a row.
+      if(edge.subVectors(triangle[1],points[0]).cross(side.subVectors(triangle[2],points[0])).lengthSq()<1e-12) continue;
+      for(const p of triangle) {
+        if(!detail) shell.push(positions.length/3);
+        positions.push(p.x,p.y,p.z);
+        colors.push(tint.r,tint.g,tint.b);
+      }
     }
   }
   for(const indices of T.ShapeUtils.triangulateShape(outline,[])) {
     const tri=indices.reverse().map(i=>ring[i]);
-    if(pitched) for(const side of [-1,1]) face(roof,...clip(tri,distance,side).map(top));
+    if(pitched) for(const side of [-1,1]) {
+      const part=clip(tri,distance,side);
+      if(part.some(p=>distance(p)*side>1e-6)) face(roof,...part.map(top));
+    }
     else face(roof,...tri.map(top));
   }
   for(const edge of edges) {
@@ -84,7 +145,7 @@ export function buildingModel({tags,id}:typeof buildings[number],points:T.Vector
       if(!clearOfRoads(point,.35)) continue;
       const next=at((i+1)*length/count,0);
       const to=clearOfRoads(next,.35) ? next : point;
-      obstacles.add(point.x,point.z,.35,to.x,to.z);
+      obstacles.add(point.x,point.z,.35,to.x,to.z,!!outlined);
     }
     if(canopy) {
       const post=[p.clone().addScaledVector(u,.12),p.clone().addScaledVector(n,.12),
@@ -97,26 +158,71 @@ export function buildingModel({tags,id}:typeof buildings[number],points:T.Vector
       continue;
     }
     const a=distance(p),b=distance(q);
-    const line=a*b<0?[p,p.clone().lerp(q,a/(a-b)),q]:[p,q];
+    // The ridge may meet the wall at its very corner.
+    const line=a*b<0 && Math.min(Math.abs(a),Math.abs(b))>1e-6?[p,p.clone().lerp(q,a/(a-b)),q]:[p,q];
+    // Leave a real hole for the door.
+    const hole=entrance?.edge===edge.index ? [entrance.at*cell,(entrance.at+entrance.width)*cell] : undefined;
     for(let i=1;i<line.length;i++) {
       const l=line[i-1],r=line[i],tl=top(l),tr=top(r);
-      face(wall,l.clone().setY(-3),r.clone().setY(-3),tr.clone().setY(tr.y-.16),tl.clone().setY(tl.y-.16));
+      const from=l.clone().sub(p).dot(u),to=r.clone().sub(p).dot(u);
+      const cuts=[from,...hole?.filter(x=>x>from && x<to)??[],to];
+      for(let k=1;k<cuts.length;k++) {
+        const [x0,x1]=[cuts[k-1],cuts[k]];
+        const eave=(x:number)=>T.MathUtils.lerp(tl.y,tr.y,(x-from)/(to-from))-.16;
+        const open=!!hole && x0>hole[0]-1e-6 && x1<hole[1]+1e-6;
+        if(open) face(wall,at(x0,-3),at(x1,-3),at(x1,0),at(x0,0));
+        face(wall,at(x0,open?entrance!.height:-3),at(x1,open?entrance!.height:-3),at(x1,eave(x1)),at(x0,eave(x0)));
+      }
       face(roof,tl.clone().setY(tl.y-.16),tr.clone().setY(tr.y-.16),tr,tl);
     }
     if(tower) {
       // Tall downtown facades remain legible in the batched skyline.
-      const levels=Number(tags["building:levels"]) || Math.round(height/1.95);
-      const pitch=height/levels;
-      for(let k=0;k<levels;k++)
-        panel(.12,Math.max(.01,length-.24),pitch*(k+.22),pitch*.58,.045,
-          [0x345468,0x46697c,0x53768a][seed%3]);
+      const pitch=height/floors;
+      for(let k=0;k<floors;k++) {
+        const y=pitch*(k+.22),h=pitch*.58,color=[0x345468,0x46697c,0x53768a][seed%3];
+        openings.push({edge:edge.index,at:0,width:Math.round(length/cell),y,height:h,storey:k,strip:true});
+        const from=.12,to=Math.max(.13,length-.12);
+        if(hole && !k) {
+          panel(from,hole[0]-from,y,h,.045,color);
+          panel(hole[1],to-hole[1],y,h,.045,color);
+        } else panel(from,to-from,y,h,.045,color);
+      }
       detail=true;
-      for(let x=1.8;x<length;x+=1.8) panel(x,.09,0,height,.055,wall);
-      if(edge===frontage) panel(length*.5-.7,1.4,0,1.65,.08,0x253744);
+      for(let x=1.8;x<length;x+=1.8) if(!hole || x+.09<hole[0] || x>hole[1]) panel(x,.09,0,height,.055,wall);
+      if(hole) for(const x of [hole[0]-.1,hole[1]]) panel(x,.1,0,entrance!.height+.1,.08,0x253744);
       continue;
     }
     detail=true;
-    panel(0,length,0,.19,.01,0x82705b);
+    if(hole) {
+      panel(0,hole[0],0,.19,.01,0x82705b);
+      panel(hole[1],length-hole[1],0,.19,.01,0x82705b);
+    } else panel(0,length,0,.19,.01,0x82705b);
+    if(outlined) {
+      const cells=Math.round(length/cell), pitch=height/floors;
+      const width=Math.min(span(church?.55:1.16),cells-2);
+      const bays=Math.max(1,Math.floor(cells/Math.max(width+1,span(hotel?2.2:2.6))));
+      for(let floor=0;floor<floors;floor++) for(let j=0;j<bays;j++) {
+        if(width<1 || hangar) break;
+        const slot:Opening={edge:edge.index,width,at:Math.round((j+.5)*cells/bays-width/2),storey:floor,
+          y:floor*pitch+Math.min(.54,pitch*.27),height:Math.min(church?1.65:.86,pitch*.5)};
+        // Keep clear of the door and its frame.
+        if(hole && !floor && slot.at<=entrance!.at+entrance!.width && slot.at+width>=entrance!.at) continue;
+        openings.push(slot);
+        const x=slot.at*cell,w=width*cell,{y,height:h}=slot;
+        panel(x,w,y,h,.025,trim);
+        panel(x+.06,w-.12,y+.06,h-.12,.04,0x244557);
+        panel(x+.06,w-.12,y+h*.56,h*.36,.05,0x628497);
+        panel(x+w/2-.02,.04,y,h,.06,trim);
+      }
+      if(hole) {
+        const [x0,x1]=hole,h=entrance!.height;
+        for(const x of [x0-.07,x1]) panel(x,.07,0,h+.07,.04,trim);
+        panel(x0,x1-x0,h,.07,.04,trim);
+        face(0x974535,at(x0-.2,h+.14),at(x1+.2,h+.14),at(x1+.2,h,.48),at(x0-.2,h,.48));
+      }
+      continue;
+    }
+    // Too small to walk into.
     const bays=Math.max(1,Math.floor(length/(hotel?2.2:2.6))), step=length/bays;
     for(let floor=0;floor<floors;floor++) for(let j=0;j<bays;j++) {
       const door=edge===frontage && !floor && j===Math.floor(bays/2);
@@ -142,6 +248,12 @@ export function buildingModel({tags,id}:typeof buildings[number],points:T.Vector
   geometry.userData.shell=shell;
   const mesh=new T.Mesh(geometry,material);
   mesh.name=tags.name || id;
+  if(outlined && entrance) {
+    const design:Design={style,label:tags.name || label,storeys:floors,pitch:height/floors,openings:[entrance,...openings],stairs};
+    mesh.userData.site=id;
+    built.set(mesh,{outline:outlined,design});
+    obstacles?.addSite(new Site(id,outlined,design,tall));
+  }
   return mesh;
 }
 

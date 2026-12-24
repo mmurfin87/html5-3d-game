@@ -26,7 +26,7 @@ The tone is a cozy apocalypse. Leave time between threats for people to resume t
 
 | View | Composition | Play |
 | --- | --- | --- |
-| Primary | Elevated third person, looking down with the bow toward screen north. Align room walls with the screen axes. Remove the diagonal 45-degree rotation. | Walk between rooms, operate equipment, repair systems and explore sites on foot. |
+| Primary | Elevated third person, looking down with the bow toward screen north. Align room walls with the screen axes. Remove the diagonal 45-degree rotation. | Walk between rooms, operate equipment, repair systems and explore sites on foot. The whole world is open to walk, and every building's rooms fill exactly its outline. |
 | Scenic | Side-on along exterior walkways, with a view past the railing to the landscape. | Keep movement responsive. The player can fight here. Every danger gets an advance alarm, even during quiet scenic moments. |
 
 Use restrained detail, realistic proportions and readable silhouettes. Keep the warmth of the interior against the open prairie and the greenhouse greens. Avoid exaggerated cartoon shapes and dense surface grime. A useful framing test from the concept discussion shows the leader at a console, several rooms visible around him and a cleared interstate bordered by rusted wrecks pushed onto the shoulders decades ago.

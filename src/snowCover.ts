@@ -189,7 +189,7 @@ export function snowCover(scene:T.Scene,tracks:GroundTracks,cars:CarSurface[],la
     debris.visible=!!debris.count;
     if(debris.visible) debris.instanceMatrix.needsUpdate=true;
   }
-  return (snow:Deposit[],extension:number,distance:number,roof:boolean,decks:boolean,rear:boolean,top=rear,scaleY=1,dt=0)=>{
+  return Object.assign((snow:Deposit[],extension:number,distance:number,roof:boolean,decks:boolean,rear:boolean,top=rear,scaleY=1,dt=0)=>{
     falling(snow,roof && !reduced?.matches,dt);
     const start=performance.now();
     updateGround(snow.at(-1)!.depth,distance);
@@ -243,5 +243,5 @@ export function snowCover(scene:T.Scene,tracks:GroundTracks,cars:CarSurface[],la
     mesh.visible=n>0;
     mesh.instanceMatrix.needsUpdate=coverage.needsUpdate=true;
     return groundPrepMs;
-  };
+  },{shelter:updateGround.shelter});
 }

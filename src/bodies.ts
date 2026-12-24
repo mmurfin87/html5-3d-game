@@ -104,7 +104,7 @@ function skitter(a: Zombie, visit: Visitor) {
   if (a.leap?.rolling)
     frame.multiply(new T.Matrix4().makeRotationX(Math.PI*(-.5+2.5*a.leap.elapsed/.62)));
   const bound = a.hop/.38;
-  frame.setPosition(a.x,a.y+3.2*bound*(1-bound),a.z);
+  frame.setPosition(a.x,a.y+a.rise+3.2*bound*(1-bound),a.z);
   const shell = 0x292332, joint = 0x674339, ivory = 0xe0c398;
   const live = 1 - a.fall;
   const snap = a.strike * Math.max(0, Math.sin(a.cycle * 11)) ** 5;
@@ -161,7 +161,7 @@ export function shape(a: Zombie, visit: Visitor, scale = 1) {
   const { lift, tilt: pitched, roll: loll, side: sway } = a.carrier ? { lift: a.pivot, tilt: a.hunch, roll: 0, side: 0 } : body;
   const tilt = a.flight ? a.flight.age * 4 : pitched;
   const jaw = a.carrier ? 0.24 : body.jaw;
-  const { x: ax, z: az } = footing(a, scale), y = a.y + size * lift;
+  const { x: ax, z: az } = footing(a, scale), y = a.y + a.rise + size * lift;
   function part(
     side: number,
     height: number,
@@ -253,7 +253,7 @@ export function shape(a: Zombie, visit: Visitor, scale = 1) {
       );
   }
   if (!visit.draw) return;
-  if (a.crushed & 1) visit.draw(place(ax, a.y + 0.045, az, 0.59 * size, 0.14 * size, 0.73 * size, yaw), blood);
+  if (a.crushed & 1) visit.draw(place(ax, a.y + a.rise + 0.045, az, 0.59 * size, 0.14 * size, 0.73 * size, yaw), blood);
   if (!a.flight && !a.carrier && !a.under && !a.haul && a.crushed !== 63)
-    visit.draw(place(ax, a.y + 0.003, az, 0.88 * size, 0.01, 0.53 * size, yaw), 0x392e30);
+    visit.draw(place(ax, a.y + a.rise + 0.003, az, 0.88 * size, 0.01, 0.53 * size, yaw), 0x392e30);
 }

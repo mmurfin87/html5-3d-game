@@ -21,7 +21,6 @@ export function vanDoorway(x:number,z:number) {
 
 export function vanRoadFits(p:Position) {
   const {x,z} = vanLocal(p);
-  if (Math.abs(p.x)>7 || Math.abs(p.z)>9) return false;
   return (Math.abs(p.x)>=2 && vanDoorway(x,z)) || Math.abs(p.x)>=2.45 || z<=-10.55 || z>=-1.2;
 }
 

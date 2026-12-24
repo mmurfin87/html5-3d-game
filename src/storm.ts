@@ -24,7 +24,7 @@ export function storm(scene: T.Scene) {
   scene.add(drops);
   const m = new T.Matrix4();
   let fall = 0;
-  return (w: Weather, groundSnow: number, dt: number, travel: number, cutaway: boolean, ear: Listener, camera: T.Camera) => {
+  return (w: Weather, groundSnow: number, dt: number, travel: number, cutaway: boolean, ear: Listener, camera: T.Camera, around = still, sheltered?: (x: number, z: number) => boolean) => {
     drops.visible = w.strength > 0;
     severe(w,travel*1.8,reduced.matches,groundSnow,ear,dt,camera);
     if (!drops.visible) return;
@@ -39,11 +39,11 @@ export function storm(scene: T.Scene) {
     const count = 3200 + Math.round(extra*w.strength);
     for (let i=0; i<count; i++) {
       const [a,b,c] = seeds[i];
-      const x = T.MathUtils.euclideanModulo(a + w.drift, 50) - 25;
+      const x = T.MathUtils.euclideanModulo(a + w.drift - around.x, 50) - 25 + around.x;
       const ground = snow && a < 15*blowing;
       const y = ground ? -4.25 + 1.7*Math.abs(Math.sin(b+fall*.6)) :
-        T.MathUtils.euclideanModulo(b - fall, 28) - 4.4;
-      const z = T.MathUtils.euclideanModulo(c + travel, 50) - 29;
+        T.MathUtils.euclideanModulo(b - fall, 28) - 4.4 + (snow && ground ? 0 : around.y);
+      const z = T.MathUtils.euclideanModulo(c + travel - around.z, 50) - 29 + around.z;
       if (
         Math.abs(x) < 4.6 &&
         z > -9.8 &&
@@ -51,6 +51,7 @@ export function storm(scene: T.Scene) {
         (cutaway || y < (z < -7.5 ? 2.15 : 7.2))
       )
         continue;
+      if (sheltered?.(x, z)) continue;
       m.makeRotationZ(snow ? Math.atan(w.wind/2) : w.hail ? fall : Math.atan(w.wind / 14));
       m.scale(size.set(width, snow ? width + .38*blowing : w.hail ? width : sleet ? .16 : .44+.22*w.strength, width));
       drops.setMatrixAt(n++, m.setPosition(x, y, z));
@@ -60,6 +61,7 @@ export function storm(scene: T.Scene) {
   };
 }
 const size = new T.Vector3();
+const still = { x: 0, y: 0, z: 0 };
 
 // A pane attached to the glass keeps the dashboard and side views unobscured.
 export function windshield(root: T.Group) {

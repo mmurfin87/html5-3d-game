@@ -42,7 +42,7 @@ This page maps where the code assumes one player or one vehicle, then lists the 
 | `dogs.ts` · `step(players)`, `crew.ts` · `World.players` | **Done.** Both take a list of players, and `household.ts` passes everyone aboard. The crew speak if any player is near enough to hear. Speech is an event. | |
 | `battery.ts`, `arsenal.ts` | **Done.** Mounted guns, hand weapons, shells and grenades belong to the voyage and work for every player. Aim, trigger, grenades and reloads are commands. Shots start from the player's own eyes (`stance.ts`), not the camera. `mounts.ts` and `combat.ts` only draw them and read input. | |
 | `cabControls.ts`; `main.ts` · `reclining` | **Done.** `Vehicle.seats` records who is in each seat. Sitting and standing are commands. Only camera state stays local, and it follows the seat. | |
-| `records.ts`, `saves.ts` | **Done.** Version 2 has a record for the world, each vehicle and each player. A game alone also keeps its view settings. | Player positions are still bounded to the area around a vehicle (item 17). |
+| `records.ts`, `saves.ts` | **Done.** Version 2 has a record for the world, each vehicle and each player. A game alone also keeps its view settings. | Someone on foot is still placed relative to a vehicle (item 14). |
 
 ## Browser and world mixed together
 
@@ -54,7 +54,7 @@ This page maps where the code assumes one player or one vehicle, then lists the 
 
 ## Leaving the vehicle
 
-Road walking is part of the vehicle's tile map. On the homeship it covers 15 cells across and stops at Z = −18, just ahead of the front steps. The van and semi have similar small limits. Nothing lets a person walk over terrain or collide with scenery.
+A person can walk over terrain and into buildings (`ground.ts`), and saves keep their floor. Their position is still in the frame of the vehicle they left, so they would be carried along if someone else drove it away.
 
 There are also two scales. Interiors use cells of about 0.5 m, while map coordinates use units of 1.8 m. Mapped regions stretch scenery 3.6× horizontally to match. The plain highway applies no stretch. World positions need one documented unit, and an explicit conversion when someone boards or steps off.
 
@@ -144,7 +144,7 @@ Each change keeps single-player behavior and passes `npm test` and `npm run buil
 14. Define world units and vehicle poses. Keep outdoor creatures, tracks and shots in world coordinates, and center only the drawing on the local player.
 15. Sample weather at a map position for each vehicle and walker.
 16. Make map data belong to a world. Load tiles around every active vehicle and player, and release them when nobody needs them.
-17. Add walking over terrain with scenery collision, plus boarding and leaving.
+17. Walking over terrain with scenery collision is done. Give people on foot their own place in the world, so a vehicle can leave without them. Add boarding any vehicle.
 18. Run a second vehicle, driven independently.
 
 ## Main risks

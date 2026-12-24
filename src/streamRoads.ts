@@ -1,5 +1,6 @@
 import {readMap} from "./binaryMap.ts";
 import {atlas} from "./region.ts";
+import {mapMetres} from "./worldScale.ts";
 import {includeBounds,roadBounds} from "./elevationTiles.ts";
 import type {Land} from "./relief.ts";
 import * as T from "three";
@@ -53,8 +54,10 @@ export function streamRoads(world:T.Group,build:(ranges:Ranges)=>T.Group,land:La
 
   let center="",retry=0;
   let pending:AbortController|undefined;
-  async function update(x:number,z:number){
-    const key=x+"_"+z;
+  // The full window is around x, z. Keep the roads around the vehicle too, however far someone walks.
+  async function update(x:number,z:number,home:[number,number]){
+    const away=Math.max(Math.abs(home[0]-x),Math.abs(home[1]-z))>2;
+    const key=x+"_"+z+(away ? "_"+home.join("_") : "");
     if(center===key || Date.now()<retry) return;
     pending?.abort();
     pending=new AbortController();
@@ -68,6 +71,8 @@ export function streamRoads(world:T.Group,build:(ranges:Ranges)=>T.Group,land:La
       const available=new Set(data.keys),keys:string[]=[];
       for(let i=x-3;i<=x+3;i++) for(let j=z-3;j<=z+3;j++)
         if(available.has(i+"_"+j)) keys.push(i+"_"+j);
+      if(away) for(let i=home[0]-1;i<=home[0]+1;i++) for(let j=home[1]-1;j<=home[1]+1;j++)
+        if(available.has(i+"_"+j) && !keys.includes(i+"_"+j)) keys.push(i+"_"+j);
       await active.move(keys,async k=>{
         const tile:Tile=await readMap<Tile>(data.root,data.version,k,signal);
         if(tile.version!==data.version) throw Error("Tile version mismatch");
@@ -104,5 +109,16 @@ export function streamRoads(world:T.Group,build:(ranges:Ranges)=>T.Group,land:La
       }
     }
   }
-  return (p:T.Vector3)=>update(tileIndex(p.x),tileIndex(p.z));
+  let focus:[number,number]|undefined;
+  return (p:T.Vector3,viewer?:{x:number;z:number})=>{
+    const home:[number,number]=[tileIndex(p.x),tileIndex(p.z)];
+    if(!viewer) focus=undefined;
+    else {
+      // Pacing back and forth over the edge of a tile should not reload anything.
+      const beyond=(at:number,tile:number)=>Math.abs(at*mapMetres/size-tile-.5)>.7;
+      focus??=home;
+      if(beyond(viewer.x,focus[0]) || beyond(viewer.z,focus[1])) focus=[tileIndex(viewer.x),tileIndex(viewer.z)];
+    }
+    return update(...focus??home,home);
+  };
 }

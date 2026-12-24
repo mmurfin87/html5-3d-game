@@ -3,12 +3,15 @@ import assert from "node:assert/strict";
 import { GroundTracks } from "../src/groundTracks.ts";
 import { Obstacles } from "../src/obstacles.ts";
 import { record, restore } from "../src/records.ts";
+import { plots } from "../src/roadside.ts";
+import { corner } from "../src/outline.ts";
 import { decode } from "../src/saves.ts";
 import { camperVan, homeship, semiLayout, Structure, Walker } from "../src/ship.ts";
 import { Vehicle } from "../src/vehicle.ts";
 import { World } from "../src/world.ts";
 
 const road = () => ({ mapped: false, obstacles: new Obstacles(), tracks: new GroundTracks() });
+const known = new Map(), plotsAt = (n) => known.get(n) ?? known.set(n, plots(n)).get(n);
 const run = (world, seconds) => { for (let i = 0; i < seconds * 60; i++) world.step(1 / 60); };
 const copy = (save) => decode(JSON.stringify(save));
 // Two friends in a homeship, and one more in a van.
@@ -105,7 +108,27 @@ test("each vehicle's place on the map is saved with it", () => {
   const f = party();
   Object.assign(f.ship.journey, { distance: 120, lateral: 3, yaw: .2, reversed: true });
   const [{ pose }] = copy(record(f.world)).vehicles;
+  const here = f.ship.ground.map({ x: 0, z: 0 });
+  assert.ok(Math.hypot(here.x - pose.x, here.z - pose.z) < 1e-9, "where walkers on foot find it");
   assert.ok(Math.abs(pose.x - 3) < 1e-9 && Math.abs(pose.z + 120) < 1e-9 && Math.abs(pose.heading - .2 - Math.PI) < 1e-9);
+});
+
+test("someone on foot upstairs in a building comes back to the same floor", () => {
+  const surroundings = road();
+  surroundings.obstacles.roadside = (_, z) => { const n = Math.round(z / 160); return [n - 1, n, n + 1].flatMap(plotsAt); };
+  const world = new World(), ship = world.launch(new Vehicle(new Structure(homeship())), surroundings), site = plotsAt(0).find((p) => p.site.design.storeys > 1).site;
+  const { walker } = ship.board(world.join("Ann"), new Walker({ deck: 1, x: 0, z: 0 }, ship.craft));
+  world.join("Bo");
+  ship.board(world.players[1], new Walker({ deck: 0, x: 0, z: 0 }, ship.craft));
+  Object.assign(walker.p, { deck: -2, ...ship.ground.scene(corner(site.outline, ...site.plan(1).start.map((n) => n + .5))) });
+  walker.arrive(1);
+  assert.deepEqual([walker.site, walker.footing.storey], [site, 1]);
+  const save = copy(record(world)), again = new World();
+  assert.equal(save.players[0].afoot.storey, 1);
+  assert.equal(save.players[1].afoot, undefined);
+  restore(again, save, surroundings);
+  const [back] = again.voyages[0].aboard;
+  assert.deepEqual([back.site?.label, back.footing.storey, back.lift, back.p], [site.label, 1, walker.lift, walker.p]);
 });
 
 test("damaged records are refused", () => {
@@ -130,6 +153,7 @@ test("damaged records are refused", () => {
     "driving from afar": (s) => Object.assign(s.players, [{ ...ann, driving: false }, { ...bo, driving: true }]),
     "driving from the overview": (s) => s.view.overview = true,
     "in a wall": (s) => s.players[1].at = { deck: 0, x: 7, z: 0 },
+    storey: (s) => s.players[1].afoot = { storey: -1, raised: 0 },
     ammo: (s) => s.players[1].ammo.shells = 7,
     rounds: (s) => s.vehicles[0].guns[0].cans[0].rounds = 121,
     reload: (s) => s.vehicles[0].guns[0].cans[0].reload = -1,

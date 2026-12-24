@@ -51,6 +51,8 @@ function recordPlayer({ player: { id, name, loadout }, walker: w }: Rider, vehic
     // Everyone is aboard something so far. `at` is in that vehicle's cells.
     vehicle,
     at: { ...w.p },
+    // The storey of the building they are in, and any bridge they are standing on.
+    ...(w.afoot ? { afoot: { storey: w.footing.storey, raised: w.footing.raised ?? 0 } } : {}) as { afoot?: { storey: number; raised: number } },
     route: w.route ? structuredClone(w.route) : null,
     // Anyone at a gun or lying down gets up.
     driving: w.vehicle.seats.seat(id) === "driver",
@@ -141,6 +143,7 @@ function restorePlayer(world: World, r: PlayerRecord) {
   walker.route = r.route ?? undefined;
   walker.trailerAngle = voyage.journey.trailerAngle;
   Object.assign(walker, { stamina: r.stamina, exhausted: r.exhausted, recoveryDelay: r.recoveryDelay });
+  walker.arrive(r.afoot?.storey, r.afoot?.raised);
   walker.resetInput();
   if (r.driving) voyage.craft.seats.take("driver", r.id);
   voyage.arsenal.restore(player, r.ammo);

@@ -23,12 +23,13 @@ export function patchGeometry(b:Patches){
 
 // Merge untouched cells along each row, splitting at road edges. The
 // flat and detailed meshes meet at identical positions even with MSAA.
-export function flatGeometry(tracks:GroundTracks,mapped=false){
+export function flatGeometry(tracks:GroundTracks,mapped=false,reach=192){
   const geo=new T.InstancedBufferGeometry();
   geo.setAttribute("position",new T.Float32BufferAttribute([0,0,0,0,0,1,1,0,1,1,0,0],3));
   geo.setIndex([0,1,2,0,2,3]);
   geo.computeVertexNormals();
-  const edges=[-190,-38,-17,-10,11,190];
+  const side=reach>192?reach:190;
+  const edges=[-side,-38,-17,-10,11,side];
   // At most one run per alternating pair, plus the five road bands.
   const runs=new T.InstancedBufferAttribute(new Int16Array((mapped ? 380*384 : (width/2+5)*height+14)*4),4);
   geo.setAttribute("bounds",runs);
@@ -43,8 +44,8 @@ export function flatGeometry(tracks:GroundTracks,mapped=false){
     }
     for(let band=0;band<5;band++){
       const left=edges[band],right=edges[band+1];
-      if(band && !mapped) run(left,left,-192,192);
-      run(left,right,-192,-height/2);
+      if(band && !mapped) run(left,left,-reach,reach);
+      run(left,right,-reach,-height/2);
       for(let z=-height/2;z<height/2;z++){
         let start=left;
         const row=(z+height/2)*width+width/2;
@@ -55,7 +56,7 @@ export function flatGeometry(tracks:GroundTracks,mapped=false){
         }
         if(start<right) run(start,right,z,z+1);
       }
-      run(left,right,height/2,192);
+      run(left,right,height/2,reach);
     }
     geo.instanceCount=count;
     runs.clearUpdateRanges();
@@ -67,6 +68,8 @@ export function flatGeometry(tracks:GroundTracks,mapped=false){
 
 export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTexture,land?:Land){
   const snow=new T.Vector4(),pack={value:0};
+  // Floors that snow must not cover: a corner and direction, then the size.
+  const indoors={value:Array.from({length:4},()=>new T.Vector4())};
   function material(b?:Patches,map?:T.DataTexture){
     const mat=new T.MeshLambertMaterial({color:0xe3f0ff,flatShading:true});
     const stride=b ? b.n+2 : 0,count=stride*stride;
@@ -79,9 +82,10 @@ export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTextur
       }
       shader.uniforms.snow={value:snow};
       shader.uniforms.pack=pack;
+      shader.uniforms.indoors=indoors;
       shader.uniforms.grain={value:grain};
       if(map) shader.uniforms.field={value:map};
-      const common="uniform vec4 snow; uniform float pack; varying vec3 groundUV; varying vec3 basePosition; varying vec2 slope;\n";
+      const common="uniform vec4 indoors[4]; uniform vec4 snow; uniform float pack; varying vec3 groundUV; varying vec3 basePosition; varying vec2 slope;\n";
       shader.vertexShader=common+(land?snowTerrainGLSL:"")+(b ? "attribute vec2 centerXZ; uniform highp sampler2D field; float sampleHeight(int k){return texelFetch(field,ivec2(k%256,k/256),0).r/128.;}\n" : "attribute vec4 bounds;\n")+
         shader.vertexShader.replace("#include <begin_vertex>",`
           #include <begin_vertex>
@@ -129,6 +133,11 @@ export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTextur
           normal=normalize(mix(mat3(viewMatrix)*normalize(base),viewMatrix[1].xyz,.4));
         `).replace("#include <color_fragment>",`
           #include <color_fragment>
+          for(int i=0;i<4;i+=2){
+            vec2 q=groundUV.xy-indoors[i].xy;
+            vec2 cell=vec2(dot(q,indoors[i].zw),dot(q,vec2(-indoors[i].w,indoors[i].z)));
+            if(all(greaterThan(cell,vec2(0.))) && all(lessThan(cell,indoors[i+1].xy))) discard;
+          }
           vec2 p=groundUV.xy-vec2(0.,snow.w);
           float mottling=texture2D(grain,p*.125).r;
           float mask=.45*texture2D(grain,p*.03125).r+.35*mottling+.2*texture2D(grain,p*.5).r;
@@ -138,7 +147,8 @@ export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTextur
     };
     return mat;
   }
-  const rows=flatGeometry(tracks);
+  // Nothing beyond the highway is tinted, so its snow has to reach a long way.
+  const rows=flatGeometry(tracks,false,land?192:4096);
   const flat=new T.Mesh(rows.geo,material());
   flat.frustumCulled=false;
   flat.receiveShadow=true;
@@ -153,7 +163,14 @@ export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTextur
     scene.add(mesh);
     return {b,map,geo,mesh,data};
   });
-  return (depth:number,distance:number)=>{
+  function shelter(floors:readonly {x:number;z:number;ux:number;uz:number;columns:number;rows:number}[]){
+    for(let i=0;i<2;i++){
+      const f=floors[i];
+      indoors.value[2*i].set(f?.x??0,f?.z??0,f?.ux??1,f?.uz??0);
+      indoors.value[2*i+1].set(f?.columns??0,f?.rows??0,0,0);
+    }
+  }
+  return Object.assign((depth:number,distance:number)=>{
     land?.snowCover(depth);
     flat.visible=depth>=.0001;
     pack.value=depth/1.8;
@@ -188,5 +205,5 @@ export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTextur
       }
       map.needsUpdate=true;
     }
-  };
+  },{shelter});
 }

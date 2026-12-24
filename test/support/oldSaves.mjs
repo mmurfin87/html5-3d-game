@@ -13,6 +13,7 @@ export function capture(j, w, weather, settings, dogs, flock, crew) {
     settings,
     ...(flock ? { flock } : {}), ...(dogs ? { dogs } : {}), ...(crew ? { crew } : {}),
     player: { ...w.p },
+    ...(w.afoot ? { afoot: { storey: w.footing.storey, raised: w.footing.raised ?? 0 } } : {}),
     route: w.route ? structuredClone(w.route) : null,
     autoDoors: w.doors.auto,
     openDoors: w.doors.auto ? [] : w.doors.leaves
@@ -33,7 +34,7 @@ export function flatten({ savedAt, world, vehicles: [v], players: [p], view }) {
       cabLight: v.journey.lights.cab !== "Off", yaw: view.yaw, pitch: view.pitch,
       ...(p.ammo ? { ammo: p.ammo } : {}), ...(view.radioSound ? { radioSound: view.radioSound } : {}) },
     ...(v.flock ? { flock: v.flock } : {}), ...(v.dogs ? { dogs: v.dogs } : {}), ...(v.crew ? { crew: v.crew } : {}),
-    player: p.at, route: p.route, autoDoors: v.doors.auto, openDoors: v.doors.open,
+    player: p.at, ...(p.afoot ? { afoot: p.afoot } : {}), route: p.route, autoDoors: v.doors.auto, openDoors: v.doors.open,
     stamina: p.stamina, exhausted: p.exhausted, recoveryDelay: p.recoveryDelay,
   };
 }

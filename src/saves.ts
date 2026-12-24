@@ -272,6 +272,12 @@ function checkPlayer(r: PlayerRecord, vehicles: VehicleRecord[]) {
   fields(p, { deck: 0, x: 0, z: 0 });
   const semiOutside = home.layout.vehicle === "semi" && p.deck === -2;
   if (semiOutside) check(semiRoadFits(p, home.journey.trailerAngle));
+  if (r.afoot !== undefined) {
+    fields(r.afoot, { storey: 0, raised: 0 });
+    check(Number.isInteger(r.afoot.storey) && within(r.afoot.storey, 0, 200) && within(r.afoot.raised, 0, 100));
+  }
+  // On foot, anywhere the vehicle itself is not.
+  if (p.deck === -2) check(within(p.x, -1e6, 1e6) && within(p.z, -1e6, 1e6));
   else position(p);
   check(within(r.stamina, 0, 1) && typeof r.exhausted === "boolean" && within(r.recoveryDelay, -1, 1));
   check(typeof r.driving === "boolean" &&

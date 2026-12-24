@@ -2,6 +2,7 @@ import * as T from "three";
 import { Flock, type Quarry } from "./birds.ts";
 import { enemyDefaults, type EnemySettings } from "./enemySettings.ts";
 import type { Emit } from "./events.ts";
+import type { Ground } from "./ground.ts";
 import type { CarSurface } from "./highway.ts";
 import { horde, type Horde } from "./horde.ts";
 import type { Household } from "./household.ts";
@@ -10,7 +11,6 @@ import type { Obstacles } from "./obstacles.ts";
 import type { Journey } from "./power.ts";
 import type { Rider } from "./riders.ts";
 import { alignedRoad, pavementLift, roadFrame, roadMotion } from "./route.ts";
-import { move } from "./ship.ts";
 import type { GroundTracks } from "./groundTracks.ts";
 import type { SnowStats } from "./snowpack.ts";
 import { captor, stepStruggles } from "./struggle.ts";
@@ -20,7 +20,7 @@ import { horizontalScale } from "./worldScale.ts";
 
 // The enemies to start with. Leave them out for a world without any.
 export type Enemies = { readonly settings: EnemySettings; on: boolean };
-type Ground = { readonly mapped: boolean; readonly obstacles?: Obstacles; readonly tracks?: GroundTracks; readonly cars?: CarSurface[] };
+type Scenery = { readonly mapped: boolean; readonly obstacles?: Obstacles; readonly tracks?: GroundTracks; readonly cars?: CarSurface[] };
 
 const driving = ({ player, walker }: Rider) => walker.vehicle.seats.seat(player.id) === "driver";
 const busy = ({ player, walker }: Rider) => !!walker.route || player.controls.attention === "menu";
@@ -35,17 +35,19 @@ export class Outdoors {
   readonly #journey: Journey;
   readonly #riders: readonly Rider[];
   readonly #household: Household;
-  readonly #ground: Ground;
+  readonly #ground: Scenery;
+  readonly #land?: Ground;
   readonly #settings: EnemySettings;
   readonly #emit: Emit;
   #road?: ReturnType<typeof roadFrame>;
-  constructor(craft: Vehicle, journey: Journey, riders: readonly Rider[], household: Household, ground: Ground, emit: Emit, enemies?: Enemies) {
+  constructor(craft: Vehicle, journey: Journey, riders: readonly Rider[], household: Household, ground: Scenery, emit: Emit, enemies?: Enemies, land?: Ground) {
     const { settings, on } = enemies ?? { settings: enemyDefaults(), on: false };
     this.#craft = craft;
     this.#journey = journey;
     this.#riders = riders;
     this.#household = household;
     this.#ground = ground;
+    this.#land = land;
     this.#settings = settings;
     this.#emit = emit;
     this.flock = new Flock(settings.eagles);
@@ -81,19 +83,20 @@ export class Outdoors {
   }
   // `travel` is how far the vehicle moved this tick, in its own units.
   step(dt: number, travel: number, { local: { surface, gust, funnel } }: Weather, timings?: SnowStats) {
-    const j = this.#journey, { doors, snow, structure } = this.#craft, storm = { funnel, distance: j.distance };
+    const j = this.#journey, { doors, snow } = this.#craft, storm = { funnel, distance: j.distance };
     const motion = this.motion = this.#slid();
     this.#birds(dt, motion, storm);
     // In the driver's seat, climbing stairs or in a menu, there is nobody to pounce on.
+    // Nobody can follow them upstairs in a building.
     // A gun is no shelter, and nor is a landing, where one of them stands.
-    const people = this.#riders.map((rider) => ({ rider, available: !busy(rider) && !driving(rider) }));
+    const people = this.#riders.map((rider) => ({ rider, available: !busy(rider) && !driving(rider) && !rider.walker.upstairs }));
     this.horde.step(dt, travel, j.stairLift === 0 && j.speed === 0, this.#ground.tracks, snow.deposits, timings,
       people.map(({ rider: { player: { id, struggle }, walker }, available }) =>
         ({ ...walker.p, id, guarded: !available || struggle.active || struggle.cooldown > 0 })),
       j.speed, doors, {
         ...storm, cars: this.#ground.cars ?? [], gust: { east: surface.east * gust, forward: surface.forward * gust },
         impact: (x) => this.#emit({ is: "impact", x }),
-      }, motion, this.#household.prey, this.#scenery());
+      }, motion, this.#household.prey, this.#scenery(), this.#land);
     stepStruggles(dt, this.horde.voices, people.map(({ rider: { player: { id, struggle }, walker }, available }) =>
       ({ id, struggle, at: walker.p, available, doors })));
     // Whatever has caught a gunner drags them off the gun.
@@ -106,15 +109,15 @@ export class Outdoors {
       this.#emit({ is: "blow", at: { x: attacker.x, z: attacker.z }, hit: !!victim, dazed: hurt?.player.id });
       // Knocked back a step by the blow, unless there is a gun to hold on to.
       if (!hurt || this.#craft.seats.seat(hurt.player.id)?.startsWith("gun:")) continue;
-      const { p } = hurt.walker, push = .5 / Math.max(.1, Math.hypot(attacker.x - p.x, attacker.z - p.z));
-      move(p, (p.x - attacker.x) * push, (p.z - attacker.z) * push, structure.plan, doors);
+      const { walker } = hurt, { p } = walker, push = .5 / Math.max(.1, Math.hypot(attacker.x - p.x, attacker.z - p.z));
+      walker.shove((p.x - attacker.x) * push, (p.z - attacker.z) * push);
     }
   }
   #birds(dt: number, motion: T.Matrix4 | undefined, storm: Parameters<Flock["step"]>[3]) {
     const { flock } = this, riders = this.#riders;
     const event = flock.step(dt, [
       ...riders.filter((r) => r.walker.exposed && !driving(r) && !r.player.struggle.active).map((r): Quarry => ({
-        victim: r.walker.p, kind: "player", feet: new T.Vector3(r.walker.p.x, elevation(r.walker.height), r.walker.p.z),
+        victim: r.walker.p, kind: "player", feet: new T.Vector3(r.walker.p.x, elevation(r.walker.height) + r.walker.lift, r.walker.p.z),
         guarded: r.player.struggle.cooldown > 0 || busy(r),
       })),
       ...this.#household.quarries,

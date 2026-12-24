@@ -54,7 +54,9 @@ export function walk(riders: readonly Rider[], craft: Vehicle, journey: Journey,
   for (const { rider: { walker, stride: { x, z } } } of plans) {
     if (!x && !z) continue;
     time(() => {
-      if (walker.p.deck === -2 && !walker.route && (van || walker.p.z < -11.5)) tracks?.step(walker.p, x, z);
+      if (walker.p.deck === -2 && !walker.route && (van || walker.p.z < -11.5 || Math.round(walker.p.x) !== -2 || walker.p.z > -10.5)) {
+        if (!walker.site) tracks?.step(walker.p, x, z);
+      }
       else leaveTracks(deposits, walker.snowPosition, x, z);
     });
   }

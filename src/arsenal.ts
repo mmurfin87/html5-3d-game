@@ -6,6 +6,7 @@ import { spots } from "./bodies.ts";
 import type { Arms, Controls } from "./commands.ts";
 import type { Emit } from "./events.ts";
 import { roadHeight } from "./exterior.ts";
+import type { Ground } from "./ground.ts";
 import type { Horde } from "./horde.ts";
 import { elevation, eyeScale, ridgeRise, rise } from "./model.ts";
 import type { Player } from "./player.ts";
@@ -27,7 +28,9 @@ export const most = 16;
 const fading = .39; // Seconds a blast stays in the air.
 
 // A grenade in flight, and then its blast, `age` seconds on from either start.
-export type Round = { readonly by: string; readonly p: T.Vector3; readonly v: T.Vector3; readonly scale: number; age: number; spent: boolean };
+export type Round = { readonly by: string; readonly p: T.Vector3; readonly v: T.Vector3; readonly scale: number;
+  readonly land?: Pick<Ground, "sight">; // With walls it can land against, if thrown from the ground.
+  age: number; spent: boolean };
 
 export const handheld = (from?: Source): Handheld | undefined => from === "shotgun" || from === "rifle" ? from : undefined;
 // In first person, zombies are drawn larger to stay level with people.
@@ -66,7 +69,7 @@ export class Arsenal {
     if (station) return { origin: origin.copy(station.post.origin), aim: station.turn(aim), target: undefined };
     aim.setFromEuler(new T.Euler(look.pitch, look.yaw, 0, "YXZ"));
     if (!look.auto) return { origin: origin.copy(eyes(walker, player.id) as T.Vector3), aim, target: undefined };
-    origin.set(walker.p.x, elevation(walker.height) + .75, walker.p.z);
+    origin.set(walker.p.x, elevation(walker.height) + walker.lift + .75, walker.p.z);
     let target = nearestTarget(origin, walker, this.#targets.voices);
     if (walker.exposed) for (const raider of this.#targets.raiders) {
       const range = origin.distanceTo(raider.p);
@@ -110,7 +113,8 @@ export class Arsenal {
     const bullet = (angle: number, spread: number, range: number) => {
       const direction = new T.Vector3(Math.cos(angle) * spread, Math.sin(angle) * spread, -1).applyQuaternion(aim).normalize();
       const along = (distance: number) => origin.clone().addScaledVector(direction, distance), end = along(range);
-      targets.hit(origin, look.auto ? along(clearRange(origin, end, walker)) : end, scale);
+      targets.hit(origin, look.auto ? along(clearRange(origin, end, walker)) :
+        walker.afoot && walker.ground ? along(walker.ground.sight(origin, end)) : end, scale);
     };
     if (weapon === "rifle") {
       const angle = Math.random() * 2 * Math.PI, spread = .01 * Math.sqrt(Math.random());
@@ -122,7 +126,7 @@ export class Arsenal {
       (p) => clearRange(origin, p, walker) >= origin.distanceTo(p), scale);
   }
   #launch(holder: Holder) {
-    const { player } = holder, from = this.source(player, this.#ready(player));
+    const { player, walker } = holder, from = this.source(player, this.#ready(player));
     if (!from || this.rounds.filter((r) => r.by === player.id).length >= most || !player.loadout.launch(from)) return;
     const { origin, aim, target } = this.sight(holder), v = new T.Vector3();
     if (target) {
@@ -133,7 +137,7 @@ export class Arsenal {
       v.copy(forward).applyQuaternion(aim).multiplyScalar(from === "rifle" ? 24 : 33);
       v.y += from === "rifle" ? 2 : 1;
     }
-    this.rounds.push({ by: player.id, p: origin.clone(), v, scale: handheld(from) ? sizeFor(player.controls.look) : 1, age: 0, spent: false });
+    this.rounds.push({ by: player.id, land: walker.afoot ? walker.ground : undefined, p: origin.clone(), v, scale: handheld(from) ? sizeFor(player.controls.look) : 1, age: 0, spent: false });
     this.#emit({ is: "shot", who: player.id, weapon: "grenade" });
     this.#targets.gunshot(origin);
   }
@@ -152,11 +156,12 @@ export class Arsenal {
         if (r.age >= fading) this.rounds.splice(this.rounds.indexOf(r), 1);
         continue;
       }
-      const { p, v } = r, oldY = p.y;
+      const { p, v } = r, oldY = p.y, from = p.clone();
       v.y -= 12 * dt;
       p.addScaledVector(v, dt);
       if (p.y < 0) p.z += scroll;
-      const landed = p.y <= roadHeight || floors.some((y, d) =>
+      // It lands against the walls of buildings, but flies in through their windows.
+      const landed = p.y <= roadHeight || !!r.land && r.land.sight(from, p) < from.distanceTo(p) - 1e-6 || floors.some((y, d) =>
         oldY >= y && p.y <= y && open(d, Math.round(p.x), Math.round(p.z), plan));
       if (!landed && r.age < 3 && !targets.voices.some((a) => !a.delay &&
         a.centers[0].distanceToSquared(p) < 16 && spots(a, r.scale).some((c) => c.distanceToSquared(p) < .24))) continue;

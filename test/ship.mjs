@@ -167,7 +167,7 @@ test("hold left from patio to road, reverse and return without remapping", () =>
   assert.equal(w.p.deck, -2);
   hold(0, -1, 60);
   assert.ok(w.p.z < -12);
-  hold(0, 1, 80);
+  hold(0, 1, 60);
   hold(1, 0, 105);
   assert.equal(w.p.deck, 0);
   assert.ok(w.p.x > 2);

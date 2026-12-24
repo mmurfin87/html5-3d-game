@@ -30,7 +30,7 @@ type Old = {
   autoDoors: boolean;
   openDoors: string[];
   player: Position;
-} & Pick<VehicleRecord, "flock" | "dogs" | "crew"> & Pick<PlayerRecord, "route" | "stamina" | "exhausted" | "recoveryDelay">;
+} & Pick<VehicleRecord, "flock" | "dogs" | "crew"> & Pick<PlayerRecord, "afoot" | "route" | "stamina" | "exhausted" | "recoveryDelay">;
 
 function same(a: Position, b: Position) {
   return a.x === b.x && a.z === b.z && a.deck === b.deck;
@@ -249,7 +249,7 @@ export function upgrade(s: Old): Save {
       ...(s.flock === undefined ? {} : { flock: s.flock }), ...(s.dogs === undefined ? {} : { dogs: s.dogs }), ...(s.crew === undefined ? {} : { crew: s.crew }),
     }],
     players: [{
-      id: "p1", name: "Driver", vehicle: "v1", at: p, route: s.route, driving: v.seated,
+      id: "p1", name: "Driver", vehicle: "v1", at: p, ...(s.afoot === undefined ? {} : { afoot: s.afoot }), route: s.route, driving: v.seated,
       stamina: s.stamina, exhausted: s.exhausted, recoveryDelay: s.recoveryDelay, ammo: v.ammo && migrateAmmo(v.ammo),
     }],
     view: { overview: v.overview, run: v.run, yaw: v.yaw, pitch: v.pitch, ...(Object.hasOwn(v, "radioSound") ? { radioSound: v.radioSound } : {}) },

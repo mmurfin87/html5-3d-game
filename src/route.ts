@@ -151,6 +151,23 @@ function localRoad(p:T.Vector3,current:number,lift?:number) {
   }
   return {index,t,gap:best+(index===current?.3:0)};
 }
+// Heights of the raised pavement over a point, above the land.
+export function pavementsAt(x:number,z:number) {
+  const lifts:number[]=[];
+  if(!grades.size) return lifts;
+  for(const {road,i,a,b,count} of nearby.get(cell(x)+","+cell(z))??[]) {
+    const grade=grades.get(road.index);
+    if(!grade) continue;
+    const dx=b.x-a.x,dz=b.z-a.z;
+    const f=T.MathUtils.clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);
+    const at=(i-1+f)/count*road.curve.getLength();
+    const section=grade.sections.find(s=>s.a<=at && at<=s.b);
+    if(!section || Math.hypot(x-a.x-f*dx,z-a.z-f*dz)>halfWidth(section.lanes)) continue;
+    const lift=grade.lift(at);
+    if(lift>.02) lifts.push(lift);
+  }
+  return lifts;
+}
 export function closestRoad(p:T.Vector3, current=-1) {
   if(city){
     const local=localRoad(p,current);
@@ -471,13 +488,15 @@ export function driveStep(j:Journey,previous:number,beatty:boolean,
     j.command("stop");
     return 0;
   }
-  const before=extent?.trailer ? poseAt(j,previous,beatty) : undefined;
+  const before=extent && obstacles ? poseAt(j,previous,beatty) : undefined;
   const blocked=(p:T.Vector3,heading:number)=>{
     if(!obstacles || !extent) return false;
     const floor=pavementLift(alignedRoad(j),j.distance-j.spurOrigin);
-    const bend=before ? articulate(before,{p,heading},j.trailerAngle,extent.scale) : 0;
+    const bend=before && extent.trailer ? articulate(before,{p,heading},j.trailerAngle,extent.scale) : 0;
     const free=obstacles.clearance(extent,p.x,p.z,heading,floor,bend);
-    if(Math.abs(bend)<=maxBend && free>=extent.height && !obstacles.blocked(extent,p.x,p.z,heading,bend)){
+    // Something built around an old save's parking spot does not trap it there.
+    if(Math.abs(bend)<=maxBend && free>=extent.height && (!obstacles.blocked(extent,p.x,p.z,heading,bend) ||
+      !!before && obstacles.blocked(extent,before.p.x,before.p.z,before.heading,j.trailerAngle))){
       j.trailerAngle=bend;
       return false;
     }

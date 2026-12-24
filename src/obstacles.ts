@@ -1,11 +1,17 @@
 import type {Extent} from "./extent.ts";
+import type {Site} from "./site.ts";
 import { Matrix4, Vector3 } from "three";
 
 // Capsules around a vehicle against round footprints. The same footprints
 // are registered when the matching scenery is built. Every query is given the
 // vehicle's extent, so any number of vehicles can share the obstacles.
 export class Obstacles {
-  private items: {x:number;z:number;radius:number;toX:number;toZ:number}[]=[];
+  // Walls only matter to vehicles. On foot, the building's own plan decides.
+  private items: {x:number;z:number;radius:number;toX:number;toZ:number;wall:boolean}[]=[];
+  private sites:Site[]=[];
+  private lots=new Map<string,Site[]>();
+  // Buildings along the endless highway, which are different every time.
+  roadside?:(x:number,z:number)=>readonly {site:Site;walls:readonly {x:number;z:number;radius:number}[]}[];
   private period:number;
   private cells=new Map<string,typeof this.items>();
   private spans:{x:number;z:number;cos:number;sin:number;half:number;base:number;top:number}[]=[];
@@ -48,8 +54,8 @@ export class Obstacles {
   constructor(period=0) {this.period=period;}
   // Vehicles only meet the footprint. For someone on foot, it continues to
   // toX, toZ so that nobody slips between two samples of one wall.
-  add(x:number,z:number,radius:number,toX=x,toZ=z) {
-    const item={x,z,radius,toX,toZ};
+  add(x:number,z:number,radius:number,toX=x,toZ=z,wall=false) {
+    const item={x,z,radius,toX,toZ,wall};
     this.items.push(item);
     // The articulated rig tests both tractor and trailer every tick.
     if(!this.period){
@@ -62,25 +68,53 @@ export class Obstacles {
         }
     }
   }
+  addSite(site:Site){
+    this.sites.push(site);
+    const {x,z}=site.center,margin=site.reach+2;
+    for(let u=Math.floor((x-margin)/48);u<=Math.floor((x+margin)/48);u++)
+      for(let v=Math.floor((z-margin)/48);v<=Math.floor((z+margin)/48);v++){
+        const key=u+","+v;
+        if(!this.lots.has(key)) this.lots.set(key,[]);
+        this.lots.get(key)!.push(site);
+      }
+  }
+  // Buildings to walk into within a couple of units of here.
+  sitesNear(x:number,z:number,margin=2):Site[]{
+    const fixed=this.lots.get(Math.floor(x/48)+","+Math.floor(z/48))?.filter(s=>s.near(x,z,margin))??[];
+    return this.roadside ? [...fixed,...this.roadside(x,z).map(b=>b.site).filter(s=>s.near(x,z,margin))] : fixed;
+  }
   // Bridge spans use a separate index and survive scenery window changes.
   replaceFootprints(groups:Iterable<Obstacles>){
     this.items=[];
     this.cells.clear();
-    for(const group of groups) for(const p of group.items) this.add(p.x,p.z,p.radius,p.toX,p.toZ);
+    this.sites=[];
+    this.lots.clear();
+    for(const group of groups) {
+      for(const p of group.items) this.add(p.x,p.z,p.radius,p.toX,p.toZ,p.wall);
+      for(const site of group.sites) this.addSite(site);
+    }
   }
-  repeat(matrix:Matrix4,count:number) {
-    for(let i=0;i<count;i++) {
-      const {x,z,radius,toX,toZ}=this.items[i];
+  // The original scenery comes first, so later copies are never copied again.
+  repeat(matrix:Matrix4,{size,sites}:{size:number;sites:number},copy:number) {
+    for(const site of this.sites.slice(0,sites)) this.addSite(site.moved(site.id+"@"+copy,({x,z})=>new Vector3(x,0,z).applyMatrix4(matrix)));
+    for(let i=0;i<size;i++) {
+      const {x,z,radius,toX,toZ,wall}=this.items[i];
       const p=new Vector3(x,0,z).applyMatrix4(matrix);
       const to=new Vector3(toX,0,toZ).applyMatrix4(matrix);
-      this.add(p.x,p.z,radius,to.x,to.z);
+      this.add(p.x,p.z,radius,to.x,to.z,wall);
     }
   }
   get size() {return this.items.length;}
+  get count() {return {size:this.items.length,sites:this.sites.length};}
   // Whether someone on foot at this height would be standing in something.
   stops(x:number,z:number,radius:number,floor=0) {
+    return this.fixtures(x,z,radius,floor) || (floor<.5 && this.sitesNear(x,z).some(s=>s.stops(x,z,radius/s.outline.cell)));
+  }
+  // The same, leaving out buildings that people can walk into.
+  fixtures(x:number,z:number,radius:number,floor=0) {
     const nearby=this.period ? this.items : this.cells.get(Math.floor(x/48)+","+Math.floor(z/48)) ?? [];
     for(const item of nearby) {
+      if(item.wall) continue;
       const a=x-item.x,u=item.toX-item.x,v=item.toZ-item.z;
       let b=z-item.z;
       if(this.period) b-=this.period*Math.round(b/this.period);
@@ -102,16 +136,19 @@ export class Obstacles {
 
     const nearby=this.period || extent+radius>16 ? this.items :
       this.cells.get(Math.floor(x/48)+","+Math.floor(z/48)) ?? [];
-    for(const item of nearby) {
+    const touches=(item:{x:number;z:number;radius:number},period:number)=>{
       const reach=radius+item.radius;
       const a=item.x-x;
-      if(Math.abs(a)>reach+extent) continue;
+      if(Math.abs(a)>reach+extent) return false;
       let b=item.z-z;
-      if(this.period) b-=this.period*Math.round(b/this.period);
-      if(Math.abs(b)>reach+extent) continue;
+      if(period) b-=period*Math.round(b/period);
+      if(Math.abs(b)>reach+extent) return false;
       const t=Math.max(-extent,Math.min(extent,a*dx+b*dz));
-      if((a-t*dx)**2+(b-t*dz)**2<reach*reach) return true;
-    }
+      return (a-t*dx)**2+(b-t*dz)**2<reach*reach;
+    };
+    for(const item of nearby) if(touches(item,this.period)) return true;
+    for(const {site,walls} of this.roadside?.(x,z)??[])
+      if(site.near(x,z,extent+radius+1) && walls.some(wall=>touches(wall,0))) return true;
     return false;
   }
 }

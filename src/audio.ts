@@ -550,7 +550,7 @@ function createMixer() {
     const deck = walker.snowPosition.deck;
     const metal = deck !== -2 && (walker.route || walker.exposed || deck <= 0);
     hit(metal ? 148 : 94, walker.running ? 0.15 : 0.1, 0.15);
-    hit(snow > 0.01 ? 2850 : metal ? 1600 : deck === -2 ? 2100 : 690, 0.19, snow > 0.01 ? 0.29 : 0.13, true);
+    hit(snow > 0.01 ? 2850 : metal ? 1600 : deck === -2 && !walker.site ? 2100 : 690, 0.19, snow > 0.01 ? 0.29 : 0.13, true);
     if (metal && snow < 0.01) hit(493, 0.026, 0.23, false, 0.015);
   }
   return {storm,tornadoAlarm,radio:radioAudio(ctx,world,noise), speech:speechAudio(ctx,output), ctx, output, noise, update, step, hit, bark, meow, purr, poultry, shriek, snarl, bite, shot, turn};
