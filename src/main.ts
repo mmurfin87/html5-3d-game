@@ -28,6 +28,7 @@ import { faces } from "./doors.ts";
 import { Vehicle } from "./vehicle.ts";
 import type { WorldEvent } from "./events.ts";
 import { World } from "./world.ts";
+import type { Player } from "./player.ts";
 import { requestDestination, restoreDestination, laneCenter } from "./route.ts";
 import { interiors } from "./interiors.ts";
 import { grabView } from "./grabView.ts";
@@ -52,7 +53,11 @@ import { enemyLab } from "./enemyLab.ts";
 import { readEnemySettings } from "./enemySettings.ts";
 import { mounts } from "./mounts.ts";
 import {menu} from "./menu.ts";
-import {record,restore} from "./records.ts";
+import {record,restore,type Save} from "./records.ts";
+import {Mirror} from "./mirror.ts";
+import {friends} from "./friends.ts";
+import {friendsMenu,invitation,join} from "./online.ts";
+import {checkRefit} from "./refit.ts";
 import {LocalStore} from "./saves.ts";
 import {buildView, disposeDeck} from "./buildView.ts";
 import {vanLocal} from "./vanSpace.ts";
@@ -130,14 +135,23 @@ const deposits=snowCover(scene,tracks,cars,land);
 const structure = new Structure(homeship());
 const craft = new Vehicle(structure);
 const world = new World(), {weather} = world;
+// A server's world is only copied here. Everything below then shows the copy.
+const invited = invitation();
+let mirror: Mirror | undefined;
+const early: Parameters<Mirror["receive"]>[0][] = []; // Until there is a mirror.
+const online = invited && await join(invited,{
+  tick: m=>mirror ? mirror.receive(m) : early.push(m),
+  // Everything on this page belongs to one player.
+  again: (state,you)=>{ if(you===online?.you) mirror?.welcome(state); else location.reload(); },
+});
 let savedEnemies: string | null = null, enemiesOn = false;
 try {
   savedEnemies = localStorage.getItem("homeship-enemy-groups");
-  enemiesOn = localStorage.getItem("homeship-enemies") === "on";
+  enemiesOn = !online && localStorage.getItem("homeship-enemies") === "on";
 } catch {}
 const enemySettings = readEnemySettings(savedEnemies);
 const surroundings = {mapped:beatty,obstacles,tracks,land,cars,enemies:{settings:enemySettings,on:enemiesOn}};
-const voyage = world.launch(craft,surroundings);
+const voyage = world.launch(craft,surroundings,online && (online.state as Save).vehicles[0].id);
 const {journey,outdoors,battery} = voyage, {horde} = outdoors;
 const departure=atlas?.starts.northbound;
 if(departure){
@@ -376,20 +390,24 @@ const togglePace = () => send({do:"pace",fast:!world.fast});
 el("time").onclick = togglePace;
 const player = { x: -5, z: -8, deck: 0 };
 const walker = new Walker(player, craft);
-const me = world.join("Driver");
+const me = online ? world.join(invited!.name,online.you as Player["id"]) : world.join("Driver");
 const rider = voyage.board(me,walker), {household} = voyage, arms = voyage.arsenal.arms(rider);
 // Everything this player does aboard goes through here. Online, the commands
-// will go to the server instead.
+// go to the server.
 const hands=()=>({player:me,walker,arms,company:household.company,journey,ship:voyage,navigator:routes,yard:{aboard:voyage.aboard,rebuild:applyLayout},world});
 function send(command: Command) {
   attend();
-  perform(hands(),command);
+  give(command);
+}
+function give(command: Command) {
+  if (mirror) mirror.send(command);
+  else perform(hands(),command);
 }
 // A weapon stays lowered, and creatures hold off, while the player looks elsewhere.
 // A game alone pauses for the main menu.
 function attend() {
   const to = document.querySelector("#manage[open]") ? "pause" : document.querySelector("dialog[open]") ? "menu" : overview ? "overview" : "ship";
-  if (to !== me.controls.attention) perform(hands(),{do:"attend",to});
+  if (to !== me.controls.attention) give({do:"attend",to});
 }
 const walkControls = new WalkControls();
 const keys = new Set<string>();
@@ -406,6 +424,7 @@ let pummelled = 0;
 const drawGrab = grabView(struggle, captureMouse, text => world.describe(text, me), send);
 const guns = mounts(vehicle, levels, walker, me, send, canvas, keys, battery, () => horde.status);
 const crew = shipmates(vehicle,walker,world,me,send,household,battery,journey);
+const mates = friends(vehicle,voyage,me);
 const overboard = document.getElementById("overboard")!;
 let overboardTimer: ReturnType<typeof setTimeout> | undefined;
 function manOverboard(text: string) {
@@ -503,7 +522,7 @@ el("perspective").onclick = (e) => togglePerspective(e.pointerType === "mouse");
 const healthy = journey.healthy;
 const infinitePower=document.querySelector<HTMLInputElement>("#infinitePower")!;
 try { infinitePower.checked=localStorage.getItem("homeship-infinite-power")==="on"; } catch {}
-journey.infinitePower=infinitePower.checked;
+journey.infinitePower=!online && infinitePower.checked;
 infinitePower.onchange=()=>{
   journey.infinitePower=infinitePower.checked;
   try { localStorage.setItem("homeship-infinite-power",infinitePower.checked?"on":"off"); } catch {}
@@ -820,6 +839,7 @@ addEventListener("keydown", (e) => {
     send({do:"silence"});
   if (e.code === "F8" && !e.repeat) {
     e.preventDefault();
+    if (online) return;
     if (lab.panel.open) lab.panel.close();
     else if (!document.querySelector("dialog[open]")) {
       keys.clear();
@@ -979,7 +999,7 @@ function step(dt: number) {
   // At a gun or in a struggle, there is nowhere to walk.
   const steps = guns.active || grabbed ? undefined : stride(dt, thumb, horizontal, vertical);
   flares.step(dt);
-  react(world.step(dt,stats));
+  react(mirror ? mirror.step(dt) : world.step(dt,stats));
   // On foot, keep facing the same way as the vehicle turns.
   if (walker.afoot && outdoors.motion) {
     const {elements:m}=outdoors.motion, turn=Math.atan2(m[8],m[10]);
@@ -1005,6 +1025,7 @@ function step(dt: number) {
   chickens.step();
   dogs.step(dt);
   crew.step(walkingLook());
+  mates.step(dt,walkingLook());
   if (steps && !guns.active && !struggle.active) walkPose(dt, steps.heading, steps.digging);
 }
 // Turn this tick's keys or thumbstick into steps, or into digging.
@@ -1134,6 +1155,7 @@ function render() {
   chickens.render(levels);
   dogs.visibility(levels);
   crew.visibility(levels,camera);
+  mates.visibility(levels,camera);
   rear.top.visible = rear.base.visible &&
     (eyes || outside || rearFlight || (d === 2 && Math.abs(x) > 1.25));
   const roadRotation = road(journey.distance,journey,walker.afoot ? player : undefined);
@@ -1369,6 +1391,7 @@ function render() {
     chickens.render(levels);
     dogs.visibility(levels);
     crew.visibility(levels,camera);
+    mates.visibility(levels,camera);
     cockpit.walls.update(craft.doors,true);
     captureFeeds();
     levels.forEach((level,i)=>level.visible=visible[i]);
@@ -1376,6 +1399,7 @@ function render() {
     chickens.render(levels);
     dogs.visibility(levels);
     crew.visibility(levels,camera);
+    mates.visibility(levels,camera);
     cockpit.walls.update(craft.doors,details.visible);
     sky(world.clock.hour,camera,weather,T.MathUtils.lerp(focusDistance,1.25,blendSeat),roadRotation);
   }
@@ -1561,7 +1585,7 @@ function remodel(){
   }
 }
 if(mappedRoad?.preload) await mappedRoad.preload(journey);
-const startVehicle=atlas ? "homeship" : new URLSearchParams(location.search).get("vehicle");
+const startVehicle=atlas || online ? "homeship" : new URLSearchParams(location.search).get("vehicle");
 if(startVehicle==="van" || startVehicle==="semi"){
   applyLayout(startVehicle==="semi" ? semiLayout() : camperVan());
   Object.assign(player,{x:0,z:-7,deck:0});
@@ -1604,15 +1628,25 @@ const management=menu(new LocalStore(),walker,
     actor.rotation.y=0;
     phase=0;
     viewportChanged=true;
-  },plan=>send({do:"layout",plan}),()=>{
+  },plan=>{
+    // The server ignores a layout it cannot use, so find out why here.
+    if(online) checkRefit(plan,voyage.aboard);
+    send({do:"layout",plan});
+  },()=>{
     introSeconds = null;
     keys.clear();
     stick.cancel();
     guns.leave();
     cabUI.pause();
     describeJourney();
+    describeFriends();
   },()=>lab.open(),()=>enemyPanel.open(),buildView(renderer,scene,vehicle,
     [body,cockpit.root,cockpit.walls.serviceDoor,details],shell,lampsGroup,cockpit.walls.sideDoors,van,semi,cockpit.root,cockpit.truckOnly));
+// Who else is here, for the menu.
+function describeFriends() {
+  const {names}=mates;
+  setText(el("friendsHere"), !online ? "" : names.length ? "Here now: "+names.join(", ") : "Nobody else is here yet.");
+}
 // The touch layout moves occasional controls and readings into the menu.
 function describeJourney() {
   setText(el("quickStatus"), [speed.textContent,el("pilot").textContent,el("hint").textContent,weatherReport()].join("\n"));
@@ -1621,6 +1655,24 @@ function describeJourney() {
 el("quickTime").onclick = () => { togglePace(); describeJourney(); };
 for (const [id,source] of [["quickPets","pets"],["quickCrew","crew"]])
   el(id).onclick = () => { management.close(); el(source).click(); };
+const friendsPart=friendsMenu(invited);
+if(online){
+  introSeconds=null;
+  overview=false;
+  mirror=new Mirror({world,voyage,rider,body:hands,link:online.connection,rebuilt(){ standUp(); remodel(); }},online.state);
+  for(const m of early) mirror.receive(m);
+  // Nobody walks on while their page is out of sight, or holds up a pause.
+  document.addEventListener("visibilitychange",()=>{
+    if(!document.hidden) return;
+    keys.clear();
+    stick.cancel();
+    give({do:"move",x:0,z:0,held:false,run:false,effort:1,dig:false});
+    give({do:"attend",to:"pause"});
+  });
+} else if(friendsPart.news) {
+  el("menu").click();
+  friendsPart.tell();
+}
 management.onclose=()=>{keys.clear();viewportChanged=true;last=performance.now()};
 const stats=new FrameStats();
 Object.assign(window,{
@@ -1636,7 +1688,12 @@ last=performance.now();
 renderer.setAnimationLoop((now) => {
   if ((mouseLocked() || hoverLook) && !canLook()) releaseMouse();
   attend();
-  if(world.stopped){stats.pause();last=now;carry=0;return;}
+  if(online && !online.connection.online){last=now;carry=0;return;}
+  if(world.stopped){
+    mirror?.play(Math.min(1,(now-last)/1000));
+    if(online && management.open) describeFriends();
+    stats.pause();last=now;carry=0;return;
+  }
   const elapsed = Math.max(0, (now - last) / 1000);
   // Start on the first rendered frame and keep camera timing independent of simulation speed.
   if (introSeconds !== null && renderedOverview !== undefined) {

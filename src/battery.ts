@@ -35,6 +35,7 @@ export function tracerPoint(out: T.Vector3, muzzle: T.Vector3, travel: number) {
   return out.set(muzzle.x * offset, muzzle.y * offset, muzzle.z - travel);
 }
 
+const blank: Range = { gunshot() {}, hit: () => false };
 const upward = new T.Vector3(0, 1, 0);
 // One gun mount. Its angles are relative to the way it faces at rest.
 export class Station {
@@ -175,6 +176,21 @@ export class Battery {
   sight(index: number) {
     const s = this.stations[index], back = new T.Vector3(0, 0, 1).applyQuaternion(s.turn(new T.Quaternion()));
     return { x: s.site.x - back.x * 3, z: s.site.z - back.z * 3, pitch: s.aim.x };
+  }
+  // Show a gun going off somewhere else, and then its rounds in the air. They hit
+  // nothing here.
+  echo(gun: number, barrel: number) {
+    const s = this.stations[gun];
+    s.weapon.barrel = barrel;
+    s.weapon.cooldown = .1;
+    this.shots[this.#next++ % this.shots.length].launch(s, undefined, blank, () => {});
+  }
+  coast(dt: number) {
+    for (const shot of this.shots) shot.advance(dt, blank, () => {});
+    for (const s of this.stations) {
+      s.weapon.cooldown = Math.max(0, s.weapon.cooldown - dt);
+      s.slide = s.weapon.cooldown * kick;
+    }
   }
   step(dt: number) {
     const range = this.#range, { voices = [], raiders } = range;

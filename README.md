@@ -15,6 +15,10 @@ When radar confirms rotation, a two-tone siren sounds throughout the vehicle eve
 
 Stereo follows the camera orientation and your position on the truck. Listen for individual tyres along the wheel gangways, doorways admitting wind, hail on glass, runoff and lingering drips. Nearby zombies groan, shuffle and strike. Mounted guns have powered aiming, distinct reports, casing sounds, reload and heat cues. Use **Menu → Enemies console** to spawn a group, or F8 to seed a storm.
 
+## Play with friends
+
+One of you [runs a server](docs/server.md), which keeps one world for everyone. The rest open **Menu → Play with friends** and enter its address, a name and the password. You share one homeship, its crew and its animals, and see each other by name. The world pauses once everyone has the menu open or has left. **Leave this world** goes back to playing alone, and your own saves are untouched. Worlds on a server have the plain highway and no enemies so far.
+
 ## Cruising and charging
 
 Start cruising on autopilot at 32.4 km/h at 14:00 on a cleared stretch of interstate with the solar wings retracted and the battery at 52%. Check the upper corners for speed, distance, charge, time and operating state.

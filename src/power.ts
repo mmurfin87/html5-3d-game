@@ -64,6 +64,18 @@ export class Journey {
     this.#snowLoad = snowKgM2;
     this.#gust = gustKmh;
   }
+  // What a save leaves out because the next tick works it out again. A browser
+  // following someone else's world never runs that tick.
+  get passing() {
+    return { outside: this.#outside, acceleration: this.#accelerationKW, load: this.#snowLoad, gust: this.#gust, throttle: this.throttle, steering: this.steering };
+  }
+  set passing({ outside, acceleration, load, gust, throttle, steering }) {
+    this.#outside = outside;
+    this.#accelerationKW = acceleration;
+    this.setWingLoad(load, gust);
+    this.throttle = throttle;
+    this.steering = steering;
+  }
   get motorKW() {
     return motorDemand(this.#snowLoad, this.#gust, this.extension);
   }

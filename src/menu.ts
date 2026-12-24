@@ -685,7 +685,7 @@ export function menu(
       validateDraft();
       apply(draft);
       leaveEditor();
-      message.textContent = "Layout applied. Save to a slot to keep it.";
+      message.textContent = "Layout applied."+(document.body.classList.contains("online") ? "" : " Save to a slot to keep it.");
     } catch (e) {
       fail(e);
     }

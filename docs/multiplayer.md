@@ -146,7 +146,13 @@ Each change keeps single-player behavior and passes `npm test` and `npm run buil
    - The state is a save plus `live`: doors, seats, gun angles and what each player is doing.
    - `readCommand` checks everything a browser sends before `perform` sees it.
    - Someone whose connection drops stays where they are for 20 seconds. Then `World.leave` takes them out of play, and nobody waits for them. `World.return` puts them back aboard their home: where they were if that was in it, otherwise in the cab.
-- **Next: the browser.** Join a server from the menu, draw the world from its state, show the other players, and move your own player without waiting for the reply.
+- **Done: the browser.** **Menu → Play with friends** joins a server.
+   - `mirror.ts` keeps a copy of the server's world in the same objects that a game alone uses, so everything that draws or reads them works unchanged. It never runs the simulation. `live.ts` is what the server adds to the save for this, such as what the crew are doing and how far each door is open.
+   - The copy is shown 0.1 seconds in the past, and moves smoothly between messages.
+   - Your own player walks at once. Each message says which of your commands it includes and for how many ticks, so the browser repeats the steps after that and corrects any difference. Everything else you do, such as sitting down or pressing a switch, waits for the server.
+   - `connection.ts` gets in, and back in after losing touch. `online.ts` is the form and the notices. `friends.ts` draws the other players.
+   - A page out of sight counts as having the menu open.
+   - Still to come online: enemies, maps other than the highway, and other players' footprints on the road.
 
 ### D. Leaving the vehicle
 

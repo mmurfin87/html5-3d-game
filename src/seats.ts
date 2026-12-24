@@ -36,5 +36,11 @@ export class Seats {
   clear() {
     for (const [who, seat] of this.people) if (seat !== "driver") this.people.delete(who);
   }
+  // Everyone in a seat, and putting them there on a copy of this vehicle.
+  get taking(): [string, Seat][] { return [...this.people]; }
+  set taking(people: readonly [string, Seat][]) {
+    this.people.clear();
+    for (const [who, seat] of people) this.people.set(who, seat);
+  }
   vacate(who: string) { this.people.delete(who); }
 }

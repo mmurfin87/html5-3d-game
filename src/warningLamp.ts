@@ -2,7 +2,7 @@
 export class WarningLamp {
   private start?:number;
   private active=false;
-  private acknowledged=false;
+  acknowledged=false;
 
   clear(){
     if(this.active) this.acknowledged=true;

@@ -13,8 +13,12 @@ export type Rider = { readonly player: Player; readonly walker: Walker; stride: 
 const still = { x: 0, z: 0, climbing: false };
 
 // The buried cell this player is digging out, if they have their hands free.
-function dug({ player: { id, controls, struggle }, walker }: Rider): Position | undefined {
+export function dug({ player: { id, controls, struggle }, walker }: Rider): Position | undefined {
   if (controls.move.dig && controls.attention === "ship" && !struggle.active && !walker.vehicle.seats.seat(id)) return walker.snowTarget;
+}
+// Whether anyone can step off onto the road.
+export function parked({ structure: { plan } }: Vehicle, journey: Journey) {
+  return isVan(plan) ? journey.canToggleSteps : journey.stairLift === 0 && journey.speed === 0;
 }
 // Everyone heads for where they want to go, the doors move once, then everyone walks.
 export function walk(riders: readonly Rider[], craft: Vehicle, journey: Journey, dt: number,
@@ -47,9 +51,9 @@ export function walk(riders: readonly Rider[], craft: Vehicle, journey: Journey,
     return [{ rider, x, z, sheltered: !!digging || seat === "driver" }];
   });
   doors.advance(dt);
-  const parked = van ? journey.canToggleSteps : journey.stairLift === 0 && journey.speed === 0;
+  const stopped = parked(craft, journey);
   for (const { rider, x, z, sheltered } of plans)
-    rider.stride = rider.walker.step(x, z, dt, parked, rider.player.controls.move.run, sheltered ? undefined : wind, deposits);
+    rider.stride = rider.walker.step(x, z, dt, stopped, rider.player.controls.move.run, sheltered ? undefined : wind, deposits);
   if (plans.length && doors.leaves.some((d) => d.open > 0)) time(() => spillDoors(deposits, doors));
   for (const { rider: { walker, stride: { x, z } } } of plans) {
     if (!x && !z) continue;

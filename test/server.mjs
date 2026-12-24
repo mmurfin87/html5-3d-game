@@ -150,7 +150,7 @@ test("someone who drops out at the wheel lets go of it", () => {
   ann.do({ do: "steer", throttle: 1, steering: 0 });
   run(host, 1);
   assert.ok(journey.throttle === 1 && journey.speed > 0);
-  assert.equal(ann.state.live.vehicles[0].driver, "p1");
+  assert.equal(ann.state.live.vehicles[0].seats.find(([, seat]) => seat === "driver")?.[0], "p1");
   ann.gone();
   assert.equal(journey.throttle, 0);
   run(host, 2);

@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { perform, type Arms, type Command } from "../src/commands.ts";
 import type { WorldEvent } from "../src/events.ts";
 import { terrain } from "../src/highway.ts";
+import { live } from "../src/live.ts";
 import { Navigator } from "../src/navigator.ts";
 import { Obstacles } from "../src/obstacles.ts";
 import { highwayTileLength } from "../src/exterior.ts";
@@ -22,7 +23,7 @@ import { World } from "../src/world.ts";
 export type Link = { send(text: string): void; close(code: number, reason: Reason): void };
 // What the server keeps between runs. Only hashes of the tokens are stored.
 export type Stored = { version: 1; tokens: Partial<Record<PlayerId, string>>; save: Save };
-type Guest = { readonly link: Link; readonly player: Player; done: number; spare: number };
+type Guest = { readonly link: Link; readonly player: Player; done: number; since: number; spare: number };
 export type Settings = {
   readonly key: string; // The password to get in.
   readonly most?: number; // Players at once.
@@ -48,6 +49,7 @@ export class Host {
   readonly #arms = new WeakMap<Rider, Arms>();
   readonly #navigators = new WeakMap<Voyage, Navigator>();
   #events: WorldEvent[] = [];
+  #clock = 0; // Seconds since it started, whether or not the world was running.
   #shown: unknown; // The state every browser has.
 
   constructor({ key, most = 8, patience = 20, log = () => {} }: Settings, stored?: Stored) {
@@ -106,6 +108,7 @@ export class Host {
         const command = m.t === "do" ? readCommand(m.command) : undefined;
         if (!command || !Number.isSafeInteger(m.n) || --guest.spare < 0) return refuse("protocol");
         guest.done = m.n as number;
+        guest.since = 0;
         this.#perform(guest.player, command);
       },
       gone: () => {
@@ -145,7 +148,7 @@ export class Host {
     // Bring everyone up to date first, so that what they all have is the same.
     this.broadcast();
     if (!this.#guests.size) this.#shown = this.#state();
-    const guest: Guest = { link, player, done: 0, spare: rate };
+    const guest: Guest = { link, player, done: 0, since: 0, spare: rate };
     this.#guests.add(guest);
     this.#send(link, { t: "welcome", you: player.id, token, state: this.#shown });
     this.#log(`${player.id} connected (${this.#guests.size} here)`);
@@ -193,22 +196,14 @@ export class Host {
         this.world.leave(player);
       }
     }
+    this.#clock += dt;
+    if (!this.world.stopped) for (const guest of this.#guests) guest.since++;
     this.#events.push(...this.world.step(dt), ...this.world.take());
   }
   #state() {
-    const { world } = this, { savedAt: _, ...rest } = record(world);
-    const live = {
-      paused: world.paused,
-      // What everyone sees move that a save has no need of.
-      vehicles: world.voyages.map(({ craft: { doors, seats }, battery }) => ({
-        doors: doors.leaves.map((d) => d.open),
-        driver: seats.occupant("driver"),
-        guns: battery.stations.map(({ seat, aim }) => ({ by: seats.occupant(seat), yaw: aim.y, pitch: aim.x })),
-      })),
-      players: world.players.map(({ id, controls: { move, look, attention }, loadout }) => ({ id, move, look, attention, drawn: loadout.drawn })),
-    };
+    const { savedAt: _, ...rest } = record(this.world);
     // A copy, in the form it will have at the other end.
-    return JSON.parse(JSON.stringify({ ...rest, live }, (_, v) => typeof v === "number" ? Math.round(v * 1e4) / 1e4 : v));
+    return JSON.parse(JSON.stringify({ ...rest, live: live(this.world) }, (_, v) => typeof v === "number" ? Math.round(v * 1e4) / 1e4 : v));
   }
   // Tell everyone what has changed since last time.
   broadcast() {
@@ -219,7 +214,8 @@ export class Host {
     const state = this.#state(), change = compare(this.#shown, state), events = this.#events;
     this.#events = [];
     this.#shown = state;
-    for (const { link, done } of this.#guests) this.#send(link, { t: "tick", done, change, events });
+    const at = Math.round(this.#clock * 1e3) / 1e3;
+    for (const { link, done, since } of this.#guests) this.#send(link, { t: "tick", at, done, since, change, events });
   }
   #send(link: Link, message: ToBrowser) { link.send(JSON.stringify(message)); }
 }
