@@ -1,35 +1,49 @@
 import { Vector3 } from "three";
+import { handheld } from "./arsenal.ts";
 import { perform, type Body, type Command } from "./commands.ts";
 import type { WorldEvent } from "./events.ts";
 import type { Live } from "./live.ts";
 import type { Player } from "./player.ts";
-import { amend, type ToBrowser } from "./protocol.ts";
+import { amend, compare, type Change, type ToBrowser } from "./protocol.ts";
 import { restore, type PlayerRecord, type Save, type VehicleRecord } from "./records.ts";
 import { dug, parked, walk, type Rider } from "./riders.ts";
 import { decode } from "./saves.ts";
 import { fitsFloor, Walker } from "./ship.ts";
+import type { Seat } from "./seats.ts";
 import type { Voyage } from "./voyage.ts";
+import { Loadout, Weapon, type Source } from "./weapons.ts";
 import type { World } from "./world.ts";
 
 // Keeps a copy of a server's world up to date, instead of running one here. The
 // copy is shown slightly in the past, so that everything moves smoothly between
 // the server's messages. Only this browser's own player is in the present: they
-// walk at once, and the server's word on where they are corrects them.
+// walk, shoot, sit down and work the controls at once. The server hears of it at the
+// same time, and its word on what came of it corrects them.
 
 type State = Omit<Save, "savedAt"> & { live: Live };
 type Tick = Extract<ToBrowser, { t: "tick" }>;
 // Where things are, by name. Everything here is drawn part way between messages.
 type Poses = Record<string, readonly number[]>;
-type Update = { at: number; change: Tick["change"]; events: WorldEvent[]; poses: Poses };
+type Update = { at: number; done: number; change: Tick["change"]; events: WorldEvent[]; poses: Poses };
 // What this player asked their legs to do in one tick.
-type Step = { tick: number; x: number; z: number; run: boolean; held: boolean; effort: number; sheltered: boolean };
+type Step = { tick: number; x: number; z: number; run: boolean; held: boolean; effort: number; sheltered: boolean;
+  // What they were doing with their hands, and which gun they were on.
+  gun?: number; trigger: boolean; from?: Source; acts: Act[] };
+// Something they did with a weapon, by the number of the command, and what it used.
+type Act = { n: number; command: Command; from?: Source };
+// A change to the controls that the server may not have made yet.
+type Hope = { n: number; change: Change };
+type Blast = WorldEvent & { is: "blast" };
 
 const behind = 0.1; // Seconds.
 const backlog = 40; // Messages to keep while nothing is being drawn.
 const repeat = 30; // Ticks before saying again what has not changed.
 const leap = 3; // Anything that went this far since the last message did not walk there.
-// These are felt here first. The server hears them too, and has the last word.
-const mine = new Set<Command["do"]>(["move", "aim", "attend", "draw"]);
+// These only happen on the server: everyone aboard has a part in them, or they take
+// long to work out. Everything else happens here first.
+const theirs = new Set<Command["do"]>(["layout", "destination", "resist", "pull", "pet", "talk", "call", "holdFire"]);
+// These change nothing but the player and what they hold.
+const personal = new Set<Command["do"]>(["move", "aim", "attend", "draw", "trigger", "launch", "reload"]);
 const drive = ["distance", "lateral", "longitudinal", "yaw", "trailerAngle", "odometer", "speed", "stairLift", "extension"] as const;
 
 function posesOf({ world: { weather }, vehicles, players, live }: State): Poses {
@@ -59,6 +73,23 @@ function set<T extends object>(to: T, from: { [K in keyof T]?: unknown }, keys: 
   for (const key of keys) to[key] = from[key] as T[keyof T];
 }
 
+// The parts of the world that the controls set. A change to a copy of these can be
+// made again to the real ones.
+function controls({ fast }: World, { journey, craft: { doors, consoles: { channel, radar, mount, siren, monitors } }, household: { crew } }: Voyage) {
+  return structuredClone({
+    world: { fast },
+    journey: { ...journey, headlights: journey.headlights, passing: journey.passing },
+    doors: { auto: doors.auto },
+    leaves: doors.leaves.map(({ mode, manualOpen, secured, ajar }) => ({ mode, manualOpen, secured, ajar })),
+    consoles: { channel }, radar, mount: { ...mount }, siren: { acknowledged: siren.acknowledged },
+    units: monitors.units, crew: { holdFire: crew.holdFire },
+  });
+}
+function adjust(world: World, { journey, craft: { doors, consoles }, household: { crew } }: Voyage, change: Change) {
+  const { radar, mount, siren, monitors: { units } } = consoles;
+  amend({ world, journey, doors, leaves: doors.leaves, consoles, radar, mount, siren, units, crew }, structuredClone(change));
+}
+
 export type Link = { send(text: string): void };
 type Settings = {
   readonly world: World;
@@ -86,9 +117,16 @@ export class Mirror {
   #move = "";
   #held = 0; // Ticks since the last "move".
   #drew = 0; // The last "draw".
+  #reached = 0; // The last command that `#shown` includes.
+  #hopes: Hope[] = [];
+  #acts: Act[] = []; // Since the last tick.
+  #seat?: { n: number; to?: Seat }; // Where they last sat down or got up to.
+  #closing = new Map<Voyage["craft"]["doors"]["leaves"][number], { n: number; until: number }>(); // Doors they are shutting.
+  #blasts: { blast: Blast; until: number }[] = []; // Shown before the server told of them.
   constructor(to: Settings, state: unknown) {
     this.#to = to;
     this.#me = to.rider.player;
+    to.voyage.arsenal.disarm();
     this.welcome(state);
   }
   // The server has let this browser in, for the first time or again.
@@ -101,12 +139,17 @@ export class Mirror {
     this.#queue = [];
     this.#steps = [];
     this.#told.clear();
-    this.#sent = this.#drew = this.#now = this.#at = 0;
+    this.#forget();
+    this.#acts = [];
+    this.#blasts = [];
+    this.#seat = undefined;
+    this.#sent = this.#drew = this.#reached = this.#now = this.#at = 0;
     this.#move = "";
     restore(world, save, surroundings);
     if (JSON.stringify(structure.plan) !== before) rebuilt();
     this.#sync();
     this.#settle();
+    this.#rearm();
     // It takes everyone who arrives to be looking at the game.
     const { attention } = this.#me.controls;
     if (attention !== "ship") this.send({ do: "attend", to: attention });
@@ -114,7 +157,7 @@ export class Mirror {
 
   receive({ at, done, since, change, events }: Tick) {
     this.#newest = amend(this.#newest, structuredClone(change)) as State;
-    this.#queue.push({ at, change, events, poses: posesOf(this.#newest) });
+    this.#queue.push({ at, done, change, events, poses: posesOf(this.#newest) });
     // Nobody is looking. Keep up with where things are, and let the rest pass.
     if (this.#queue.length > backlog) {
       this.#adopt(this.#queue.shift()!);
@@ -122,10 +165,15 @@ export class Mirror {
     this.#settle(done);
     this.#correct(done, since);
   }
-  // Pass on a command. What follows from it comes back from the server.
+  // Do something here, and pass it on. The server's word on it comes back later.
   send(command: Command) {
-    if (mine.has(command.do)) perform(this.#to.body(), command);
-    if (command.do === "trigger") this.#me.controls.trigger = command.held;
+    const { voyage: { arsenal, household: { crew } } } = this.#to, n = this.#sent + 1;
+    if (command.do === "trigger" || command.do === "launch" || command.do === "reload")
+      this.#acts.push({ n, command, from: arsenal.supply(this.#me) });
+    if (personal.has(command.do)) perform(this.#to.body(), command);
+    else if (command.do === "holdFire") this.#expect(n, () => { crew.holdFire = command.on; });
+    else if (!theirs.has(command.do)) this.#expect(n, () => perform(this.#to.body(), command));
+    if (command.do === "door" || command.do === "doors") this.#close(n);
     if (command.do === "move") {
       const text = JSON.stringify(command);
       if (text === this.#move && ++this.#held < repeat) return;
@@ -137,31 +185,57 @@ export class Mirror {
     this.#to.link.send(JSON.stringify({ t: "do", n: this.#sent, command }));
   }
 
+  // Work the controls, and keep them that way until the server has heard.
+  #expect(n: number, act: () => void) {
+    const { world, voyage, voyage: { craft: { seats } } } = this.#to, { id } = this.#me;
+    const before = controls(world, voyage), seat = seats.seat(id);
+    act();
+    const change = compare(before, controls(world, voyage)), to = seats.seat(id);
+    if (change) this.#hopes.push({ n, change });
+    if (to !== seat) this.#seat = { n, to };
+  }
+  #forget() {
+    this.#hopes = [];
+    this.#closing.clear();
+  }
+  #close(n: number) {
+    for (const d of this.#to.voyage.craft.doors.leaves)
+      if (d.open && !d.hold && !d.manualOpen) this.#closing.set(d, { n, until: this.#tick + 120 });
+      else this.#closing.delete(d);
+  }
+
   // One tick here. Returns what has happened since the last.
   step(dt: number) {
     const { world: { voyages, band }, voyage, rider } = this.#to, { journey, surroundings } = voyage;
-    const { distance } = journey, events = this.play(dt), { weather } = this.#to.world;
+    const { distance } = journey, events = this.play(dt), { world } = this.#to, { weather } = world;
+    const me = this.#me, station = voyage.battery.held(me), { trigger } = me.controls, from = voyage.arsenal.supply(me);
     band.time += dt;
     for (const v of voyages) {
       v.travel = v === voyage && Math.abs(journey.distance - distance) < leap ? journey.distance - distance : 0;
       v.finish(dt, weather);
-      v.battery.coast(dt);
+      if (v === voyage) v.battery.coast(dt, station, trigger);
+      else v.battery.coast(dt);
       // The Crows overhead are only for show.
       v.outdoors.flock.step(dt, [], undefined, { funnel: weather.local.funnel, distance: v.journey.distance });
-      for (const r of v.arsenal.rounds) {
-        r.age += dt;
-        if (r.spent) continue;
-        r.v.y -= 12 * dt;
-        r.p.addScaledVector(r.v, dt);
-      }
+      if (v === voyage) v.arsenal.handle(rider, dt);
+      v.arsenal.fly(dt, v.travel, me.id);
     }
     // Then walk, as the server will when it hears.
     const { surface, gust } = weather.local, { move } = this.#me.controls, still = !!dug(rider) || !!rider.walker.vehicle.seats.seat(this.#me.id);
-    this.#steps.push({ tick: this.#tick++, ...move, ...(still ? { x: 0, z: 0 } : {}), sheltered: still });
+    this.#steps.push({ tick: this.#tick++, ...move, ...(still ? { x: 0, z: 0 } : {}), sheltered: still,
+      gun: station?.index, trigger, from, acts: this.#acts });
+    this.#acts = [];
     if (this.#steps.length > 300) this.#steps.shift();
     this.#hold();
     walk([rider], voyage.craft, journey, dt, { east: surface.east * gust, forward: surface.forward * gust }, surroundings.tracks);
     this.#hold();
+    // Of all that happens here first, only their own shots are not on the screen yet.
+    for (const e of world.take()) {
+      if (e.is !== "fired" && e.is !== "shot" && e.is !== "blast") continue;
+      if (e.is === "blast") this.#blasts.push({ blast: e, until: this.#tick + 180 });
+      events.push(e);
+    }
+    this.#blasts = this.#blasts.filter((b) => b.until > this.#tick);
     return events;
   }
   #open: readonly number[] = []; // How far the server says each door is.
@@ -176,9 +250,10 @@ export class Mirror {
     }
     let changed = false;
     while (this.#queue.length && this.#queue[0].at <= this.#now) {
-      const next = this.#queue.shift()!;
-      events.push(...next.events);
+      const next = this.#queue.shift()!, before = this.#gun();
       this.#adopt(next);
+      const guns = [before, this.#gun(), this.#to.voyage.battery.held(this.#me)?.index];
+      events.push(...next.events.filter((e) => !this.#seen(e, guns)));
       changed = true;
     }
     if (changed || this.#stale) this.#sync();
@@ -189,7 +264,23 @@ export class Mirror {
     return events;
   }
   #stale = false;
-  #adopt({ at, change, poses }: Update) {
+  // The gun the server had this player on.
+  #gun() {
+    const seat = this.#shown.live.vehicles.find((v) => v.id === this.#to.voyage.id)?.seats.find(([who]) => who === this.#me.id)?.[1];
+    return seat?.startsWith("gun:") ? Number(seat.slice(4)) : undefined;
+  }
+  // Whether this was shown here when this player did it.
+  #seen(e: WorldEvent, guns: readonly (number | undefined)[]) {
+    if (e.is === "fired") return guns.includes(e.gun);
+    if (e.is === "shot") return e.who === this.#me.id;
+    if (e.is !== "blast") return false;
+    const i = this.#blasts.findIndex(({ blast: { by, at } }) => by === e.by && Math.hypot(at.x - e.at.x, at.y - e.at.y, at.z - e.at.z) < 3);
+    if (i >= 0) this.#blasts.splice(i, 1);
+    return i >= 0;
+  }
+  #adopt({ at, done, change, poses }: Update) {
+    this.#reached = done;
+    this.#hopes = this.#hopes.filter((h) => h.n > done);
     this.#shown = amend(this.#shown, change) as State;
     this.#poses = poses;
     this.#at = at;
@@ -210,6 +301,7 @@ export class Mirror {
       if (voyage) this.#vehicle(voyage, r, live.vehicles[i]);
     });
     for (const r of players) this.#player(r, live.players.find((p) => p.id === r.id)!);
+    for (const { change } of this.#hopes) adjust(world, this.#to.voyage, change);
     world.refresh();
   }
   #layouts = new WeakMap<Voyage, string>();
@@ -219,9 +311,13 @@ export class Mirror {
     this.#layouts.set(voyage, layout);
     if (layout !== before) {
       voyage.install({ ...r.layout });
-      if (voyage === this.#to.voyage) this.#to.rebuilt();
+      if (voyage === this.#to.voyage) {
+        this.#forget();
+        this.#to.rebuilt();
+      }
     }
-    Object.assign(j, r.journey);
+    // A copy, so that what happens here first is not taken for the server's word.
+    Object.assign(j, structuredClone(r.journey));
     j.headlights = r.headlights;
     j.passing = l.journey;
     if (snow.deposits !== r.snow) snow.restore(r.snow);
@@ -236,12 +332,15 @@ export class Mirror {
     // This copy's own clock moves them on in between, which must not show in what the server has.
     if (monitors.latest) monitors.latest = { ...monitors.latest };
     monitors.units.forEach((unit, i) => Object.assign(unit, r.screens!.monitors[i], l.monitors.units[i]));
+    const mine = voyage === this.#to.voyage ? battery.held(this.#me) : undefined;
     for (const { index, weapon } of battery.stations) {
+      if (index === mine?.index) continue;
       const { cans, heat, overheated } = r.guns![index];
       Object.assign(weapon, { heat, overheated });
       cans.forEach((can, i) => Object.assign(weapon.cans[i], can));
     }
-    arsenal.rounds.splice(0, Infinity, ...l.rounds.map((round) =>
+    const own = arsenal.rounds.filter((round) => round.by === this.#me.id);
+    arsenal.rounds.splice(0, Infinity, ...own, ...l.rounds.filter((round) => round.by !== this.#me.id).map((round) =>
       ({ ...round, p: new Vector3().copy(round.p), v: new Vector3().copy(round.v) })));
     this.#residents(household, r, l);
   }
@@ -290,11 +389,11 @@ export class Mirror {
     player.name = r.name;
     player.home = r.home;
     player.away = !!r.away;
+    if (player === this.#me) return;
     if (r.ammo) player.loadout.ammo = { ...r.ammo };
     const { drawn: _, ...busy } = hands;
     player.loadout.loadingFor = undefined;
     Object.assign(player.loadout, busy);
-    if (player === this.#me) return;
     player.loadout.drawn = hands.drawn;
     Object.assign(player.controls, { move: { ...move }, look: { ...look }, attention });
     let rider = world.voyages.flatMap((v) => [...v.riders, ...v.resting]).find((x) => x.player === player);
@@ -357,7 +456,13 @@ export class Mirror {
   // Someone else may be holding a door open.
   #hold() {
     const { doors } = this.#to.voyage.craft;
-    if (this.#open.length === doors.leaves.length) doors.leaves.forEach((d, i) => { d.open = Math.max(d.open, this.#open[i]); });
+    if (this.#open.length === doors.leaves.length) doors.leaves.forEach((d, i) => {
+      // One they are shutting is ahead of the server until that catches up.
+      const shut = this.#closing.get(d);
+      if (shut && this.#tick < shut.until && (this.#reached < shut.n || this.#open[i] > d.open + .01)) return;
+      this.#closing.delete(d);
+      d.open = Math.max(d.open, this.#open[i]);
+    });
   }
 
   // What this player needs to know as soon as it is known: who is in which seat,
@@ -368,6 +473,12 @@ export class Mirror {
       const voyage = world.voyages.find((v) => v.id === id);
       if (voyage) voyage.craft.seats.taking = seats;
     }
+    // They may have sat down or got up since.
+    const { seats } = this.#to.voyage.craft, seat = this.#seat;
+    if (seat && seat.n > done) {
+      if (seat.to) seats.take(seat.to, this.#me.id);
+      else seats.vacate(this.#me.id);
+    } else this.#seat = undefined;
     if (done >= this.#drew) this.#me.loadout.drawn = live.players.find((p) => p.id === this.#me.id)?.hands.drawn;
   }
   // The server says where this player was once it had heard `done`. Work out where
@@ -377,8 +488,12 @@ export class Mirror {
     const r = this.#newest.players.find((p) => p.id === this.#me.id), sent = this.#told.get(done);
     if (!r || sent === undefined) return;
     for (const n of this.#told.keys()) if (n < done) this.#told.delete(n);
-    const seated = !!craft.seats.seat(this.#me.id);
-    this.#steps = this.#steps.filter((s) => s.tick >= sent + since);
+    const kept = this.#steps.findIndex((s) => s.tick >= sent + since), past = this.#steps.splice(0, kept < 0 ? Infinity : kept);
+    // The server has yet to hear of some of what they did back then.
+    const late = past.flatMap((s) => s.acts.filter((a) => a.n > done)), [first] = this.#steps;
+    if (late.length && first) first.acts = [...late, ...first.acts];
+    else if (late.length) this.#acts.unshift(...late);
+    this.#rearm(done);
     const now = new Walker({ ...r.at }, craft);
     now.ground = ground;
     now.trailerAngle = journey.trailerAngle;
@@ -386,7 +501,8 @@ export class Mirror {
     Object.assign(now, { stamina: r.stamina, exhausted: r.exhausted, recoveryDelay: r.recoveryDelay });
     now.arrive(r.afoot?.storey, r.afoot?.raised);
     const stopped = parked(craft, journey), wind = { east: surface.east * gust, forward: surface.forward * gust };
-    if (!seated) for (const { x, z, run, held, effort, sheltered } of this.#steps) {
+    for (const { x, z, run, held, effort, sheltered, gun } of this.#steps) {
+      if (gun !== undefined) continue;
       now.held = held;
       now.effort = effort;
       now.step(x, z, 1 / 60, stopped, run, sheltered ? undefined : wind, craft.snow.deposits);
@@ -404,5 +520,53 @@ export class Mirror {
     Object.assign(p, now.p);
     walker.route = now.route;
     walker.footing = now.footing;
+  }
+  // The same for what they hold: what the server says was in it, less what they have
+  // used since.
+  #rearm(done = 0) {
+    const { voyage, voyage: { battery } } = this.#to, me = this.#me, state = this.#newest, i = state.vehicles.findIndex((v) => v.id === voyage.id);
+    const r = state.players.find((p) => p.id === me.id), l = state.live.players.find((p) => p.id === me.id);
+    if (!r || !l || i < 0) return;
+    const { drawn: _, ...hands } = l.hands, kit = Object.assign(new Loadout(), { loadingFor: undefined }, hands), station = battery.held(me);
+    if (r.ammo) kit.ammo = { ...r.ammo };
+    let gun: Weapon | undefined;
+    if (station) {
+      const { weapon: { twin, aa, paired } } = station, { cans, heat, overheated } = state.vehicles[i].guns![station.index];
+      const [cooldown, barrel] = state.live.vehicles[i].guns?.[station.index] ?? [0, 0];
+      gun = Object.assign(new Weapon(twin, aa, paired), { heat, overheated, cooldown, barrel });
+      cans.forEach((can, n) => Object.assign(gun!.cans[n], can));
+    }
+    const act = (acts: readonly Act[]) => {
+      for (const { n, command, from } of acts) {
+        if (n <= done) continue;
+        const inHand = handheld(from);
+        if (command.do === "trigger" && command.held && inHand) kit.shoot(inHand);
+        if (command.do === "launch" && from) kit.launch(from);
+        if (command.do !== "reload") continue;
+        gun?.replaceCan();
+        if (from) kit.reload(from);
+      }
+    };
+    for (const step of this.#steps) {
+      act(step.acts);
+      gun?.step(1 / 60, step.trigger && step.gun === station!.index);
+      kit.step(1 / 60, step.from);
+      if (step.trigger && step.gun === undefined && step.from === "rifle") kit.shoot("rifle");
+    }
+    act(this.#acts);
+    // While firing, the two may be a shot apart for a moment. That is not worth a stutter.
+    const { loadout, controls: { trigger } } = me, { ammo } = loadout;
+    const apart = (a: number, b: number, most: number) => Math.abs(a - b) > most;
+    if (!trigger || station || apart(kit.ammo.rifle, ammo.rifle, 2) || apart(kit.loading, loadout.loading, .2)) {
+      const { drawn: _, ...rest } = kit;
+      Object.assign(loadout, rest);
+    }
+    if (!gun) return;
+    const w = station!.weapon;
+    if (trigger && !apart(gun.heat, w.heat, w.aa === "flak" ? 13 : 4) && gun.overheated === w.overheated &&
+      gun.cans.every((can, n) => !apart(can.rounds, w.cans[n].rounds, 2) && !apart(can.reload, w.cans[n].reload, .2))) return;
+    const { heat, overheated, cooldown, barrel } = gun;
+    Object.assign(w, { heat, overheated, cooldown, barrel });
+    gun.cans.forEach((can, n) => Object.assign(w.cans[n], can));
   }
 }
