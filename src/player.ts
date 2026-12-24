@@ -1,3 +1,4 @@
+import type { Controls } from "./commands.ts";
 import type { Position } from "./ship.ts";
 import type { Struggle } from "./struggle.ts";
 import type { Loadout } from "./weapons.ts";
@@ -11,6 +12,8 @@ export type Player = {
   // What they carry, and whatever has hold of them.
   loadout: Loadout;
   readonly struggle: Struggle;
+  // What they are doing with their hands and feet.
+  readonly controls: Controls;
 };
 // Where a player stands. Crew and animals go by `name`, so an ID stands in for
 // one here.

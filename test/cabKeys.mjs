@@ -10,6 +10,7 @@ import {cab,elevation} from "../src/model.ts";
 import { stepDoors } from "./support/walk.mjs";
 import { Vehicle } from "../src/vehicle.ts";
 import { Clock } from "../src/clock.ts";
+import { hands } from "./support/hands.mjs";
 
 const structure = new Structure(homeship());
 
@@ -46,7 +47,8 @@ test("real cockpit geometry routes overhead, mouse-look and seated clicks", asyn
   const canvas = element();
   let aim = false, armed = false, captured = true, canInteract = true;
   const sound={volume:80,muted:false,auto:true,squelch:30};
-  const ui = cabControls(walker,{id:"p1",name:"Ann"},j,cockpit,camera,canvas,()=>false,
+  const {me,send} = hands(walker);
+  const ui = cabControls(walker,me,send,j,cockpit,camera,canvas,()=>false,
     new Set(),()=>"",()=>aim,{canvas:element(),sound},false,()=>aim && captured,()=>canInteract,()=>armed,monitor);
   const door = walker.doors.leaves[2];
   function click(x,z=-9.046,y=.802,events=["pointerdown","pointerup","click"],pointerType="mouse") {

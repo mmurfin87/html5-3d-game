@@ -34,21 +34,21 @@ This page maps where the code assumes one player or one vehicle, then lists the 
 | Where | Assumption | Consequence |
 |---|---|---|
 | `main.ts` · `player`, `walker` | One of each, referenced throughout input, simulation and drawing. | Replace with a player list plus the ID of the local player. |
-| `Walker.step` | **Done.** Takes directions in the vehicle's frame. Camera handling is in `walkControls.ts`. | Send the direction in a command (item 11). |
+| `Walker.step` | **Done.** Takes directions in the vehicle's frame. Camera handling is in `walkControls.ts`. The direction arrives in a `move` command. | |
 | `horde.ts` | **Done.** Takes a list of players. Each enemy keeps the ID of the one it is after as `mark`. An attacker holding a player is hidden only on that player's own screen (`viewer`), so others can shoot it or pull it off. | Pose it on the victim once other players are drawn. |
 | `struggle.ts` | **Done.** One struggle per player. | |
 | `birds.ts` · `step(prey)` | **Done.** Takes a list of everyone in the open, and says whom it pecked. `main.ts` still adds only the local player. | Add one entry per player (item 12). |
 | `dogs.ts`, `crew.ts`, `conversation.ts`, `chickens.ts`, `voices.ts`, `companions.ts`, `shipmates.ts` | **Done.** Bonds, memories, rescues and speech name each player by ID. | |
 | `dogs.ts` · `step(players)`, `crew.ts` · `World.players` | **Done.** Both take a list of players. `companions.ts` and `shipmates.ts` still pass only the local one, and whether anyone is near enough to hear the crew depends on where the local player stands. | Pass everyone aboard, and send speech as events (item 12). |
-| `mounts.ts`, `combat.ts` · `kit`, `armed` | Guns know who is using them, but only the local player can aim or fire one by hand. Each player has their own `Loadout`. Projectiles live in meshes. | Aim and trigger become commands. Shots belong to the world. |
-| `cabControls.ts`; `main.ts` · `reclining` | **Done.** `Vehicle.seats` records who is in each seat. Only camera state stays local. | Sitting and standing become commands (item 11). |
+| `mounts.ts`, `combat.ts` · `kit`, `armed` | Guns know who is using them. Aim, trigger, grenades and reloads are commands, and shots start from the player's own eyes (`stance.ts`) instead of the camera. `mounts` and `combat` still carry them out only for the local player, and projectiles live in meshes. | Shots belong to the world, for every player (item 12). |
+| `cabControls.ts`; `main.ts` · `reclining` | **Done.** `Vehicle.seats` records who is in each seat. Sitting and standing are commands. Only camera state stays local, and it follows the seat. | |
 | `saves.ts` | One player, one vehicle, and local view settings in one file. Player positions are bounded to the area around the vehicle. | Needs separate world, vehicle and player records. |
 
 ## Browser and world mixed together
 
 - `step()` in `main.ts` reads keys and the thumbstick, advances the world, plays sounds and poses the actor.
 - Opening the menu stops the world. Time ×8 is a local variable. An open dialog also prevents a skitter from grabbing you.
-- Panels change state directly: `cabinet`, `cabControls`, `vanPanel`, `thermostats`, `switchboard`, `mapTable`, `menu` and `weatherLab`. Each change must become a command a server can receive.
+- Panels change state directly: `cabinet`, `cabControls`, `vanPanel`, `thermostats`, `switchboard`, `mapTable`, `menu` and `weatherLab`. Each change must become a command a server can receive. Doors are done.
 - `companions`, `coop`, `shipmates`, `mounts` and `combat` hold both rules and views. Some rules, including crew job wiring and projectiles, exist only there.
 - Horde spawning and wandering use `Math.random`. This is acceptable with one authoritative server.
 
@@ -114,7 +114,11 @@ Each change keeps single-player behavior and passes `npm test` and `npm run buil
 
 ### C. One world step
 
-11. Turn panel actions into commands.
+11. Turn player and panel actions into commands.
+   - **Done: the player's own actions.** `commands.ts` defines them: moving and digging, aiming, firing, reloading, drawing a weapon, sitting, standing, doors, and breaking free. `perform` checks each one against the world and ignores what that player cannot do, such as using a gun out of reach. Interface code calls `send`, then shows whatever the world says happened.
+   - `Player.controls` holds what lasts between commands: direction, view, trigger, and whether the player is watching the ship, the overview or a menu.
+   - **Next: animals and crew.** Petting, calling, talking, giving orders, and pulling attackers off others.
+   - **Then: the ship.** Driving, power, climate, lights, radio, cameras, map and layout.
 12. Extract `World.step(dt, commands)` from `main.ts`. It returns events for sounds and notices. Make pausing and time speed world settings.
 13. Introduce save version 2 with world, vehicle and player records. Include a vehicle ID and world pose. Load version 1 saves.
 

@@ -1,6 +1,8 @@
 import { drive, dragFrom, rest, tapSlop, thumbstick, touchLayout, withoutKey } from "./touch.ts";
 import {horizontalScale} from "./worldScale.ts";
 import {WalkControls} from "./walkControls.ts";
+import {perform,type Command} from "./commands.ts";
+import {feet,eyes as eyePoint} from "./stance.ts";
 import {sofaSeat} from "./seats.ts";
 import {driveUrl} from "./driveUrl.ts";
 import {region,atlas} from "./region.ts";
@@ -9,7 +11,7 @@ import {security} from "./security.ts";
 import {loadLandscape} from "./relief.ts";
 import { formatSpeed, formatTemp, roadSpeed } from "./units.ts";
 import {pickedAnimal,type AnimalTarget} from "./petting.ts";
-import {nearbySofa} from "./lounge.ts";
+import {nearbySofa,sofaOf} from "./lounge.ts";
 import { habitatLights } from "./lighting.ts";
 import { birds } from "./birds.ts";
 import { climatePlant } from "./thermostats.ts";
@@ -53,7 +55,7 @@ import { mounts } from "./mounts.ts";
 import {menu} from "./menu.ts";
 import {LocalStore,capture} from "./saves.ts";
 import {buildView, disposeDeck} from "./buildView.ts";
-import {vanFloorHeight,vanLocal} from "./vanSpace.ts";
+import {vanLocal} from "./vanSpace.ts";
 import {camper,vanOffset} from "./camper.ts";
 import {cargoHeight,pin} from "./trailer.ts";
 import {semiTruck} from "./semi.ts";
@@ -375,6 +377,17 @@ el("time").onclick = () => (fast = !fast);
 const player = { x: -5, z: -8, deck: 0 };
 const walker = new Walker(player, craft);
 const me = world.join("Driver");
+// Everything this player does aboard goes through here. Online, the commands
+// will go to the server instead.
+function send(command: Command) {
+  attend();
+  perform({player:me,walker,arms:arsenal.arms},command);
+}
+// A weapon stays lowered, and creatures hold off, while the player looks elsewhere.
+function attend() {
+  const to = document.querySelector("dialog[open]") ? "menu" : overview ? "overview" : "ship";
+  if (to !== me.controls.attention) perform({player:me,walker,arms:arsenal.arms},{do:"attend",to});
+}
 const walkControls = new WalkControls();
 const keys = new Set<string>();
 const chickens=coop(vehicle,structure,me,title=>cctv.activity(title));
@@ -394,8 +407,8 @@ const bruise = document.getElementById("bruise")!;
 let pummelled = 0;
 zombies.viewer = me.id;
 skyBirds.viewer = player;
-const drawGrab = grabView(struggle, captureMouse, text => world.describe(text, me));
-const guns = mounts(vehicle, levels, walker, me, canvas, keys, zombies);
+const drawGrab = grabView(struggle, captureMouse, text => world.describe(text, me), send);
+const guns = mounts(vehicle, levels, walker, me, send, canvas, keys, zombies);
 const crew = shipmates(vehicle,walker,world,me,dogs.pack,chickens,guns,journey);
 let firstPerson = false;
 const walkingLook = () => !struggle.active && firstPerson && !overview && !guns.active;
@@ -484,7 +497,7 @@ el("cameras").onclick=()=>{
   releaseMouse();
   cctv.open();
 };
-const cabUI = cabControls(walker, me, journey, cockpit, camera, canvas, () => overview, keys,weatherReport, walkingLook,radio,beatty,
+const cabUI = cabControls(walker, me, send, journey, cockpit, camera, canvas, () => overview, keys,weatherReport, walkingLook,radio,beatty,
   () => mouseLocked() || hoverLook, () => lab.stopStrike.hidden && !guns.active && !struggle.active,
   () => arsenal.armed,cctv,station.rx.online,
   (e,distance) => e.isPrimary && !!animalAt(e,distance));
@@ -526,10 +539,11 @@ for (const type of ["pointerdown","mousedown","click"] as const) {
     else journey.lightning(event.target);
   },true);
 }
-const arsenal = combat(scene, structure, me, camera, canvas, guns, zombies,
+const arsenal = combat(scene, structure, me, walker, send, camera, canvas, guns, zombies,
   () => !overview && !struggle.active && !cabUI.seated && !document.querySelector("dialog[open]"),
   () => !firstPerson || mouseLocked() || hoverLook,
-  {active: () => !firstPerson, walker, actor});
+  {actor, look: () => firstPerson ? {yaw:cabUI.walk.yaw,pitch:cabUI.walk.pitch,auto:false}
+    : {yaw:actor.rotation.y,pitch:0,auto:true}});
 // Animals, crew, boarders and handheld weapons join after the truck is built.
 for (const object of [vehicle, zombies.mesh, ...arsenal.objects]) shelter.install(object);
 function captureMouse() {
@@ -598,10 +612,23 @@ function lightSwitch() {
 let reclining: {seat:NonNullable<ReturnType<typeof nearbySofa>>,previous:boolean,yaw:number,pitch:number}|undefined;
 function standUp(){
   if(!reclining)return;
+  send({do:"stand"});
+  settle();
+}
+// Lie back or get up in the view whenever this player's seat changes.
+function settle(){
+  const sofa=sofaOf(craft.seats.seat(me.id));
+  if(sofa && !reclining){
+    reclining={seat:sofa,previous:firstPerson,...cabUI.walk};
+    firstPerson=true;
+    cabUI.walk.yaw=sofa.yaw;
+    cabUI.walk.pitch=sofa.pitch;
+    keys.clear();
+  }
+  if(sofa || !reclining)return;
   firstPerson=reclining.previous;
   cabUI.walk.yaw=reclining.yaw;
   cabUI.walk.pitch=reclining.pitch;
-  craft.seats.leave(sofaSeat(reclining.seat), me.id);
   reclining=undefined;
   if(!firstPerson)releaseMouse();
 }
@@ -663,12 +690,9 @@ function useLever() {
     const animal=animalTargets()[0];
     if(animal){animal.pet();return true;}
     const seat=loungeSeat();
-    if(!seat || !craft.seats.take(sofaSeat(seat), me.id))return false;
-    reclining={seat,previous:firstPerson,...cabUI.walk};
-    firstPerson=true;
-    cabUI.walk.yaw=seat.yaw;
-    cabUI.walk.pitch=seat.pitch;
-    keys.clear();
+    if(!seat)return false;
+    send({do:"sit",seat:sofaSeat(seat)});
+    settle();
     return true;
   }
   if (journey.trips[aim.id]) journey.resetBreaker(aim.id);
@@ -705,6 +729,9 @@ const status = document.querySelector("#deck")!,
 const localLock = el("localLock");
 function nearbyDoor() {
   if (!overview && !guns.active && !cabUI.seated && !walker.route) return craft.doors.nearest(walker.doorPosition,cabUI.facing);
+}
+function pressDoor(door: ReturnType<typeof nearbyDoor>) {
+  if (door) send({do:"door",name:door.name});
 }
 // The door in front of the player, when it needs a hand to open or close it.
 function facedDoor() {
@@ -743,11 +770,11 @@ addEventListener("keydown", (e) => {
   if (!e.repeat && !e.metaKey && !e.ctrlKey) {
     if (!document.querySelector("dialog[open]") && (crew.key(e.code) || dogs.key(e.code))) {e.preventDefault();return}
     if (e.code==="Escape" && reclining) {standUp();return;}
-    if (e.code === "KeyO") nearbyDoor()?.press();
+    if (e.code === "KeyO") pressDoor(nearbyDoor());
     if (e.code === "KeyE") {
       if (startShoveling() || useLever() || cabUI.useFocusedControl()) return;
       const door = facedDoor();
-      if (door) return door.press();
+      if (door) return pressDoor(door);
       if (inEngineering()) return openCabinet();
       const handled = !overview && guns.use();
       if (!handled) cabUI.use();
@@ -758,7 +785,6 @@ addEventListener("keydown", (e) => {
     if (hoverLook && e.code === "Escape") releaseMouse();
     if (guns.active && e.code === "Escape") return guns.leave();
     if (e.code === "KeyR") {
-      guns.active?.weapon.replaceCan();
       arsenal.reload();
     }
     if (e.code === "KeyX") arsenal.toggleWeapon();
@@ -837,7 +863,7 @@ function updatePrompts(door: ReturnType<typeof nearbyDoor>) {
     if (!button.hidden) ready.push({label:withoutKey(button.textContent!).replace(/ · E$/,""),run:()=>button.click()});
   // A closed door in the way comes first. One off to the side is still offered.
   if (door?.mode === "Manual") {
-    const prompt = {label:(door.manualOpen ? "Close " : "Open ")+craft.doors.title(door)+" door",run:()=>door.press()};
+    const prompt = {label:(door.manualOpen ? "Close " : "Open ")+craft.doors.title(door)+" door",run:()=>pressDoor(door)};
     ready.splice(ready[0]?.dig || door !== facedDoor() ? 1 : 0,0,prompt);
   }
   let second = ready[1];
@@ -892,6 +918,7 @@ function step(dt: number) {
       stats.snowPhysicsMs+=performance.now()-start;
     }
   }
+  walker.trailerAngle=journey.trailerAngle;
   station.spin(dt,journey.speed);
   updateStick();
   const thumb = stickMode === "walk" ? stick.value : rest;
@@ -907,7 +934,8 @@ function step(dt: number) {
   }
   const horizontal = cabUI.seated ? 0 : thumb.x || held("d", "right") - held("a", "left");
   const vertical = cabUI.seated ? 0 : thumb.y || held("s", "down") - held("w", "up");
-  walker.effort = thumb.effort;
+  attend();
+  settle();
   if(horizontal||vertical)standUp();
   const trackStart=performance.now();
   tracks.update(craft.snow.deposits.at(-1)!,(journey.reversed ? -1 : 1)*travelScale*journey.distance);
@@ -926,7 +954,7 @@ function step(dt: number) {
   const vortex = {funnel:weather.local.funnel,distance:journey.distance};
   const strike = skyBirds.step(dt,[
     ...(exposed ? [{victim:player, kind:"player" as const, feet:new T.Vector3(player.x,elevation(walker.height),player.z),
-      guarded:struggle.cooldown>0 || !!walker.route || !!document.querySelector("dialog[open]")}] : []),
+      guarded:struggle.cooldown>0 || !!walker.route || me.controls.attention==="menu"}] : []),
     ...crew.quarries,
   ],motion,vortex);
   const heldBefore = struggle.active;
@@ -950,7 +978,7 @@ function step(dt: number) {
   // In the driver's seat, climbing stairs or in a menu, there is nobody to pounce on.
   // A gun is no shelter, and nor is a landing, where one of them stands.
   const catchable = !walker.route &&
-    !cabUI.seated && !document.querySelector("dialog[open]");
+    !cabUI.seated && me.controls.attention!=="menu";
   const quarry = {...player,id:me.id,guarded:!catchable || struggle.active || struggle.cooldown>0};
   // Zombies move in truck coordinates and the scenery is registered on the map.
   toRoad.copy(roadFrame(journey,beatty).view).invert();
@@ -972,7 +1000,7 @@ function step(dt: number) {
     crew.prey, obstructed);
   stepStruggles(dt,zombies.voices,[{id:me.id,struggle,at:player,available:catchable,doors:craft.doors}]);
   // Whatever has caught a gunner drags them off the gun.
-  if (struggle.active && guns.active) guns.leave();
+  if (struggle.active) craft.seats.vacate(me.id);
   pummelled = Math.max(0,pummelled-dt*2);
   for (const {attacker,victim} of zombies.blows) {
     const range = Math.hypot(attacker.x-player.x,attacker.z-player.z);
@@ -989,7 +1017,7 @@ function step(dt: number) {
     move(player,(player.x-attacker.x)*push,(player.z-attacker.z)*push,structure.plan,craft.doors);
   }
   bruise.style.opacity = String(.8*pummelled**2);
-  if(struggle.active)standUp();
+  settle();
   if (heldBefore !== struggle.active) {
     keys.clear();
     stopShoveling();
@@ -1018,7 +1046,6 @@ function step(dt: number) {
     cabUI.facing.x = heading.x;
     cabUI.facing.z = heading.z;
   }
-  walker.trailerAngle=journey.trailerAngle;
   // Digging takes both hands. Brace in place until the cell is clear or E is
   // released, then any held direction carries on into the opening.
   const digging = shovelHeld ? buriedCell() : undefined;
@@ -1038,14 +1065,17 @@ function step(dt: number) {
       mixer?.hit(620,.09,.12,true,.38);
     }
   } else scrape = 0;
-  walker.held = heading.held;
-  walker.approach(heading.x, heading.z);
+  send({do:"move",...heading,run:thumb.amount ? thumb.run : runEnabled || keys.has("shift"),effort:thumb.effort,dig:shovelHeld});
+  const {move:stride} = me.controls;
+  walker.held = stride.held;
+  walker.effort = stride.effort;
+  walker.approach(stride.x, stride.z);
   craft.doors.advance(dt);
   const { x, z, climbing } = walker.step(
-    heading.x, heading.z,
+    stride.x, stride.z,
     dt,
     isVan(structure.plan) ? journey.canToggleSteps : journey.stairLift === 0 && journey.speed === 0,
-    thumb.amount ? thumb.run : runEnabled || keys.has("shift"),
+    stride.run,
     cabUI.seated || digging ? undefined : wind,
     craft.snow.deposits,
   );
@@ -1102,7 +1132,7 @@ function render() {
   const compact = isVan(structure.plan);
   if(cctv.panel.open && (struggle.active || compact || overview))cctv.panel.close();
   const d = player.deck;
-  const { x, z } = compact ? vanLocal(player) : player;
+  const { x, y, z } = feet(walker);
   const below = d === -1 && !walker.side && !walker.route;
   const eyes = struggle.active || walkingLook();
   const frontFlight = walker.route?.direction && Math.min(walker.route.start.deck,walker.route.end.deck) < 0;
@@ -1112,7 +1142,6 @@ function render() {
   shell.visible = cockpit.root.visible = !cutaway;
   stairs.scale.y = 1 - 0.42 * journey.stairLift;
   const onTrailer=isSemi(structure.plan) && player.deck===-2 ? cargoHeight(player,journey.trailerAngle) : 0;
-  const y = compact ? vanFloorHeight(player)+onTrailer : elevation(walker.height);
   actor.position.set(x, y + 0.045, z);
   if (cabUI.seated) actor.position.set(cabUI.seat.x, 0.2, cabUI.seat.z - 0.09);
   const stern = d >= 2 ? T.MathUtils.smoothstep(z, 6, 8) : 0;
@@ -1273,10 +1302,7 @@ function render() {
   details.visible=eyes || outside || blendSeat>0.97;
   actor.visible=!eyes && !guns.active && blendSeat<0.35;
   if (eyes) {
-    if(reclining){
-      const seat=reclining.seat;
-      camera.position.set(seat.x,y+.82,seat.z-Math.cos(seat.yaw)*.09);
-    }else camera.position.set(x, y + 1.35, z);
+    camera.position.copy(eyePoint(walker,me.id) as T.Vector3);
     camera.rotation.set(cabUI.walk.pitch, cabUI.walk.yaw, 0, "YXZ");
   }
   if(blendSeat){

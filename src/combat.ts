@@ -6,6 +6,8 @@ import { mixer } from "./audio.ts";
 import { roadHeight } from "./exterior.ts";
 import { elevation, rise, ridgeRise } from "./model.ts";
 import { open, type Structure, type Walker } from "./ship.ts";
+import type { Arms, Controls, Send } from "./commands.ts";
+import { eyes } from "./stance.ts";
 import type { Player } from "./player.ts";
 import { Loadout, type Ammo, type Handheld, type Source } from "./weapons.ts";
 import type { horde } from "./horde.ts";
@@ -17,19 +19,18 @@ const weapons: readonly (Handheld | undefined)[] = [undefined, "shotgun", "rifle
 const pellets = 20, pelletSpread = .036;
 const shoveReach = 2 / 1.8; // Two metres, in road units.
 
-export function combat(scene: T.Scene, structure: Structure, me: Player, camera: T.Camera, canvas: HTMLCanvasElement,
+export function combat(scene: T.Scene, structure: Structure, me: Player, walker: Walker, send: Send, camera: T.Camera, canvas: HTMLCanvasElement,
   guns: ReturnType<typeof mounts>, targets: ReturnType<typeof horde>,
   walking: () => boolean, mouseReady: () => boolean,
-  overhead?: { active: () => boolean; walker: Walker; actor: T.Group }) {
+  // Where the player is looking. From above, their weapon aims itself and turns the body.
+  view: { look: () => Controls["look"]; actor: T.Group }) {
   const el = (id: string) => document.getElementById(id)!;
   let alternate = false;
-  let trigger = false; // Held down, for the rifle.
   const holster = el("holster");
   const next = (by: number) => weapons[(weapons.indexOf(me.loadout.drawn) + by + weapons.length) % weapons.length];
   function toggleWeapon(by = 1) {
     if (!walking() || guns.active) return;
-    me.loadout.drawn = next(by);
-    trigger = false;
+    send({ do: "draw", weapon: next(by) });
   }
   holster.onclick = () => toggleWeapon();
   // Group trackpad momentum events into a single switch.
@@ -41,14 +42,16 @@ export function combat(scene: T.Scene, structure: Structure, me: Player, camera:
     lastScroll = e.timeStamp;
   }, { passive: false });
   const hands = el("hands"), mode = el("mode"), fire = el("fire");
-  function source(): Source | undefined {
+  // `free` is whether the player's hands are free for the weapon they carry.
+  function source(free = walking()): Source | undefined {
     const station = guns.active;
     if (station?.weapon.aa) return;
     if (station) return station.weapon.twin ? station.site.x < 0 ? "port" : "starboard" : "rail";
-    if (walking()) return me.loadout.drawn;
+    if (free) return me.loadout.drawn;
   }
-  function handheld() {
-    const from = source();
+  // The same, judged by the world rather than by what is on this screen.
+  const ready = () => me.controls.attention === "ship" && !me.struggle.active && walker.vehicle.seats.seat(me.id) !== "driver";
+  function handheld(from = source()) {
     return from === "shotgun" || from === "rifle" ? from : undefined;
   }
 
@@ -96,13 +99,14 @@ export function combat(scene: T.Scene, structure: Structure, me: Player, camera:
   scene.add(marker);
   const origin = new T.Vector3(), aim = new T.Quaternion();
   const forward = new T.Vector3(0,0,-1);
-  function sight() {
-    if (!overhead?.active() || guns.active) {
-      origin.copy(camera.position);
-      aim.copy(camera.quaternion);
+  const turned = new T.Euler(0,0,0,"YXZ");
+  function sight(look = me.controls.look) {
+    if (guns.active) return guns.sightline(origin,aim);
+    aim.setFromEuler(turned.set(look.pitch,look.yaw,0));
+    if (!look.auto) {
+      origin.copy(eyes(walker,me.id) as T.Vector3);
       return;
     }
-    const {walker,actor} = overhead;
     origin.set(walker.p.x,elevation(walker.height)+.75,walker.p.z);
     let target = nearestTarget(origin,walker,targets.voices);
     if (walker.exposed) for (const raider of targets.raiders) if (raider.hp && origin.distanceTo(raider.p)<(target ? origin.distanceTo(target) : 32)
@@ -110,9 +114,9 @@ export function combat(scene: T.Scene, structure: Structure, me: Player, camera:
       target = raider.p;
     if (target) {
       const delta = direction.subVectors(target,origin);
-      actor.rotation.y = Math.atan2(-delta.x,-delta.z);
+      view.actor.rotation.y = Math.atan2(-delta.x,-delta.z);
       aim.setFromUnitVectors(forward,delta.normalize());
-    } else aim.copy(actor.quaternion);
+    }
     return target;
   }
 
@@ -132,20 +136,36 @@ export function combat(scene: T.Scene, structure: Structure, me: Player, camera:
   function bullet(x: number, y: number, range: number) {
     direction.set(x,y,-1).applyQuaternion(aim).normalize();
     end.copy(origin).addScaledVector(direction,range);
-    if (overhead?.active()) {
-      const limit = clearRange(origin,end,overhead.walker);
+    if (me.controls.look.auto) {
+      const limit = clearRange(origin,end,walker);
       end.copy(origin).addScaledVector(direction,limit);
     }
     targets.hit(origin,end);
   }
-  // Holding the trigger keeps the rifle firing until release().
-  function shoot() {
-    const weapon = handheld();
-    if (!weapon) return;
-    trigger = weapon === "rifle";
-    discharge(weapon);
+  // Tell the world where the player is looking, before anything that needs it.
+  function face() {
+    const look = view.look(), last = me.controls.look;
+    if (!guns.active && (look.yaw !== last.yaw || look.pitch !== last.pitch || look.auto !== last.auto))
+      send({ do: "aim", ...look });
   }
-  function release() { trigger = false; }
+  function shoot() {
+    if (!handheld()) return;
+    face();
+    send({ do: "trigger", held: true });
+  }
+  // The gun mounts let go of their own triggers.
+  function release() { if (me.controls.trigger && !guns.active) send({ do: "trigger", held: false }); }
+  // Holding the trigger keeps the rifle firing. A turret fires in its own step.
+  function trigger(held: boolean) {
+    const { controls } = me;
+    if (!held || guns.active) {
+      controls.trigger = held;
+      return;
+    }
+    const weapon = handheld(source(ready()));
+    controls.trigger = weapon === "rifle";
+    if (weapon) discharge(weapon);
+  }
   function discharge(weapon: Handheld) {
     if (!me.loadout.shoot(weapon)) return;
     sight();
@@ -167,10 +187,15 @@ export function combat(scene: T.Scene, structure: Structure, me: Player, camera:
     }
     direction.copy(forward).applyQuaternion(aim);
     // The blast does not carry through walls and closed doors.
-    targets.shove(origin,direction,shoveReach,p => !overhead || clearRange(origin,p,overhead.walker) >= origin.distanceTo(p));
+    targets.shove(origin,direction,shoveReach,p => clearRange(origin,p,walker) >= origin.distanceTo(p));
+  }
+  function throwGrenade() {
+    if (!source()) return;
+    face();
+    send({ do: "launch" });
   }
   function launch() {
-    const from = source();
+    const from = source(ready());
     const round = rounds.find(r => !r.body.visible && !r.blast.visible);
     if (!from || !round || !me.loadout.launch(from)) return;
     round.age = 0;
@@ -189,17 +214,19 @@ export function combat(scene: T.Scene, structure: Structure, me: Player, camera:
     targets.gunshot(origin);
   }
   function reload() {
-    const from = source();
+    const from = source(ready());
+    guns.active?.weapon.replaceCan();
     if (from) me.loadout.reload(from);
   }
+  const askReload = () => { if (guns.active || source()) send({ do: "reload" }); };
   canvas.addEventListener("mousedown", e => {
     if (!source() || (!guns.active && !mouseReady())) return;
-    if (e.button === 2) launch();
+    if (e.button === 2) throwGrenade();
     if (e.button === 0) shoot();
   });
   // An aimed shot should not also operate a console behind the target.
   canvas.addEventListener("click", e => {
-    if (handheld() && overhead?.active()) e.stopImmediatePropagation();
+    if (handheld() && view.look().auto) e.stopImmediatePropagation();
   },true);
   canvas.addEventListener("contextmenu", e => { if (source()) e.preventDefault(); });
   // Fire on the press. A click without one comes from the keyboard.
@@ -209,9 +236,8 @@ export function combat(scene: T.Scene, structure: Structure, me: Player, camera:
   for (const event of ["pointerup","pointercancel","lostpointercapture"]) el("shoot").addEventListener(event, release);
   el("shoot").onpointerdown = e => { if (e.button === 0) shoot(); };
   el("shoot").onclick = e => { if (!e.detail) { shoot(); release(); } };
-  el("throw").onclick = launch;
-  el("shells").onclick = reload;
-  el("reload").addEventListener("click", reload);
+  el("throw").onclick = throwGrenade;
+  el("shells").onclick = askReload;
   function labelMode() {
     const label = touchLayout() ? alternate ? "Use MG" : "Use grenades"
       : alternate ? "Switch to MG" : "Switch to grenades";
@@ -225,14 +251,17 @@ export function combat(scene: T.Scene, structure: Structure, me: Player, camera:
     fire.textContent = value ? "Launch" : "Fire";
   }
   mode.onclick = () => select(!alternate);
-  fire.addEventListener("pointerdown", () => { if (alternate) launch(); });
+  fire.addEventListener("pointerdown", () => { if (alternate) throwGrenade(); });
 
   function step(dt: number, scroll: number) {
-    const from = source();
+    if (!guns.active) face();
+    const from = source(ready());
     if ((!guns.active || guns.active.weapon.aa) && alternate) select(false);
     me.loadout.step(dt, from);
-    if (from !== "rifle") release();
-    if (trigger) discharge("rifle");
+    if (!guns.active) {
+      if (from !== "rifle") me.controls.trigger = false;
+      if (me.controls.trigger) discharge("rifle");
+    }
     for (const r of rounds) {
       const {body,blast,velocity} = r;
       if (blast.visible) {
@@ -269,7 +298,7 @@ export function combat(scene: T.Scene, structure: Structure, me: Player, camera:
     const held = handheld();
     gun.visible = !!held;
     marker.visible = false;
-    const top = gun.visible && overhead?.active();
+    const look = view.look(), top = gun.visible && look.auto;
     document.body.classList.toggle("autoAim",!!top);
     hands.hidden = !!guns.active || !walking();
     // The button names what it switches to.
@@ -285,7 +314,7 @@ export function combat(scene: T.Scene, structure: Structure, me: Player, camera:
       shotgun.visible = held === "shotgun";
       rifle.visible = held === "rifle";
       if (top) {
-        const target = sight();
+        const target = sight(look);
         if (gun.parent !== scene) scene.add(gun);
         gun.position.copy(origin);
         gun.quaternion.copy(aim);
@@ -312,12 +341,14 @@ export function combat(scene: T.Scene, structure: Structure, me: Player, camera:
       el("grenades").textContent = "Grenades · "+supply+(state ? " · "+state : "");
     }
   }
-  return { step, render, shoot, launch, reload, toggleWeapon,
+  return { step, render, shoot, launch: throwGrenade, reload: askReload, toggleWeapon,
+    // What the world does with this player's commands.
+    arms: { train: guns.train, trigger, launch, reload } satisfies Arms,
     objects: [gun, marker, ...rounds.flatMap(({body,blast}) => [body,blast])],
     get armed() { return !!handheld(); },
     save: () => ({...me.loadout.ammo}),
     restore(ammo?: Ammo) {
-      trigger = false;
+      me.controls.trigger = false;
       me.loadout = new Loadout();
       if (ammo) me.loadout.ammo = {...ammo};
       for (const r of rounds) r.body.visible = r.blast.visible = false;

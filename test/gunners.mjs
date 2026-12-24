@@ -17,11 +17,12 @@ import { Struggle, stepStruggles } from "../src/struggle.ts";
 import { CabDoors } from "../src/doors.ts";
 import { stepDoors } from "./support/walk.mjs";
 import { Vehicle } from "../src/vehicle.ts";
+import { hands } from "./support/hands.mjs";
 import { people } from "./support/people.mjs";
 
 globalThis.document = Object.assign(new EventTarget(), {
   getElementById: () => ({ style: {}, addEventListener() {}, classList: { toggle() {}, add() {}, remove() {} } }),
-  body: { classList: { add() {}, remove() {} } }, pointerLockElement: null,
+  body: { classList: { add() {}, remove() {}, toggle() {} } }, pointerLockElement: null,
 });
 globalThis.window ??= new EventTarget();
 globalThis.matchMedia ??= () => ({ matches: false });
@@ -33,7 +34,8 @@ const names = truckGuns.map((p, i) => `${i} (deck ${p.deck}, ${p.x}, ${p.z})`);
 function fixture(index) {
   const walker = new Walker({ x: 4, z: -10, deck: 0 }, new Vehicle(structure)), pack = new Pack(new CabDoors(structure)), crew = new Crew(pack);
   const h = horde(new T.Scene(), structure, []);
-  const guns = mounts(new T.Group(), Array.from({ length: 5 }, () => new T.Group()), walker, { id: "p1", name: "Ann" }, new EventTarget(), new Set(), h);
+  const { me, send } = hands(walker);
+  const guns = mounts(new T.Group(), Array.from({ length: 5 }, () => new T.Group()), walker, me, send, new EventTarget(), new Set(), h);
   const jobs = gunJobs(crew, guns), site = truckGuns[index];
   const at = crew.map.nodes.find((n) => withinReach(n, site));
   const i = crew.members.findIndex((m) => m.name === "Mara"), mara = crew.members[i];

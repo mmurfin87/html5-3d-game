@@ -1,9 +1,10 @@
+import type { Send } from "./commands.ts";
 import type { CabDoors, Leaf } from "./doors.ts";
 import { positionText } from "./doorPlan.ts";
 import { survivorPower } from "./instruments.ts";
 import type { Journey } from "./power.ts";
 
-export function vanPanel(root: HTMLElement, system: CabDoors, journey: Journey, solar: HTMLButtonElement) {
+export function vanPanel(root: HTMLElement, system: CabDoors, journey: Journey, solar: HTMLButtonElement, send: Send) {
   const get = (id:string) => root.querySelector<HTMLElement>("#"+id)!;
   const meter = root.querySelector("meter")!;
   const text = (node:HTMLElement, value:string) => {
@@ -41,7 +42,7 @@ export function vanPanel(root: HTMLElement, system: CabDoors, journey: Journey, 
     const state = document.createElement("small");
     title.append(state);
     row.append(title);
-    const toggle = control(row,"Open",()=>door.press());
+    const toggle = control(row,"Open",()=>send({do:"door",name:door.name}));
     get("vanDoors").append(row);
     return () => {
       text(state,positionText(door));
@@ -49,8 +50,8 @@ export function vanPanel(root: HTMLElement, system: CabDoors, journey: Journey, 
       text(toggle,door.manualOpen ? "Close" : "Open");
     };
   }
-  const auto = control(get("vanModes"),"Auto doors",()=>system.setAuto(true));
-  const lockdown = control(get("vanModes"),"Lockdown",()=>system.lockdown());
+  const auto = control(get("vanModes"),"Auto doors",()=>send({do:"doors",auto:true}));
+  const lockdown = control(get("vanModes"),"Lockdown",()=>send({do:"doors",auto:false}));
   control(get("vanPower"),"Solar",()=>solar.click()).id = "vanSolar";
 
   function update() {

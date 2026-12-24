@@ -1,5 +1,5 @@
 import { combat } from "../src/combat.ts";
-import { Loadout, initialAmmo } from "../src/weapons.ts";
+import { initialAmmo } from "../src/weapons.ts";
 import { solar } from "../src/solar.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -10,6 +10,8 @@ import { truckGuns, withinReach } from "../src/gunSites.ts";
 import { Walker, open, switchback, Structure, homeship } from "../src/ship.ts";
 import { stepDoors } from "./support/walk.mjs";
 import { Vehicle } from "../src/vehicle.ts";
+import { World } from "../src/world.ts";
+import { hands } from "./support/hands.mjs";
 
 const structure = new Structure(homeship());
 
@@ -37,7 +39,6 @@ test("Each station has a unique walkable access point on its deck", () => {
   }
 });
 
-const ann = () => ({ id: "p1", name: "Ann", loadout: new Loadout() });
 function fixture(targets) {
   const canvas = new EventTarget();
   const elements = {};
@@ -52,16 +53,27 @@ function fixture(targets) {
     camera = new T.PerspectiveCamera(68, 1.6, 0.06, 260);
   const walker = new Walker({ ...access[0] }, new Vehicle(structure)),
     keys = new Set();
+  const { me, send, arms } = hands(walker);
   const guns = mounts(
     vehicle,
     Array.from({ length: 4 }, () => new T.Group()),
     walker,
-    { id: "p1", name: "Ann" },
+    me,
+    send,
     canvas,
     keys,
     targets,
   );
-  return { vehicle, camera, walker, keys, guns, canvas };
+  arms.train = guns.train;
+  const look = { yaw: 0, pitch: 0, auto: false }, actor = new T.Group();
+  // Hand weapons, for the player at the guns or someone else.
+  function kit(targets, { walking = () => true, scene = new T.Scene(), person = { me, send, arms }, on = canvas } = {}) {
+    const made = combat(scene, structure, person.me, walker, person.send, camera, on, guns, targets, walking, () => true,
+      { actor, look: () => look });
+    Object.assign(person.arms, made.arms);
+    return made;
+  }
+  return { vehicle, camera, walker, keys, guns, canvas, kit, look, actor, me };
 }
 
 test("Both turret hatches are clear through the wall and rear glass, with solid frames", () => {
@@ -209,10 +221,10 @@ test("only discharged rounds alert the horde, even when every tracer misses", ()
 });
 
 test("Right click and touch Launch spend one grenade without firing the MG", () => {
-  const { guns, canvas, walker, camera } = fixture();
+  const { guns, canvas, walker, camera, kit } = fixture();
   const blasts = [];
   const targets = { voices: [], gunshot() {}, blast(p) { blasts.push(p.clone()); } };
-  const arsenal = combat(new T.Scene(), structure, ann(), camera, canvas, guns, targets, () => false, () => true);
+  const arsenal = kit(targets, { walking: () => false });
   const button = id => document.getElementById(id);
   const tick = () => {
     guns.step(1/60, 0, 0);
@@ -260,11 +272,12 @@ test("Right click and touch Launch spend one grenade without firing the MG", () 
 });
 
 test("weapons and ammo belong to the player carrying them", () => {
-  const { guns, canvas, camera } = fixture();
+  const { walker, kit } = fixture();
   const targets = { voices: [], gunshot() {}, hit() {}, shove() {}, status: "" };
-  const [one, two] = [ann(), ann()];
-  const arsenal = combat(new T.Scene(), structure, one, camera, canvas, guns, targets, () => true, () => true);
-  combat(new T.Scene(), structure, two, camera, new EventTarget(), guns, targets, () => true, () => true);
+  const world = new World(), people = ["Ann", "Bo"].map(name => hands(walker, world, name));
+  const [one, two] = people.map(p => p.me);
+  const arsenal = kit(targets, { person: people[0] });
+  kit(targets, { person: people[1], on: new EventTarget() });
   arsenal.toggleWeapon();
   arsenal.shoot();
   assert.deepEqual([one.loadout.drawn, one.loadout.ammo.shells], ["shotgun", 5]);
@@ -275,11 +288,32 @@ test("weapons and ammo belong to the player carrying them", () => {
   assert.ok(!arsenal.armed);
 });
 
+test("shots leave from the player's own eyes, along their view", () => {
+  const { walker, camera, kit, look, me } = fixture();
+  const rays = [];
+  const targets = { voices: [], raiders: [], gunshot() {}, hit(a, b) { rays.push([a.clone(), b.clone()]); }, shove() {}, status: "" };
+  Object.assign(walker.p, { deck: 0, x: 0, z: -4 });
+  // The camera is a picture of the view, and may be behind.
+  camera.position.set(30, 30, 30);
+  const arsenal = kit(targets);
+  arsenal.toggleWeapon();
+  arsenal.toggleWeapon();
+  look.yaw = Math.PI / 2;
+  arsenal.shoot();
+  const [[from, to]] = rays, way = to.clone().sub(from).normalize();
+  assert.deepEqual(from.toArray(), [0, 1.35, -4]);
+  assert.ok(way.x < -.999, "to port");
+  // A weapon stays down while its owner is in a menu, whatever their trigger says.
+  me.controls.attention = "menu";
+  for (let i = 0; i < 30; i++) arsenal.step(1 / 60, 0);
+  assert.equal(rays.length, 1);
+});
+
 test("Wheel and touch cycle through both weapons and empty hands without changing ammo", () => {
-  const { guns, canvas, camera } = fixture();
+  const { canvas, kit } = fixture();
   let shots = 0;
   const targets = { gunshot() { shots++; }, hit() {}, shove() {}, status: "" };
-  const arsenal = combat(new T.Scene(), structure, ann(), camera, canvas, guns, targets, () => true, () => true);
+  const arsenal = kit(targets);
   const button = document.getElementById("holster");
   arsenal.render();
   assert.equal(button.textContent, "Draw shotgun");
@@ -311,10 +345,10 @@ test("Wheel and touch cycle through both weapons and empty hands without changin
 });
 
 test("the rifle keeps firing until the trigger is let go, and the shotgun does not", () => {
-  const { guns, canvas, camera } = fixture();
+  const { canvas, kit } = fixture();
   let rays = 0, shoves = 0;
   const targets = { voices: [], gunshot() {}, hit() { rays++; }, shove() { shoves++; }, status: "" };
-  const arsenal = combat(new T.Scene(), structure, ann(), camera, canvas, guns, targets, () => true, () => true);
+  const arsenal = kit(targets);
   const mouse = (target, type, button = 0) => target.dispatchEvent(Object.assign(new Event(type), { button }));
   const hold = () => { for (let i = 0; i < 60; i++) arsenal.step(1/60, 0); };
   arsenal.toggleWeapon();
@@ -341,8 +375,8 @@ test("the rifle keeps firing until the trigger is let go, and the shotgun does n
 });
 
 test("top-down weapons fire from the walker and aim at the closest unobstructed enemy", () => {
-  const {guns,canvas,camera,walker} = fixture();
-  const scene = new T.Scene(), actor = new T.Group();
+  const {camera,walker,look,kit:fit} = fixture();
+  const scene = new T.Scene();
   camera.position.set(12,18,20);
   Object.assign(walker.p,{deck:0,x:0,z:-7});
   const enemy = (x,z) => ({aboard:true,centers:[new T.Vector3(x,1,z),new T.Vector3(x,1.4,z)]});
@@ -353,8 +387,8 @@ test("top-down weapons fire from the walker and aim at the closest unobstructed 
     hit(start,end){ shot ??= new T.Ray(start.clone(),end.clone().sub(start).normalize()); },
     blast(p){blast=p.clone();}, shove(){},
   };
-  const kit = combat(scene, structure,ann(),camera,canvas,guns,targets,()=>true,()=>true,
-    {actor,walker,active:()=>true});
+  look.auto = true;
+  const kit = fit(targets,{scene});
   kit.toggleWeapon();
   kit.render();
   kit.shoot();

@@ -6,6 +6,7 @@ import { roofDeck, type Walker } from "./ship.ts";
 import { definitionOf } from "./definitions.ts";
 import { stationName, truckGuns, withinReach, type GunSite } from "./gunSites.ts";
 import { isPlayer, type Player } from "./player.ts";
+import type { Send } from "./commands.ts";
 import type { Seat } from "./seats.ts";
 import { Gunner, down, foes, up, type Foe, type Raider } from "./gunner.ts";
 import { Weapon, capacity, reloadSeconds } from "./weapons.ts";
@@ -194,6 +195,7 @@ export function mounts(
   levels: T.Group[],
   walker: Walker,
   me: Player,
+  send: Send,
   canvas: HTMLCanvasElement,
   keys: Set<string>,
   targets?: {
@@ -211,6 +213,8 @@ export function mounts(
   // This vehicle's guns. Models stay loaded while the ship is another vehicle.
   const fitted = (s: (typeof stations)[number]) => definitionOf(walker.structure.plan).guns.includes(s.site);
   for (const station of stations) vehicle.add(station.root);
+  // The crew member on this gun. A player who takes it relieves them.
+  const manned = (s: (typeof stations)[number]) => s.gunner && seats.occupant(s.seat) === s.gunner.name ? s.gunner : undefined;
   // The gun this player is using.
   const mine = () => stations.find((s) => seats.occupant(s.seat) === me.id);
   const element = (id: string) => document.getElementById(id)!;
@@ -267,7 +271,7 @@ export function mounts(
         frame.position.copy(s.root.position).add(s.aim.position);
         frame.quaternion.copy(s.root.quaternion).multiply(s.aim.quaternion);
         flak=s.weapon.aa==="flak";
-        shooter=s.gunner;
+        shooter=manned(s);
         if(shooter)shooter.shots++;
         tracer.scale.x=tracer.scale.y=flak ? 3.5 : 1;
         tracer.material.color.setHex(flak ? 0xff823e : 0xffdf73);
@@ -328,36 +332,45 @@ export function mounts(
     drag = undefined;
   }
   function leave() {
+    if (mine()) send({ do: "stand" });
+    release();
+    keys.clear();
+    sync();
+  }
+  // Show the controls of whichever gun this player is really on. They can be
+  // refused one, or dragged off it.
+  let shown: (typeof stations)[number] | undefined;
+  function sync() {
     const active = mine();
-    if (active) {
-      mixer?.hit(132, 0.12, 0.24);
-      seats.leave(active.seat, me.id);
-    }
+    if (active === shown) return;
+    shown = active;
     release();
     keys.clear();
     wasFiring = false;
-    panel.hidden = true;
-    document.body.classList.remove("mounted");
-  }
-  function use() {
-    if (mine()) {
-      leave();
-      return true;
+    panel.hidden = !active;
+    document.body.classList.toggle("mounted", !!active);
+    if (!active) {
+      mixer?.hit(132, 0.12, 0.24);
+      return;
     }
-    const active = nearby();
-    if (!active || !seats.take(active.seat, me.id)) return false;
-    active.gunner = undefined; // The player relieves whoever is on this gun.
-    keys.clear();
     mixer?.hit(176, 0.14, 0.19);
     mixer?.hit(825, 0.21, 0.17, true, 0.07);
-    panel.hidden = false;
-    document.body.classList.add("mounted");
     const aa=!!active.weapon.aa;
     reload.hidden=element("mode").hidden=element("grenades").hidden=aa;
     element("dismount").textContent=touchLayout() ? "Exit" : "E · Exit";
     element("gunHint").textContent=touchLayout() ? "Drag anywhere to aim · Hold Fire" : aa ? "360° · Mouse, drag or WASD to aim · Hold to fire" :
       "Mouse, drag or WASD to aim · Fire · Right click for grenade";
     labelReload(active.weapon);
+  }
+  function use() {
+    if (mine()) {
+      leave();
+      return true;
+    }
+    const near = nearby();
+    if (!near) return false;
+    send({ do: "sit", seat: near.seat });
+    sync();
     return true;
   }
   function labelReload(w: Weapon) {
@@ -367,7 +380,7 @@ export function mounts(
   }
   enter.onclick = use;
   element("dismount").onclick = leave;
-  reload.onclick = () => mine()?.weapon.replaceCan();
+  reload.onclick = () => { if (mine()) send({ do: "reload" }); };
   let alternate = false;
   fire.onpointerdown = (e) => {
     if (alternate) return;
@@ -400,15 +413,21 @@ export function mounts(
   document.addEventListener("pointerlockchange", release);
   function aim(dx: number, dy: number) {
     const active = mine();
+    if (!active || (!dx && !dy)) return;
+    const r = active.aim.rotation, oldX = r.x, oldY = r.y;
+    send({ do: "aim", yaw: r.y - dx, pitch: r.x - dy, auto: false });
+    if (r.x !== oldX || r.y !== oldY) mixer?.turn();
+  }
+  // Swing this player's gun, as far as it goes.
+  function train(yaw: number, pitch: number) {
+    const active = mine();
     if (!active) return;
     const r = active.aim.rotation;
     r.order = "YXZ";
-    const oldX = r.x, oldY = r.y;
     const arc = Math.PI / 2;
     const aa=active.weapon.aa;
-    r.y = aa ? (r.y-dx)%(2*Math.PI) : T.MathUtils.clamp(r.y - dx, -arc, arc);
-    r.x = aa ? T.MathUtils.clamp(r.x-dy,.065,arc) : T.MathUtils.clamp(r.x - dy, active.post.down, up);
-    if (r.x !== oldX || r.y !== oldY) mixer?.turn();
+    r.y = aa ? yaw%(2*Math.PI) : T.MathUtils.clamp(yaw, -arc, arc);
+    r.x = aa ? T.MathUtils.clamp(pitch,.065,arc) : T.MathUtils.clamp(pitch, active.post.down, up);
   }
   canvas.addEventListener("pointermove", (e) => {
     if (e.pointerType !== "mouse" && drag === e.pointerId) {
@@ -420,7 +439,10 @@ export function mounts(
   window.addEventListener("blur", release);
   let wasFiring = false;
   function step(dt: number, dx: number, dy: number) {
+    sync();
     aim(dx * dt * 1.6, dy * dt * 1.6);
+    const held = trigger || keys.has(" ");
+    if (mine() && held !== me.controls.trigger) send({ do: "trigger", held });
     for (const b of bursts) if (b.cloud.visible) {
       b.age+=dt;
       b.cloud.visible=b.age<.76;
@@ -431,9 +453,9 @@ export function mounts(
     for (const shot of shots) shot.advance(dt);
     const active = mine();
     for (const s of stations) {
-      const w = s.weapon;
-      const firing = s === active ? trigger || keys.has(" ")
-        : !!s.gunner && fitted(s) && s.gunner.step(dt, s.post, s.aim.rotation, targets?.voices ?? [], targets?.raiders);
+      const w = s.weapon, gunner = manned(s);
+      const firing = s === active ? me.controls.trigger
+        : !!gunner && fitted(s) && gunner.step(dt, s.post, s.aim.rotation, targets?.voices ?? [], targets?.raiders);
       const hot = w.overheated, reloads = w.cans.map((c) => c.reload);
       if (w.step(dt, firing)) {
         mixer?.shot(w.twin || !!w.aa || w.paired, w.barrel%2);
@@ -474,7 +496,8 @@ export function mounts(
         ? "E · Enter twin turret"
         : station.weapon.paired ? "E · Use double MG"
         : "E · Use rail MG";
-    if (station?.gunner) enter.textContent += " · Relieve " + station.gunner.name;
+    const relieved = station && manned(station);
+    if (relieved) enter.textContent += " · Relieve " + relieved.name;
     if (!active) return;
     active.aim.getWorldPosition(camera.position);
     active.aim.getWorldQuaternion(camera.quaternion);
@@ -510,7 +533,7 @@ export function mounts(
     posts(limit = 6, approaching: readonly Foe[] = []) {
       return stations.flatMap((s, index) => !fitted(s) || isPlayer(seats.occupant(s.seat)) ? [] : [{
         index, site: s.site, name: stationName(s.site), aa: !!s.weapon.aa,
-        gunner: s.gunner,
+        gunner: manned(s),
         threats: foes(s.post, targets?.voices ?? [], targets?.raiders, limit).length,
         // Still out of range, but headed this way.
         incoming: s.weapon.aa ? 0 : foes(s.post, approaching, undefined, limit, 60).length,
@@ -539,6 +562,13 @@ export function mounts(
     use,
     leave,
     aim,
+    train,
+    // Where a grenade from this player's gun starts, and which way it goes.
+    sightline(origin: T.Vector3, aim: T.Quaternion) {
+      const active = mine();
+      active?.aim.getWorldPosition(origin);
+      active?.aim.getWorldQuaternion(aim);
+    },
     step,
     render,
     get active() {

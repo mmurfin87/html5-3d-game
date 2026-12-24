@@ -1,4 +1,5 @@
 import { Clock } from "./clock.ts";
+import { Controls } from "./commands.ts";
 import type { Player } from "./player.ts";
 import { Struggle } from "./struggle.ts";
 import { Loadout } from "./weapons.ts";
@@ -10,7 +11,7 @@ export class World {
   // The first player in a world is always p1, which is who older saves belong to.
   join(name: string) {
     const last = Math.max(0, ...this.players.map(p => Number(p.id.slice(1))));
-    const player: Player = { id: `p${last + 1}`, name, loadout: new Loadout(), struggle: new Struggle() };
+    const player: Player = { id: `p${last + 1}`, name, loadout: new Loadout(), struggle: new Struggle(), controls: new Controls() };
     this.players.push(player);
     return player;
   }

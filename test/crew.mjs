@@ -15,6 +15,7 @@ import { CabDoors } from "../src/doors.ts";
 import { stepDoors } from "./support/walk.mjs";
 import { Vehicle } from "../src/vehicle.ts";
 import { Clock } from "../src/clock.ts";
+import { hands } from "./support/hands.mjs";
 
 const structure = new Structure(homeship());
 
@@ -39,11 +40,12 @@ function gunnery(crowd) {
   const elements = {};
   globalThis.document = Object.assign(new EventTarget(), {
     getElementById: (id) => elements[id] ??= Object.assign(new EventTarget(), { style: {} }),
-    body: { classList: { add() {}, remove() {} } },
+    body: { classList: { add() {}, remove() {}, toggle() {} } },
   });
   globalThis.window = new EventTarget();
   const vehicle = new T.Group(), walker = new Walker({ x: 4, z: -10, deck: 0 }, new Vehicle(structure));
-  return { walker, guns: mounts(vehicle, Array.from({ length: 4 }, () => new T.Group()), walker, { id: "p1", name: "Ann" }, new EventTarget(), new Set(), crowd) };
+  const { me, send } = hands(walker);
+  return { walker, guns: mounts(vehicle, Array.from({ length: 4 }, () => new T.Group()), walker, me, send, new EventTarget(), new Set(), crowd) };
 }
 
 test("Every crew member claims a separate reachable bunk", () => {

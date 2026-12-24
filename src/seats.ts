@@ -14,6 +14,7 @@ export class Seats {
   occupant(seat: Seat) {
     for (const [who, at] of this.people) if (at === seat) return who;
   }
+  seat(who: string) { return this.people.get(who); }
   // Is this seat out of reach because another player has it?
   taken(seat: Seat, who: string) {
     const there = this.occupant(seat);
@@ -31,4 +32,5 @@ export class Seats {
   leave(seat: Seat, who: string) {
     if (this.people.get(who) === seat) this.people.delete(who);
   }
+  vacate(who: string) { this.people.delete(who); }
 }

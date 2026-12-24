@@ -2,10 +2,11 @@ import * as T from "three";
 import { mixer } from "./audio.ts";
 import { ghoul } from "./ghoulView.ts";
 import { raptor } from "./raptorView.ts";
+import type { Send } from "./commands.ts";
 import { Struggle, captor, requiredPresses, escapeWindow } from "./struggle.ts";
 
 // A separate near-field pass keeps the jaws clear of the deck and weapon meshes.
-export function grabView(state: Struggle, onEscape: () => void, describe: (text: string) => string) {
+export function grabView(state: Struggle, onEscape: () => void, describe: (text: string) => string, send: Send) {
   const scene = new T.Scene(), eye = new T.PerspectiveCamera(60,1,.025,8);
   const body = new T.Group(), head = new T.Group();
   const corpse = ghoul(), bird = raptor();
@@ -73,7 +74,7 @@ export function grabView(state: Struggle, onEscape: () => void, describe: (text:
   for(let i=0;i<requiredPresses;i++) ticks.append(document.createElement("i"));
   function resist() {
     if (state.recoil) return;
-    state.press();
+    send({do:"resist"});
     // Pointer lock needs the actual key or click event, before recoil ends.
     if (state.recoil) onEscape();
   }

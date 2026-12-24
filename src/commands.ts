@@ -1,0 +1,136 @@
+import { definitionOf } from "./definitions.ts";
+import { doorReach } from "./doors.ts";
+import { select } from "./furniture.ts";
+import { truckGuns, withinReach } from "./gunSites.ts";
+import { nearbySofa } from "./lounge.ts";
+import type { Player } from "./player.ts";
+import { sofaSeat, type Seat } from "./seats.ts";
+import type { Walker } from "./ship.ts";
+import type { Handheld } from "./weapons.ts";
+
+// What a player is looking at: the game, the whole vehicle from outside, or a
+// menu that covers the screen.
+export type Attention = "ship" | "overview" | "menu";
+
+// Everything a player can ask their own body to do. Keys, buttons and touches
+// all turn into these, and so will messages from other players' browsers.
+export type Command =
+  // These four last until the next one of the same kind.
+  // Directions are in the vehicle's frame. `held` means the camera has turned since.
+  | { do: "move"; x: number; z: number; held: boolean; run: boolean; effort: number; dig: boolean }
+  // At a gun, the angles are relative to its mount. On foot they are the view, and
+  // `auto` leaves finding a target to the weapon.
+  | { do: "aim"; yaw: number; pitch: number; auto: boolean }
+  | { do: "trigger"; held: boolean }
+  | { do: "attend"; to: Attention }
+  | { do: "launch" }
+  | { do: "reload" }
+  | { do: "draw"; weapon?: Handheld }
+  | { do: "sit"; seat: Seat }
+  | { do: "stand" }
+  | { do: "door"; name: string }
+  | { do: "doors"; auto: boolean }
+  // Fight off whatever has hold of them.
+  | { do: "resist" };
+export type Send = (command: Command) => void;
+
+// The commands that last, as a player last gave them.
+export class Controls {
+  move = { x: 0, z: 0, held: false, run: false, effort: 1, dig: false };
+  look = { yaw: 0, pitch: 0, auto: false };
+  trigger = false;
+  attention: Attention = "ship";
+  halt() { this.move = { ...new Controls().move, effort: this.move.effort }; }
+}
+
+// The guns and hand weapons this player can reach through a command.
+export type Arms = {
+  train(yaw: number, pitch: number): void;
+  trigger(held: boolean): void;
+  launch(): void;
+  reload(): void;
+};
+export type Body = { readonly player: Player; readonly walker: Walker; readonly arms: Arms };
+
+// Is this seat close enough to get into?
+export function canReach(walker: Walker, seat: Seat) {
+  const { p, route, structure: { plan } } = walker;
+  if (route) return false;
+  if (seat === "driver") return select(p, undefined, "seat") === "seat";
+  if (seat.startsWith("gun:")) {
+    const site = truckGuns[Number(seat.slice(4))];
+    return !!site && definitionOf(plan).guns.includes(site) && withinReach(p, site);
+  }
+  const sofa = nearbySofa(p, plan);
+  return !!sofa && sofaSeat(sofa) === seat;
+}
+
+// The doors are all worked from the security panel, which the driver can reach too.
+function atDoorPanel({ player, walker }: Body) {
+  return !walker.route && (walker.vehicle.seats.occupant("driver") === player.id ||
+    select(walker.p, undefined, "solar") === "solar");
+}
+
+// Carry out one player's command, or ignore it if they cannot do that now. The
+// sender finds out by looking at the world, never from here: it may be far away.
+export function perform(body: Body, command: Command) {
+  const { player, walker, arms } = body, { controls, struggle } = player;
+  const { seats, doors } = walker.vehicle;
+  switch (command.do) {
+    case "attend":
+      controls.attention = command.to;
+      return;
+    case "move": {
+      const { x, z, held, run, effort, dig } = command;
+      if (![x, z, effort].every(Number.isFinite)) return;
+      controls.move = { x, z, held, run, effort: Math.max(0, Math.min(1, effort)), dig };
+      return;
+    }
+    case "aim": {
+      const { yaw, pitch, auto } = command;
+      if (![yaw, pitch].every(Number.isFinite)) return;
+      if (seats.seat(player.id)?.startsWith("gun:")) arms.train(yaw, pitch);
+      else controls.look = { yaw, pitch, auto };
+      return;
+    }
+    case "resist":
+      return struggle.press();
+    case "stand":
+      controls.trigger = false;
+      return seats.vacate(player.id);
+    case "trigger":
+      if (command.held && struggle.active) return;
+      return arms.trigger(command.held);
+  }
+  // The rest take free hands.
+  if (struggle.active) return;
+  switch (command.do) {
+    case "launch":
+      return arms.launch();
+    case "reload":
+      return arms.reload();
+    case "draw": {
+      const seat = seats.seat(player.id);
+      if (seat === "driver" || seat?.startsWith("gun:")) return;
+      controls.trigger = false;
+      player.loadout.drawn = command.weapon;
+      return;
+    }
+    case "sit":
+      if (!canReach(walker, command.seat) || !seats.take(command.seat, player.id)) return;
+      controls.trigger = false;
+      controls.halt();
+      return;
+    case "door": {
+      const door = doors.leaf(command.name), p = walker.doorPosition;
+      if (!door) return;
+      const near = !walker.route && door.deck === p.deck && Math.hypot(door.x - p.x, door.z - p.z) < doorReach;
+      if (near || atDoorPanel(body)) door.press();
+      return;
+    }
+    case "doors":
+      if (!atDoorPanel(body)) return;
+      if (command.auto) doors.setAuto(true);
+      else doors.lockdown();
+  }
+}

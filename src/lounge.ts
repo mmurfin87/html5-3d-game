@@ -1,4 +1,5 @@
 import { pillows, tile, type Layout, type Position } from "./ship.ts";
+import type { Seat } from "./seats.ts";
 import type { Parts } from "./model.ts";
 
 export { pillows };
@@ -19,14 +20,18 @@ export function nearbySofa(p: Position, plan: Layout) {
       continue;
     const neighbor =
       [-1, 1].find((dx) => tile(p.deck, x + dx, back, plan) === "sofa") ?? 0;
-    return {
-      x: x + neighbor * 0.5,
-      z: back,
-      deck: p.deck,
-      yaw: side === 1 ? 0 : Math.PI,
-      pitch: p.deck === 2 ? 0.92 : 0.13,
-    };
+    return recline({ x: x + neighbor * 0.5, z: back, deck: p.deck });
   }
+}
+// Which way someone lying on the sofa here looks.
+function recline({ deck, x, z }: Position) {
+  return { x, z, deck, yaw: z < 0 ? Math.PI : 0, pitch: deck === 2 ? 0.92 : 0.13 };
+}
+// The sofa this seat is on, if it is one.
+export function sofaOf(seat?: Seat) {
+  if (!seat?.startsWith("sofa:")) return;
+  const [deck, x, z] = seat.slice(5).split(",").map(Number);
+  return recline({ deck, x, z });
 }
 
 const colors = [

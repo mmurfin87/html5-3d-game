@@ -1,3 +1,4 @@
+import type { Send } from "./commands.ts";
 import type { CabDoors, Leaf } from "./doors.ts";
 import { decks, tile, type Layout } from "./ship.ts";
 
@@ -91,7 +92,7 @@ function sketch(canvas:HTMLCanvasElement, deck:number, doors:Leaf[], plan:Layout
   }
 }
 
-export function doorPlan(root:HTMLElement, system:CabDoors) {
+export function doorPlan(root:HTMLElement, system:CabDoors, send:Send) {
   const get=(id:string)=>root.querySelector<HTMLElement>("#"+id)!;
   const paper=get("paper");
   const canvas=paper.querySelector("canvas")!;
@@ -106,8 +107,8 @@ export function doorPlan(root:HTMLElement, system:CabDoors) {
   }
   const tabs=["Engineering",...decks].map((name,i)=>
     button(get("doorDecks"),name,()=>draw(i-1)));
-  const auto=button(get("allDoors"),"Auto doors",()=>{system.setAuto(true);update();});
-  const lockdown=button(get("allDoors"),"Lockdown",()=>{system.lockdown();update();});
+  const auto=button(get("allDoors"),"Auto doors",()=>{send({do:"doors",auto:true});update();});
+  const lockdown=button(get("allDoors"),"Lockdown",()=>{send({do:"doors",auto:false});update();});
   let pins:{door:Leaf; label:HTMLButtonElement; dot:HTMLButtonElement}[]=[];
   function draw(level:number) {
     deck=level;
@@ -118,7 +119,7 @@ export function doorPlan(root:HTMLElement, system:CabDoors) {
     pins=doors.map(door=>{
       const {x,y,left,top}=placement(door);
       function pin(a:number,b:number,kind:string) {
-        const node=button(paper,"",()=>{door.press(); update();});
+        const node=button(paper,"",()=>{send({do:"door",name:door.name}); update();});
         node.className=kind;
         node.style.left=a/6+"%";
         node.style.top=b/5.4+"%";

@@ -16,6 +16,7 @@ import * as T from "three";
 import { cabItems, select, targets, type Target } from "./furniture.ts";
 import type { Journey } from "./power.ts";
 import { isVan, type Walker } from "./ship.ts";
+import type { Send } from "./commands.ts";
 import type { Player } from "./player.ts";
 
 function clock(hour: number) {
@@ -25,6 +26,7 @@ function clock(hour: number) {
 export function cabControls(
   walker: Walker,
   me: Player,
+  send: Send,
   j: Journey,
   cockpit: ReturnType<typeof import("./model.ts").cab>,
   camera: T.Camera,
@@ -167,8 +169,7 @@ export function cabControls(
     if (id === "seat") {
       release();
       center();
-      if (driving()) seats.leave("driver", me.id);
-      else seats.take("driver", me.id);
+      send(driving() ? {do:"stand"} : {do:"sit",seat:"driver"});
       return;
     }
     el("navCruise").hidden = id !== "nav";
@@ -303,8 +304,8 @@ export function cabControls(
     };
   }
   el("security").onclick = () => use("solar");
-  const camperPanel = vanPanel(el("vanPanel"),walker.doors,j,command);
-  const plan = doorPlan(el("locks"), walker.doors);
+  const camperPanel = vanPanel(el("vanPanel"),walker.doors,j,command,send);
+  const plan = doorPlan(el("locks"), walker.doors, send);
   el("stand").onclick = () => {
     if (driving()) use();
   };
@@ -413,13 +414,13 @@ export function cabControls(
   bank.panelControl(-.05,.179,"AUTO DOORS",{station:"solar",
     label:() => "Auto doors · Open as you approach", active:() => !walker.doors.locked,
     press:() => {
-      walker.doors.setAuto(true);
+      send({do:"doors",auto:true});
       explain("Doors open as you approach");
     }},"go");
   bank.panelControl(.24,.179,"LOCKDOWN",{station:"solar", label:() => "Lockdown · Close all doors",
     active:() => walker.doors.locked,
     press:() => {
-      walker.doors.lockdown();
+      send({do:"doors",auto:false});
       explain("All doors closing · Press a door to open it");
     }},"stop");
   let panelFocus: ReturnType<typeof reachableKey>;
@@ -581,7 +582,7 @@ export function cabControls(
       // An open or automatic doorway must not take a tap meant for a pet beyond it.
       const idle = leaf.mode === "Auto" || leaf.open > 0;
       return {distance:idle ? Infinity : hit.distance, handled:true,
-        run:() => { if (inReach(leaf)) leaf.press(); }};
+        run:() => { if (inReach(leaf)) send({do:"door",name:leaf.name}); }};
     }
     const key = reachableKey(hit.object);
     if (key) return {distance:hit.distance, handled:true,
@@ -908,7 +909,7 @@ export function cabControls(
       }
       if (!doorFocus || !inReach(doorFocus.door) || !canInteract() || overview() ||
           walker.route || document.querySelector("dialog[open]")) return false;
-      doorFocus.door.press();
+      send({do:"door",name:doorFocus.door.name});
       return true;
     },
     get channel(){return channel;},
