@@ -34,6 +34,21 @@ export function newSnow():Deposit[] {
   return surfaces.map(()=>({...bare}));
 }
 
+// A server rounds what it sends, so the totals no longer quite match their grids.
+// Work them out again.
+export function retotal(snow:Deposit[]) {
+  const depth=(d:number,mass:number)=>Math.max(mass/400,Math.min(mass/80,d));
+  for(const d of snow) {
+    const g=d.grid;
+    if(g) {
+      g.depth=g.depth.map((h,i)=>depth(h,g.mass[i]));
+      d.mass=g.mass.reduce((a,b)=>a+b,0)/g.mass.length;
+      d.depth=g.depth.reduce((a,b)=>a+b,0)/g.depth.length;
+    }
+    d.depth=depth(d.depth,d.mass);
+  }
+}
+
 export const roofIndex=surfaces.findIndex(s=>s.name==="Roof gangway");
 export function seedExterior(snow:Deposit[]) {
   seedRoof(snow);

@@ -9,6 +9,7 @@ import { restore, type PlayerRecord, type Save, type VehicleRecord } from "./rec
 import { dug, parked, walk, type Rider } from "./riders.ts";
 import { decode } from "./saves.ts";
 import { fitsFloor, Walker } from "./ship.ts";
+import { retotal } from "./snow.ts";
 import type { Seat } from "./seats.ts";
 import type { Voyage } from "./voyage.ts";
 import { Loadout, Weapon, type Source } from "./weapons.ts";
@@ -132,7 +133,9 @@ export class Mirror {
   // The server has let this browser in, for the first time or again.
   welcome(state: unknown) {
     const { world, voyage: { surroundings, craft: { structure } }, rebuilt } = this.#to, before = JSON.stringify(structure.plan);
-    const save = decode(JSON.stringify({ ...state as State, savedAt: 0 }));
+    const copy = structuredClone(state) as State;
+    for (const { snow } of copy.vehicles) if (snow) retotal(snow);
+    const save = decode(JSON.stringify({ ...copy, savedAt: 0 }));
     this.#newest = structuredClone(state) as State;
     this.#shown = structuredClone(state) as State;
     this.#poses = posesOf(this.#shown);

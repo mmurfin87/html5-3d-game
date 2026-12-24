@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { live } from "../src/live.ts";
 import { record } from "../src/records.ts";
 import { camperVan } from "../src/ship.ts";
+import { seedExterior } from "../src/snow.ts";
 import { gap, network, tick } from "./support/network.mjs";
 
 test("a player walks at once, and stays where the server has them", () => {
@@ -138,4 +139,17 @@ test("coming back puts a player where the server kept them", () => {
   // The same page can also take up a fresh copy of the world.
   again.mirror.welcome({ ...JSON.parse(JSON.stringify(record(bo.world))), live: JSON.parse(JSON.stringify(live(bo.world))) });
   assert.deepEqual(again.voyage.riders.length, 2);
+});
+
+test("anyone can join while snow is lying", () => {
+  const { host, join, run, ship } = network(), { deposits } = ship.craft.snow;
+  seedExterior(deposits);
+  // Dustings too, which round to nothing.
+  for (const d of deposits) if (d.grid) d.grid.mass.forEach((_, i) => { if (i % 3) { d.grid.mass[i] /= 1e4; d.grid.depth[i] /= 1e4; } });
+  for (const d of deposits) if (d.grid) for (const k of ["mass", "depth"]) d[k] = d.grid[k].reduce((a, b) => a + b, 0) / d.grid[k].length;
+  assert.ok(deposits.filter((d) => d.grid).length > 5);
+  host.store();
+  const ann = join("Ann");
+  run(1);
+  assert.ok(ann.voyage.craft.snow.deposits.some((d) => d.depth > .01));
 });
