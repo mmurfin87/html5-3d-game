@@ -86,6 +86,9 @@ export class Journey {
   get mainOnline() { return this.circuits.main && !this.trips.main; }
   get driveOnline() { return this.mainOnline && this.circuits.traction; }
   get motorOnline() { return this.mainOnline && this.circuits.actuator && !this.trips.actuator; }
+  // The crank is mechanical, so an empty truck winds its wings past a tripped
+  // motor breaker. An isolated circuit still holds them where they are.
+  get cranked() { return !this.charge && this.mainOnline && this.circuits.actuator && !!this.trips.actuator; }
   auxiliaryFeed(id:string) {
     return auxiliaryAvailable(this.mainOnline,this.storedKWh,this.reserve) &&
       this.circuits[id] && !this.trips[id] && !(this.shedding && this.firstShed===id);
@@ -250,7 +253,7 @@ export class Journey {
       return this.stairLift ? "Lowering steps" : "Raise steps to drive";
     }
     if (this.panelsWaiting) {
-      if (!this.motorOnline) return "Wing drive offline";
+      if (!this.motorOnline && !this.cranked) return "Wing drive offline";
       return this.requested ? "Retract solar panels" : "Retracting solar panels";
     }
     if (this.autopilot) return "Cruising";
@@ -294,8 +297,9 @@ export class Journey {
     }
     // Manual backup prevents stranding an empty truck with its wings folded.
     if (this.mainOnline) this.reserve = !bus.auxiliary;
-    const travel = bus.powered ? 3 : 15;
-    if (this.motorOnline) this.extension = Math.max(
+    const cranked = this.cranked;
+    const travel = bus.powered && !cranked ? 3 : 15;
+    if (this.motorOnline || cranked) this.extension = Math.max(
       0,
       Math.min(1, this.extension + ((this.requested ? 1 : -1) * dt) / travel),
     );

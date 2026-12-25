@@ -103,6 +103,35 @@ test("reserve prevents repeated restarts and empty trucks can unfold manually", 
   assert.equal(j.bus.delivered.actuator, 2);
 });
 
+test("an empty truck cranks its wings past a tripped motor breaker", () => {
+  const j = new Journey(structure, new Clock());
+  j.clock.hour = 0;
+  j.setWingLoad(25, 0);
+  j.command("solar");
+  stepJourney(j, 1);
+  assert.equal(j.trips.actuator, "motor");
+  assert.equal(j.extension, 1);
+  assert.equal(j.cranked, false);
+  // Stalled part way in, and then the battery ran flat.
+  j.extension = .6;
+  j.charge = 0;
+  j.resetBreaker("actuator");
+  assert.equal(j.trips.actuator, "motor");
+  stepJourney(j, 3);
+  assert.ok(Math.abs(j.extension - .4) < 1e-9);
+  assert.equal(j.bus.delivered.actuator, 0);
+  assert.equal(j.trips.actuator, "motor");
+  // Isolating the motors still holds the wings.
+  j.toggleBreaker("actuator");
+  stepJourney(j, 3);
+  assert.ok(Math.abs(j.extension - .4) < 1e-9);
+  j.toggleBreaker("actuator");
+  stepJourney(j, 6);
+  assert.equal(j.extension, 0);
+  j.resetBreaker("actuator");
+  assert.equal(j.trips.actuator, "");
+});
+
 test("the top sections of stowed wings unfold an empty truck in daylight", () => {
   const j = new Journey(structure, new Clock());
   j.clock.hour = 10;

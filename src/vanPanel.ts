@@ -62,7 +62,7 @@ export function vanPanel(root: HTMLElement, system: CabDoors, journey: Journey, 
     text(get("vanGeneration"),power.generation);
     text(get("vanLoad"),power.load);
     text(get("vanSolar"),journey.requested ? "Retract solar" : "Deploy solar");
-    text(get("vanDrive"),journey.motorOnline ? Math.round(journey.extension*100)+"% deployed" : "Drive offline");
+    text(get("vanDrive"),journey.motorOnline || journey.cranked ? Math.round(journey.extension*100)+"% deployed" : "Drive offline");
     pressed(auto,!system.locked);
     pressed(lockdown,system.locked);
     list();

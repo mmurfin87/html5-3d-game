@@ -123,6 +123,7 @@ export function cabinet(journey: Journey, send: Send) {
         text += "\nOvercurrent · Check snow and wind";
         if (journey.motorBlocked)
           text += "\nStill overloaded · Reset blocked";
+        if (journey.cranked) text += "\nBattery empty · Manual backup moves the wings";
       }
       if (trip === "surge") text += "\nSurge · Check exposed equipment";
       if (info.textContent !== text) info.textContent = text;

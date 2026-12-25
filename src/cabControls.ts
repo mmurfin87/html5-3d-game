@@ -140,7 +140,7 @@ export function cabControls(
         plan.update();
         command.textContent = j.requested ? "Retract solar panels" : "Deploy solar panels";
         const power=survivorPower(j);
-        return (j.motorOnline ? "" : "Wing drive offline · Check Engineering\n") +
+        return (j.motorOnline ? "" : j.cranked ? "Wing motors tripped · Manual backup\n" : "Wing drive offline · Check Engineering\n") +
           "Generation "+power.generation+" · Total load "+power.load+"\n"+
           "Battery "+j.batteryLabel+"% · "+power.remaining+
           (j.bus.battery<0 ? " left (game time)" : "")+"\n"+
