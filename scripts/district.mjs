@@ -91,7 +91,8 @@ function elevation(data){
   return heights;
 }
 
-export async function buildDistrict(path,ends){
+// `additions` are buildings the source leaves out, each with tags and a ring under an ID of its own.
+export async function buildDistrict(path,ends,additions={}){
   const {roads,data,project}=await district(path);
 
   for(const [i,key] of ends.entries()){
@@ -113,17 +114,8 @@ export async function buildDistrict(path,ends){
         tile(key).push([index,i-1,p[i-1],p[i]]);
     }
   }
-  for(const kind of ["buildings","land"]) for(const run of records(data[kind])){
-    const t=tags(run.tags),p=run.points;
-    const waterway=t.waterway && p.length>=2 && p[0][0]!==p.at(-1)[0];
-    if(!waterway && (p.length<4 || p[0][0]!==p.at(-1)[0])) continue;
-    if(kind==="land" && !waterway && !t.natural && t.amenity!=="parking" &&
-       !["forest","grass"].includes(t.landuse)) continue;
-    const points=(waterway?p:p.slice(0,-1)).map(([,x,y])=>[x,y]);
-    const box=new T.Box3().setFromPoints(p.map(project)).expandByScalar(2);
-    const id=String(run.road);
-    const feature=kind==="buildings"?{key:"b"+id,building:{id,tags:t,ring:points}}:
-      {key:"l"+id,layer:{points,tags:t,kind:waterway?"waterway":t.natural?"natural":t.amenity?"parking":"landuse"}};
+  function place(feature,points){
+    const box=new T.Box3().setFromPoints(points.map(([x,y])=>project([0,x,y]))).expandByScalar(2);
     for(let x=tileIndex(box.min.x);x<=tileIndex(box.max.x);x++)
       for(let z=tileIndex(box.min.z);z<=tileIndex(box.max.z);z++){
         const key=x+"_"+z;
@@ -131,6 +123,24 @@ export async function buildDistrict(path,ends){
         if(!scenery.has(key)) scenery.set(key,[]);
         scenery.get(key).push(feature);
       }
+  }
+  const known=new Set();
+  for(const kind of ["buildings","land"]) for(const run of records(data[kind])){
+    const t=tags(run.tags),p=run.points;
+    const waterway=t.waterway && p.length>=2 && p[0][0]!==p.at(-1)[0];
+    if(!waterway && (p.length<4 || p[0][0]!==p.at(-1)[0])) continue;
+    if(kind==="land" && !waterway && !t.natural && t.amenity!=="parking" &&
+       !["forest","grass"].includes(t.landuse)) continue;
+    const points=(waterway?p:p.slice(0,-1)).map(([,x,y])=>[x,y]);
+    const id=String(run.road);
+    if(kind==="buildings") known.add(id);
+    place(kind==="buildings"?{key:"b"+id,building:{id,tags:t,ring:points}}:
+      {key:"l"+id,layer:{points,tags:t,kind:waterway?"waterway":t.natural?"natural":t.amenity?"parking":"landuse"}},
+      p.map(([,x,y])=>[x,y]));
+  }
+  for(const [id,{tags:t,ring}] of Object.entries(additions.buildings??{})){
+    if(known.has(id)) throw Error("The source already has building "+id);
+    place({key:"b"+id,building:{id,tags:t,ring}},ring);
   }
   const grades=profiles(roads);
   for(const [id,g] of grades) if(!roads[id].kind.startsWith("motorway") && !g.nodes.some(([d])=>g.lift(d)>0)) grades.delete(id);

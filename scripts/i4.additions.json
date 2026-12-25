@@ -1,0 +1,28 @@
+{
+  "buildings": {
+    "9001916385681": {
+      "why": "The foot of the west wing of the hospital at 700 West Oak Street, Kissimmee.",
+      "tags": {
+        "building": "hospital"
+      },
+      "ring": [
+        [-81.4095146, 28.3000363],
+        [-81.4093491, 28.3000363],
+        [-81.4093491, 28.2999356],
+        [-81.4095146, 28.2999356]
+      ]
+    },
+    "9001916385682": {
+      "why": "The foot of the east wing of the same hospital.",
+      "tags": {
+        "building": "hospital"
+      },
+      "ring": [
+        [-81.4091367, 28.3000363],
+        [-81.4089702, 28.3000363],
+        [-81.4089702, 28.2999356],
+        [-81.4091367, 28.2999356]
+      ]
+    }
+  }
+}

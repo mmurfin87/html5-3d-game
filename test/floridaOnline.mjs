@@ -238,6 +238,22 @@ test("a building is the same whichever part of the map was loaded first", async 
   assert.ok(far.some((plan) => JSON.parse(plan)[2]?.openings.length > 1), "some have doors and windows");
 });
 
+test("the hospital on Oak Street has the feet of its two wings, and the drive that goes under them", async () => {
+  // The source has the hospital behind its drive, and `scripts/i4.additions.json` has the feet.
+  const map = await openMap(), at = (lon, lat) => project(["", lon, lat]), middle = at(-81.409258, 28.299653);
+  await map.follow(middle);
+  while (map.work(1000));
+  const here = (lon, lat) => {
+    const p = at(lon, lat);
+    return map.obstacles.sitesNear(p.x, p.z, 5).filter((s) => s.contains(p.x, p.z)).map((s) => s.id);
+  };
+  assert.deepEqual(here(-81.409258, 28.299653), ["191638568"], "the hospital");
+  assert.deepEqual(here(-81.4094318, 28.299985), ["9001916385681"], "the west wing's foot");
+  assert.deepEqual(here(-81.4090539, 28.299985), ["9001916385682"], "the east wing's foot");
+  for (const [lon, lat] of [[-81.4094318, 28.2998951], [-81.4090539, 28.2998951], [-81.4092429, 28.2999491]])
+    assert.deepEqual(here(lon, lat), [], "the drive under each wing, and the court between them");
+});
+
 test("what a building is to walk into is worked out when someone on foot comes near", async () => {
   const { map, journey, run, ship: { ground } } = await florida(), { obstacles } = map, home = mapPose(journey, true), tile = atlas.size / 1.8;
   while (map.work(1000));
