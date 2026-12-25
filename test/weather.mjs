@@ -64,6 +64,30 @@ test("seasonal daylight and local cloud attenuation drive solar charging", () =>
   assert.equal(j.solar,0);
 });
 
+test("a clear winter day carries a 4 m/s cruise on stowed wings", () => {
+  const draw = metresPerSecond => Object.assign(new Journey(structure, new Clock()), {speed: metresPerSecond / 1.8}).driveKW;
+  const day = (hours, wings, sky = 1) => {
+    const j = new Journey(structure, new Clock());
+    j.clock.dayLength = hours;
+    j.extension = wings;
+    let sum = 0, count = 0;
+    for (let hour = j.clock.sunrise + 1 / 120; hour < j.clock.sunset; hour += 1 / 60, count++) {
+      j.clock.hour = hour;
+      j.setSun({irradiance: 1000 * elevation(hour, hours) * seasonalSun(hours) * sky});
+      sum += j.generationKW;
+    }
+    return sum / count;
+  };
+  assert.equal(seasonalSun(16), 1);
+  assert.ok(seasonalSun(7) < seasonalSun(10) && seasonalSun(10) < seasonalSun(12) && seasonalSun(12) < 1);
+  // Averaged over daylight, with enough left over for the instruments.
+  const winter = day(7, 0);
+  assert.ok(winter > draw(4) + 1.5 && winter < draw(5));
+  // Full overcast passes a quarter, which extended wings make up.
+  assert.ok(Math.abs(day(7, 1, .25) - winter) < 1e-9);
+  assert.ok(day(16, 0) > winter);
+});
+
 test("seeding and fixed weather ticks reproduce a moving field", () => {
   const a = spring(), b = spring();
   a.cells = []; b.cells = [];
@@ -97,7 +121,7 @@ test("driver commands work with arrays deployed and emergency stop", () => {
   assert.ok(j.extension > 0);
 });
 
-import { atmosphere, climate } from "../src/atmosphere.ts";
+import { atmosphere, climate, elevation, seasonalSun } from "../src/atmosphere.ts";
 
 test("five-minute blends straddle every season boundary including New Year", () => {
   for (let t = 1200; t <= 4800; t += 1200) {

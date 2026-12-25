@@ -79,6 +79,13 @@ export function elevation(hour: number, hours = 12) {
     : -Math.sin(Math.PI * (distance - hours / 2) / (24 - hours));
 }
 
+// Share of full sun at noon for the season's length of day. Tuned so a clear
+// winter day carries a 4 m/s cruise on stowed wings, as an overcast one does
+// on extended wings.
+export function seasonalSun(hours: number) {
+  return Math.min(1, .65 + hours / 45);
+}
+
 // Normalized ionization proxy. Both grids sample the same moving field.
 // Blend over the outer 2 km of the local 6 km radar footprint.
 export function ionosphere(seed:number, seconds:number, hour:number, road:number) {
