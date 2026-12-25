@@ -1,4 +1,4 @@
-import { sectionCount } from "./solarGeometry.ts";
+import { sectionCount, unshaded } from "./solarGeometry.ts";
 import { devices, type Device } from "./devices.ts";
 
 export const wings = [-1, 1].map(side => {
@@ -26,12 +26,15 @@ export function connectedCircuits(): Record<string, boolean> {
   return Object.fromEntries([...ids, ...wings.flatMap(w => w.sections)].map(id => [id, true]));
 }
 
-export function solarFraction(power: Record<string, boolean>, cover: readonly number[], section?: string) {
+export function solarFraction(power: Record<string, boolean>, cover: readonly number[], slide = 1, section?: string) {
   if (!power.solar) return 0;
   let count = 0, index = 0;
   for (const wing of wings)
     for (const id of wing.sections) {
-      if (power[id] && (!section || id === section)) count += 1 - cover[index];
+      // A retracting frame scrapes its snow onto the strip still in the open,
+      // so the snow takes its whole share from the lit cells.
+      if (power[id] && (!section || id === section))
+        count += Math.max(0, unshaded(slide, index % sectionCount) - cover[index]);
       index++;
     }
   return count / (wings.length * sectionCount);

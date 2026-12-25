@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Journey } from "../src/power.ts";
+import { wings } from "../src/electrical.ts";
 function run(j, seconds) {
   for (let n = 0; n < seconds * 60; n++) {
     stepJourney(j, 1 / 60);
@@ -153,15 +154,41 @@ test("cruise starts immediately and continues across sunset, midnight and dawn",
   assert.equal(j.speed, 2);
   assert.equal(j.extension, 0);
 });
+test("stowed wings keep their top sections working and the rest phase in as they slide clear", () => {
+  const j = new Journey(structure, new Clock());
+  j.setSun({irradiance: 1000});
+  const full = j.solar, each = j.sectionKW(wings[0].sections[0]);
+  assert.equal(full, 1.6);
+  stow(j);
+  assert.equal(j.solar, full / 4);
+  for (const { sections } of wings)
+    assert.deepEqual(sections.map(id => j.sectionKW(id)), [each, 0, 0, 0]);
+  // The covered sections rise together, and finish once their cells are in the open.
+  let last = j.solar;
+  for (let percent = 1; percent <= 100; percent++) {
+    j.extension = percent / 100;
+    const [top, ...lower] = wings[1].sections.map(id => j.sectionKW(id));
+    assert.equal(top, each);
+    assert.ok(lower.every(kw => kw === lower[0] && kw <= each));
+    assert.ok(j.solar >= last && (j.solar > last || j.solar === full));
+    last = j.solar;
+  }
+  assert.equal(last, full);
+  j.extension = .4;
+  assert.ok(Math.abs(j.solar / full - (2 + 6 * .5 * 2.21 / 2.16) / 8) < 1e-9);
+  j.clock.hour = 23;
+  assert.equal(j.solar, 0);
+});
 test("panels can change direction while driving manually without braking", () => {
   const j = readyTruck();
   j.manual(1);
   run(j, 4);
-  assert.ok(j.solar > 0);
+  const full = j.solar;
+  assert.ok(full > 0);
   j.command("solar");
   run(j, 1);
   assert.ok(j.extension > 0 && j.extension < 1);
-  assert.equal(j.solar, 0);
+  assert.ok(j.solar > full / 4 && j.solar < full);
   assert.equal(j.speed, 5);
   j.command("solar");
   run(j, 2);
@@ -241,7 +268,7 @@ for (const mode of ["auto", 1, -1]) {
 }
 import { Structure, homeship } from "../src/ship.ts";
 
-import {newSnow, surfaces, solarCover, panelCover} from "../src/snow.ts";
+import {newSnow, surfaces, sectionCover, panelCover} from "../src/snow.ts";
 import {eaveStep, sweepPanels} from "../src/eaveSnow.ts";
 import { Vehicle } from "../src/vehicle.ts";
 import { stepJourney } from "./support/journey.mjs";
@@ -252,7 +279,7 @@ const structure = new Structure(homeship());
 test("charging tracks the covered area of each section and recovers after cycling",()=>{
   const j=new Journey(structure, new Clock()),snow=newSnow(),sun={hours:12,irradiance:1000};
   const panels=snow.filter((_,i)=>surfaces[i].kind==="panel");
-  const refresh=()=>j.setSun(sun,solarCover(snow));
+  const refresh=()=>j.setSun(sun,sectionCover(snow,[]));
   const panel=panels[1];
   panel.depth=.02;
   panel.mass=2;

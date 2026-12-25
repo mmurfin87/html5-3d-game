@@ -3,7 +3,7 @@ import { condition, thermostats } from "./hvac.ts";
 import { temperatures, zeros } from "./thermal.ts";
 import { mainRating, motorDemand, motorRating, newTrips, strikeCircuit, type Priority } from "./protection.ts";
 import { devices, instruments } from "./devices.ts";
-import { sectionCount } from "./solarGeometry.ts";
+import { sectionCount, solarPose } from "./solarGeometry.ts";
 import { auxiliaryAvailable, feed, balance, capacityKWh, connectedCircuits, kwPerPercentPerSecond, secondsPerHour, solarFraction } from "./electrical.ts";
 import type { CabLight, Headlights } from "./panels.ts";
 import type { Clock } from "./clock.ts";
@@ -223,8 +223,10 @@ export class Journey {
   }
   get solar() { return this.solarOutput(); }
   private solarOutput(section?: string) {
-    return this.extension === 1 && this.clock.daylight
-      ? (this.#sun ? this.#sun.irradiance / 1000 : Math.sin(((this.clock.hour - 6) * Math.PI) / 12)) * 1.6 * solarFraction(this.effective, this.#cover, section)
+    // Stowed wings keep their top sections in the sun. The rest join in as they slide clear.
+    return this.clock.daylight
+      ? (this.#sun ? this.#sun.irradiance / 1000 : Math.sin(((this.clock.hour - 6) * Math.PI) / 12)) * 1.6 *
+        solarFraction(this.effective, this.#cover, solarPose(this.extension).slide, section)
       : 0;
   }
   get storedKWh() { return capacityKWh * this.charge / 100; }

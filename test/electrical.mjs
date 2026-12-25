@@ -83,13 +83,15 @@ test("disconnecting a fully covered section leaves generation unchanged", () => 
 
 test("reserve prevents repeated restarts and empty trucks can unfold manually", () => {
   const j = new Journey(structure, new Clock());
-  j.clock.hour = 10;
+  // In the dark not even the top sections can help the wing motors.
+  j.clock.hour = 0;
   j.charge = j.extension = 0;
   j.setSun({hours:12, irradiance:1000});
   stepJourney(j, 3);
   assert.equal(j.extension, .2);
   assert.equal(j.bus.auxiliary, false);
   stepJourney(j, 12);
+  j.clock.hour = 10;
   stepJourney(j, .1);
   assert.ok(j.storedKWh > .5 && j.storedKWh < 2);
   assert.equal(j.bus.auxiliary, false);
@@ -99,6 +101,23 @@ test("reserve prevents repeated restarts and empty trucks can unfold manually", 
   assert.equal(j.bus.battery, 0);
   j.command("solar");
   assert.equal(j.bus.delivered.actuator, 2);
+});
+
+test("the top sections of stowed wings unfold an empty truck in daylight", () => {
+  const j = new Journey(structure, new Clock());
+  j.clock.hour = 10;
+  j.charge = j.extension = 0;
+  j.setSun({hours:12, irradiance:1000});
+  assert.equal(j.generationKW, 20);
+  assert.equal(j.bus.powered, true);
+  stepJourney(j, 3);
+  assert.equal(j.extension, 1);
+  assert.ok(j.charge > 0);
+  // Buried, they leave the crank as the only way out.
+  j.charge = j.extension = 0;
+  j.setSun({hours:12, irradiance:1000}, [1,0,0,0,1,0,0,0]);
+  assert.equal(j.generationKW, 0);
+  assert.equal(j.bus.powered, false);
 });
 
 test("cab light and Habitat loads use independent breakers and respect a main trip",()=>{

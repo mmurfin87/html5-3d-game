@@ -2,7 +2,7 @@ import {eaveStep,slideGlass,eaveCount} from "./eaveSnow.ts";
 import {zones,walkStep,localSnow,shovelWalk,drifts} from "./walkSnow.ts";
 import {gridFor,tread,shovelRoof,roofDepth,roofStep,type RoofGrid} from "./roofSnow.ts";
 import type { Conditions } from "./fronts.ts";
-import { sectionCount, solarPose } from "./solarGeometry.ts";
+import { sectionCount, solarPose, unshaded } from "./solarGeometry.ts";
 
 type Surface = {
   name: string;
@@ -99,7 +99,7 @@ export function applySnow(snow:Deposit[], samples:SnowSample[]) {
     let added=0, freshDepth=0, melt=0, settle=0;
     for(const sample of samples){
       const {temperature,ground,irradiance,slide,snowfall,rain}=sample;
-      const exposure=panel && s.index>0 ? clamp(sample.panelSlide*2.21/2.16) :
+      const exposure=panel ? unshaded(sample.panelSlide,s.index) :
         s.name.endsWith("catwalk") ? 1-.8*slide : 1;
       const heat=irradiance/1000*(panel?10:glass?5:3)*exposure;
       const target=(land ? ground*.45+temperature*.55 : temperature)+heat;

@@ -1,11 +1,11 @@
 import type {Deposit} from "./snow.ts";
 import {balance,gridFor,transfer,weatherSurface,glassCols,glassRows} from "./roofSnow.ts";
-import {solarPose,solarRail,sectionPosition,sectionCount} from "./solarGeometry.ts";
+import {solarPose,solarRail,sectionPosition,sectionCount,unshaded} from "./solarGeometry.ts";
 
 export const panelCols=6,panelRows=20;
 const wing=10+sectionCount;
 export const eaveCount=(glass:boolean)=>glass ? glassCols*glassRows : panelCols*panelRows;
-const hidden=(slide:number)=>Math.max(0,Math.floor(panelCols*(1-slide*2.21/2.16)));
+const hidden=(slide:number)=>Math.floor(panelCols*(1-unshaded(slide,1)));
 const areaRatio=(4.68*1.5/eaveCount(true))/(2.05*11.67/eaveCount(false));
 
 // Cosmetic events belong to the live scene only. Bound the backlog during fast travel.

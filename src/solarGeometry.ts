@@ -4,6 +4,8 @@ export const solarRail = { x: 4.72, y: 4.02, z: 0.65 };
 // Fore and aft extent of each wing.
 export const solarWidth = 11.6;
 export const sectionCount = 4;
+// Each frame travels a little farther than the width of its cells.
+const travel = 2.21, face = 2.16;
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
 export function solarPose(extension: number) {
@@ -15,9 +17,15 @@ export function solarPose(extension: number) {
 
 export function sectionPosition(pose: ReturnType<typeof solarPose>, side: number, index: number) {
   return {
-    x: side * (1.2 + index * 2.21 * pose.slide),
+    x: side * (1.2 + index * travel * pose.slide),
     y: (sectionCount - 1 - index) * pose.gap,
   };
+}
+
+// Share of a section's cells clear of the frame stacked above it. The innermost
+// section rides on top of the stack, so it sees the sky even when stowed.
+export function unshaded(slide: number, index: number) {
+  return index ? Math.min(1, slide * travel / face) : 1;
 }
 
 // Keep the first-floor camera below the descending port wing as it unfolds.
