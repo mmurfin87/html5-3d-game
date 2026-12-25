@@ -153,3 +153,20 @@ test("anyone can join while snow is lying", () => {
   run(1);
   assert.ok(ann.voyage.craft.snow.deposits.some((d) => d.depth > .01));
 });
+
+test("anyone can join while someone is pressed up against a rail", () => {
+  const { join, run, real } = network(), ann = join("Ann");
+  run(1);
+  // As far as anyone can go. Rounding puts them over the edge.
+  Object.assign(real(ann).p, { deck: 3, x: .299999, z: -4 });
+  run(1);
+  assert.equal(real(ann).p.x, .299999);
+  const bo = join("Bo");
+  run(1);
+  assert.ok(Math.abs(bo.voyage.riders.find((r) => r.player.id === "p1").walker.p.x - .3) < 1e-3);
+  // Nor does it keep them from walking along it, give or take the delay.
+  ann.move.z = 1;
+  let apart = 0;
+  run(1, () => { apart = Math.max(apart, gap(ann.walker.p, real(ann).p)); });
+  assert.ok(real(ann).p.z > -3 && apart < .4, "apart by " + apart);
+});

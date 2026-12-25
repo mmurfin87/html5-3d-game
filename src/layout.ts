@@ -69,6 +69,16 @@ export function editable(d: number, x: number, z: number, plan: Layout = {}) {
 export function validPosition(p: Position, plan: Layout) {
   return fitsFloor(p, plan);
 }
+// A server rounds what it sends to four decimals, which can put someone pressed up
+// against a rail or a wall a hair inside it. Move them back out.
+const hair = 1e-4;
+export function unround(p: Position, plan: Layout) {
+  if (validPosition(p, plan)) return;
+  for (const [x, z] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+    const near = { deck: p.deck, x: p.x + x * hair, z: p.z + z * hair };
+    if (validPosition(near, plan)) return void Object.assign(p, near);
+  }
+}
 
 export type StairMode = "up" | "down" | "through";
 
