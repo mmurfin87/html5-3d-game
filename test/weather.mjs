@@ -411,3 +411,14 @@ test("every grounded wedge spans half a mile and reaches F5 wind speeds at touch
   const left=w.sample(12,x-60,y),right=w.sample(12,x+60,y);
   assert.ok((right.surface.forward-left.surface.forward)/2>420);
 });
+
+test("flakes beside the eye are drawn small, and distant ones at full size", async () => {
+  const { nearScale } = await import("../src/storm.ts");
+  assert.equal(nearScale(10), 1);
+  assert.equal(nearScale(60), 1);
+  // Closer than that a flake looks no larger as it nears, down to arm's length.
+  assert.ok(Math.abs(nearScale(2)/2 - nearScale(8)/8) < 1e-9);
+  // At 17 cm across for the far camera, one beside the eye is about a centimetre.
+  assert.ok(.095*1.8*nearScale(.3) < .011);
+  for (let d = .1; d < 12; d += .1) assert.ok(nearScale(d+.1) >= nearScale(d));
+});

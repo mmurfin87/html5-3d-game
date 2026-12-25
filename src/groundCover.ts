@@ -21,14 +21,18 @@ export function patchGeometry(b:Patches){
   return geo;
 }
 
+// How far the sheet reaches over a map, sideways and along the road, and
+// how wide a margin it fades out over.
+const mappedSide=190,mappedReach=192,rimWidth=24;
+
 // Merge untouched cells along each row, splitting at road edges. The
 // flat and detailed meshes meet at identical positions even with MSAA.
-export function flatGeometry(tracks:GroundTracks,mapped=false,reach=192){
+export function flatGeometry(tracks:GroundTracks,mapped=false,reach=mappedReach){
   const geo=new T.InstancedBufferGeometry();
   geo.setAttribute("position",new T.Float32BufferAttribute([0,0,0,0,0,1,1,0,1,1,0,0],3));
   geo.setIndex([0,1,2,0,2,3]);
   geo.computeVertexNormals();
-  const side=reach>192?reach:190;
+  const side=reach>mappedReach?reach:mappedSide;
   const edges=[-side,-38,-17,-10,11,side];
   // At most one run per alternating pair, plus the five road bands.
   const runs=new T.InstancedBufferAttribute(new Int16Array((mapped ? 380*384 : (width/2+5)*height+14)*4),4);
@@ -66,10 +70,31 @@ export function flatGeometry(tracks:GroundTracks,mapped=false,reach=192){
   return {geo,rebuild};
 }
 
+// A building near someone on foot: where the corner of its grid is, which way
+// its columns run, and which of its cells have a floor.
+export type Sheltered={x:number;z:number;ux:number;uz:number;outline:{columns:number;rows:number;has(i:number,j:number):boolean}};
+
 export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTexture,land?:Land){
   const snow=new T.Vector4(),pack={value:0};
   // Floors that snow must not cover: a corner and direction, then the size.
+  // Only the cells with a floor are kept clear, not the whole of the grid, or
+  // a forecourt between two wings would be bare.
   const indoors={value:Array.from({length:4},()=>new T.Vector4())};
+  const nowhere=new T.DataTexture(new Uint8Array(1),1,1,T.RedFormat);
+  nowhere.needsUpdate=true;
+  const floorPlans=[{value:nowhere},{value:nowhere}];
+  const plans=new Map<Sheltered["outline"],T.DataTexture>();
+  function floorPlan(outline:Sheltered["outline"]){
+    let plan=plans.get(outline);
+    if(!plan){
+      const {columns,rows}=outline,cells=new Uint8Array(columns*rows);
+      for(let j=0;j<rows;j++) for(let i=0;i<columns;i++) if(outline.has(i,j)) cells[j*columns+i]=255;
+      plan=new T.DataTexture(cells,columns,rows,T.RedFormat);
+      plan.needsUpdate=true;
+      plans.set(outline,plan);
+    }
+    return plan;
+  }
   function material(b?:Patches,map?:T.DataTexture){
     const mat=new T.MeshLambertMaterial({color:0xe3f0ff,flatShading:true});
     const stride=b ? b.n+2 : 0,count=stride*stride;
@@ -83,13 +108,16 @@ export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTextur
       shader.uniforms.snow={value:snow};
       shader.uniforms.pack=pack;
       shader.uniforms.indoors=indoors;
+      shader.uniforms.floorPlan0=floorPlans[0];
+      shader.uniforms.floorPlan1=floorPlans[1];
       shader.uniforms.grain={value:grain};
       if(map) shader.uniforms.field={value:map};
-      const common="uniform vec4 indoors[4]; uniform vec4 snow; uniform float pack; varying vec3 groundUV; varying vec3 basePosition; varying vec2 slope;\n";
+      const common="uniform vec4 indoors[4]; uniform vec4 snow; uniform float pack; varying vec3 groundUV; varying vec3 basePosition; varying vec2 slope; varying float rim;\n";
       shader.vertexShader=common+(land?snowTerrainGLSL:"")+(b ? "attribute vec2 centerXZ; uniform highp sampler2D field; float sampleHeight(int k){return texelFetch(field,ivec2(k%256,k/256),0).r/128.;}\n" : "attribute vec4 bounds;\n")+
         shader.vertexShader.replace("#include <begin_vertex>",`
           #include <begin_vertex>
           float relief=0.;
+          rim=1.;
           ${b ? `
             transformed.xz+=centerXZ;
             transformed.z+=snow.z;
@@ -107,6 +135,7 @@ export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTextur
           ` : `
             slope=vec2(0.);
             transformed.xz=mix(bounds.xz,bounds.yw,position.xz)-.5;
+            ${land ? `rim=smoothstep(0.,${rimWidth}.,min(${mappedSide}.-abs(transformed.x+.5),${mappedReach}.-abs(transformed.z+.5)));` : ""}
             transformed.z+=snow.z;
             bool road=abs(bounds.x)<=10. || abs(bounds.x+28.)<=10.;
             transformed.y=road ? -4.444 : -4.499;
@@ -122,10 +151,18 @@ export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTextur
           // from the true surface, which can be higher than the visible limit.
           float press=max(relief,-1.)*min(.12/1.8,snow.x*.65);
           float pit=min(relief+1.,0.)*.12/1.8;
-          transformed.y+=pit<0. ? min(snow.x+press,max(0.,pack+press+pit)) : snow.x+press;
+          // The sheet thins out where it ends, well away from the vehicle,
+          // down onto ground that is only tinted.
+          transformed.y+=rim*(pit<0. ? min(snow.x+press,max(0.,pack+press+pit)) : snow.x+press);
           groundUV=vec3(transformed.xz,relief);
         `);
-      shader.fragmentShader=common+"uniform sampler2D grain;\n"+
+      shader.fragmentShader=common+`uniform sampler2D grain; uniform sampler2D floorPlan0, floorPlan1;
+        bool floored(vec4 corner,vec4 size,sampler2D plan){
+          vec2 q=groundUV.xy-corner.xy;
+          vec2 cell=vec2(dot(q,corner.zw),dot(q,vec2(-corner.w,corner.z)));
+          return all(greaterThan(cell,vec2(0.))) && all(lessThan(cell,size.xy)) && texelFetch(plan,ivec2(cell),0).r>.5;
+        }
+        `+
         shader.fragmentShader.replace("#include <normal_fragment_begin>",`
           #include <normal_fragment_begin>
           vec3 base=normalize(cross(dFdx(basePosition),dFdy(basePosition)));
@@ -133,22 +170,19 @@ export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTextur
           normal=normalize(mix(mat3(viewMatrix)*normalize(base),viewMatrix[1].xyz,.4));
         `).replace("#include <color_fragment>",`
           #include <color_fragment>
-          for(int i=0;i<4;i+=2){
-            vec2 q=groundUV.xy-indoors[i].xy;
-            vec2 cell=vec2(dot(q,indoors[i].zw),dot(q,vec2(-indoors[i].w,indoors[i].z)));
-            if(all(greaterThan(cell,vec2(0.))) && all(lessThan(cell,indoors[i+1].xy))) discard;
-          }
+          if(floored(indoors[0],indoors[1],floorPlan0) || floored(indoors[2],indoors[3],floorPlan1)) discard;
           vec2 p=groundUV.xy-vec2(0.,snow.w);
           float mottling=texture2D(grain,p*.125).r;
           float mask=.45*texture2D(grain,p*.03125).r+.35*mottling+.2*texture2D(grain,p*.5).r;
-          if(mask>snow.y) discard;
+          if(mask>snow.y*rim) discard;
           diffuseColor.rgb*=(.87+.18*mottling)*(1.+.32*clamp(groundUV.z,-1.,0.));
         `);
     };
     return mat;
   }
   // Nothing beyond the highway is tinted, so its snow has to reach a long way.
-  const rows=flatGeometry(tracks,false,land?192:4096);
+  // Over a map the rows are cut short enough to lie on the ground between samples.
+  const rows=flatGeometry(tracks,!!land,land?mappedReach:4096);
   const flat=new T.Mesh(rows.geo,material());
   flat.frustumCulled=false;
   flat.receiveShadow=true;
@@ -163,11 +197,16 @@ export function groundCover(scene:T.Scene,tracks:GroundTracks,grain:T.DataTextur
     scene.add(mesh);
     return {b,map,geo,mesh,data};
   });
-  function shelter(floors:readonly {x:number;z:number;ux:number;uz:number;columns:number;rows:number}[]){
+  function shelter(floors:readonly Sheltered[]){
     for(let i=0;i<2;i++){
       const f=floors[i];
       indoors.value[2*i].set(f?.x??0,f?.z??0,f?.ux??1,f?.uz??0);
-      indoors.value[2*i+1].set(f?.columns??0,f?.rows??0,0,0);
+      indoors.value[2*i+1].set(f?.outline.columns??0,f?.outline.rows??0,0,0);
+      floorPlans[i].value=f ? floorPlan(f.outline) : nowhere;
+    }
+    for(const [outline,plan] of plans) if(floorPlans.every(p=>p.value!==plan)){
+      plan.dispose();
+      plans.delete(outline);
     }
   }
   return Object.assign((depth:number,distance:number)=>{

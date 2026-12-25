@@ -2,6 +2,7 @@ import * as T from "three";
 import { roadHeight } from "./exterior.ts";
 import type { Opening, Piece } from "./floorPlan.ts";
 import type { Ground } from "./ground.ts";
+import type { Sheltered } from "./groundCover.ts";
 import type { Walker } from "./ship.ts";
 import { air, deck, door, Drawn, floor, glass, head, lintel, lock, port, rail, railing, runs, sill, wall, well } from "./blueprint.ts";
 import { exteriors, type Flight, type Site } from "./site.ts";
@@ -322,7 +323,7 @@ export function furnish(site: Site, storey: number): Storey {
 }
 
 type Room = { site: Site; root: T.Group; storeys: Map<number, Storey> };
-export function interiors(scene: T.Scene, ground: Ground, supplies: Supplies, shelter: (floors: { x: number; z: number; ux: number; uz: number; columns: number; rows: number }[]) => void) {
+export function interiors(scene: T.Scene, ground: Ground, supplies: Supplies, shelter: (floors: Sheltered[]) => void) {
   const open = new Map<string, Room>(), cut = new Set<string>();
   // One lamp, moved to wherever the player is. Its count never changes, so shaders stay the same.
   const lamp = new T.PointLight(0xffd9a0, 0, 13, 1.1);
@@ -386,7 +387,7 @@ export function interiors(scene: T.Scene, ground: Ground, supplies: Supplies, sh
         scene.add(room.root);
         open.set(site.id, room);
       }
-      const { origin, u, cell, columns, rows } = site.outline;
+      const { origin, u, cell } = site.outline;
       const at = ground.scene(origin), to = ground.scene({ x: origin.x + u.x * cell, z: origin.z + u.z * cell });
       const ux = to.x - at.x, uz = to.z - at.z, y = roadHeight + ground.floor(site) - .02;
       room.root.matrix.set(ux, 0, -uz, at.x, 0, 1, 0, y, uz, 0, ux, at.z, 0, 0, 0, 1);
@@ -416,7 +417,7 @@ export function interiors(scene: T.Scene, ground: Ground, supplies: Supplies, sh
         s.ceiling.visible = !inside || eyes;
         if (site instanceof Drawn) light(s, site, supplies.of(site.id), darkness);
       }
-      return { x: at.x, z: at.z, ux, uz, columns, rows };
+      return { x: at.x, z: at.z, ux, uz, outline: site.outline };
     });
     shelter(floors.slice(0, 2));
     lamp.intensity = home ? 1.5 + 5 * darkness : 0;

@@ -229,7 +229,7 @@ scene.add(vehicle);
 const lamps = new Parts();
 const lenses = new Parts();
 const headlights = new T.Group();
-const scattering = {value:0};
+const scattering = {value:0}, beamGround = {value:-4.44};
 const lamp=craft.consoles.siren;
 const lampOn=new T.Color(0xff3526);
 const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
@@ -277,7 +277,9 @@ for (const s of [-1, 1]) {
 lampsGroup.add(lamps.finish(new T.MeshBasicMaterial()));
 headlights.add(lenses.finish(new T.MeshBasicMaterial()));
 scene.add(lampsGroup, headlights);
-// Soft halos and tapered headlight beams over the road.
+// Soft halos and tapered headlight beams over the road. Each beam is a
+// thin shell of glow: it dims toward its outline, sinks into the weather
+// like everything else at that distance, and stops short of the ground.
 const glowCanvas = document.createElement("canvas");
 glowCanvas.width = glowCanvas.height = 64;
 const ctx = glowCanvas.getContext("2d")!;
@@ -310,14 +312,30 @@ for (const s of [-1, 1]) {
   const beam = new T.Mesh(
     new T.ConeGeometry(2.9, 16, 24, 1, true),
     new T.ShaderMaterial({
-      transparent: true, uniforms: {scattering},
+      transparent: true, fog: true,
+      uniforms: {...T.UniformsUtils.clone(T.UniformsLib.fog), scattering, beamGround},
       depthWrite: false,
       side: T.DoubleSide,
       blending: T.AdditiveBlending,
-      vertexShader:
-        "varying float v; void main(){v=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-      fragmentShader:
-        "uniform float scattering;varying float v;void main(){gl_FragColor=vec4(1.,.84,.54,(.14+.23*scattering)*v*v*smoothstep(0.,.1+.8*scattering,v));}",
+      vertexShader: `varying float v; varying float height; varying vec3 facing; varying vec3 toEye;
+        void main(){
+          v=uv.y;
+          vec4 world=modelMatrix*vec4(position,1.);
+          vec4 seen=viewMatrix*world;
+          height=world.y;
+          facing=normalMatrix*normal;
+          toEye=seen.xyz;
+          gl_Position=projectionMatrix*seen;
+        }`,
+      fragmentShader: `uniform float scattering, beamGround, fogNear, fogFar;
+        varying float v; varying float height; varying vec3 facing; varying vec3 toEye;
+        void main(){
+          float glow=(.14+.23*scattering)*v*v*smoothstep(0.,.1+.8*scattering,v);
+          glow*=smoothstep(0.,.6,abs(dot(normalize(facing),normalize(toEye))));
+          glow*=smoothstep(beamGround,beamGround+.7,height);
+          glow*=1.-smoothstep(fogNear,fogFar,-toEye.z);
+          gl_FragColor=vec4(1.,.84,.54,glow);
+        }`,
     }),
   );
   beam.position.set(s * 3.61, -2.5, -17.68);
@@ -1389,6 +1407,7 @@ function render() {
   if(camera.fov!==lens)camera.updateProjectionMatrix();
   wetGlass(weather,blendSeat>.8,headlights.visible);
   scattering.value = weather.local.sight.veil;
+  beamGround.value = -4.44+Math.min(craft.snow.deposits.at(-1)!.depth,1.2)/1.8;
   shelter.indoors.value = !overview && !guns.active && !walker.exposed;
   camera.updateMatrixWorld();
   const listener = {
