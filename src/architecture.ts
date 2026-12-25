@@ -1,6 +1,7 @@
 import * as T from "three";
 import { buildings,city } from "./region.ts";
-import { blocks, clearOfRoads, roadGap } from "./route.ts";
+import { blocks, clearOfRoads, project, roadGap } from "./route.ts";
+import { Drawn, floor, solid, type Blueprint } from "./blueprint.ts";
 import type { Obstacles } from "./obstacles.ts";
 import { placeStairs, type Opening, type Style } from "./floorPlan.ts";
 import { corner, gridOutline, outlining, type Outline } from "./outline.ts";
@@ -36,7 +37,35 @@ export type Proportions = {
   front?:T.Vector3; // Put the door in the wall that faces this way, rather than the nearest road.
 };
 const mapped:Proportions={cell:1/horizontalScale,tall:verticalScale};
-type Building=Pick<typeof buildings[number],"tags"|"id">;
+type Building=Pick<typeof buildings[number],"tags"|"id"> & {plan?:Blueprint};
+// Buildings that came with the map already drawn, by the drawing.
+const drawings=new WeakMap<Blueprint,Drawn>();
+function drawn(id:string,plan:Blueprint){
+  let site=drawings.get(plan);
+  if(!site) drawings.set(plan,site=new Drawn(id,plan,project(["",...plan.at]),mapped.cell,mapped.tall));
+  return site;
+}
+// Its walls and columns at ground level, for a vehicle to run into.
+function drawnWalls(site:Drawn,obstacles:Obstacles){
+  const {columns,rows}=site.blueprint, stands=(i:number,j:number)=>[floor,solid].includes(site.kind(i,j,0));
+  for(const top of [false,true]) for(let line=0;line<=(top?rows:columns);line++) for(let n=0,length=0;n<=(top?columns:rows);n++){
+    const [i,j]=top?[n,line]:[line,n];
+    if(n<(top?columns:rows) && stands(i,j)!==(top?stands(i,j-1):stands(i-1,j))){
+      length++;
+      continue;
+    }
+    if(!length) continue;
+    const from=site.place(top?n-length:line,top?line:n-length), to=site.place(i,j), span=Math.hypot(to.x-from.x,to.z-from.z);
+    const count=Math.ceil(span/1.5), at=(k:number)=>new T.Vector3(from.x+(to.x-from.x)*k/count,0,from.z+(to.z-from.z)*k/count);
+    for(let k=0;k<count;k++){
+      const point=at(k);
+      if(!clearOfRoads(point,.35)) continue;
+      const next=at(k+1), end=clearOfRoads(next,.35) ? next : point;
+      obstacles.add(point.x,point.z,.35,end.x,end.z,true);
+    }
+    length=0;
+  }
+}
 
 function use(tags:Record<string,string|undefined>,area:number,hangar:boolean):[Style,string] {
   const {building="",shop,amenity="",office,tourism}=tags;
@@ -64,6 +93,11 @@ export function buildingWalls(building:Building,points:T.Vector3[],obstacles:Obs
 // The same a little at a time. Nearly every building is done in one step, but a
 // resort with thousands of corners takes a second to fit to the grid.
 export function* fitWalls(building:Building,points:T.Vector3[],obstacles:Obstacles):Generator<undefined,Outline|undefined>{
+  if(building.plan){
+    const site=drawn(building.id,building.plan);
+    drawnWalls(site,obstacles);
+    return site.outline;
+  }
   const outline=building.tags.building==="roof" ? undefined : yield* outlining(points,mapped.cell);
   yield;
   return construct(building,points,obstacles,mapped,"walls",{outline}).outline;
@@ -71,7 +105,8 @@ export function* fitWalls(building:Building,points:T.Vector3[],obstacles:Obstacl
 // The rest is for someone on foot: the door, the windows and the stairs. Finding
 // room for stairs takes longer than everything else together, so this waits until
 // someone comes near.
-export function buildingSite(building:Building,points:T.Vector3[],outline:Outline){
+export function buildingSite(building:Building,points:T.Vector3[],outline:Outline):Site|undefined{
+  if(building.plan) return drawn(building.id,building.plan);
   return construct(building,points,undefined,mapped,"site",{outline}).site;
 }
 export function buildingModel(building:Building,points:T.Vector3[],obstacles?:Obstacles,proportions:Proportions=mapped){
