@@ -6,7 +6,7 @@ import type { approach } from "./zombieNavigation.ts";
 import { shaftGuards } from "./staircase.ts";
 import type { CabDoors, Leaf } from "./doors.ts";
 import { definitionOf } from "./definitions.ts";
-import { interiorStairs, tile, type Layout, type Position } from "./ship.ts";
+import { factoryBody, interiorStairs, tile, type Layout, type Position } from "./ship.ts";
 import { rise, elevation } from "./model.ts";
 import { roadHeight } from "./exterior.ts";
 import { hullOf, type Hull, type Panel } from "./hull.ts";
@@ -89,6 +89,8 @@ export type Crawler = ReturnType<typeof approach> & {
   retreat?: number;
   wallTurn: number;
   prey?: Position;
+  watches?: boolean; // See `overhead`.
+  staring?: boolean; // In place there.
 };
 export const pounceRange = 2.3;
 type Route = (cell: Position, target?: DeckTarget, anchor?: boolean) => Position | undefined;
@@ -253,6 +255,19 @@ function within(panel: Panel, p: Vector3) {
   return spot;
 }
 
+// The pane of the greenhouse roof right above someone, clear of the gangway on its
+// ridge. A watcher lies still there and stares down at them.
+function overhead(hull: Hull, reach: Float64Array, target: DeckTarget) {
+  let best: Panel | undefined, gap = Infinity;
+  for (const p of hull.panels) {
+    if (p.deck!==2 || p.normal.y<.5 || !p.x || !isFinite(reach[p.id])) continue;
+    const d = Math.hypot(p.at.x-target.x,p.at.z-target.z);
+    if (d<gap) [best,gap] = [p,d];
+  }
+  return best;
+}
+const stir = 1.6; // It only moves once they are this far from under it.
+
 // Whether a point lies on the panels around it.
 export function footholds(search: Search, p: Vector3) {
   return [search.panel,...search.panel.links.map(l=>l.to)].some(q=>within(q,p).distanceTo(p)<.07);
@@ -390,6 +405,7 @@ export function climb(a: Crawler, step: number, scroll: number, player: DeckTarg
     a.surface = Math.PI/2;
     a.wallTurn = 0;
     a.tuck = 1;
+    a.staring = false;
     function crawl(p: Vector3, normal: Vector3, head = p.clone().sub(at())) {
       const turn = facing(normal,head);
       if (turn) {
@@ -507,6 +523,20 @@ export function climb(a: Crawler, step: number, scroll: number, player: DeckTarg
       if (seen===panel) search.entering = true;
       else follow(seen);
       return true;
+    }
+    if (a.watches && target && wanted===2 && factoryBody(plan)) {
+      const pane = overhead(hull,reach,target);
+      const settled = panel.deck===2 && panel.normal.y>.5 && !!panel.x && Math.hypot(a.x-target.x,a.z-target.z)<stir;
+      if (pane) {
+        search.goal = undefined;
+        a.staring = settled;
+        if (settled) {
+          // Only its head follows them.
+          const turn = facing(panel.normal,new Vector3(target.x-a.x,elevation(wanted)-a.y,target.z-a.z));
+          if (turn) a.pose!.rotateTowards(turn,1.2*dt);
+        } else if (pane!==panel) follow(pane);
+        return true;
+      }
     }
     if (search.goal===panel) {
       // No way in here. An automatic door would have opened by now.

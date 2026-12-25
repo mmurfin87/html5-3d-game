@@ -3,7 +3,7 @@ import { express, hold, reel, swingSeconds } from "./march.ts";
 import { clearFlight, type Eagle, type Eagles } from "./birds.ts";
 import { enemyDefaults, groupSize, type EnemyKind } from "./enemySettings.ts";
 import type { Strike } from "./severe.ts";
-import { elevation, personHeight } from "./model.ts";
+import { elevation, personHeight, rise } from "./model.ts";
 import { factoryBody, fitsFloor, isVan, type Structure, type Layout, type Position } from "./ship.ts";
 import { vulnerable } from "./struggle.ts";
 import { isAnimal, type Clasp } from "./holds.ts";
@@ -50,6 +50,8 @@ const skitterHits = 0.4;
 const shoveDrag = 6; // Per second. A shove covers its speed divided by this.
 const shoveCone = Math.cos(35 * Math.PI / 180);
 export const capacity = 420;
+const fixated = () => 10 + chance() * 6; // Seconds that one sticks to whoever it has picked.
+const watchers = .4; // This share of skitters watch.
 // Beyond this, nobody is close enough to matter to a zombie by its next thought.
 const remote = 45, thoughts = 12; // Units, and ticks from one thought to the next.
 // Where each part of a body is, worked out only when someone asks. All bodies share
@@ -83,7 +85,8 @@ function spawn(i: number, group: Encounter, plan: Layout, id = 0) {
     // The crew member or animal being hunted or held. Undefined means a player.
     prey: undefined as Position | undefined,
     mark: undefined as PlayerId | undefined, // Which player, when there is no prey.
-    hunting: false,
+    fixation: 0, // Seconds before it will consider anyone else.
+    watches: false, // Would sooner stare at them through the glass than look for a way in.
     clasp: undefined as Clasp | undefined,
     grounded: false,
     stun: 0,
@@ -427,38 +430,49 @@ export function horde(
     const core = touchdown(storm);
     const gust = storm?.gust;
     const windy = gust && Math.hypot(gust.east,gust.forward)>windThreshold;
-    // Hunt whoever is closest to reach, with a little loyalty to the current chase.
+    // Hunt whoever is closest to reach, and stay fixated on them for a while.
     // Zombies aboard keep to the cockpit deck and the open level below it.
     const afoot = players.filter(p => p.deck === -2), within = players.filter(p => p.deck !== -2);
     const closest = (a: Zombie, from: readonly Hunted[]) => from.length < 2 ? from[0] : from.reduce((p, q) =>
       Math.hypot(q.x - a.x, q.z - a.z) < Math.hypot(p.x - a.x, p.z - a.z) ? q : p);
     const walks = (p?: { deck?: number }) => (p?.deck ?? 0) === 0 || p?.deck === -1;
     function quarry(a: Zombie): DeckTarget | undefined {
-      const old = a.prey, fresh = !a.hunting;
+      const old = a.prey;
       a.prey = undefined;
       const walkers = a.skitter ? within : within.filter(walks);
       const outside = !a.aboard && !a.climbing;
       if (outside || (!crew.length && walkers.length < 2)) {
         const walker = closest(a, walkers);
         a.mark = walker?.id;
+        a.fixation = outside ? 0 : Math.max(0, a.fixation-dt);
         return walker;
       }
       // Zombies want people first, then animals. The nearest comes first within each,
       // and anyone they cannot walk to comes last.
       const rank = (p: object, reachable: boolean) => a.skitter ? 0 : 1000 * (reachable || a.climbing ? Number(isAnimal(p)) : 2);
-      a.hunting = true;
       const route = a.skitter ? nav.ceilingRoute : nav.deckRoute;
       function cost(p: DeckTarget) {
         const at = {deck:p.deck ?? 0,x:p.x,z:p.z};
         const steps = a.climbing ? Infinity : route.steps(a.waypoint,at);
         // Outside, or off the floor graph, fall back on the direct distance.
         return rank(p, Number.isFinite(steps)) + (Number.isFinite(steps) ? steps
-          : (a.climbing ? 0 : 40)+Math.hypot(p.x-a.x,p.z-a.z)+6*Math.abs(at.deck-a.deck));
+          : a.climbing ? Math.hypot(p.x-a.x,p.z-a.z)+6*Math.abs(elevation(at.deck)-a.y)/rise
+          : 40+Math.hypot(p.x-a.x,p.z-a.z)+6*Math.abs(at.deck-a.deck));
+      }
+      // Stick with them, whoever else comes closer, unless they are out of reach for now.
+      a.fixation = Math.max(0, a.fixation-dt);
+      if (a.fixation) {
+        const can = (p: DeckTarget) => a.skitter || (walks(p) && Number.isFinite(route.steps(a.waypoint,{deck:p.deck ?? 0,x:p.x,z:p.z})));
+        if (old && crew.includes(old) && can(old)) return a.prey = old;
+        const same = old ? undefined : walkers.find(p => p.id===a.mark && !p.guarded && can(p));
+        if (same) return same;
+        a.fixation = 0;
       }
       // Among players, anyone in the open comes before someone out of reach for now.
       let walker: Hunted | undefined, best = Infinity;
       for (const p of walkers) {
-        const c = cost(p)-(old || fresh || (walkers.length>1 && a.mark!==p.id) ? 0 : 2);
+        // A skitter has no use for someone it cannot catch for now.
+        const c = cost(p)+(a.skitter && p.guarded ? 20 : 0);
         const open = Number(!!walker?.guarded)-Number(!!p.guarded);
         if (walker && (open<0 || (!open && c>=best))) continue;
         best = c;
@@ -467,7 +481,7 @@ export function horde(
       a.mark = walker?.id;
       for (const p of crew) {
         if (!a.skitter && !walks(p)) continue;
-        const c = cost(p)-(p===old ? 2 : 0);
+        const c = cost(p);
         if (c<best) {
           best = c;
           a.prey = p;
@@ -617,7 +631,7 @@ export function horde(
       // Once it has picked someone to leap at, it sees it through.
       let target: DeckTarget | undefined = !a.pounce ? quarry(a) : !a.prey ? within.find(p => p.id === a.mark) : crew.includes(a.prey) ? a.prey : undefined;
       // Take anyone within reach before going after someone further away.
-      if (a.skitter && !a.pounce && !a.leap && !(target && !target.guarded && canPounce(a,target,structure.plan,doors))) {
+      if (a.skitter && !a.fixation && !a.pounce && !a.leap && !(target && !target.guarded && canPounce(a,target,structure.plan,doors))) {
         const other = within.find(p => p !== target && !p.guarded && canPounce(a,p,structure.plan,doors));
         const easy = other ? undefined : crew.find(p => canPounce(a,p,structure.plan,doors));
         if (other) {
@@ -626,6 +640,10 @@ export function horde(
           a.mark = other.id;
         }
         if (easy) target = a.prey = easy;
+      }
+      if (!a.fixation && !a.pounce && target && !target.guarded && (a.aboard || a.climbing)) {
+        a.fixation = fixated();
+        a.watches = a.skitter && chance() < watchers;
       }
       a.waiting = a.skitter && !a.pounce && !!target && queued(crowd, a, target);
       const springing = !!a.pounce;

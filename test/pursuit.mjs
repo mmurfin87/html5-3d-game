@@ -62,16 +62,16 @@ test("a zombie aboard goes for the player with the shortest walk", () => {
   }
 });
 
-test("a zombie sticks with its choice unless someone else is clearly closer", () => {
+test("a zombie sticks with its choice for a while, whoever else comes closer", () => {
   const spots = [person(1, 0, 0, 3), person(2, 0, 0, -4)];
   const f = chase({ ...standing, x: 0, z: 0, speed: 0 }, spots);
   f.run(0.1);
   assert.equal(f.a.mark, "p1");
-  spots[1].z = -2; // One step closer is not worth turning around for.
-  f.run(0.1);
+  Object.assign(spots[0], { z: 6 });
+  Object.assign(spots[1], { z: -2 });
+  f.run(9);
   assert.equal(f.a.mark, "p1");
-  spots[0].z = 6;
-  f.run(0.1);
+  f.run(8);
   assert.equal(f.a.mark, "p2");
 });
 

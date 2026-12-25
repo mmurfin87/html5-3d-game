@@ -80,7 +80,8 @@ export function spread(crowd: readonly Spaced[], dt: number, plan: Layout, doors
       away.addScaledVector(up, -away.dot(up));
       if (away.lengthSq() > 1e-8) want.addScaledVector(away.normalize(), (elbowRoom - gap) / 2);
     }
-    if (!crowded) want.multiplyScalar(fixed ? 0 : Math.exp(-0.7 * dt));
+    // One that is staring at someone does not stir once it has room.
+    if (!crowded) want.multiplyScalar(fixed ? 0 : a.staring ? 1 : Math.exp(-0.7 * dt));
     want.addScaledVector(up, -want.dot(up)).clampLength(0, farthest);
     if (a.climbing && !a.search) want.x = want.y = 0;
     const step = want.sub(old).clampLength(0, (fixed ? 5 : sidle) * dt);

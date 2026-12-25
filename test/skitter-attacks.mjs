@@ -102,18 +102,58 @@ test("nobody is grabbed without a leap to see coming, however close", () => {
   }
 });
 
-test("it leaps at a player in reach, even while after a pet shut inside", () => {
+// One on the roof, with a player beside it and a pet in the greenhouse below.
+function rooftop(player) {
   const h = horde(structure, [{x: 6, z: -5, heading: 0, count: 1, skitter: true}]), a = h.voices[0];
-  const player = {deck: 3, x: 0, z: 0}, pet = {deck: 2, x: 0, z: 1};
+  const pet = {deck: 2, x: 2, z: 0}, doors = new CabDoors(structure);
+  doors.setAuto(false);
   Object.assign(a, {x: 0, y: elevation(3), z: 1.5, aboard: true, climbing: true, surface: Math.PI / 2, tuck: 1});
-  const doors = new CabDoors(structure);
-  assert.ok(canPounce(a, player, structure.plan, doors) && !canPounce(a, pet, structure.plan, doors));
-  const step = (guarded) => h.step(1 / 60, 0, false, undefined, undefined, undefined, people(undefined, {...player, guarded}), 0, doors, undefined, undefined, [pet]);
-  step(true);
-  assert.ok(a.prey === pet && !a.pounce, "it cannot have the player yet, so it wants the pet");
-  step(false);
-  assert.ok(a.pounce && !a.prey);
-  assert.deepEqual([a.pounce.to.x, a.pounce.to.z, a.pounce.to.deck], [0, 0, 3]);
+  const step = () => h.step(1 / 60, 0, false, undefined, undefined, undefined, people(undefined, player), 0, doors, undefined, undefined, [pet]);
+  return {a, pet, doors, step};
+}
+test("it stays fixated on its prey for a while, then takes whoever is nearest", () => {
+  const player = {deck: 3, x: 0, z: 0, guarded: true}, {a, pet, doors, step} = rooftop(player);
+  step();
+  assert.ok(a.prey === pet && a.fixation >= 10 && a.fixation <= 16, "it cannot have the player yet, so it wants the pet");
+  player.guarded = false;
+  a.watches = true; // So that it stays on the roof.
+  const seconds = a.fixation;
+  let time = 0, near = false;
+  for (; !a.pounce && time < 30; time += 1 / 60) {
+    // Always right beside it.
+    Object.assign(player, {x: a.x, z: a.z + 1});
+    near ||= canPounce(a, player, structure.plan, doors);
+    step();
+  }
+  assert.ok(near, "it could have had them sooner");
+  assert.ok(Math.abs(time - seconds) < .1, time + " of " + seconds);
+  assert.ok(a.pounce.to.deck === 3 && !a.prey);
+});
+
+test("it gives up on a player who is out of reach for now", () => {
+  const player = {deck: 3, x: 0, z: 4}, {a, pet, step} = rooftop(player);
+  step();
+  assert.ok(!a.prey && a.mark === "p1" && a.fixation);
+  player.guarded = true;
+  step();
+  assert.equal(a.prey, pet);
+});
+
+test("a watcher lies still on the glass above its prey", () => {
+  const {a, pet, step} = rooftop({deck: 0, x: 0, z: 0, guarded: true});
+  step();
+  assert.equal(a.prey, pet);
+  Object.assign(a, {watches: true, fixation: 60});
+  for (let i = 0; i < 600; i++) step();
+  const above = () => a.y > elevation(2) + 1.5 && Math.hypot(a.x - pet.x, a.z - pet.z) < 1.6;
+  assert.ok(above());
+  const {x, y, z} = a;
+  for (let i = 0; i < 300; i++) step();
+  assert.deepEqual([a.x, a.y, a.z], [x, y, z]);
+  // It follows them along.
+  pet.z = -4;
+  for (let i = 0; i < 600; i++) step();
+  assert.ok(above());
 });
 
 test("it leaves a guarded player alone", () => {

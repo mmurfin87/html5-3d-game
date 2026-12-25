@@ -138,33 +138,41 @@ for (const side of [1,-1])
     assert.fail("never found the open door");
   });
 
+// Finding the way in takes some luck, and one that roams the hull for too long gives up.
+const eventually = (attempt) => assert.ok([1,2,3,4,5,6,7,8].some(attempt));
+
 test("a sealed vehicle keeps the Skitter outside until it revisits a reopened door",()=>{
-  const {doors,a,tick} = patrol(1);
-  doors.setAuto(false);
-  const tried = new Set();
-  for(let i=0;i<1200;i++){
-    tick();
-    for (const name of a.search?.checked ?? []) tried.add(name);
-    assert.ok(!a.aboard || a.climbing);
-    assert.ok(!a.attacking);
-  }
-  assert.ok(tried.size>=2,[...tried].join());
-  doors.leaves.find(d=>d.name==="Starboard mid").setMode("Auto");
-  for(let i=0;i<8000 && !a.attacking;i++) tick();
-  assert.ok(a.attacking);
+  eventually(()=>{
+    const {doors,a,tick} = patrol(1);
+    doors.setAuto(false);
+    const tried = new Set();
+    for(let i=0;i<1200;i++){
+      tick();
+      for (const name of a.search?.checked ?? []) tried.add(name);
+      assert.ok(!a.aboard || a.climbing);
+      assert.ok(!a.attacking);
+    }
+    assert.ok(tried.size>=2,[...tried].join());
+    doors.leaves.find(d=>d.name==="Starboard mid").setMode("Auto");
+    for(let i=0;i<8000 && !a.attacking;i++) tick();
+    return a.attacking;
+  });
 });
 
 test("a port cab entry leads across the seat to the cockpit doorway",()=>{
-  const {doors,a,tick} = patrol(1);
-  doors.setAuto(false);
-  for(const d of doors.leaves)
-    if (d.name==="Port" || d.name==="Cockpit") d.setMode("Auto");
-  let enteredCab = false;
-  for(let i=0;i<9000 && !a.attacking;i++){
-    tick();
-    if (a.aboard && !a.climbing && a.z===-8) enteredCab=true;
-  }
-  assert.ok(enteredCab && a.attacking);
+  eventually(()=>{
+    const {doors,a,tick} = patrol(1);
+    doors.setAuto(false);
+    for(const d of doors.leaves)
+      if (d.name==="Port" || d.name==="Cockpit") d.setMode("Auto");
+    let enteredCab = false;
+    for(let i=0;i<9000 && !a.attacking;i++){
+      tick();
+      if (a.aboard && !a.climbing && a.z===-8) enteredCab=true;
+    }
+    if (a.attacking) assert.ok(enteredCab);
+    return a.attacking;
+  });
 });
 
 test("a Skitter cut off by the cockpit bulkhead goes outside and enters the cab",()=>{

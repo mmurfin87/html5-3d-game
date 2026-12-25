@@ -79,10 +79,14 @@ test("people come before animals, and nearest first among people", () => {
   run(dt, { crew: [dog, far] });
   assert.equal(a.prey, far);
   run(dt, { crew: [dog, far, near] });
+  assert.equal(a.prey, far, "it is fixated on them for now");
+  a.fixation = 0;
+  run(dt, { crew: [dog, far, near] });
   assert.equal(a.prey, near);
   run(dt, { crew: [dog] });
   assert.equal(a.prey, dog);
   // The player counts the same as crew.
+  a.fixation = 0;
   run(dt, { crew: [dog, far], deckPlayer: { x: 0, z: -1, deck: 0 } });
   assert.equal(a.prey, undefined);
 });
