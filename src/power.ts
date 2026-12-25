@@ -86,9 +86,12 @@ export class Journey {
   get mainOnline() { return this.circuits.main && !this.trips.main; }
   get driveOnline() { return this.mainOnline && this.circuits.traction; }
   get motorOnline() { return this.mainOnline && this.circuits.actuator && !this.trips.actuator; }
-  // The crank is mechanical, so an empty truck winds its wings past a tripped
-  // motor breaker. An isolated circuit still holds them where they are.
-  get cranked() { return !this.charge && this.mainOnline && this.circuits.actuator && !!this.trips.actuator; }
+  // The crank is mechanical, so it winds the wings in past a tripped motor
+  // breaker whatever the charge. It never pushes them out against snow or wind,
+  // and an isolated circuit still holds them where they are.
+  get cranked() {
+    return !this.requested && this.extension > 0 && this.mainOnline && this.circuits.actuator && !!this.trips.actuator;
+  }
   auxiliaryFeed(id:string) {
     return auxiliaryAvailable(this.mainOnline,this.storedKWh,this.reserve) &&
       this.circuits[id] && !this.trips[id] && !(this.shedding && this.firstShed===id);
@@ -295,7 +298,8 @@ export class Journey {
       this.command("stop");
       bus = this.bus;
     }
-    // Manual backup prevents stranding an empty truck with its wings folded.
+    // Manual backup prevents stranding an empty truck with its wings folded,
+    // or a buried one with them out.
     if (this.mainOnline) this.reserve = !bus.auxiliary;
     const cranked = this.cranked;
     const travel = bus.powered && !cranked ? 3 : 15;
