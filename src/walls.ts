@@ -55,10 +55,22 @@ export function mount(f: Face) {
 }
 
 const deepest = Math.max(...Object.values(fittings));
+// The faces within two cells of each cell, which are all that anyone narrow can touch.
+// A crowd aboard asks this many thousands of times a tick.
+const widest = 0.8, close = new Map<number, Face[]>();
+function facesNear({ deck, x, z }: Position) {
+  x = Math.round(x);
+  z = Math.round(z);
+  if (Math.abs(x) > 15 || Math.abs(z) > 31) return faces;
+  const key = ((deck + 2) * 32 + x + 16) * 64 + z + 32;
+  let near = close.get(key);
+  if (!near) close.set(key, near = faces.filter(f => f.deck === deck && Math.abs(f.x - x) <= 2 && Math.abs(f.z - z) <= 2));
+  return near;
+}
 export function wallBlocked(p: Position, radius: number, plan: Layout) {
   if (p.deck < -1 || p.deck > 2) return false;
   if (Math.min(4.5 - Math.abs(p.x), 7.5 - Math.abs(p.z)) >= radius + deepest) return false;
-  return faces.some(f => {
+  return (radius <= widest && Number.isInteger(p.deck) ? facesNear(p) : faces).some(f => {
     if (f.deck !== p.deck) return false;
     const inward = 0.5 - Math.sign(f[f.axis]) * (p[f.axis] - f[f.axis]);
     if (inward < -radius || inward >= radius + deepest) return false;

@@ -42,7 +42,7 @@ export function destination(p: Position, list: StairLink[]) {
 export type Layout = Record<string, string>;
 // Stairs derived from an installed layout. Editor drafts change in place, so
 // they are never kept here and always work from their current contents.
-const installed = new WeakMap<Layout, { links: StairLink[]; turns: ReturnType<typeof turns>; interior: Staircase[] }>();
+const installed = new WeakMap<Layout, { links: StairLink[]; turns: ReturnType<typeof turns>; interior: Staircase[]; tiles: string[] }>();
 // One vehicle's layout. Everything aboard asks its own vehicle for the plan.
 export class Structure {
   #plan!: Layout;
@@ -53,7 +53,7 @@ export class Structure {
   install(next: Layout) {
     const plan = Object.freeze({ ...next });
     const links = stairsFor(plan), switchbacks = turns(plan);
-    installed.set(plan, { links, turns: switchbacks, interior: [...links.map(straight), ...switchbacks] });
+    installed.set(plan, { links, turns: switchbacks, interior: [...links.map(straight), ...switchbacks], tiles: [] });
     this.#plan = plan;
     this.#definition = definitionOf(plan);
   }
@@ -90,7 +90,15 @@ export function stairsFor(plan: Layout) {
 export function flightAt(d: number, x: number, z: number, list: StairLink[]) {
   return list.find(l => occupies(straight(l), d, x, z));
 }
-export function tile(d: number, x: number, z: number, plan: Layout, paths = interiorStairs(plan)) {
+// A crowd aboard asks this many thousands of times a tick, so an installed layout
+// remembers its answers.
+export function tile(d: number, x: number, z: number, plan: Layout, paths?: Staircase[]): string {
+  const known = installed.get(plan);
+  if (!known || (paths && paths !== known.interior) || !Number.isInteger(d) || !Number.isInteger(x) || !Number.isInteger(z) ||
+    d < -2 || d > 3 || Math.abs(x) > 15 || Math.abs(z) > 31) return findTile(d, x, z, plan, paths ?? interiorStairs(plan));
+  return known.tiles[((d + 2) * 32 + x + 16) * 64 + z + 32] ??= findTile(d, x, z, plan, known.interior);
+}
+function findTile(d: number, x: number, z: number, plan: Layout, paths: Staircase[]) {
   if (!Number.isInteger(d) && d < 2)
     return customPassages({ deck: d, x, z }, plan).length ? "landing" : "void";
   const stairs = paths.find((s) => occupies(s, d, x, z));
@@ -234,10 +242,9 @@ export function original(d: number, x: number, z: number) {
   if (a === 3 && b === 1) return "plant";
   return "floor";
 }
-export function open(d: number, x: number, z: number, plan: Layout, paths = interiorStairs(plan)) {
-  return ["walk", "door", "landing", "platform", "floor", "pillow", "room", "cab", "patio", "road"].includes(
-    tile(d, x, z,plan,paths),
-  );
+const walkable = new Set(["walk", "door", "landing", "platform", "floor", "pillow", "room", "cab", "patio", "road"]);
+export function open(d: number, x: number, z: number, plan: Layout, paths?: Staircase[]) {
+  return walkable.has(tile(d, x, z, plan, paths));
 }
 // A one-cell walkway leaves this much travel on each side of the player.
 const radius = 0.2;
