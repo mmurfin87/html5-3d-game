@@ -7,6 +7,8 @@ import * as T from "three";
 import {profiles} from "../src/interchange.ts";
 
 import {intersected,tileIndex} from "../src/roadTiles.ts";
+import {cellMetres} from "../src/worldScale.ts";
+import {compile} from "./blueprint.mjs";
 
 function tags(bytes){
   const unescape=s=>s.replace(/%([a-f0-9]+)%/gi,(_,v)=>String.fromCodePoint(parseInt(v,16)));
@@ -91,8 +93,8 @@ function elevation(data){
   return heights;
 }
 
-// `additions` are buildings the source leaves out, each with tags and a ring under an ID of its own.
-export async function buildDistrict(path,ends,additions={}){
+// `drawings` are buildings of the source that were drawn by hand, floor by floor, each under its ID.
+export async function buildDistrict(path,ends,drawings={}){
   const {roads,data,project}=await district(path);
 
   for(const [i,key] of ends.entries()){
@@ -134,14 +136,18 @@ export async function buildDistrict(path,ends,additions={}){
     const points=(waterway?p:p.slice(0,-1)).map(([,x,y])=>[x,y]);
     const id=String(run.road);
     if(kind==="buildings") known.add(id);
+    if(kind==="buildings" && drawings[id]){
+      // A drawing may reach beyond the footprint the source has, so it goes wherever its own grid does.
+      const plan=compile(drawings[id],data.lat), [lon,lat]=plan.at;
+      place({key:"b"+id,building:{id,tags:t,ring:points,plan}},[[lon,lat],
+        [lon+plan.columns*cellMetres/(111195*Math.cos(data.lat*Math.PI/180)),lat-plan.rows*cellMetres/111195]]);
+      continue;
+    }
     place(kind==="buildings"?{key:"b"+id,building:{id,tags:t,ring:points}}:
       {key:"l"+id,layer:{points,tags:t,kind:waterway?"waterway":t.natural?"natural":t.amenity?"parking":"landuse"}},
       p.map(([,x,y])=>[x,y]));
   }
-  for(const [id,{tags:t,ring}] of Object.entries(additions.buildings??{})){
-    if(known.has(id)) throw Error("The source already has building "+id);
-    place({key:"b"+id,building:{id,tags:t,ring}},ring);
-  }
+  for(const id of Object.keys(drawings)) if(!known.has(id)) throw Error("The source has no building "+id+" to draw");
   const grades=profiles(roads);
   for(const [id,g] of grades) if(!roads[id].kind.startsWith("motorway") && !g.nodes.some(([d])=>g.lift(d)>0)) grades.delete(id);
   const starts={transfer:{street:0,distance:0,goal:{road:1,at:roads[1].curve.getLength()-10}}};

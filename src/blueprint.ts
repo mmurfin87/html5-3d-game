@@ -26,9 +26,14 @@ export const air = 0, floor = 1, deck = 2, well = 3, solid = 4;
 // What runs along the side of a cell. Only a door lets anyone through.
 export const wall = 1, glass = 2, door = 3, rail = 4;
 export const pieces: Piece[] = ["bed", "wardrobe", "sofa", "table", "counter", "stove", "fridge", "tub", "sink", "shelf", "crate", "bench", "desk", "cabinet", "pew", "altar", "plant"];
+const margin = 3; // Cells outside the walls where a pursuer finds its way around.
+const far = 65535; // Steps to somewhere that cannot be reached.
 // Heights as a share of a storey: a window's sill and head, a door's head, a railing's top.
-export const sill = .23, head = .62, lintel = .52, railing = .24;
+// A storey here is several times the height of the people in it, so sills and railings
+// are set by them and not by the storey: a railing comes two thirds of the way up someone.
+export const sill = .15, head = .62, lintel = .52, railing = .17;
 
+type Landing = { storey: number; cells: [number, number][]; arrives: number; to: [number, number][]; length: number; steps?: Uint16Array };
 export type Run = { i: number; j: number; length: number; top: boolean; kind: number };
 export function runs(edges: readonly number[]) {
   const found: Run[] = [];
@@ -41,7 +46,7 @@ export class Drawn extends Site {
   readonly furniture: Map<number, Furniture>[];
   #cells: Uint8Array[];
   #edges: Uint8Array[];
-  #steps: Set<number>[]; // The cells of the stairs on each storey.
+  #treads: Set<number>[]; // The cells of the stairs on each storey.
   #doors?: { sill: Point; out: Point }[];
   // `origin` is where the north-west corner of the grid is on the map.
   constructor(id: string, blueprint: Blueprint, origin: Point, cell: number, tall: number) {
@@ -69,7 +74,7 @@ export class Drawn extends Site {
       }
       return found;
     });
-    this.#steps = levels.map((_, storey) => new Set(flights.filter(f => storey >= f.low && storey <= f.high)
+    this.#treads = levels.map((_, storey) => new Set(flights.filter(f => storey >= f.low && storey <= f.high)
       .flatMap(f => stairCells(f).map(([i, j]) => this.key(i, j)))));
   }
   key(i: number, j: number) { return j * (this.blueprint.columns + 1) + i; }
@@ -93,7 +98,7 @@ export class Drawn extends Site {
     return side === 0 ? this.edge(i, j, true, storey) : side === 1 ? this.edge(i + 1, j, false, storey) : side === 2 ? this.edge(i, j + 1, true, storey) : this.edge(i, j, false, storey);
   }
   // Whether stairs come up through a cell or go on up from it.
-  stepped(i: number, j: number, storey: number) { return !!this.#steps[storey]?.has(this.key(i, j)); }
+  stepped(i: number, j: number, storey: number) { return !!this.#treads[storey]?.has(this.key(i, j)); }
   override barred(i: number, j: number, radius: number, storey: number) {
     const r = radius + thickness, ci = Math.floor(i), cj = Math.floor(j), furniture = this.furniture[storey];
     const touches = (a: number, b: number, di: number, dj: number) => {
@@ -110,10 +115,143 @@ export class Drawn extends Site {
     }
     return false;
   }
-  override way(i: number, j: number, side: number) {
-    const between = this.between(i, j, side, 0), a = i + sides[side][0], b = j + sides[side][1];
-    if (between && between !== door) return false;
-    return this.kind(a, b, 0) !== solid && !this.stepped(a, b, 0) && !this.furniture[0].has(this.key(a, b));
+  override get climbed() { return true; }
+  override beside(x: number, z: number) {
+    const { i, j } = this.local(x, z), { columns, rows } = this.blueprint;
+    return i >= -margin && j >= -margin && i < columns + margin && j < rows + margin;
+  }
+  // Finding the way on foot. Each storey is a grid with a margin all round it, where
+  // on the ground a pursuer finds its way around the outside.
+  get #width() { return this.blueprint.columns + 2 * margin; }
+  #at(i: number, j: number) { return (j + margin) * this.#width + i + margin; }
+  #ways: Uint8Array[] = [];
+  // Which of its four neighbors each cell of a storey leads to, a bit for each side.
+  #open(storey: number) {
+    if (this.#ways[storey]) return this.#ways[storey];
+    const { columns, rows } = this.blueprint, ways = new Uint8Array(this.#width * (rows + 2 * margin)), furniture = this.furniture[storey];
+    // Outside is open ground, but only on the ground.
+    const stands = (i: number, j: number) => (storey ? this.has(i, j, storey) : this.kind(i, j, 0) === floor || this.kind(i, j, 0) === air) &&
+      !this.stepped(i, j, storey) && !furniture.has(this.key(i, j));
+    for (let j = -margin; j < rows + margin; j++) for (let i = -margin; i < columns + margin; i++) {
+      if (!stands(i, j)) continue;
+      sides.forEach(([x, z], side) => {
+        const a = i + x, b = j + z, between = this.between(i, j, side, storey);
+        if (a >= -margin && b >= -margin && a < columns + margin && b < rows + margin && (!between || between === door) && stands(a, b)) ways[this.#at(i, j)] |= 1 << side;
+      });
+    }
+    return this.#ways[storey] = ways;
+  }
+  // Steps on foot from every cell of a storey to the nearest of some cells.
+  #steps(storey: number, goals: readonly (readonly [number, number])[]) {
+    const ways = this.#open(storey), width = this.#width, steps = new Uint16Array(ways.length).fill(far), queue = new Int32Array(ways.length);
+    let count = 0;
+    for (const [i, j] of goals) {
+      steps[queue[count++] = this.#at(i, j)] = 0;
+    }
+    const move = [-width, 1, width, -1];
+    for (let n = 0; n < count; n++) {
+      const here = queue[n];
+      // Walls are the same from both sides, so the way back is the way there.
+      for (let side = 0; side < 4; side++) {
+        const next = here + move[side];
+        if (!(ways[next] & 1 << (side ^ 2)) || steps[next] !== far) continue;
+        steps[next] = steps[here] + 1;
+        queue[count++] = next;
+      }
+    }
+    return steps;
+  }
+  // Where someone stands to start up or down each flight, and where that takes them.
+  #landings?: Landing[];
+  get #ends() {
+    return this.#landings ??= this.flights.flatMap((f): Landing[] => {
+      const end = (n: number) => stairCells({ ...f, i: f.i + f.di * n, j: f.j + f.dj * n, length: 1 }), foot = end(-1), top = end(f.length);
+      return Array.from({ length: f.high - f.low }, (_, n) => f.low + n).flatMap(storey => [
+        { storey, cells: foot, arrives: storey + 1, to: top, length: f.length + 1 },
+        { storey: storey + 1, cells: top, arrives: storey, to: foot, length: f.length + 1 },
+      ]);
+    });
+  }
+  // The way to whoever was last asked for, kept while they stay near where they were.
+  #chases: { storey: number; i: number; j: number; steps: Uint16Array; costs: number[] }[] = [];
+  #chase(storey: number, i: number, j: number) {
+    const found = this.#chases.find(c => c.storey === storey && c.steps[this.#at(i, j)] <= 2);
+    if (found) return found;
+    const steps = this.#steps(storey, [[i, j]]), ends = this.#ends, costs = ends.map(() => Infinity);
+    for (const end of ends) end.steps ??= this.#steps(end.storey, end.cells);
+    // How far it is from each landing by way of its flight, however many more follow.
+    const from = (storey: number, cell: number, costs: readonly number[]) => ends.reduce((best, end, n) =>
+      end.storey === storey && end.steps![cell] !== far ? Math.min(best, end.steps![cell] + costs[n]) : best, Infinity);
+    for (let changed = true; changed;) {
+      changed = false;
+      ends.forEach((end, n) => {
+        const cell = this.#at(...end.to[0]);
+        const cost = end.length + Math.min(end.arrives === storey && steps[cell] !== far ? steps[cell] : Infinity, from(end.arrives, cell, costs));
+        if (cost < costs[n]) {
+          costs[n] = cost;
+          changed = true;
+        }
+      });
+    }
+    const chase = { storey, i, j, steps, costs };
+    this.#chases.unshift(chase);
+    this.#chases.length = Math.min(this.#chases.length, 4);
+    return chase;
+  }
+  override toward(from: Point, to: Point) { return this.route(from, 0, to, 0); }
+  // Which way to go from one storey to reach someone on another, or the same: across
+  // the floor, or to whichever stairs lead there soonest. On the stairs, `storey` is
+  // the one they climb from. Returns `to` itself once there is nothing in between.
+  override route(from: Point, storey: number, to: Point, goal: number): Point {
+    const { columns, rows } = this.blueprint, a = this.local(from.x, from.z), b = this.local(to.x, to.z);
+    const i = Math.floor(a.i), j = Math.floor(a.j), clamp = (v: number, most: number) => Math.max(-margin, Math.min(most + margin - 1, v));
+    // Come up to the building first, if they are in it.
+    if (clamp(i, columns) !== i || clamp(j, rows) !== j)
+      return this.contains(to.x, to.z, goal) ? this.place(clamp(i, columns) + .5, clamp(j, rows) + .5) : to;
+    // Someone on the stairs is reached from the foot of them.
+    let [gi, gj] = [clamp(Math.floor(b.i), columns), clamp(Math.floor(b.j), rows)];
+    const climbing = this.flights.find(f => goal >= f.low && goal < f.high && stairCells(f).some(([x, z]) => x === gi && z === gj));
+    if (climbing) {
+      const lane = (gj - climbing.j) * climbing.di - (gi - climbing.i) * climbing.dj;
+      [gi, gj] = [climbing.i - climbing.di - climbing.dj * lane, climbing.j - climbing.dj + climbing.di * lane];
+    }
+    const chase = this.#chase(goal, gi, gj), ends = this.#ends, width = this.#width;
+    // How far it is from a cell of a storey, straight there or by any stairs, and the landing to make for.
+    const reckon = (storey: number, cell: number) => {
+      let best = storey === goal && chase.steps[cell] !== far ? chase.steps[cell] : Infinity, by: Uint16Array | undefined = best < Infinity ? chase.steps : undefined;
+      ends.forEach((end, n) => {
+        if (end.storey !== storey || end.steps![cell] === far || end.steps![cell] + chase.costs[n] >= best) return;
+        best = end.steps![cell] + chase.costs[n];
+        by = end.steps;
+      });
+      return { best, by };
+    };
+    // On a flight, go to whichever end is nearer to them.
+    const flight = this.flights.find(f => storey >= f.low && storey < f.high && stairCells(f).some(([x, z]) => x === i && z === j));
+    if (flight && flight === climbing && storey === goal) return to;
+    if (flight) {
+      const along = (i - flight.i) * flight.di + (j - flight.j) * flight.dj, lane = (j - flight.j) * flight.di - (i - flight.i) * flight.dj;
+      const end = (n: number): [number, number] => [flight.i + flight.di * n - flight.dj * lane, flight.j + flight.dj * n + flight.di * lane];
+      const up = reckon(storey + 1, this.#at(...end(flight.length))).best + flight.length - along, down = reckon(storey, this.#at(...end(-1))).best + along + 1;
+      const [x, z] = end(up <= down ? flight.length : -1);
+      return this.place(x + .5, z + .5);
+    }
+    const here = this.#at(i, j), { best, by } = reckon(storey, here);
+    if (!by) return to;
+    // Step onto the stairs after someone from the foot of them, and nowhere else.
+    if (by === chase.steps && climbing) {
+      if (!best) return this.place(gi + climbing.di + .5, gj + climbing.dj + .5);
+    } else if (by === chase.steps && best <= 1) return to;
+    if (!by[here]) {
+      // At the stairs. Step onto the flight, keeping to this side of it.
+      const end = ends.find(e => e.steps === by)!, [[x, z]] = end.to, [ci, cj] = end.cells.reduce((p, q) => Math.hypot(q[0] - i, q[1] - j) < Math.hypot(p[0] - i, p[1] - j) ? q : p);
+      const length = Math.hypot(x - end.cells[0][0], z - end.cells[0][1]);
+      return this.place(ci + (x - end.cells[0][0]) / length + .5, cj + (z - end.cells[0][1]) / length + .5);
+    }
+    const ways = this.#open(storey), move = [-width, 1, width, -1];
+    let next = here;
+    for (let side = 0; side < 4; side++) if (ways[here] & 1 << side && by[here + move[side]] < by[next]) next = here + move[side];
+    return this.place(next % width - margin + .5, Math.floor(next / width) - margin + .5);
   }
   // Every door on the ground floor that leads outside.
   get doors() {
@@ -128,6 +266,11 @@ export class Drawn extends Site {
     });
   }
   override door(from: Point) { return nearest(this.doors, from); }
+  // Whether an upper floor stands over a point on the map.
+  over(x: number, z: number) {
+    const { i, j } = this.local(x, z);
+    return this.#cells.some((_, storey) => storey > 0 && [floor, well, solid].includes(this.kind(Math.floor(i), Math.floor(j), storey)));
+  }
   // A point in cells, on the map.
   place(i: number, j: number): Point {
     const { origin, cell } = this.outline;

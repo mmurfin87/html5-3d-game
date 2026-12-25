@@ -1,4 +1,5 @@
 import * as T from "three";
+import type { Ground } from "./ground.ts";
 import type { Emit } from "./events.ts";
 import { definitionOf } from "./definitions.ts";
 import { Gunner, down, foes, up, type Foe, type Raider } from "./gunner.ts";
@@ -74,6 +75,7 @@ export class Station {
 
 // A round in the air. `muzzle` and `travel` are in the frame of the sight that fired it.
 export class Shot {
+  walls?: Pick<Ground, "sight">; // The buildings around, which a round cannot pass through.
   readonly origin = new T.Vector3();
   readonly turn = new T.Quaternion();
   readonly muzzle = new T.Vector3();
@@ -113,8 +115,11 @@ export class Shot {
       return;
     }
     tracerPoint(path.end, this.muzzle, this.travel + 2).applyQuaternion(this.turn).add(this.origin);
+    // The wall of a building stops it, once anything in front of the wall has been hit.
+    const length = path.distance(), free = this.walls?.sight(path.start, path.end) ?? length, stopped = free < length - 1e-6;
+    if (stopped) path.at(free / length, path.end);
     if (flak) {
-      if (this.travel >= flakRange || range.airburst?.(path, 3.4)) {
+      if (this.travel >= flakRange || stopped || range.airburst?.(path, 3.4)) {
         if (this.travel < flakRange) this.#score();
         this.live = false;
         burst(path.end);
@@ -122,6 +127,9 @@ export class Shot {
       }
     } else if (range.hit(path.start, path.end, 1, this.#ago)) {
       this.#score();
+      this.live = false;
+      return;
+    } else if (stopped) {
       this.live = false;
       return;
     }
@@ -134,6 +142,7 @@ export class Shot {
 export class Battery {
   readonly stations = truckGuns.map((site, index) => new Station(site, index));
   readonly shots = Array.from({ length: 96 }, () => new Shot());
+  set walls(ground: Pick<Ground, "sight"> | undefined) { for (const shot of this.shots) shot.walls = ground; }
   readonly #craft: Vehicle;
   readonly #riders: readonly Rider[];
   readonly #range: Range;

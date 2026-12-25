@@ -1,3 +1,4 @@
+import { Drawn } from "../src/blueprint.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -238,20 +239,58 @@ test("a building is the same whichever part of the map was loaded first", async 
   assert.ok(far.some((plan) => JSON.parse(plan)[2]?.openings.length > 1), "some have doors and windows");
 });
 
-test("the hospital on Oak Street has the feet of its two wings, and the drive that goes under them", async () => {
-  // The source has the hospital behind its drive, and `scripts/i4.additions.json` has the feet.
+test("the hospital on Oak Street comes with the map, drawn floor by floor", async () => {
+  // `scripts/buildings/hospital.mjs` has the drawing. Its two north wings stand out over the drive on columns.
   const map = await openMap(), at = (lon, lat) => project(["", lon, lat]), middle = at(-81.409258, 28.299653);
   await map.follow(middle);
   while (map.work(1000));
-  const here = (lon, lat) => {
+  const [site] = map.obstacles.sitesNear(middle.x, middle.z, 5).filter((s) => s.contains(middle.x, middle.z));
+  assert.ok(site instanceof Drawn);
+  assert.deepEqual([site.id, site.label, site.design.storeys, site.flights.length], ["191638568", "Hospital", 5, 5]);
+  const storeys = (lon, lat) => {
     const p = at(lon, lat);
-    return map.obstacles.sitesNear(p.x, p.z, 5).filter((s) => s.contains(p.x, p.z)).map((s) => s.id);
+    return [0, 1, 2, 3, 4].filter((s) => site.contains(p.x, p.z, s)).join("");
   };
-  assert.deepEqual(here(-81.409258, 28.299653), ["191638568"], "the hospital");
-  assert.deepEqual(here(-81.4094318, 28.299985), ["9001916385681"], "the west wing's foot");
-  assert.deepEqual(here(-81.4090539, 28.299985), ["9001916385682"], "the east wing's foot");
-  for (const [lon, lat] of [[-81.4094318, 28.2998951], [-81.4090539, 28.2998951], [-81.4092429, 28.2999491]])
-    assert.deepEqual(here(lon, lat), [], "the drive under each wing, and the court between them");
+  assert.equal(storeys(-81.409258, 28.299653), "0123", "the spine, four storeys");
+  assert.equal(storeys(-81.4099, 28.29919), "01234", "the tower, five");
+  assert.equal(storeys(-81.4092429, 28.29980), "0", "the lobby, open to the storey above");
+  assert.equal(storeys(-81.4094318, 28.299985), "123", "the west wing, over the drive");
+  assert.equal(storeys(-81.4090539, 28.299985), "123", "and the east");
+  assert.equal(storeys(-81.4092429, 28.3000), "", "the court between them");
+  assert.equal(storeys(-81.4088, 28.29950), "01", "one storey, with a roof to walk on");
+  // A vehicle meets the walls, but not where a road comes close.
+  const hit = (lon, lat) => map.obstacles.blocked({ reach: .1, radius: .1 }, at(lon, lat).x, at(lon, lat).z, 0);
+  assert.ok(hit(-81.4101601, 28.2994), "the west wall");
+  assert.ok(!hit(-81.4094714, 28.2999365), "under the west wing, on the drive");
+  // Anything after someone finds its way from the street to every part of it and back.
+  function chase(from, storey, to, goal) {
+    let p = { ...from };
+    for (let n = 0; n < 6000; n++) {
+      const aim = site.route(p, storey, to, goal), gap = Math.hypot(aim.x - p.x, aim.z - p.z), stride = .25 * site.outline.cell;
+      if (aim === to && storey === goal && gap < 2 * stride) return n;
+      const next = { x: p.x + (aim.x - p.x) / gap * stride, z: p.z + (aim.z - p.z) / gap * stride };
+      for (const to of [next, { x: next.x, z: p.z }, { x: p.x, z: next.z }]) {
+        const found = site.step(p, to, storey, .25);
+        if (found === undefined) continue;
+        [p, storey] = [to, found];
+        break;
+      }
+    }
+    assert.fail("stopped at " + JSON.stringify(site.local(p.x, p.z)) + " on storey " + storey);
+  }
+  const street = at(-81.4092429, 28.30012), places = [
+    [at(-81.409258, 28.299653), 3, "the top of the spine"],
+    [at(-81.4099, 28.29919), 4, "the top of the tower"],
+    [at(-81.4094318, 28.299985), 2, "the west wing"],
+    [at(-81.4090539, 28.299985), 1, "the east wing"],
+    [at(-81.4088, 28.29950), 1, "the roof"],
+    [at(-81.4088, 28.29950), 0, "the rooms under it"],
+  ];
+  for (const [p, storey, name] of places) {
+    assert.ok(chase(street, 0, p, storey) > 100, name);
+    assert.ok(chase(p, storey, street, 0) > 100, "back from " + name);
+  }
+  assert.ok(chase(places[1][0], 4, places[0][0], 3) > 100, "from the tower to the spine");
 });
 
 test("what a building is to walk into is worked out when someone on foot comes near", async () => {

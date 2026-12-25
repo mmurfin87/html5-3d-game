@@ -1,5 +1,5 @@
 import { patience, type Ask } from "./developer.ts";
-import { enemyDefaults, enemyKinds, largestGroup, type EnemyKind, type EnemySettings } from "./enemySettings.ts";
+import { enemyDefaults, enemyKinds, largest, type EnemyKind, type EnemySettings } from "./enemySettings.ts";
 
 const names: Record<EnemyKind, string> = { zombies: "Zombies", skitters: "Skitters", eagles: "Eagles" };
 
@@ -21,7 +21,7 @@ export function enemyLab(settings: EnemySettings, game: {
     <p class="master"></p>
     ${enemyKinds.map((kind) => `<fieldset data-kind="${kind}">
       <legend><label><input type="checkbox"> ${names[kind]}</label></legend>
-      <label class="size">Average group <input type="range" min="1" max="${largestGroup[kind]}" step="1"><output></output></label>
+      <label class="size">Average group <input type="range" min="1" max="${largest(kind, !game.remote)}" step="1"><output></output></label>
       <div><button class="spawn">Spawn group</button>${kind === "skitters" ? ` <button class="single">Spawn one</button>` : ""}
         <span class="count"></span></div>
     </fieldset>`).join("")}

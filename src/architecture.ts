@@ -1,7 +1,7 @@
 import * as T from "three";
 import { buildings,city } from "./region.ts";
 import { blocks, clearOfRoads, project, roadGap } from "./route.ts";
-import { Drawn, floor, solid, type Blueprint } from "./blueprint.ts";
+import { air, deck, door, Drawn, floor, glass, head, lintel, rail, railing, sill, solid, well, type Blueprint } from "./blueprint.ts";
 import type { Obstacles } from "./obstacles.ts";
 import { placeStairs, type Opening, type Style } from "./floorPlan.ts";
 import { corner, gridOutline, outlining, type Outline } from "./outline.ts";
@@ -109,7 +109,83 @@ export function buildingSite(building:Building,points:T.Vector3[],outline:Outlin
   if(building.plan) return drawn(building.id,building.plan);
   return construct(building,points,undefined,mapped,"site",{outline}).site;
 }
+// The outside of a drawn building: the walls of each storey wherever the open air
+// is on the other side, a roof over whatever has nothing above it, and the underside
+// of whatever has nothing below.
+function drawnModel({id,plan}:Building & {plan:Blueprint},obstacles?:Obstacles){
+  const site=drawn(id,plan), {columns,rows}=plan, pitch=site.design.pitch, storeys=plan.levels.length;
+  const positions:number[]=[],colors:number[]=[],shell:number[]=[],tint=new T.Color();
+  const cream=0xe6dfcf, metal=0x9aa3a6, pane=0x35556a;
+  // Corners in cells, with the height of each.
+  function face(color:number,detail:boolean,...corners:[number,number,number][]){
+    tint.set(color);
+    for(const k of [0,1,2,0,2,3]){
+      const [i,j,y]=corners[k], {x,z}=site.place(i,j);
+      if(!detail) shell.push(positions.length/3);
+      positions.push(x,y,z);
+      colors.push(tint.r,tint.g,tint.b);
+    }
+  }
+  const inside=(i:number,j:number,s:number)=>[floor,well,solid].includes(site.kind(i,j,s));
+  for(let s=0;s<storeys;s++){
+    const low=s*pitch, high=low+pitch;
+    // Roofs and undersides, a row of cells at a time.
+    const flat=(y:number,color:(i:number,j:number)=>number)=>{
+      for(let j=0;j<rows;j++) for(let i=0,from=0,last=0;i<=columns;i++){
+        const here=i<columns ? color(i,j) : 0;
+        if(here===last) continue;
+        if(last) face(last,false,[from,j,y],[i,j,y],[i,j+1,y],[from,j+1,y]);
+        from=i;
+        last=here;
+      }
+    };
+    flat(high,(i,j)=>!inside(i,j,s) || inside(i,j,s+1) ? 0 : site.kind(i,j,s)===solid && s ? metal : site.kind(i,j,s+1)===deck ? 0x8d8a82 : 0xb7b2a6);
+    if(s) flat(low,(i,j)=>inside(i,j,s) && site.kind(i,j,s-1)===air ? 0xcfc8b8 : 0);
+    // Walls, a straight stretch of one kind at a time.
+    for(const top of [false,true]) for(let line=0;line<=(top?rows:columns);line++) for(let n=0,from=0,last="";n<=(top?columns:rows);n++){
+      const [i,j]=top?[n,line]:[line,n], [a,b]=top?[i,j-1]:[i-1,j];
+      const here=inside(i,j,s), kind=site.edge(i,j,top,s), parapet=kind===rail && site.kind(i,j,s)+site.kind(a,b,s)===deck;
+      // Which side is outdoors, what the wall is, and what it is the wall of.
+      const now=n<(top?columns:rows) && (here!==inside(a,b,s) || parapet) ? [here,parapet?rail:kind,site.kind(here?i:a,here?j:b,s)===solid && s>0].join() : "";
+      if(now===last) continue;
+      if(last){
+        const [,type,plant]=last.split(","), color=plant==="true" ? metal : cream;
+        const at=(m:number,y:number):[number,number,number]=>top ? [m,line,y] : [line,m,y];
+        const panel=(y0:number,y1:number,tone:number)=>face(tone,false,at(from,y0),at(n,y0),at(n,y1),at(from,y1));
+        if(+type===rail) panel(low,low+railing*pitch,cream);
+        else{
+          // Leave a real hole for a door.
+          if(+type===door){
+            if(!s) panel(-3,0,color);
+            panel(low+lintel*pitch,high,color);
+          }else if(+type===glass){
+            // The pane is part of the wall, so that it still shows from far off.
+            panel(s ? low : -3,low+sill*pitch,color);
+            panel(low+sill*pitch,low+head*pitch,pane);
+            panel(low+head*pitch,high,color);
+          }else panel(s ? low : -3,high,color);
+        }
+      }
+      from=n;
+      last=now;
+    }
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute("position",new T.Float32BufferAttribute(positions,3));
+  geometry.setAttribute("color",new T.Float32BufferAttribute(colors,3));
+  geometry.computeVertexNormals();
+  geometry.userData.shell=shell;
+  const mesh=new T.Mesh(geometry,material);
+  mesh.name=plan.label;
+  mesh.userData.site=id;
+  if(obstacles){
+    drawnWalls(site,obstacles);
+    obstacles.addSite(site);
+  }
+  return mesh;
+}
 export function buildingModel(building:Building,points:T.Vector3[],obstacles?:Obstacles,proportions:Proportions=mapped){
+  if(building.plan) return drawnModel(building as Building & {plan:Blueprint},obstacles);
   return construct(building,points,obstacles,proportions).mesh!;
 }
 function construct({tags,id}:Building,points:T.Vector3[],obstacles:Obstacles|undefined,{cell,tall,front}:Proportions,part?:"walls"|"site",known?:{outline?:Outline}):{mesh?:T.Mesh;outline?:Outline;site?:Site}{

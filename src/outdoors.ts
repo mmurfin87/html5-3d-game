@@ -25,7 +25,8 @@ export type Enemies = { readonly settings: EnemySettings; on: boolean;
   readonly most?: number; // Zombies and skitters at once.
   // See `horde`.
   readonly thrifty?: boolean;
-  readonly strained?: () => boolean };
+  readonly strained?: () => boolean;
+  readonly herds?: number };
 type Scenery = { readonly mapped: boolean; readonly obstacles?: Obstacles; readonly tracks?: GroundTracks; readonly cars?: CarSurface[] };
 
 const driving = ({ player, walker }: Rider) => walker.vehicle.seats.seat(player.id) === "driver";
@@ -47,7 +48,7 @@ export class Outdoors {
   readonly #emit: Emit;
   #road?: ReturnType<typeof roadFrame>;
   constructor(craft: Vehicle, journey: Journey, riders: readonly Rider[], household: Household, ground: Scenery, emit: Emit, enemies?: Enemies, land?: Ground) {
-    const { settings, on, seed = Math.floor(Math.random() * 2 ** 32), most, thrifty, strained }: Enemies = enemies ?? { settings: everyEnemy(), on: false };
+    const { settings, on, seed = Math.floor(Math.random() * 2 ** 32), most, thrifty, strained, herds }: Enemies = enemies ?? { settings: everyEnemy(), on: false };
     this.#craft = craft;
     this.#journey = journey;
     this.#riders = riders;
@@ -57,7 +58,7 @@ export class Outdoors {
     this.#settings = settings;
     this.#emit = emit;
     this.flock = new Flock(settings.eagles);
-    this.horde = horde(craft.structure, on ? undefined : [], (source) => household.gunshot(source), this.flock.eagles, settings, emit, { seed, most, thrifty, strained });
+    this.horde = horde(craft.structure, on ? undefined : [], (source) => household.gunshot(source), this.flock.eagles, settings, emit, { seed, most, thrifty, strained, herds });
     this.enable(on);
   }
   #on = false;
@@ -101,20 +102,20 @@ export class Outdoors {
     if (motion) for (const { walker } of this.#riders) walker.slide(motion);
     this.#birds(dt, motion, storm);
     // In the driver's seat, climbing stairs or in a menu, there is nobody to pounce on.
-    // Nobody can follow them upstairs in a building.
+    // Nobody can follow them upstairs in a building, unless it is one whose stairs the dead can find.
     // A gun is no shelter, and nor is a landing, where one of them stands.
-    const people = this.#riders.map((rider) => ({ rider, available: !rider.player.struggle.lost && !busy(rider) && !driving(rider) && !rider.walker.upstairs }));
+    const people = this.#riders.map((rider) => ({ rider, available: !rider.player.struggle.lost && !busy(rider) && !driving(rider) && !(rider.walker.upstairs && !rider.walker.site?.climbed) }));
     this.horde.step(dt, travel, j.stairLift === 0 && j.speed === 0, this.#ground.tracks, snow.deposits, timings,
       // Nothing takes any more interest in the dead.
       people.filter(({ rider }) => !rider.player.struggle.lost).map(({ rider: { player: { id, struggle }, walker }, available }) =>
-        ({ ...walker.p, id, guarded: !available || struggle.active || struggle.cooldown > 0 })),
+        ({ ...walker.p, id, guarded: !available || struggle.active || struggle.cooldown > 0, storey: walker.footing.storey, rise: walker.lift })),
       j.speed, doors, {
         ...storm, cars: this.#ground.cars ?? [], gust: { east: surface.east * gust, forward: surface.forward * gust },
         impact: (x) => this.#emit({ is: "impact", x }),
       }, motion, this.#household.prey, this.#scenery(), this.#land);
     if (people.some(({ rider }) => rider.player.lag)) this.horde.remember(dt);
     stepStruggles(dt, this.horde.voices, people.map(({ rider: { player: { id, struggle }, walker }, available }) =>
-      ({ id, struggle, at: walker.p, available, doors })));
+      ({ id, struggle, at: walker.p, available, doors, rise: walker.lift })));
     // Whatever has caught a gunner drags them off the gun.
     for (const { player: { id, struggle, controls } } of this.#riders) if (struggle.helpless) {
       this.#craft.seats.vacate(id);
