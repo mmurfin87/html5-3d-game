@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { Vector3 } from "three";
 import { bedOf } from "../src/beds.ts";
 import { horde, puppet } from "../src/horde.ts";
-import { Crier, follow, read, write } from "../src/march.ts";
+import { Crier, follow, highway, read, write } from "../src/march.ts";
 import { elevation } from "../src/model.ts";
 import { homeship, Structure } from "../src/ship.ts";
 import { protocolVersion } from "../src/protocol.ts";
@@ -35,19 +35,19 @@ test("nothing is said of a zombie that carries on as expected", () => {
     a.x -= .02;
     a.z += .03 + scroll;
     a.phase += .2;
-    said.add(crier.tell(a, t, distance));
-    const p = follow(read([...said].at(-1)), t, true, distance);
+    said.add(crier.tell(a, t, highway(distance)));
+    const p = follow(read([...said].at(-1)), t, highway(distance));
     assert.ok(Math.hypot(p.x - a.x, p.y - a.y, p.z - a.z) < .15);
   }
   assert.ok(said.size < 12, `${said.size} movements`);
   const before = said.size;
   a.x += 3;
-  said.add(crier.tell(a, 20, distance));
+  said.add(crier.tell(a, 20, highway(distance)));
   assert.equal(said.size, before + 1);
   const place = { x: -12.34, y: 1.5, z: -98765.43, yaw: -3.1, phase: 77.7 }, speed = { x: -1.2, y: 0, z: 0, phase: 0 };
   const text = write(7200.05, place, speed);
   assert.ok(text.length < 45);
-  for (const [k, v] of Object.entries(follow(read(text), 7200.05, false, 0))) assert.ok(Math.abs(v - place[k]) < .03, k);
+  for (const [k, v] of Object.entries(follow(read(text), 7200.05))) assert.ok(Math.abs(v - place[k]) < .03, k);
 });
 
 // Ann and Bo aboard with only zombies about.

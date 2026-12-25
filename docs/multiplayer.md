@@ -26,7 +26,7 @@ This page maps where the code assumes one player or one vehicle, then lists the 
 | `main.ts` · `roadMotion`, `cabTravel`; `horde`, `birds`, `strikeDust` | Everything outdoors is shifted past a stationary vehicle each tick. | Two moving vehicles need contradictory shifts. |
 | `groundTracks.ts` | One snow window, 144 × 224 cells, scrolling with one vehicle. | Tracks and shoveled snow need world keys. |
 | `route.ts` · `roads`, `grades`, `nearby`, `installed`, `loadedCenter`, `planRoute` | One loaded map window per process. | On streamed maps, `driveStep` holds any vehicle more than 2.5 tiles from the single center. |
-| `region.ts`, `elevationTiles.ts` | The map comes from the page URL. Streamed maps use relative `fetch` paths. | Node always gets `highway`. The server needs explicit configuration and a file loader. |
+| `region.ts`, `elevationTiles.ts` | The map comes from the page URL. Streamed maps use relative `fetch` paths. | Done: `mapFiles.ts` lets a server name the map and read its files from disk. It is still one map per process. |
 | `snow.ts`, `walkSnow.ts`, `walls.ts`, `mounts.ts`, `exterior.ts`, the front and rear stairs in `ship.ts` | Surfaces, walls, guns, wheels and outside stairs are fixed homeship tables. `skitter.ts` boards at the homeship's wheels. | Fine for several homeships. New vehicle types need their own, in the vehicle definition. |
 
 ## One-player assumptions
@@ -165,7 +165,13 @@ Each change keeps single-player behavior and passes `npm test` and `npm run buil
       - On a server, those far from the truck and everyone on foot think five times a second and walk straight on in between. Where the parts of a body are is only worked out when a shot or a gunner asks.
    - **Done: snow.** `snowNews.ts` tells browsers the weather that fell each climate second, and they work out where it settles, slides and melts with the same `snow.ts`. That uses only arithmetic, so it comes out exactly the same everywhere. The server keeps the same copy they have, and corrects the cells that footprints, shovels, doors and wings have changed by more than 4 mm. Falling snow takes 1 to 3 KB a second for each player this way, instead of about 330.
    - **Done: the developer's consoles.** The state already carried the weather. `live.ts` adds the kinds of enemy, broken instruments, unlimited power and the climate's pace, so the consoles show a server's world as they show one's own. A control keeps what its user set until the world shown here includes that command (`Mirror.shows`).
-   - Still to come online: maps other than the highway, and other players' footprints on the road. A game alone starts on the Florida map, so a server's world is still a different place.
+   - **Done: the Florida map.** A server's world is where a game alone starts. `server/map.ts` says which map before anything else loads, and `mapFiles.ts` reads its files from disk in place of `fetch`. `MapWindow` keeps the roads, bridge spans, terrain and building sites loaded around the truck and around anyone far from it on foot, and works out a few buildings each tick.
+      - The welcome names the map and the version of its files. A page on another map changes to it, and one with other files asks to be reloaded.
+      - Only the server plans routes. `routeNews` sends each browser the thinned line, the turns and the progress, and `adoptRoute` shows them without a search.
+      - Changing roads, a vehicle's distance and offsets start measuring something else. `slide` carries the browser's copy across by its place on the map.
+      - A zombie on the road is told of by where it stands on the ground (`lie` in `menace.ts`), so it stays put while the road bends under the truck.
+      - A building's front wall, and which of its walls are too near a road to block, go by the chart of the whole map and not by the roads loaded at the time. They come out the same on the server and in every browser.
+   - Still to come online: other players' footprints on the road, and more than one loaded window, so that everyone has to stay within a few kilometres of the truck.
 
 ### D. Leaving the vehicle
 

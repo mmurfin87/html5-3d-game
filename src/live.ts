@@ -1,5 +1,6 @@
 import { devices } from "./devices.ts";
 import { menace, plight } from "./menace.ts";
+import { routeNews } from "./route.ts";
 import type { World } from "./world.ts";
 
 // What everyone sees that a save has no need of, because the next tick would work
@@ -45,6 +46,8 @@ function vehicle(voyage: Voyage) {
     guns: battery.stations.map(({ weapon: { cooldown, barrel } }) => [cooldown, barrel]) as [number, number][] | undefined, // Missing from older servers.
     aims: battery.stations.map(({ aim }) => [aim.y, aim.x]),
     journey: journey.passing,
+    // Where the autopilot is taking it. Missing from older servers.
+    route: (routeNews(journey) ?? null) as ReturnType<typeof routeNews> | null | undefined,
     silenced: siren.acknowledged,
     monitors: { time: tenth(monitors.time), alerts: monitors.alerts, latest: monitors.latest, warning: monitors.warning,
       units: monitors.units.map(({ powered, advance, revision }) => ({ powered, advance, revision })) },

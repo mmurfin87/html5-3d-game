@@ -1,3 +1,5 @@
+// First, because a world can only be read on the map it is on.
+import "./map.ts";
 import { decode } from "../src/saves.ts";
 import { without, type Stored } from "./host.ts";
 import { keeper } from "./keeper.ts";

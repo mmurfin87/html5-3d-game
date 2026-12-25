@@ -56,14 +56,17 @@ function tidy(mask: Uint8Array, columns: number, rows: number) {
     if (!mask[k] || seen[k]) continue;
     const piece = [k];
     seen[k] = 1;
+    const visit = (next: number) => {
+      if (!mask[next] || seen[next]) return;
+      seen[next] = 1;
+      piece.push(next);
+    };
     for (let n = 0; n < piece.length; n++) {
-      const i = piece[n] % columns, j = Math.floor(piece[n] / columns);
-      for (const [a, b] of [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]]) {
-        const next = b * columns + a;
-        if (!at(a, b) || seen[next]) continue;
-        seen[next] = 1;
-        piece.push(next);
-      }
+      const here = piece[n], i = here % columns;
+      if (i > 0) visit(here - 1);
+      if (i < columns - 1) visit(here + 1);
+      if (here >= columns) visit(here - columns);
+      if (here + columns < mask.length) visit(here + columns);
     }
     if (piece.length > best.length) best = piece;
   }
@@ -105,16 +108,39 @@ function straighten(loop: Corner[]) {
 }
 // Whether two walls that are not neighbors touch.
 function collides(loop: readonly Corner[]) {
+  // Buildings with slanted walls have hundreds of these, and this is asked for each
+  // step that might be slid away, so it makes no lists.
   const n = loop.length;
-  return loop.some((a, k) => {
-    const b = loop[(k + 1) % n];
+  for (let k = 0; k < n; k++) {
+    const a = loop[k], b = loop[(k + 1) % n];
+    const left = Math.min(a[0], b[0]), right = Math.max(a[0], b[0]), top = Math.min(a[1], b[1]), bottom = Math.max(a[1], b[1]);
     for (let m = k + 2; m < n - Number(k === 0); m++) {
       const c = loop[m], d = loop[(m + 1) % n];
-      if ([0, 1].every(axis => Math.max(a[axis], b[axis]) >= Math.min(c[axis], d[axis]) &&
-        Math.max(c[axis], d[axis]) >= Math.min(a[axis], b[axis]))) return true;
+      if (right >= Math.min(c[0], d[0]) && Math.max(c[0], d[0]) >= left && bottom >= Math.min(c[1], d[1]) && Math.max(c[1], d[1]) >= top) return true;
     }
-    return false;
-  });
+  }
+  return false;
+}
+// A number for the wall from one corner to the next. Corners are whole cells of a
+// grid a few thousand across at most.
+const name = (a: Corner, b: Corner) => ((a[0] * 8192 + a[1]) * 8192 + b[0]) * 8192 + b[1];
+// The same, given that no two walls of `before` touched: only the walls that were
+// not in it can have come to touch anything.
+function touches(loop: readonly Corner[], before: readonly Corner[]) {
+  const old = new Set<number>(), n = loop.length;
+  for (let k = 0; k < before.length; k++) old.add(name(before[k], before[(k + 1) % before.length]));
+  for (let k = 0; k < n; k++) {
+    const a = loop[k], b = loop[(k + 1) % n];
+    if (old.has(name(a, b))) continue;
+    const left = Math.min(a[0], b[0]), right = Math.max(a[0], b[0]), top = Math.min(a[1], b[1]), bottom = Math.max(a[1], b[1]);
+    for (let m = 0; m < n; m++) {
+      // Neighbors share a corner.
+      if (m === k || m === (k + 1) % n || k === (m + 1) % n) continue;
+      const c = loop[m], d = loop[(m + 1) % n];
+      if (right >= Math.min(c[0], d[0]) && Math.max(c[0], d[0]) >= left && bottom >= Math.min(c[1], d[1]) && Math.max(c[1], d[1]) >= top) return true;
+    }
+  }
+  return false;
 }
 // Slide away steps one cell deep and slivers one cell wide, moving the shorter
 // neighbor onto the line of the longer one.
@@ -123,9 +149,13 @@ function smooth(loop: Corner[]) {
     const a = from[k], b = from[(k + 1) % from.length];
     return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
   };
-  const kept = new Set<string>();
+  const kept = new Set<number>();
+  // A convention center with slanted walls has thousands of steps. Each slide only
+  // moves a wall or two, so only those need testing against the rest, as long as
+  // nothing touched to begin with.
+  const sound = !collides(loop);
   while (loop.length > 4) {
-    const k = loop.findIndex((p, n) => length(n) < 2 && !kept.has(p + ">" + loop[(n + 1) % loop.length]));
+    const k = loop.findIndex((p, n) => length(n) < 2 && !kept.has(name(p, loop[(n + 1) % loop.length])));
     if (k < 0) break;
     const n = loop.length, before = (k + n - 1) % n, after = (k + 1) % n;
     const across = loop[k][0] === loop[after][0] ? 1 : 0; // The coordinate this wall runs along.
@@ -134,7 +164,7 @@ function smooth(loop: Corner[]) {
     else next[k][across] = next[before][across] = loop[after][across];
     straighten(next);
     // Leave it alone if the walls would meet.
-    if (next.length < 4 || signedArea(next) <= 0 || collides(next)) kept.add(loop[k] + ">" + loop[after]);
+    if (next.length < 4 || signedArea(next) <= 0 || (sound ? touches(next, loop) : collides(next))) kept.add(name(loop[k], loop[after]));
     else loop = next;
   }
   return loop;

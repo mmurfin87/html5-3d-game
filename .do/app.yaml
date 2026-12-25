@@ -43,6 +43,7 @@ services:
       repo: mmurfin87/html5-3d-game
       branch: main
       deploy_on_push: true
+    # The image makes the Florida map the world is on, from the same commit as the page.
     dockerfile_path: Dockerfile
     http_port: 8080
     # Never more: one server has the world, and any others would only wait.

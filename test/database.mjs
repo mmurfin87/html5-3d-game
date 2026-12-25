@@ -29,7 +29,7 @@ test("servers hand a world in Postgres over to one another", { skip: !version &&
   let admin;
   async function serve(env = {}) {
     const url = `postgres://homeship:secret-word@localhost:${port}/homeship`;
-    const server = spawn(process.execPath, ["server/main.ts"], { env: { ...process.env, HOMESHIP_KEY: key, DATABASE_URL: url, PORT: "0", ...env }, stdio: ["ignore", "pipe", "pipe"] });
+    const server = spawn(process.execPath, ["server/main.ts"], { env: { ...process.env, HOMESHIP_MAP: "highway", HOMESHIP_KEY: key, DATABASE_URL: url, PORT: "0", ...env }, stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
     running.push(server);
     const exit = once(server, "exit").then(([code]) => code);
@@ -46,7 +46,7 @@ test("servers hand a world in Postgres over to one another", { skip: !version &&
     const m = await Promise.race([once(socket, "message").then(([m]) => JSON.parse(m), () => undefined), once(socket, "close").then(() => undefined)]);
     return m && { ...m, socket, far: m.state.vehicles[0].journey.distance };
   }
-  const players = (...args) => spawnSync(process.execPath, ["server/players.ts", ...args], { encoding: "utf8", env: { ...process.env, DATABASE_URL: `postgres://homeship:secret-word@localhost:${port}/homeship` } });
+  const players = (...args) => spawnSync(process.execPath, ["server/players.ts", ...args], { encoding: "utf8", env: { ...process.env, HOMESHIP_MAP: "highway", DATABASE_URL: `postgres://homeship:secret-word@localhost:${port}/homeship` } });
   try {
     execFileSync(bin("initdb"), ["-D", data, "-U", "admin", "-A", "trust", "--no-sync"], quiet);
     execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost", "-keyout", join(data, "server.key"), "-out", join(data, "server.crt")], quiet);

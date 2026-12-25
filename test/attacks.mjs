@@ -110,7 +110,7 @@ const upgrade = () => `GET / HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnec
 
 test("a real server stands up to strangers", { timeout: 60_000 }, async () => {
   const dir = await mkdtemp(join(tmpdir(), "homeship-")), file = join(dir, "world.json"), run = promisify(execFile);
-  const env = { ...process.env, HOMESHIP_KEY: key, HOMESHIP_WORLD: file, HOMESHIP_PROXY: "1", HOMESHIP_OPEN_PAGES: "https://play.example.com/, ", PORT: "0" };
+  const env = { ...process.env, HOMESHIP_MAP: "highway", HOMESHIP_KEY: key, HOMESHIP_WORLD: file, HOMESHIP_PROXY: "1", HOMESHIP_OPEN_PAGES: "https://play.example.com/, ", PORT: "0" };
   const server = spawn(process.execPath, ["server/main.ts"], { env, stdio: ["ignore", "pipe", "pipe"] }), held = [];
   let out = "";
   const exit = once(server, "exit").then(([code]) => code);

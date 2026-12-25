@@ -1,3 +1,4 @@
+import {asked,source} from "./mapFiles.ts";
 import {terrainMeshes} from "./terrainMeshes.ts";
 import * as T from "three";
 
@@ -22,23 +23,33 @@ export function elevationGrid(buffer: ArrayBuffer, grid=standardGrid) {
 
 const step = spacing/1.8;
 export type Land = ReturnType<typeof landscape>;
+type Grid=typeof standardGrid;
 
-// The plane's index buffer divides each square along its NE–SW diagonal.
-// Use the same two planes for everything resting on the mesh.
-export function landscape(buffer:ArrayBuffer|ElevationWindow,color=0xb59a78,grid=standardGrid) {
-  const {columns,rows,eastOrigin,southOrigin}=grid;
-  const stream=buffer instanceof ElevationWindow?buffer:undefined;
-  const heights=buffer instanceof ElevationWindow?undefined:elevationGrid(buffer,grid).heights;
-  const datum=stream?.datum??heights![southOrigin*columns+eastOrigin];
-  const y=(i:number,j:number)=>((stream?stream.at(i,j):heights![j*columns+i])-datum)/1.8;
-  function height(x:number,z:number) {
+// The height of the ground between samples, where `y` is the height at each one.
+// The plane's index buffer divides each square along its NE–SW diagonal, so
+// everything resting on the mesh uses the same two planes.
+export function surface(y:(i:number,j:number)=>number,{columns,rows,eastOrigin,southOrigin}:Grid) {
+  return (x:number,z:number)=>{
     const u=T.MathUtils.clamp(x/step+eastOrigin,0,columns-1);
     const v=T.MathUtils.clamp(z/step+southOrigin,0,rows-1);
     const i=Math.min(columns-2,Math.floor(u)), j=Math.min(rows-2,Math.floor(v));
     const a=u-i,b=v-j;
     return a+b<=1 ? (1-a-b)*y(i,j)+a*y(i+1,j)+b*y(i,j+1)
       : (a+b-1)*y(i+1,j+1)+(1-b)*y(i+1,j)+(1-a)*y(i,j+1);
-  }
+  };
+}
+// The same for a streamed map, with nothing to draw.
+export function streamedSurface(stream:ElevationWindow,grid:Grid=floridaGrid) {
+  return surface((i,j)=>(stream.at(i,j)-stream.datum)/1.8,grid);
+}
+
+export function landscape(buffer:ArrayBuffer|ElevationWindow,color=0xb59a78,grid=standardGrid) {
+  const {columns,rows,eastOrigin,southOrigin}=grid;
+  const stream=buffer instanceof ElevationWindow?buffer:undefined;
+  const heights=buffer instanceof ElevationWindow?undefined:elevationGrid(buffer,grid).heights;
+  const datum=stream?.datum??heights![southOrigin*columns+eastOrigin];
+  const y=(i:number,j:number)=>((stream?stream.at(i,j):heights![j*columns+i])-datum)/1.8;
+  const height=surface(y,grid);
   const material=new T.MeshLambertMaterial({color,side:T.DoubleSide});
   material.onBeforeCompile=shader=>{
     shader.vertexShader='varying vec3 land;\n'+shader.vertexShader.replace('#include <begin_vertex>',
@@ -110,21 +121,25 @@ export function landscape(buffer:ArrayBuffer|ElevationWindow,color=0xb59a78,grid
   return {height,mesh,tiles,samples,stream,refresh,gridOrigin,toMap:new T.Matrix4(),surfaces,snowCover};
 }
 
+// The heights of a streamed map, loaded a window at a time.
+export async function elevationStream(region:string) {
+  const root="./maps/"+region+"/terrain/";
+  const manifest=await (await source.read(root+"manifest.json")).json();
+  for(const [k,v] of Object.entries({...floridaGrid,spacing,cells,block}))
+    if(manifest[k]!==v) throw Error("Incompatible terrain grid");
+  const read=async(key:string,signal?:AbortSignal)=>{
+    const response=await source.read(root+manifest.version+"/"+key+".bin",signal);
+    if(!response.ok) throw Error("Elevation request failed "+key);
+    return response.arrayBuffer();
+  };
+  if(!Number.isFinite(manifest.datum)) throw Error("Missing terrain datum");
+  return new ElevationWindow(manifest.datum,read);
+}
+
 export async function loadLandscape(region:"i4west"|"tampa"|"beatty"|"orlando"|"breckenridge"="beatty") {
-  if(region==="i4west" || region==="tampa" || region==="orlando" && new URLSearchParams(globalThis.location?.search).get("stream")==="1"){
+  if(region==="i4west" || region==="tampa" || region==="orlando" && asked().get("stream")==="1"){
     try{
-      const root="./maps/"+region+"/terrain/";
-      const manifest=await (await fetch(root+"manifest.json")).json();
-      for(const [k,v] of Object.entries({...floridaGrid,spacing,cells,block}))
-        if(manifest[k]!==v) throw Error("Incompatible terrain grid");
-      const read=async(key:string,signal?:AbortSignal)=>{
-        const response=await fetch(root+manifest.version+"/"+key+".bin",{signal});
-        if(!response.ok) throw Error("Elevation request failed "+key);
-        return response.arrayBuffer();
-      };
-      if(!Number.isFinite(manifest.datum)) throw Error("Missing terrain datum");
-      const stream=new ElevationWindow(manifest.datum,read);
-      return landscape(stream,0x799255,floridaGrid);
+      return landscape(await elevationStream(region),0x799255,floridaGrid);
     }catch(error){
       if(region==="i4west" || region==="tampa") throw error;
       console.warn("Using resident Orlando elevation",error);

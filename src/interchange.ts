@@ -202,6 +202,11 @@ export function interchange(world:T.Group,network:Road[],grades:Map<number,Profi
   }
 }
 
+// What a vehicle or someone on foot can run into, for a world that draws nothing.
+export function blockFixture(obstacles:Obstacles,f:Fixture){
+  if(f.type==="span") obstacles.span(...f.args);
+  else if(f.type==="pier") obstacles.span(f.x,f.z,f.angle,.6,0,f.lift);
+}
 export function placeFixture(world:T.Group,obstacles:Obstacles,height:Land["height"],f:Fixture){
   if(f.type==="span"){obstacles.span(...f.args);return;}
   const concrete=0xb5aca0;

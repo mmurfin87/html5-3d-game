@@ -17,6 +17,8 @@ App Platform builds the [server](server.md) and the game's page from `main` and 
 
 App Platform wipes a container's disk whenever it replaces it, so the world is kept in Postgres. A deployment can also have the old server and the new one up at once. Only the one holding a lock in the database has the world. The other answers `/health` and lets nobody in until the first has saved and stopped. Pages reconnect by themselves, and players carry on where they were.
 
+The server's image makes the Florida map as it is built, which adds a minute or two to each deployment. The page is built from the same commit, so the two have the same map. For a moment during a deployment a page may have the old one, and then asks to be reloaded.
+
 This repository is public. Keep account details such as the database cluster and its address out of it.
 
 ## Setting it up once

@@ -168,13 +168,46 @@ export function pavementsAt(x:number,z:number) {
   }
   return lifts;
 }
+// A streamed map has tens of thousands of roads, and most buildings ask which is
+// nearest. These find the few that could be, without looking at the rest.
+const coarse=192;
+let charted:{dots:Map<string,T.Vector3[]>;spans:Map<string,number[]>}|undefined;
+function chartIndex(){
+  if(charted) return charted;
+  const dots=new Map<string,T.Vector3[]>(),spans=new Map<string,number[]>();
+  const put=<V>(map:Map<string,V[]>,key:string,value:V)=>{
+    const list=map.get(key);
+    if(list) list.push(value); else map.set(key,[value]);
+  };
+  const at=(v:number)=>Math.floor(v/coarse);
+  for(const road of roads){
+    for(const s of road.samples) put(dots,at(s.x)+","+at(s.z),s);
+    const {min,max}=road.bounds;
+    for(let x=at(min.x);x<=at(max.x);x++) for(let z=at(min.z);z<=at(max.z);z++) put(spans,x+","+z,road.index);
+  }
+  return charted={dots,spans};
+}
+// Every road that could be the closest to `p`, in order. Nothing if that is not
+// worth narrowing down.
+function candidates(p:T.Vector3,bias:number){
+  const {dots,spans}=chartIndex(),at=(v:number)=>Math.floor(v/coarse);
+  // Some point of some road this close means the closest road is no further.
+  let limit=Infinity;
+  for(let x=at(p.x)-1;x<=at(p.x)+1;x++) for(let z=at(p.z)-1;z<=at(p.z)+1;z++)
+    for(const s of dots.get(x+","+z)??[]) limit=Math.min(limit,Math.hypot(s.x-p.x,s.z-p.z));
+  if(limit>4*coarse) return;
+  const reach=limit+bias+1e-6,found=new Set<number>();
+  for(let x=at(p.x-reach);x<=at(p.x+reach);x++) for(let z=at(p.z-reach);z<=at(p.z+reach);z++)
+    for(const index of spans.get(x+","+z)??[]) found.add(index);
+  return [...found].sort((a,b)=>a-b).map(index=>roads[index]);
+}
 export function closestRoad(p:T.Vector3, current=-1) {
   if(city){
     const local=localRoad(p,current);
     if(local.gap<23) return local;
   }
   let best=Infinity, index=0, t=0;
-  for(const road of roads) {
+  for(const road of atlas && candidates(p,.3) || roads) {
     const bias=road.index===current ? .3 : 0;
     if(road.bounds.distanceToPoint(p)>best+bias) continue;
     const hit=nearest(p,road);
@@ -187,8 +220,35 @@ export function closestRoad(p:T.Vector3, current=-1) {
   return {index,t,gap:best+(index===current ? .3 : 0)};
 }
 
-// Keep scenery clear of every street, including driveways through town.
+// How far a place is from the nearest road, for choosing which wall of a building
+// faces the street. On a streamed map this goes by the chart of the whole map, and
+// not by whichever roads are loaded: then a building's door is in the same wall
+// whichever way the vehicle came, and on a server and each of its browsers.
+export function roadGap(p:T.Vector3) {
+  if(!atlas) return closestRoad(p).gap;
+  let best=Infinity;
+  for(const road of candidates(p,0) ?? roads) {
+    if(road.bounds.distanceToPoint(p)>best) continue;
+    best=Math.min(best,nearest(p,road).gap);
+  }
+  return best;
+}
+
+// Whether the chart has a road within `reach` of a place.
+function roadWithin(p:T.Vector3,reach:number) {
+  const {spans}=chartIndex(),at=(v:number)=>Math.floor(v/coarse);
+  for(let x=at(p.x-reach);x<=at(p.x+reach);x++) for(let z=at(p.z-reach);z<=at(p.z+reach);z++)
+    for(const index of spans.get(x+","+z)??[]) {
+      const road=roads[index];
+      if(road.bounds.distanceToPoint(p)<=reach && nearest(p,road).gap<=reach) return true;
+    }
+  return false;
+}
+
+// Keep scenery clear of every street, including driveways through town. A streamed
+// map goes by its chart here too, so that walls come out the same everywhere.
 export function clearOfRoads(p:T.Vector3,radius:number) {
+  if(atlas && radius<=12) return !roadWithin(p,radius+11.3);
   if(city && radius<=12) return localRoad(p,-1).gap>radius+11.3;
   return roads.every(road=>{
     const clearance=radius+Math.max(11.3,road.width/2+1);
@@ -264,6 +324,24 @@ function poseAt(j:Journey,distance:number,beatty:boolean) {
   if(!beatty) return {p:new T.Vector3(j.lateral,0,-distance),heading:j.yaw+(j.reversed ? Math.PI : 0)};
   const pose=viewAt(distance,j.airportRoad,j).invert();
   return {p:new T.Vector3().setFromMatrixPosition(pose),heading:Math.atan2(-pose.elements[8],pose.elements[10])};
+}
+
+// A vehicle part of the way from one place to another, when the two are measured
+// along different roads: as a place on the first road. Further apart than `leap`,
+// it did not drive there, so it stays where it was.
+type Lay=Pick<Journey,"distance"|"lateral"|"longitudinal"|"yaw"|"reversed"|"street"|"airportRoad"|"turnStart"|"spurOrigin">;
+export function slide(from:Lay,to:Lay,t:number,leap:number):Pick<Journey,"lateral"|"longitudinal"|"yaw"> {
+  const {lateral,longitudinal,yaw}=from;
+  if(from.turnStart) return {lateral,longitudinal,yaw};
+  const a=poseAt(from as Journey,from.distance,true), b=poseAt(to as Journey,to.distance,true);
+  if(a.p.distanceTo(b.p)>leap) return {lateral,longitudinal,yaw};
+  const p=a.p.lerp(b.p,t), heading=a.heading+wrap(b.heading-a.heading)*t;
+  const curve=from.street ? roads[from.street].curve : from.airportRoad ? branch : mainRoad;
+  const local=city ? from.distance : T.MathUtils.euclideanModulo(from.distance,length);
+  const base=frame(curve,T.MathUtils.clamp((local-(from.street || from.airportRoad ? from.spurOrigin : 0))/curve.getLength(),0,1));
+  const relative=wrap(heading+Math.atan2(base.elements[8],base.elements[0]));
+  p.applyMatrix4(base.invert());
+  return {lateral:p.x,longitudinal:p.z,yaw:wrap(relative-(from.reversed ? Math.PI : 0))};
 }
 
 // Where a vehicle is on the map, in map units, and its heading in radians. The
@@ -391,9 +469,58 @@ export function selectDestination(j:Journey,beatty:boolean,goal:Stop,prepared?:I
   return state;
 }
 
+// A server plans the route, and its browsers only show it. This is what they need
+// for that: where it goes, how far along the vehicle is and the turns to come. The
+// line is thinned out and packed, because a long trip has tens of thousands of points.
+export type RouteNews={goal:Stop;total:number;progress:number;turns:Itinerary["turns"];line:string};
+const lines=new WeakMap<Itinerary,string>();
+const lineSpacing=16;
+function packLine(points:T.Vector3[]) {
+  const numbers:number[]=[];
+  let last:T.Vector3|undefined,x=0,z=0;
+  points.forEach((p,i)=>{
+    if(last && i<points.length-1 && last.distanceTo(p)<lineSpacing) return;
+    last=p;
+    const a=Math.round(p.x*10),b=Math.round(p.z*10);
+    numbers.push(a-x,b-z);
+    x=a;z=b;
+  });
+  return numbers.map(n=>n.toString(36)).join();
+}
+function unpackLine(line:string) {
+  const numbers=line ? line.split(",").map(n=>parseInt(n,36)) : [],points:T.Vector3[]=[];
+  let x=0,z=0;
+  for(let i=0;i+1<numbers.length;i+=2) points.push(new T.Vector3((x+=numbers[i])/10,0,(z+=numbers[i+1])/10));
+  return points;
+}
+export function routeNews(j:Journey):RouteNews|undefined {
+  const state=j.destinationRoad>=0 ? guidance.get(j) : undefined;
+  if(!state || state.goal.road!==j.destinationRoad || state.goal.at!==j.destinationAt) return;
+  let line=lines.get(state.plan);
+  if(line===undefined) lines.set(state.plan,line=packLine(state.plan.points));
+  return {goal:state.goal,total:state.plan.total,progress:Math.round(state.progress*10)/10,turns:state.plan.turns,line};
+}
+// The journeys that are shown what a server planned, and the line each last heard of.
+const followed=new WeakMap<Journey,string>();
+export function adoptRoute(j:Journey,news?:RouteNews|null) {
+  let state=news ? guidance.get(j) : undefined;
+  if(!news) guidance.delete(j);
+  else if(!state || followed.get(j)!==news.line) {
+    const points=unpackLine(news.line);
+    state={plan:{points,turns:news.turns,total:news.total,curve:undefined,legs:[]},goal:news.goal,progress:news.progress,
+      distance:j.distance,road:alignedRoad(j),origin:points[0]??new T.Vector3(),initialHeading:0,offset:0};
+    guidance.set(j,state);
+  }
+  followed.set(j,news?.line??"");
+  if(!state || !news) return;
+  Object.assign(state.plan,{turns:news.turns,total:news.total});
+  Object.assign(state,{goal:news.goal,progress:news.progress});
+}
+
 export function activeRoute(j:Journey,beatty:boolean) {
   if(j.destinationRoad<0) return;
   const state=guidance.get(j);
+  if(followed.has(j)) return state;
   if(state && state.goal.road===j.destinationRoad && state.goal.at===j.destinationAt &&
      state.distance===j.distance && state.road===alignedRoad(j)) return state;
   const arrived=j.arrived;

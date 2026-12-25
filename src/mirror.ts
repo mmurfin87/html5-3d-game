@@ -6,12 +6,14 @@ import { devices } from "./devices.ts";
 import { enemyKinds } from "./enemySettings.ts";
 import type { WorldEvent } from "./events.ts";
 import type { Live } from "./live.ts";
-import { Haunting, posesOf as creatures, unpack } from "./menace.ts";
+import { Haunting, lie, posesOf as creatures, unpack } from "./menace.ts";
 import { Follower } from "./march.ts";
 import type { Player } from "./player.ts";
 import { amend, compare, type Change, type ToBrowser } from "./protocol.ts";
 import { restore, type PlayerRecord, type Save, type VehicleRecord } from "./records.ts";
 import { dug, parked, walk, type Rider } from "./riders.ts";
+import { adoptRoute, slide } from "./route.ts";
+import { horizontalScale } from "./worldScale.ts";
 import { decode } from "./saves.ts";
 import { fitsFloor, Walker } from "./ship.ts";
 import { SnowListener } from "./snowNews.ts";
@@ -52,13 +54,17 @@ const theirs = new Set<Command["do"]>(["layout", "destination", "resist", "pull"
 const personal = new Set<Command["do"]>(["move", "aim", "attend", "draw", "trigger", "launch", "reload"]);
 const drive = ["distance", "lateral", "longitudinal", "yaw", "trailerAngle", "odometer", "speed", "stairLift", "extension"] as const;
 
-function posesOf({ world: { weather }, vehicles, players, live }: State, follower: Follower): Poses {
+// Which road those are measured along. A vehicle on a map goes from one to the next.
+const road = ["street", "airportRoad", "turnStart", "spurOrigin", "reversed"] as const;
+
+function posesOf({ world: { weather }, vehicles, players, live }: State, follower: Follower, mapped: boolean): Poses {
   const poses: Poses = { sky: [weather.climateTime, weather.elapsed] };
   for (const [i, { id, journey, dogs, flock, crew }] of vehicles.entries()) {
     const { doors, aims, pets, menace } = live.vehicles[i];
     poses[id] = drive.map((k) => journey[k]);
+    poses[id + " road"] = road.map((k) => Number(journey[k]));
     poses[id + " doors"] = doors.map((d) => d.open);
-    creatures(id, menace, poses, journey.distance, follower);
+    creatures(id, menace, poses, lie(journey, mapped), follower);
     aims.forEach((aim, n) => { poses[`${id} gun ${n}`] = aim; });
     poses[id + " times"] = [dogs?.time ?? 0, crew?.time ?? 0, flock?.elapsed ?? 0, menace.now];
     dogs?.dogs.forEach(({ x, z }, n) => { poses[`${id} pet ${n}`] = [x, z, pets[n].facing]; });
@@ -111,6 +117,7 @@ type Settings = {
 
 export class Mirror {
   readonly #to: Settings;
+  get #mapped() { return this.#to.voyage.surroundings.mapped; }
   readonly #me: Player;
   #newest!: State; // As the last message left it.
   #shown!: State; // As drawn.
@@ -153,7 +160,7 @@ export class Mirror {
     for (const v of this.#newest.vehicles) v.snow = [];
     this.#shown = structuredClone(this.#newest);
     this.#follower = new Follower();
-    this.#poses = posesOf(this.#shown, this.#follower);
+    this.#poses = posesOf(this.#shown, this.#follower, this.#mapped);
     this.#queue = [];
     this.#steps = [];
     this.#told.clear();
@@ -178,7 +185,7 @@ export class Mirror {
 
   receive({ at, done, since, change, events, snow }: Tick) {
     this.#newest = amend(this.#newest, structuredClone(change)) as State;
-    this.#queue.push({ at, done, change, events, snow, poses: posesOf(this.#newest, this.#follower) });
+    this.#queue.push({ at, done, change, events, snow, poses: posesOf(this.#newest, this.#follower, this.#mapped) });
     // Nobody is looking. Keep up with where things are, and let the rest pass.
     if (this.#queue.length > backlog) {
       this.#adopt(this.#queue.shift()!);
@@ -363,6 +370,7 @@ export class Mirror {
     Object.assign(j, structuredClone(r.journey));
     j.headlights = r.headlights;
     j.passing = l.journey;
+    adoptRoute(j, l.route);
     for (const d of devices) j.healthy[d] = !l.faults.includes(d);
     if (j.infinitePower !== l.freePower) j.infinitePower = l.freePower;
     for (const kind of enemyKinds) Object.assign(outdoors.settings[kind], l.enemies[kind]);
@@ -488,6 +496,14 @@ export class Mirror {
       if (!pose) continue;
       drive.forEach((k, i) => { journey[k] = pose[i]; });
       journey.yaw = turn(id, drive.indexOf("yaw"));
+      // Changing roads, the numbers before and after measure different things. Go
+      // by where each puts the vehicle on the map instead.
+      const lay = (pose: readonly number[], along: readonly number[]) => ({
+        ...Object.fromEntries(drive.map((k, i) => [k, pose[i]])), street: along[0], airportRoad: !!along[1], turnStart: along[2], spurOrigin: along[3], reversed: !!along[4],
+      } as Parameters<typeof slide>[0]);
+      const from = now[id], to = next[id], along = now[id + " road"], onto = next[id + " road"];
+      if (this.#mapped && from && to && along && onto && along.some((v, i) => v !== onto[i]))
+        Object.assign(journey, { distance: from[0] }, slide(lay(from, along), lay(to, onto), t, leap / horizontalScale));
       if (id === here.id) this.#open = at(id + " doors")!;
       for (const { aim, index, seat } of battery.stations) {
         // Their own gun answers to this player at once.

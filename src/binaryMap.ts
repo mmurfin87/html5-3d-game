@@ -1,4 +1,5 @@
 import {decode} from "@msgpack/msgpack";
+import {source} from "./mapFiles.ts";
 import type {NodePoint,Tile} from "./roadTiles.ts";
 import type {Context,Segment} from "./edgeCurve.ts";
 
@@ -68,7 +69,7 @@ export async function unpackMap(bytes:Uint8Array,version:string,key:string){
 }
 
 export async function readMap<T>(root:string,version:string,key:string,signal:AbortSignal):Promise<T>{
-  const response=await fetch(root+version+"/"+key+".bin",{signal});
+  const response=await source.read(root+version+"/"+key+".bin",signal);
   if(!response.ok) throw Error(key+" "+response.status);
   const data=await unpackMap(new Uint8Array(await response.arrayBuffer()),version,key);
   signal.throwIfAborted();

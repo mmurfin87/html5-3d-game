@@ -19,7 +19,7 @@ Stereo follows the camera orientation and your position on the truck. Listen for
 
 If someone has [put the game online with its server](docs/deploy-server.md), open their link and enter a name. Otherwise:
 
-One of you [runs a server](docs/server.md), which keeps one world for everyone. The rest open **Menu → Play with friends** and enter its address, a name and the password. You share one homeship, its crew and its animals, and see each other by name. The world pauses once everyone has the menu open or has left. **Leave this world** goes back to playing alone, and your own saves are untouched. Worlds on a server have the plain highway, and enemies until anyone turns **Menu → Enemies** off. Up to 420 zombies and Skitters come at once there.
+One of you [runs a server](docs/server.md), which keeps one world for everyone. The rest open **Menu → Play with friends** and enter its address, a name and the password. You share one homeship, its crew and its animals, and see each other by name. The world pauses once everyone has the menu open or has left. **Leave this world** goes back to playing alone, and your own saves are untouched. Worlds on a server are on the Florida map too, and have enemies until anyone turns **Menu → Enemies** off. Up to 420 zombies and Skitters come at once there.
 
 The weather and enemies consoles and **Infinite power** change the world for everyone, so on a server they are for its developer. Enter the server's developer password under **Menu → Developer password** and choose **Unlock consoles**. The menu then shows them, and **F8** opens the weather console, as in a game alone. The page keeps the password until its tab closes. A server whose owner has set no developer password has no consoles.
 
@@ -278,7 +278,7 @@ Each per-frame value includes mean, 95th percentile and peak. Simulation include
 Use **Menu → Map → Start drive**. Save first. Each map keeps its own three local save slots.
 
 - [Florida · OpenStreetMap](https://mmurfin87.github.io/html5-3d-game/) is the default. It starts the homeship northbound on Florida’s Turnpike near St. Cloud, heading toward I-4. The map includes the corridor through Lakeland to Tampa and the I-4 approach to downtown Orlando. Side streets end at the edges of the corridor.
-- [Straight highway](https://mmurfin87.github.io/html5-3d-game/?route=highway) is the original endless road. The camper van and semi start there, and so do worlds on a server.
+- [Straight highway](https://mmurfin87.github.io/html5-3d-game/?route=highway) is the original endless road. The camper van and semi start there.
 
 Choose **Menu → Infinite power** to keep the battery full. Breakers and safety interlocks still work.
 

@@ -1,7 +1,8 @@
+import {asked} from "./mapFiles.ts";
 import {mapMetres} from "./worldScale.ts";
 
 // Select the grid before creating terrain meshes and elevation windows.
-export const floridaGrid=new URLSearchParams(globalThis.location?.search).get("route")==="i4west"
+export const floridaGrid=asked().get("route")==="i4west"
   ? {columns:1985,rows:1473,eastOrigin:1728,southOrigin:640}
   : {columns:705,rows:865,eastOrigin:320,southOrigin:608};
 export const spacing=75;

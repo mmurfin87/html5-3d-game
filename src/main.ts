@@ -158,7 +158,11 @@ const surroundings = {mapped:beatty,obstacles,tracks,land,cars,enemies:{settings
 const voyage = world.launch(craft,surroundings,online && (online.state as Save).vehicles[0].id);
 const {journey,outdoors,battery} = voyage, {horde} = outdoors;
 const departure=atlas?.starts.northbound;
-if(departure){
+if(online){
+  // Wherever the server has it, so that the map around there is what loads.
+  const {street,distance,airportRoad,spurOrigin,turnStart,reversed,lateral,longitudinal,yaw}=(online.state as Save).vehicles[0].journey;
+  Object.assign(journey,{street,distance,airportRoad,spurOrigin,turnStart,reversed,lateral,longitudinal,yaw});
+} else if(departure){
   journey.street=departure.street;
   journey.distance=departure.distance;
 }
@@ -1661,8 +1665,9 @@ if(startVehicle==="van" || startVehicle==="semi"){
   Object.assign(player,{x:0,z:-7,deck:0});
   journey.lateral=laneCenter(journey.street,journey.distance);
 }
-if(departure){
-  introSeconds=null;
+if(departure) introSeconds=null;
+// A server plans its own trips.
+if(departure && !online){
   const route=await requestDestination(journey,true,departure.goal)
     .catch(error=>console.warn("Trip unavailable",error));
   if(!route) journey.command("stop");

@@ -89,10 +89,12 @@ export class Obstacles {
     this.cells.clear();
     this.sites=[];
     this.lots.clear();
-    for(const group of groups) {
-      for(const p of group.items) this.add(p.x,p.z,p.radius,p.toX,p.toZ,p.wall);
-      for(const site of group.sites) this.addSite(site);
-    }
+    for(const group of groups) this.include(group);
+  }
+  // Add what another set holds, such as one building.
+  include(group:Obstacles){
+    for(const p of group.items) this.add(p.x,p.z,p.radius,p.toX,p.toZ,p.wall);
+    for(const site of group.sites) this.addSite(site);
   }
   // The original scenery comes first, so later copies are never copied again.
   repeat(matrix:Matrix4,{size,sites}:{size:number;sites:number},copy:number) {

@@ -61,8 +61,13 @@ export function carryOn(a: Zombie, dt: number, { down, reeling }: { down: boolea
 }
 
 // A movement: where it was at some moment, and how it goes on from there until
-// something else is said. On the road that is along the road, whatever the vehicle does.
+// something else is said. On the road that is over the ground, whatever the vehicle does.
 export type Place = { x: number; y: number; z: number; yaw: number; phase: number };
+// The ground under a vehicle: `out` takes a place beside the vehicle to where that is
+// on the ground, and `in` brings it back. `turn` is how far round the ground lies.
+export type Lie = { out(x: number, z: number): [number, number]; in(x: number, z: number): [number, number]; turn: number };
+// The highway only ever goes by.
+export const highway = (distance: number): Lie => ({ out: (x, z) => [x, z - distance], in: (x, z) => [x, z + distance], turn: 0 });
 const units = [1000, 100, 100, 100, 50, 20, 100, 100, 100, 20] as const; // t, x, y, z, yaw, phase, then speeds.
 export function write(t: number, at: Place, speed: Omit<Place, "yaw">) {
   const numbers = [t, at.x, at.y, at.z, at.yaw, at.phase, speed.x, speed.y, speed.z, speed.phase];
@@ -72,10 +77,14 @@ export function read(movement: string) {
   const parts = movement.split(",");
   return units.map((unit, i) => parts[i] ? parseInt(parts[i], 36) / unit : 0);
 }
-// Where that puts it at time `t`, when the vehicle has gone `distance`.
-export function follow([began, x, y, z, yaw, phase, dx, dy, dz, beat]: readonly number[], t: number, road: boolean, distance: number): Place {
-  const dt = t - began;
-  return { x: x + dx * dt, y: y + dy * dt, z: z + dz * dt + (road ? distance : 0), yaw, phase: phase + beat * dt };
+// Where that puts it at time `t`. For one on the road, give the ground as it lies by then.
+export function follow([began, x, y, z, yaw, phase, dx, dy, dz, beat]: readonly number[], t: number, ground?: Lie): Place {
+  const dt = t - began, at = { x: x + dx * dt, y: y + dy * dt, z: z + dz * dt, yaw, phase: phase + beat * dt };
+  if (ground) {
+    [at.x, at.z] = ground.in(at.x, at.z);
+    at.yaw -= ground.turn;
+  }
+  return at;
 }
 const turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
@@ -84,8 +93,9 @@ const turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.
 type Told = { text: string; numbers: number[]; road: boolean; at: Place; t: number; speed: Omit<Place, "yaw"> };
 export class Crier {
   #told = new WeakMap<Zombie, Told>();
-  tell(a: Zombie, t: number, distance: number) {
-    const road = onRoad(a), at = { x: a.x, y: a.y + a.rise, z: a.z - (road ? distance : 0), yaw: a.yaw, phase: a.phase };
+  tell(a: Zombie, t: number, ground: Lie) {
+    const road = onRoad(a), [x, z] = road ? ground.out(a.x, a.z) : [a.x, a.z];
+    const at = { x, y: a.y + a.rise, z, yaw: a.yaw + (road ? ground.turn : 0), phase: a.phase };
     let told = this.#told.get(a);
     const dt = told ? t - told.t : 0;
     if (told && !dt && told.road === road) return told.text;
@@ -101,7 +111,7 @@ export class Crier {
     }
     this.#told.set(a, told);
     if (!fresh) {
-      const p = follow(told.numbers, t, false, 0), close = Math.min(.15, .04 + .0025 * Math.hypot(a.x, a.z));
+      const p = follow(told.numbers, t), close = Math.min(.15, .04 + .0025 * Math.hypot(a.x, a.z));
       if (Math.hypot(p.x - at.x, p.y - at.y, p.z - at.z) < close && Math.abs(turn(p.yaw, at.yaw)) < 2 * close + .05 && Math.abs(p.phase - at.phase) < .5) return told.text;
     }
     told.text = write(t, at, told.speed);
@@ -115,21 +125,21 @@ export const onRoad = (a: { aboard: boolean; climbing: boolean }) => !a.aboard &
 export class Follower {
   #known = new Map<string, { text: string; numbers: number[]; road: boolean; off: Place }>();
   // Once per message, in order.
-  place(name: string, text: string, road: boolean, t: number, distance: number): number[] {
+  place(name: string, text: string, road: boolean, t: number, ground: Lie): number[] {
     let known = this.#known.get(name);
     if (!known) this.#known.set(name, known = { text, numbers: read(text), road, off: { x: 0, y: 0, z: 0, yaw: 0, phase: 0 } });
     const { off } = known;
     for (const k of ["x", "y", "z", "yaw", "phase"] as const) off[k] *= .65;
     if (known.text !== text || known.road !== road) {
-      const before = follow(known.numbers, t, known.road, distance);
+      const before = follow(known.numbers, t, known.road ? ground : undefined);
       Object.assign(known, { text, numbers: read(text), road });
-      const now = follow(known.numbers, t, road, distance);
+      const now = follow(known.numbers, t, road ? ground : undefined);
       for (const k of ["x", "y", "z", "phase"] as const) off[k] += before[k] - now[k];
       off.yaw += turn(now.yaw, before.yaw);
       if (Math.hypot(off.x, off.y, off.z) > 1.5) off.x = off.y = off.z = 0;
       if (Math.abs(off.phase) > 2) off.phase = 0;
     }
-    const p = follow(known.numbers, t, road, distance);
+    const p = follow(known.numbers, t, road ? ground : undefined);
     const [, , , , , , dx, , dz] = known.numbers;
     return [p.x + off.x, p.y + off.y, p.z + off.z, p.yaw + off.yaw, p.phase + off.phase, Math.hypot(dx, dz)];
   }

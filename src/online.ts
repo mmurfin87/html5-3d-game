@@ -1,5 +1,6 @@
 import { ContactLog } from "./contact.ts";
 import { Connection, knock, lull, serverUrl, type Invitation, type Tokens } from "./connection.ts";
+import { atlas, region } from "./region.ts";
 
 // Which server this page plays on, if any, and the parts of the page for joining
 // and leaving one.
@@ -138,7 +139,19 @@ export function join(to: Invitation, on: Pick<ConstructorParameters<typeof Conne
   return new Promise<{ you: string; state: unknown; connection: Connection }>((resolve) => {
     let first = true;
     const connection: Connection = new Connection(to, tokens, {
-      welcome({ you, state }) {
+      welcome({ you, state, map }) {
+        // The server's world is on another map, or on newer files for this one.
+        if (map.name !== region) {
+          connection.close();
+          const url = new URL(location.href);
+          if (url.searchParams.get("route") === map.name) return playAlone("This page does not have the map that server is on.");
+          url.searchParams.set("route", map.name);
+          return location.replace(url);
+        }
+        if (map.version !== (atlas?.version ?? "")) {
+          connection.close();
+          return playAlone("This page and the server have different versions of the map. Reload the page. If that does not help, the server needs updating.");
+        }
         trouble();
         asked = read(tab, "homeship-developer");
         if (asked) connection.develop(asked);

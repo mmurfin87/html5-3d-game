@@ -1,6 +1,6 @@
 import * as T from "three";
 import { buildings,city } from "./region.ts";
-import { blocks, clearOfRoads, closestRoad } from "./route.ts";
+import { blocks, clearOfRoads, roadGap } from "./route.ts";
 import type { Obstacles } from "./obstacles.ts";
 import { placeStairs, type Opening, type Style } from "./floorPlan.ts";
 import { corner, gridOutline, type Outline } from "./outline.ts";
@@ -51,7 +51,13 @@ function use(tags:Record<string,string|undefined>,area:number,hangar:boolean):[S
   return ["house","House"];
 }
 
-export function buildingModel({tags,id}:Building,points:T.Vector3[],obstacles?:Obstacles,{cell,tall,front}:Proportions=mapped){
+// Only what a building is to walk into or drive against, for a world that draws nothing.
+export function buildingSite(building:Building,points:T.Vector3[],obstacles:Obstacles){
+  buildingModel(building,points,obstacles,mapped,true);
+}
+export function buildingModel(building:Building,points:T.Vector3[],obstacles?:Obstacles,proportions?:Proportions):T.Mesh;
+export function buildingModel(building:Building,points:T.Vector3[],obstacles:Obstacles|undefined,proportions:Proportions,bare:true):undefined;
+export function buildingModel({tags,id}:Building,points:T.Vector3[],obstacles?:Obstacles,{cell,tall,front}:Proportions=mapped,bare=false):T.Mesh|undefined{
   const seed=Number(id);
   const canopy=tags.building==="roof", church=tags.building==="church";
   const hotel=tags.building==="hotel" || !!tags.tourism;
@@ -75,7 +81,7 @@ export function buildingModel({tags,id}:Building,points:T.Vector3[],obstacles?:O
   }).filter(e=>e.length>.001);
   const longest=edges.reduce((a,b)=>a.length>b.length?a:b);
   const frontage=front ? edges.reduce((a,b)=>b.n.dot(front)*b.length>a.n.dot(front)*a.length?b:a) : edges.filter(e=>e.length>=Math.min(3,longest.length))
-    .map(edge=>({edge,gap:closestRoad(edge.p.clone().lerp(edge.q,.5)).gap}))
+    .map(edge=>({edge,gap:roadGap(edge.p.clone().lerp(edge.q,.5))}))
     .sort((a,b)=>a.gap-b.gap)[0].edge;
   const [style,label]=use(tags,Math.abs(area),hangar);
   const hall=hangar || church || canopy;
@@ -111,6 +117,7 @@ export function buildingModel({tags,id}:Building,points:T.Vector3[],obstacles?:O
   let detail=false;
   const tint=new T.Color(),edge=new T.Vector3(),side=new T.Vector3();
   function face(color:T.ColorRepresentation,...points:Point[]) {
+    if(bare) return;
     tint.set(color);
     for(let i=2;i<points.length;i++) {
       const triangle=[points[0],points[i-1],points[i]];
@@ -241,6 +248,11 @@ export function buildingModel({tags,id}:Building,points:T.Vector3[],obstacles?:O
       }
     }
   }
+  const design:Design|undefined=outlined && entrance ? {style,label:tags.name || label,storeys:floors,pitch:height/floors,openings:[entrance,...openings],stairs} : undefined;
+  if(bare) {
+    if(design) obstacles?.addSite(new Site(id,outlined!,design,tall));
+    return;
+  }
   const geometry=new T.BufferGeometry();
   geometry.setAttribute("position",new T.Float32BufferAttribute(positions,3));
   geometry.setAttribute("color",new T.Float32BufferAttribute(colors,3));
@@ -248,11 +260,10 @@ export function buildingModel({tags,id}:Building,points:T.Vector3[],obstacles?:O
   geometry.userData.shell=shell;
   const mesh=new T.Mesh(geometry,material);
   mesh.name=tags.name || id;
-  if(outlined && entrance) {
-    const design:Design={style,label:tags.name || label,storeys:floors,pitch:height/floors,openings:[entrance,...openings],stairs};
+  if(design) {
     mesh.userData.site=id;
-    built.set(mesh,{outline:outlined,design});
-    obstacles?.addSite(new Site(id,outlined,design,tall));
+    built.set(mesh,{outline:outlined!,design});
+    obstacles?.addSite(new Site(id,outlined!,design,tall));
   }
   return mesh;
 }

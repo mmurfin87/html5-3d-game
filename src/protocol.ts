@@ -6,7 +6,7 @@ import type { SnowNews } from "./snowNews.ts";
 // What a server and the browsers playing on it say to each other, as JSON.
 
 // Change this whenever either side would misunderstand the other.
-export const protocolVersion = 6;
+export const protocolVersion = 7;
 
 export type ToServer =
   // The first message. `key` is the world's password. `token` is what the server
@@ -19,8 +19,9 @@ export type ToServer =
   // asks again each time it is let in.
   | { t: "developer"; key: string };
 export type ToBrowser =
-  // `run` changes whenever the server restarts.
-  | { t: "welcome"; you: PlayerId; token: string; run?: string; state: unknown }
+  // `run` changes whenever the server restarts. `map` is which map its world is on, and
+  // which version of that map's files: a page has to have loaded the same.
+  | { t: "welcome"; you: PlayerId; token: string; run?: string; map: { name: string; version: string }; state: unknown }
   // What changed since the last one. `at` is the server's own time in seconds,
   // which never stops. `done` is the last command from this browser that it includes,
   // and `since` is for how many ticks the world has run with it.

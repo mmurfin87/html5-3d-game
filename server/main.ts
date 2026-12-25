@@ -1,6 +1,10 @@
+// First, because the rest loads whichever map this says.
+import "./map.ts";
 import { createServer, type IncomingMessage } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
+import { openMap } from "../src/mapWindow.ts";
 import { reasons, type Reason } from "../src/protocol.ts";
+import { region } from "../src/region.ts";
 import { addressOf, Allowance, Porch, welcomes } from "./gate.ts";
 import { Host, without, type Stored } from "./host.ts";
 import { keeper } from "./keeper.ts";
@@ -30,6 +34,8 @@ const kept = await keeper(env, (why) => {
   log("Lost the world, so stopping: " + why);
   process.exit(1);
 });
+// The roads, buildings and hills of the map the world is on, loaded as it goes.
+const map = await openMap();
 // Another server may still have the world, while this one takes over from it.
 let host: Host | undefined, start: string | undefined;
 async function begin() {
@@ -44,12 +50,14 @@ async function begin() {
   // Nobody gets these numbers again, so it does no harm to leave this set.
   const gone = (env.HOMESHIP_REMOVE ?? "").split(",").map((id) => id.trim()), leaving = stored?.save.players.filter((p) => gone.includes(p.id)) ?? [];
   if (stored && leaving.length) stored = without(stored, gone);
-  const next = new Host({ key, developerKey, log }, stored);
+  const next = new Host({ key, developerKey, log }, stored, map);
   // By default the world stops when nobody is there.
   next.world.keepsRunning = env.HOMESHIP_ALWAYS === "1";
+  // A new world's first trip is planned before anyone is let in.
+  await next.ready;
   host = next;
   for (const { id } of leaving) log(`Removed ${id}`);
-  log(stored ? "Loaded the world" : "Started a new world");
+  log(`${stored ? "Loaded the world" : "Started a new world"} on ${region}`);
   run(next);
   return true;
 }
@@ -212,7 +220,8 @@ http.on("error", (error) => {
   process.exit(1);
 });
 // If the world cannot be read, find out before taking over from a server that can.
-new Host({ key }, await kept.read() as Stored | undefined);
+const before = await kept.read() as Stored | undefined;
+if (before) await new Host({ key }, before, map).ready;
 const ready = await begin();
 http.listen(port, () => {
   const at = http.address();

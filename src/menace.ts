@@ -1,4 +1,4 @@
-import { Quaternion, Vector3 } from "three";
+import { Matrix4, Quaternion, Vector3 } from "three";
 import { shape } from "./bodies.ts";
 import { Eagle, type Quarry } from "./birds.ts";
 import { names } from "./chickens.ts";
@@ -7,11 +7,14 @@ import { puppet, type Horde, type Zombie } from "./horde.ts";
 import type { Animal } from "./hunt.ts";
 import type { Player } from "./player.ts";
 import type { Position } from "./ship.ts";
-import { carryOn, Crier, Follower, onRoad } from "./march.ts";
+import { carryOn, Crier, Follower, highway, onRoad, type Lie } from "./march.ts";
+import type { Journey } from "./power.ts";
+import { roadFrame } from "./route.ts";
 import { crawlPose } from "./skitter.ts";
 import { Snatch } from "./snatch.ts";
 import type { Struggle } from "./struggle.ts";
 import type { Voyage } from "./voyage.ts";
+import { horizontalScale } from "./worldScale.ts";
 
 // The enemies around a vehicle, and whoever they have hold of: what a server says of
 // them, and showing that on a copy of its world.
@@ -48,14 +51,26 @@ function readSense(text: string) {
   return { is: (s: Sense) => !!(is & 1 << senses.indexOf(s)), missing: Number(missing ?? 0), crushed: Number(crushed ?? 0), deck: Number(deck ?? 0),
     carrier, mark: mark ? mark as Zombie["mark"] : undefined };
 }
+// How the ground lies under a vehicle that is here. On a real map the road bends,
+// so the ground turns as well as going by.
+export function lie(journey: Pick<Journey, "distance" | "lateral" | "longitudinal" | "yaw" | "reversed" | "street" | "airportRoad" | "turnStart" | "spurOrigin">, mapped: boolean): Lie {
+  if (!mapped) return highway(journey.distance);
+  const into = roadFrame(journey as Journey, true).view, out = into.clone().invert(), p = new Vector3();
+  // The map is drawn smaller than what walks on it.
+  const through = (m: Matrix4) => (x: number, z: number): [number, number] => {
+    p.set(x / horizontalScale, 0, z / horizontalScale).applyMatrix4(m);
+    return [p.x * horizontalScale, p.z * horizontalScale];
+  };
+  return { out: through(out), in: through(into), turn: Math.atan2(out.elements[8], out.elements[0]) };
+}
 const criers = new WeakMap<Horde, Crier>();
-function zombies(horde: Horde, time: number, distance: number) {
+function zombies(horde: Horde, time: number, ground: Lie) {
   let crier = criers.get(horde);
   if (!crier) criers.set(horde, crier = new Crier());
   const all = horde.voices.filter((a) => !a.skitter);
   return {
     // One used as a club goes where its carrier does.
-    movements: Object.fromEntries(all.filter((a) => !a.carrier).map((a) => [a.id, crier.tell(a, time, distance)])),
+    movements: Object.fromEntries(all.filter((a) => !a.carrier).map((a) => [a.id, crier.tell(a, time, ground)])),
     senses: Object.fromEntries(all.map((a) => [a.id, sense(a)])),
   };
 }
@@ -69,13 +84,13 @@ function eagle(e: Eagle, now: number) {
   };
 }
 // Holds and snatches began at a moment on the crew's clock.
-export function menace({ journey, outdoors: { on, horde, flock }, household: { crew, hunt } }: Voyage) {
+export function menace({ journey, surroundings: { mapped }, outdoors: { on, horde, flock }, household: { crew, hunt } }: Voyage) {
   const hold = (h: Hold<Position>) => [h.attacker.id, { who: nameOf(h.victim)!, began: crew.time - h.elapsed, ...h.record() }] as const;
   const snatch = (h: Snatch<Position>) => ({ by: h.attacker.id, who: nameOf(h.victim)!, began: crew.time - h.elapsed, ...h.record(), offset: pack(h.offset.toArray()) });
   return {
     on, now: flock.time, tally: on ? horde.status : "",
     skitters: Object.fromEntries(horde.voices.filter((a) => a.skitter).map((a) => [a.id, skitter(a)])),
-    zombies: zombies(horde, flock.time, journey.distance),
+    zombies: zombies(horde, flock.time, lie(journey, mapped)),
     eagles: Object.fromEntries(flock.eagles.members.map((e) => [e.id, eagle(e, flock.time)])),
     holds: Object.fromEntries([...crew.holds, ...hunt.holds].map(hold)),
     // By victim, because an eagle can be back for more before the last one is home.
@@ -97,9 +112,9 @@ export function plight({ struggle: s }: Player) {
 export type Plight = NonNullable<ReturnType<typeof plight>>;
 
 type Poses = Record<string, readonly number[]>;
-export function posesOf(id: string, { now, skitters, zombies: { movements, senses }, eagles, snatches }: Menace, poses: Poses, distance: number, follower: Follower) {
+export function posesOf(id: string, { now, skitters, zombies: { movements, senses }, eagles, snatches }: Menace, poses: Poses, ground: Lie, follower: Follower) {
   const is = (n: string, s: Sense) => readSense(senses[n]).is(s);
-  for (const [n, text] of Object.entries(movements)) poses[`${id} zombie ${n}`] = follower.place(`${id} ${n}`, text, onRoad({ aboard: is(n, "aboard"), climbing: is(n, "climbing") }), now, distance);
+  for (const [n, text] of Object.entries(movements)) poses[`${id} zombie ${n}`] = follower.place(`${id} ${n}`, text, onRoad({ aboard: is(n, "aboard"), climbing: is(n, "climbing") }), now, ground);
   follower.keep(new Set(Object.keys(movements).map((n) => `${id} ${n}`)));
   for (const [n, { at }] of Object.entries(skitters)) poses[`${id} skitter ${n}`] = unpack(at);
   for (const [n, { at, crows }] of Object.entries(eagles)) {

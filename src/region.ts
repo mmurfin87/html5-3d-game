@@ -1,24 +1,25 @@
 // Keep the original highway and Beatty save namespace compatible. Load
 // only the selected street network, including when running offline tests.
-const requested = new URLSearchParams(globalThis.location?.search).get("route");
+import {asked,source} from "./mapFiles.ts";
+const requested = asked().get("route");
 export const region = requested==="i4west" ? "i4west" : requested==="tampa" ? "tampa" : requested==="orlando" ? "orlando"
   : requested==="breckenridge" || requested==="breckinridge" ? "breckenridge"
   : requested==="beatty" ? "beatty" : "highway";
 export const floridaStarts=["offramp","onramp","interchange","downtown","stcloud","i4","turnpike"];
-const start=new URLSearchParams(globalThis.location?.search).get("start") || "";
+const start=asked().get("start") || "";
 export const floridaStart=region==="orlando" && floridaStarts.includes(start) ? start : "";
 export const districtDrive=region==="tampa" || region==="i4west";
 export const city = districtDrive || region==="orlando" || region==="breckenridge";
 export const place = region==="i4west" ? "Florida’s Turnpike · St. Cloud northbound" : region==="tampa" ? "I-4 → I-275 · Tampa, FL" : region==="orlando" ? "Kissimmee → Orlando, FL" :
   region==="breckenridge" ? "Breckenridge, CO" : "Beatty, NV";
-export const streaming=districtDrive || region==="orlando" && new URLSearchParams(globalThis.location?.search).get("stream")==="1";
+export const streaming=districtDrive || region==="orlando" && asked().get("stream")==="1";
 type Start={street:number;distance:number};
 export type Atlas={root:string;version:string;size:number;keys:string[];origin:[string,number,number];junction:number;
   chart:{key:string;name:string;kind:string;length:number;line:[number,number][]}[];
   starts:Record<string,Start & {goal:{road:number;at:number}}>;layers:typeof import("./beatty.ts").layers};
 async function readAtlas():Promise<Atlas>{
   const root="./maps/"+region+"/";
-  const response=await fetch(root+"manifest.json");
+  const response=await source.read(root+"manifest.json");
   if(!response.ok) throw Error("Map directory unavailable");
   return {...await response.json(),root};
 }

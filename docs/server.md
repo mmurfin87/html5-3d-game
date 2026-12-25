@@ -2,10 +2,11 @@
 
 The server keeps one world going for a few friends. It is part of the [multiplayer plan](multiplayer.md). To put it online, see [deploying the server](deploy-server.md).
 
-It needs Node 22.18 or later and has no build step:
+It needs Node 22.18 or later. The world is on the Florida map, which is made once from its source in this repository and takes about a minute:
 
 ```sh
 npm ci --omit=dev
+npm run map
 HOMESHIP_KEY='a long password for your friends' npm run server
 ```
 
@@ -15,6 +16,8 @@ HOMESHIP_KEY='a long password for your friends' npm run server
 | `HOMESHIP_DEV_KEY` | none | The password for the weather and enemies consoles and unlimited power, at least 8 characters. Without it, nobody can use them here. It may be the same as `HOMESHIP_KEY`, and then everyone who has that password can use them. |
 | `PORT` | `8080` | The port to listen on. |
 | `HOMESHIP_WORLD` | `data/world.json` | Where to keep the world. |
+| `HOMESHIP_MAP` | `florida` | The map the world is on: `florida`, or `highway` for the endless straight road, which needs no map files. |
+| `HOMESHIP_MAPS` | `public` | The folder with the map's files in `maps`, as `npm run map` and the game's build leave them. |
 | `HOMESHIP_OPEN_PAGES` | none | Web pages that need no password, such as `https://play.example.com`. Anyone who knows the address can then play, and programs can claim to be that page. |
 | `DATABASE_URL` | none | Keep the world in this Postgres database instead of a file, for places whose disk does not last. |
 | `DATABASE_CA_CERT` | none | The certificate that proves the database is the right one, if it is not signed by a public authority. |
@@ -25,6 +28,16 @@ HOMESHIP_KEY='a long password for your friends' npm run server
 | `HOMESHIP_PAGES` | the published game | The web pages that may connect, such as `https://play.example.com`, separated by commas. Pages on the same computer always may. |
 
 The world is saved every minute, whenever everyone has left, and when the server is told to stop. The file before that is kept beside it as `.bak`. If the file cannot be read, the server stops instead of starting a new world over it. Delete both files to start again, or use `HOMESHIP_START_OVER`.
+
+## The map
+
+A new world starts where a game alone does: northbound on Florida's Turnpike near St. Cloud, on the autopilot's trip towards Tampa. The server loads the roads, bridges, hills and buildings around the truck, and around anyone who walks far from it, as it goes (`src/mapWindow.ts`). Nothing is drawn there, so a building is only its walls, doors, floors and stairs.
+
+- The page and the server each make the map from the same source, and must have the same version of it. A page that has another says so and asks to be reloaded.
+- A page that asked for a different map changes to the server's by itself.
+- The server plans the truck's route. Each browser is sent the line to draw and the turns to come, not the roads to search.
+- A world that was kept on one map and is started on the other moves there. Everyone and everything aboard comes along, the truck stands at the start of the new map, and whoever was out on foot is back in the cab.
+- The homeship is taller than most bridges allow, and stops at the first low one, as it does in a game alone. Choose another way at the map table, or build it lower.
 
 ## Joining
 

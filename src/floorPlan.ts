@@ -73,20 +73,40 @@ export function stairCells({ i, j, di, dj, length, width }: Stairwell, landing =
 // Find somewhere for the stairs that leaves a way past them on every floor.
 export function placeStairs(outline: Outline, door: Opening, rise: number, fine: boolean): Stairwell | undefined {
   const width = fine ? 2 : 1, length = Math.max(4, Math.ceil(rise)), landing = width;
-  const entry = new Set(inside(outline, door, 2 * width).map(String)), [[ei, ej]] = inside(outline, door);
-  const found: { well: Stairwell; rank: number }[] = [];
+  const { columns } = outline, [[ei, ej]] = inside(outline, door);
+  // Only cells of the building count, so each has a number of its own.
+  const entry = new Set(inside(outline, door, 2 * width).filter(([a, b]) => outline.has(a, b)).map(([a, b]) => b * columns + a));
+  // Whether the stairs and both landings are indoors and clear of the door. This is
+  // tried for every cell of every building with an upper floor, so it makes no lists.
+  const fits = (i: number, j: number, di: number, dj: number) => {
+    for (let n = -landing; n < length + landing; n++) for (let w = 0; w < width; w++) {
+      const a = i + di * n - dj * w, b = j + dj * n + di * w;
+      if (!outline.has(a, b) || entry.has(b * columns + a)) return false;
+    }
+    return true;
+  };
+  // The best few places found, best first, and the first found ahead among equals.
+  const most = 24, found: { well: Stairwell; rank: number }[] = [];
   // Large buildings do not need every position tried.
   const stride = Math.max(1, Math.floor(Math.sqrt(outline.area / 900)));
   for (let j = 0; j < outline.rows; j += stride) for (let i = 0; i < outline.columns; i += stride) for (const [di, dj] of sides) {
-    const well = { i, j, di, dj, length, width };
-    if (!outline.has(i, j) || !stairCells(well, landing).every(([a, b]) => outline.has(a, b) && !entry.has(String([a, b])))) continue;
-    const walls = stairCells(well).filter(([a, b]) => sides.some(([x, z]) => !outline.has(a + x, b + z))).length;
-    found.push({ well, rank: Math.min(walls, length) - .15 * Math.min(12, Math.hypot(i - ei, j - ej)) });
+    if (!outline.has(i, j) || !fits(i, j, di, dj)) continue;
+    // How many of its cells are against an outside wall.
+    let walls = 0;
+    for (let n = 0; n < length; n++) for (let w = 0; w < width; w++) {
+      const a = i + di * n - dj * w, b = j + dj * n + di * w;
+      if (!outline.has(a, b - 1) || !outline.has(a + 1, b) || !outline.has(a, b + 1) || !outline.has(a - 1, b)) walls++;
+    }
+    const rank = Math.min(walls, length) - .15 * Math.min(12, Math.hypot(i - ei, j - ej));
+    if (found.length === most && rank <= found[most - 1].rank) continue;
+    let k = found.length;
+    while (k > 0 && found[k - 1].rank < rank) k--;
+    found.splice(k, 0, { well: { i, j, di, dj, length, width }, rank });
+    if (found.length > most) found.pop();
   }
-  found.sort((a, b) => b.rank - a.rank);
-  return found.slice(0, 24).find(({ well }) => {
-    const solid = new Set(stairCells(well).map(String));
-    const reached = flood(outline, [ei, ej], (i, j) => !solid.has(String([i, j])));
+  return found.find(({ well }) => {
+    const solid = new Set(stairCells(well).map(([a, b]) => b * columns + a));
+    const reached = flood(outline, [ei, ej], (i, j) => !solid.has(j * columns + i));
     return reached.size === outline.area - solid.size;
   })?.well;
 }

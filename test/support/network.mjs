@@ -14,9 +14,10 @@ export const tick = 1 / 60;
 const key = "correct horse";
 export const developerKey = "battery staple";
 
-// A server and some browsers, with messages that take a while each way.
-export function network(delay = 4) {
-  const host = new Host({ key, developerKey }), browsers = [];
+// A server and some browsers, with messages that take a while each way. They are on
+// the endless highway, unless given a map: then load `server/map.ts` or the like first.
+export function network(delay = 4, map) {
+  const host = new Host({ key, developerKey }, undefined, map), browsers = [];
   // These begin with every kind of enemy, but none until someone asks.
   const { outdoors } = host.world.voyages[0], every = everyEnemy();
   for (const kind of enemyKinds) Object.assign(outdoors.settings[kind], every[kind]);
@@ -33,13 +34,14 @@ export function network(delay = 4) {
       if (m.t === "developer") return void (me.developer = m);
       if (m.t !== "welcome") return post(me.down, text);
       me.token = m.token;
+      me.map = m.map;
       if (me.mirror) return me.mirror.welcome(m.state);
-      const world = me.world = new World(), obstacles = new Obstacles(highwayTileLength);
-      terrain([], [], obstacles);
-      const voyage = me.voyage = world.launch(new Vehicle(new Structure(homeship())), { mapped: false, obstacles }, m.state.vehicles[0].id);
+      const world = me.world = new World(), obstacles = map?.obstacles ?? new Obstacles(highwayTileLength);
+      if (!map) terrain([], [], obstacles);
+      const voyage = me.voyage = world.launch(new Vehicle(new Structure(homeship())), { mapped: !!map, obstacles, land: map?.land }, m.state.vehicles[0].id);
       const player = me.player = world.join(name, m.you), rider = voyage.board(player, new Walker(voyage.berth, voyage.craft));
       me.walker = rider.walker;
-      const arms = voyage.arsenal.arms(rider), navigator = new Navigator(voyage.journey, false);
+      const arms = voyage.arsenal.arms(rider), navigator = new Navigator(voyage.journey, !!map);
       const body = () => ({ player, walker: rider.walker, arms, journey: voyage.journey, ship: voyage, navigator, world,
         company: voyage.household.company, yard: { aboard: voyage.aboard, rebuild() {} } });
       me.mirror = new Mirror({ world, voyage, rider, body, rebuilt: () => { me.rebuilt++; }, link: { send: (text) => { me.sent++; post(me.up, text); } } }, m.state);

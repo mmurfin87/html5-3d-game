@@ -3,3 +3,7 @@
 !package-lock.json
 !src
 !server
+!scripts
+scripts/*
+!scripts/*.mjs
+!scripts/i4.blocks

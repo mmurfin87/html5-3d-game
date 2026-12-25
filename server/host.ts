@@ -4,13 +4,16 @@ import { readEnemySettings, type EnemySettings } from "../src/enemySettings.ts";
 import type { WorldEvent } from "../src/events.ts";
 import { terrain } from "../src/highway.ts";
 import { live, type Live } from "../src/live.ts";
+import type { MapWindow } from "../src/mapWindow.ts";
 import { Navigator } from "../src/navigator.ts";
 import { Obstacles } from "../src/obstacles.ts";
-import { highwayTileLength } from "../src/exterior.ts";
+import { highwayTileLength, roadDeck } from "../src/exterior.ts";
 import type { Player, PlayerId } from "../src/player.ts";
 import { SnowTeller } from "../src/snowNews.ts";
 import { compare, protocolVersion, readCommand, reasons, type Reason, type ToBrowser } from "../src/protocol.ts";
 import { record, restore, type Save } from "../src/records.ts";
+import { atlas, region } from "../src/region.ts";
+import { length, mapPose, requestDestination, restoreDestination, roads } from "../src/route.ts";
 import type { Rider } from "../src/riders.ts";
 import { decode } from "../src/saves.ts";
 import { homeship, Structure, Walker } from "../src/ship.ts";
@@ -53,6 +56,8 @@ const weight = (text: string) => 1 + Math.floor(text.length / 500);
 // can take every place. Those who have been here before can always come back.
 const newcomers = 8, newcomerEvery = 600;
 const number = (id: PlayerId) => Number(id.slice(1));
+// Milliseconds of each tick that may go on working out the buildings ahead.
+const buildingTime = 3;
 
 // The same world without these players. They must be away.
 export function without(stored: Stored, ids: readonly string[]): Stored {
@@ -63,6 +68,26 @@ export function without(stored: Stored, ids: readonly string[]): Stored {
 }
 
 const rounded = <T>(value: T): T => JSON.parse(JSON.stringify(value, (_, v) => typeof v === "number" ? Math.round(v * 1e4) / 1e4 : v));
+// The same world on the map this server has now, for one that was kept on another.
+// Everyone and everything aboard comes along. The vehicle stands at the start of the
+// road, and whoever was out on foot is back in the cab.
+export function moved(stored: Stored): Stored {
+  const save = structuredClone(stored.save);
+  Object.assign(save.world, { map: region, roads: { length, count: roads.length } });
+  for (const v of save.vehicles) {
+    Object.assign(v.journey, { distance: 0, lateral: 0, longitudinal: 0, yaw: 0, reversed: false, street: 0, airportRoad: false, turnStart: 0,
+      spurOrigin: 0, destinationRoad: -1, destinationAt: 0, destinationBeatty: false, arrived: false, blocked: false, clearance: 0,
+      autopilot: false, speed: 0, trailerAngle: 0 });
+    v.roads = { street: "", destination: "" };
+    delete v.pose;
+  }
+  for (const p of save.players) if (p.afoot || p.at.deck === roadDeck) {
+    Object.assign(p, { at: { deck: 0, x: -1, z: -8 }, route: null });
+    delete p.afoot;
+  }
+  return { ...stored, save };
+}
+
 type State = Omit<ReturnType<typeof record>, "savedAt"> & { live: Live };
 export class Host {
   readonly world = new World();
@@ -90,33 +115,62 @@ export class Host {
   #clock = 0; // Seconds since it started, whether or not the world was running.
   #shown: State; // What every browser has, besides the snow.
   #snow: SnowTeller[] = [];
+  // The map the world is on, unless that is the endless highway.
+  readonly #map?: MapWindow;
 
   readonly #run = new Date().toISOString(); // Tells browsers whether the server has restarted.
-  constructor({ key, developerKey, most = 8, patience = 20, log = () => {} }: Settings, stored?: Stored) {
+  constructor({ key, developerKey, most = 8, patience = 20, log = () => {} }: Settings, stored?: Stored, map?: MapWindow) {
     this.#key = digest(key);
     if (developerKey) this.#developerKey = digest(developerKey);
     this.#most = most;
     this.#patience = patience;
     this.#log = log;
-    const { world } = this, obstacles = new Obstacles(highwayTileLength);
-    terrain([], [], obstacles);
+    this.#map = map;
+    const { world } = this, obstacles = map?.obstacles ?? new Obstacles(highwayTileLength);
+    if (!map) terrain([], [], obstacles);
     // A world from before the kinds of enemy were kept starts with today's: on, and only zombies.
     const settings = readEnemySettings(stored?.groups ? JSON.stringify(stored.groups) : null), on = stored?.groups ? !!stored.enemies : true;
-    // The plain highway.
-    const surroundings: Surroundings = { mapped: false, obstacles, enemies: { settings, on, most: horde, thrifty: true, strained: () => this.strained } };
+    const surroundings: Surroundings = { mapped: !!map, obstacles, land: map?.land, enemies: { settings, on, most: horde, thrifty: true, strained: () => this.strained } };
     if (stored) {
       if (stored.version !== 1) throw Error("This world was saved by a newer server.");
+      // A world from the highway, on a server that now has Florida, or the other way round.
+      const elsewhere = stored.save.world.map !== region;
+      if (elsewhere) {
+        log(`Moving the world from ${stored.save.world.map} to ${region}`);
+        stored = moved(stored);
+      }
       restore(world, decode(JSON.stringify(stored.save)), surroundings);
       for (const { id } of world.players) if (stored.tokens[id]) this.#tokens[id] = stored.tokens[id];
       for (const player of world.present) world.leave(player);
       this.#last = Math.max(stored.last ?? 0, ...world.players.map((p) => number(p.id)));
+      for (const voyage of world.voyages) {
+        if (elsewhere) this.#depart(voyage);
+        // It carries on with its trip once the roads around it are loaded. Nobody is
+        // out in a building: whoever was off the truck came aboard on leaving.
+        else if (map) restoreDestination(voyage.journey, this.ready = map.follow(mapPose(voyage.journey, true)));
+      }
     } else {
       const ship = world.launch(new Vehicle(new Structure(homeship())), surroundings);
-      ship.setOff();
+      this.#depart(ship);
       ship.journey.lights.ceiling = true;
     }
     this.#shown = this.#state();
   }
+  // Start a vehicle off where this map begins. On a real map it waits there until
+  // the roads around it are loaded and its first trip is planned.
+  #depart(voyage: Voyage) {
+    const map = this.#map, { journey } = voyage;
+    if (!map) return voyage.setOff();
+    const { street, distance, goal } = map.start;
+    Object.assign(journey, { street, distance });
+    this.ready = map.follow(mapPose(journey, true)).then(() => requestDestination(journey, true, goal)).then((route) => {
+      if (route) voyage.setOff();
+      else this.#log("No way to where the first trip goes, so staying put");
+    }, (error) => this.#log("Could not plan the first trip: " + error));
+  }
+  // Settled once the map is loaded around a kept world, or a new world's first trip
+  // is planned.
+  ready: Promise<void> = Promise.resolve();
   get connected() { return this.#guests.size; }
   // Throws instead of handing over a world that could not be loaded again.
   store(): Stored {
@@ -216,7 +270,7 @@ export class Host {
     }
     const guest: Guest = { link, player, done: 0, since: 0, spare: rate };
     this.#guests.add(guest);
-    this.#send(link, { t: "welcome", you: player.id, token, run: this.#run, state: { ...this.#shown, vehicles: this.#shown.vehicles.map((v, i) => ({ ...v, snow: this.#snow[i].told })) } });
+    this.#send(link, { t: "welcome", you: player.id, token, run: this.#run, map: { name: region, version: atlas?.version ?? "" }, state: { ...this.#shown, vehicles: this.#shown.vehicles.map((v, i) => ({ ...v, snow: this.#snow[i].told })) } });
     this.#log(`${player.id} connected (${this.#guests.size} here)`);
     return guest;
   }
@@ -302,8 +356,18 @@ export class Host {
       }
     }
     this.#clock += dt;
+    this.#chart();
     if (!this.world.stopped) for (const guest of this.#guests) guest.since++;
     this.#events.push(...this.world.step(dt), ...this.world.take());
+  }
+  // Keep the map loaded around the vehicle and anyone out on foot, and work out a
+  // few more of its buildings.
+  #chart() {
+    const map = this.#map, [voyage] = this.world.voyages;
+    if (!map || !voyage) return;
+    const { journey, riders, ground } = voyage;
+    void map.follow(mapPose(journey, true), riders.filter((r) => r.walker.afoot).map((r) => ground!.map(r.walker.p)));
+    map.work(buildingTime);
   }
   #state(): State {
     const { savedAt: _, ...rest } = record(this.world, undefined, false);
