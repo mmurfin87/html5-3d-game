@@ -1,12 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { compile } from "../scripts/blueprint.mjs";
-import { buildingSite, buildingWalls } from "../src/architecture.ts";
+import { buildingModel, buildingSite, buildingWalls } from "../src/architecture.ts";
 import { air, deck, door, Drawn, floor, glass, rail, runs, solid, wall, well } from "../src/blueprint.ts";
 import { Clock } from "../src/clock.ts";
 import { Ground } from "../src/ground.ts";
 import { Obstacles } from "../src/obstacles.ts";
 import { Journey } from "../src/power.ts";
+import { mainWay } from "../src/region.ts";
 import { homeship, Structure, Walker } from "../src/ship.ts";
 import { Vehicle } from "../src/vehicle.ts";
 import * as annex from "./support/annex.mjs";
@@ -14,6 +15,8 @@ import * as annex from "./support/annex.mjs";
 // Two cells to the metre: the annex is 40 cells by 32, with north at the top.
 const blueprint = compile(annex, 0), dt = 1 / 60;
 const sides = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+// Somewhere on the map far from any road, where walls are left out to keep the way clear.
+const away = [mainWay.points[0][1] + .05, mainWay.points[0][2] + .05];
 // Metres in the drawing to cells.
 const cell = (x, y) => [Math.floor(2 * x), Math.floor(32 - 2 * y)];
 
@@ -191,8 +194,7 @@ test("the way to someone in a drawn building is through the nearest door", () =>
 });
 
 test("a drawn building that comes with the map has walls for a vehicle and floors for those on foot", () => {
-  // Far from any road, where walls are left out to keep the way clear.
-  const building = { id: "annex", tags: { building: "yes" }, plan: { ...blueprint, at: [-80.5, 27.5] } }, obstacles = new Obstacles();
+  const building = { id: "annex", tags: { building: "yes" }, plan: { ...blueprint, at: away } }, obstacles = new Obstacles();
   const outline = buildingWalls(building, [], obstacles), site = buildingSite(building, [], outline);
   assert.ok(site instanceof Drawn);
   assert.equal(buildingSite(building, [], outline), site, "worked out once");
@@ -203,4 +205,35 @@ test("a drawn building that comes with the map has walls for a vehicle and floor
   assert.ok(hit(2, 14) && hit(18, 14), "the columns");
   assert.ok(!hit(10, 13), "but not the open ground between them, under the upper floor");
   assert.ok(!hit(10, 25));
+});
+
+test("the outside of a drawn building has walls, roofs and the underside of whatever stands out", () => {
+  const building = { id: "annex", tags: { building: "yes" }, plan: { ...blueprint, at: away } }, obstacles = new Obstacles();
+  const mesh = buildingModel(building, [], obstacles), [site] = obstacles.sitesNear(...Object.values(buildingSite(building, [], undefined).center), 5);
+  assert.ok(site instanceof Drawn);
+  assert.equal(mesh.userData.site, "annex");
+  const p = mesh.geometry.attributes.position, pitch = site.design.pitch;
+  // Flat faces by height, as the cells they cover.
+  const flat = new Map();
+  for (let n = 0; n < p.count; n += 6) {
+    const ys = [0, 1, 2].map(k => p.getY(n + k));
+    if (ys[0] !== ys[1] || ys[1] !== ys[2]) continue;
+    const xs = [0, 1, 2, 4].map(k => p.getX(n + k)), zs = [0, 1, 2, 4].map(k => p.getZ(n + k));
+    const area = (Math.max(...xs) - Math.min(...xs)) * (Math.max(...zs) - Math.min(...zs)) / site.outline.cell ** 2;
+    const level = Math.round(ys[0] / pitch * 100) / 100;
+    flat.set(level, (flat.get(level) ?? 0) + area);
+  }
+  // The upper floor is 40 cells by 32 and the ground floor 40 by 20, less the four cells of each column.
+  assert.equal(Math.round(flat.get(1)), 40 * 12 - 8, "the underside of the upper floor, around its columns");
+  assert.equal(Math.round(flat.get(2)), 40 * 32 - 16 * 20, "the roof over the upper floor, which is walked on, around the loft");
+  assert.equal(Math.round(flat.get(3)), 16 * 20, "and the roof of the loft");
+  assert.equal(flat.size, 3, "nothing covers the ground floor but the floor above");
+  const { shell } = mesh.geometry.userData;
+  assert.ok(shell.length > 100 && shell.length < p.count, "windows are left out from far away");
+  let low = Infinity, high = -Infinity;
+  for (let n = 0; n < p.count; n++) {
+    low = Math.min(low, p.getY(n));
+    high = Math.max(high, p.getY(n));
+  }
+  assert.deepEqual([low, Math.round(high / pitch * 100) / 100], [-3, 3], "from below the ground to the top of the third storey");
 });

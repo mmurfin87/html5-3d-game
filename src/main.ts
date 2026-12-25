@@ -157,7 +157,8 @@ const enemySettings = readEnemySettings(savedEnemies);
 const surroundings = {mapped:beatty,obstacles,tracks,land,cars,enemies:{settings:enemySettings,on:enemiesOn}};
 const voyage = world.launch(craft,surroundings,online && (online.state as Save).vehicles[0].id);
 const {journey,outdoors,battery} = voyage, {horde} = outdoors;
-const departure=atlas?.starts.northbound;
+// A new trip begins northbound on the Turnpike, or parked wherever `&at=` names: `hospital`.
+const departure=atlas && (atlas.starts[new URLSearchParams(location.search).get("at")??""] ?? atlas.starts.northbound);
 if(online){
   // Wherever the server has it, so that the map around there is what loads.
   const {street,distance,airportRoad,spurOrigin,turnStart,reversed,lateral,longitudinal,yaw}=(online.state as Save).vehicles[0].journey;
@@ -1668,7 +1669,7 @@ if(startVehicle==="van" || startVehicle==="semi"){
 if(departure) introSeconds=null;
 // A server plans its own trips.
 if(departure && !online){
-  const route=await requestDestination(journey,true,departure.goal)
+  const route=departure.goal && await requestDestination(journey,true,departure.goal)
     .catch(error=>console.warn("Trip unavailable",error));
   if(!route) journey.command("stop");
 }
