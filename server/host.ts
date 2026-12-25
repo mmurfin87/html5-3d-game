@@ -3,11 +3,12 @@ import { perform, type Arms, type Command } from "../src/commands.ts";
 import { enemyDefaults } from "../src/enemySettings.ts";
 import type { WorldEvent } from "../src/events.ts";
 import { terrain } from "../src/highway.ts";
-import { live } from "../src/live.ts";
+import { live, type Live } from "../src/live.ts";
 import { Navigator } from "../src/navigator.ts";
 import { Obstacles } from "../src/obstacles.ts";
 import { highwayTileLength } from "../src/exterior.ts";
 import type { Player, PlayerId } from "../src/player.ts";
+import { SnowTeller } from "../src/snowNews.ts";
 import { compare, protocolVersion, readCommand, reasons, type Reason, type ToBrowser } from "../src/protocol.ts";
 import { record, restore, type Save } from "../src/records.ts";
 import type { Rider } from "../src/riders.ts";
@@ -37,7 +38,7 @@ export type Settings = {
 };
 
 const digest = (text: string) => createHash("sha256").update(text).digest();
-const horde = 240; // Zombies and skitters at once. A small server can keep up with these.
+const horde = 420; // Zombies and skitters at once.
 const mostLag = .4; // Seconds.
 const known = 50; // As many players as a save can hold.
 // A browser sends about two commands per tick. Anything far beyond that is broken.
@@ -58,8 +59,10 @@ export function without(stored: Stored, ids: readonly string[]): Stored {
 }
 
 const rounded = <T>(value: T): T => JSON.parse(JSON.stringify(value, (_, v) => typeof v === "number" ? Math.round(v * 1e4) / 1e4 : v));
+type State = Omit<ReturnType<typeof record>, "savedAt"> & { live: Live };
 export class Host {
   readonly world = new World();
+  strained = false; // Whether keeping up takes most of its time. Then no more zombies come.
   readonly #key: Buffer;
   readonly #most: number;
   readonly #patience: number;
@@ -77,7 +80,8 @@ export class Host {
   #last = 0;
   #events: WorldEvent[] = [];
   #clock = 0; // Seconds since it started, whether or not the world was running.
-  #shown: unknown; // The state every browser has.
+  #shown: State; // What every browser has, besides the snow.
+  #snow: SnowTeller[] = [];
 
   readonly #run = new Date().toISOString(); // Tells browsers whether the server has restarted.
   constructor({ key, most = 8, patience = 20, log = () => {} }: Settings, stored?: Stored) {
@@ -88,7 +92,7 @@ export class Host {
     const { world } = this, obstacles = new Obstacles(highwayTileLength);
     terrain([], [], obstacles);
     // The plain highway.
-    const surroundings: Surroundings = { mapped: false, obstacles, enemies: { settings: enemyDefaults(), on: !!stored?.enemies, most: horde } };
+    const surroundings: Surroundings = { mapped: false, obstacles, enemies: { settings: enemyDefaults(), on: !!stored?.enemies, most: horde, thrifty: true, strained: () => this.strained } };
     if (stored) {
       if (stored.version !== 1) throw Error("This world was saved by a newer server.");
       restore(world, decode(JSON.stringify(stored.save)), surroundings);
@@ -185,10 +189,16 @@ export class Host {
     }
     // Bring everyone up to date first, so that what they all have is the same.
     this.broadcast();
-    if (!this.#guests.size) this.#shown = this.#state();
+    if (!this.#guests.size) {
+      this.#shown = this.#state();
+      this.#snow = this.world.voyages.map(({ craft: { snow } }) => {
+        snow.fallen = [];
+        return new SnowTeller(snow.deposits);
+      });
+    }
     const guest: Guest = { link, player, done: 0, since: 0, spare: rate };
     this.#guests.add(guest);
-    this.#send(link, { t: "welcome", you: player.id, token, run: this.#run, state: this.#shown });
+    this.#send(link, { t: "welcome", you: player.id, token, run: this.#run, state: { ...this.#shown, vehicles: this.#shown.vehicles.map((v, i) => ({ ...v, snow: this.#snow[i].told })) } });
     this.#log(`${player.id} connected (${this.#guests.size} here)`);
     return guest;
   }
@@ -254,22 +264,26 @@ export class Host {
     if (!this.world.stopped) for (const guest of this.#guests) guest.since++;
     this.#events.push(...this.world.step(dt), ...this.world.take());
   }
-  #state() {
-    const { savedAt: _, ...rest } = record(this.world);
+  #state(): State {
+    const { savedAt: _, ...rest } = record(this.world, undefined, false);
     // A copy, in the form it will have at the other end.
     return rounded({ ...rest, live: live(this.world) });
   }
   // Tell everyone what has changed since last time.
   broadcast() {
+    const { voyages } = this.world;
     if (!this.#guests.size) {
       this.#events = [];
+      for (const { craft: { snow } } of voyages) snow.fallen = undefined;
       return;
     }
     const state = this.#state(), change = compare(this.#shown, state), events = this.#events.map(rounded);
     this.#events = [];
     this.#shown = state;
     const at = Math.round(this.#clock * 1e3) / 1e3;
-    for (const { link, done, since } of this.#guests) this.#send(link, { t: "tick", at, done, since, change, events });
+    const news = voyages.map(({ craft: { snow } }, i) => this.#snow[i].tell(snow.deposits, snow.fallen!.splice(0)) ?? null);
+    const snow = news.some(Boolean) ? news : undefined;
+    for (const { link, done, since } of this.#guests) this.#send(link, { t: "tick", at, done, since, change, events, snow });
   }
   #send(link: Link, message: ToBrowser) { link.send(JSON.stringify(message)); }
 }

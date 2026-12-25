@@ -7,6 +7,8 @@ export type Foe = {
   aboard: boolean;
   grabbed: boolean;
   centers: T.Vector3[];
+  x?: number;
+  z?: number;
   riders?: number;
 };
 export type Raider = { hp: number; phase: string; p: T.Vector3 };
@@ -41,6 +43,8 @@ export function foes(post: Post, crowd: readonly Foe[], raiders: readonly Raider
   const near = [];
   for (const foe of crowd) {
     if (foe.delay > 0 || foe.aboard || foe.grabbed) continue;
+    // Its parts take working out, so leave that until it is about close enough.
+    if (Math.hypot((foe.x ?? post.origin.x) - post.origin.x, (foe.z ?? post.origin.z) - post.origin.z) > 1.5 * reach + 2) continue;
     const at = foe.centers[0];
     if (Math.abs(at.x - post.origin.x) > reach || Math.abs(at.z - post.origin.z) > reach) continue;
     const b = bearing(post, at);

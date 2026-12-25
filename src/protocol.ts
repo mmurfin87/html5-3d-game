@@ -1,11 +1,12 @@
 import type { Command } from "./commands.ts";
 import type { WorldEvent } from "./events.ts";
 import type { PlayerId } from "./player.ts";
+import type { SnowNews } from "./snowNews.ts";
 
 // What a server and the browsers playing on it say to each other, as JSON.
 
 // Change this whenever either side would misunderstand the other.
-export const protocolVersion = 4;
+export const protocolVersion = 5;
 
 export type ToServer =
   // The first message. `key` is the world's password. `token` is what the server
@@ -20,7 +21,9 @@ export type ToBrowser =
   // What changed since the last one. `at` is the server's own time in seconds,
   // which never stops. `done` is the last command from this browser that it includes,
   // and `since` is for how many ticks the world has run with it.
-  | { t: "tick"; at: number; done: number; since: number; change?: Change; events: WorldEvent[] };
+  | { t: "tick"; at: number; done: number; since: number; change?: Change; events: WorldEvent[];
+    // For each vehicle.
+    snow?: (SnowNews | null)[] };
 // Why the server closed the connection.
 export const reasons = { protocol: 4000, version: 4001, key: 4003, full: 4008, replaced: 4009, slow: 4010, busy: 4011 } as const;
 export type Reason = keyof typeof reasons;

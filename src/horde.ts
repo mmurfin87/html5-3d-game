@@ -36,7 +36,7 @@ import { heap, topple, type Breach } from "./pile.ts";
 import { notice, provoke, rally, sprintSpeed, step as stepSprint, type Runner, type Sprint } from "./sprint.ts";
 import * as T from "three";
 import { Trails } from "./trail.ts";
-import { blood, shape, spots, type Visitor } from "./bodies.ts";
+import { blood, shape, spots } from "./bodies.ts";
 import type { Emit } from "./events.ts";
 
 export const ground = -4.42;
@@ -50,11 +50,26 @@ const skitterHits = 0.4;
 const shoveDrag = 6; // Per second. A shove covers its speed divided by this.
 const shoveCone = Math.cos(35 * Math.PI / 180);
 export const capacity = 420;
+// Beyond this, nobody is close enough to matter to a zombie by its next thought.
+const remote = 45, thoughts = 12; // Units, and ticks from one thought to the next.
+// Where each part of a body is, worked out only when someone asks. All bodies share
+// this. A getter on each would make every one a different kind of object, and slow.
+const body = {
+  get centers(): T.Vector3[] {
+    const a = this as unknown as Zombie;
+    if (a.moved) {
+      a.moved = false;
+      shape(a, { joint: (part, x, y, z) => { a.parts[part].set(x, y, z); } });
+    }
+    return a.parts;
+  },
+};
 function spawn(i: number, group: Encounter, plan: Layout, id = 0) {
   const skitter = !!group.skitter;
   const angle = i * 2.399963;
   const radius = 0.85 * Math.sqrt(i);
   return {
+    __proto__: body,
     ...approach(
       group.x + Math.sin(angle) * radius,
       group.z + Math.cos(angle) * radius,
@@ -136,12 +151,17 @@ function spawn(i: number, group: Encounter, plan: Layout, id = 0) {
     // By number, so that everyone who knows it draws it the same.
     shirt: shirts[id % shirts.length],
     face: skin[id % skin.length],
-    centers: Array.from({ length: skitter ? 10 : 6 }, () => new vector()),
+    parts: Array.from({ length: skitter ? 10 : 6 }, () => new vector()), // See `centers`.
+    moved: false, // Since those were last worked out.
+    // Far from anyone, it walks on as it was and only thinks now and then.
+    coasting: false,
+    coast: 0, // Seconds since it last thought.
+    beat: 0, // How fast its phase advances.
   };
 }
 // One with no mind of its own, for showing an enemy that lives on a server.
-export const puppet = (id: number, plan: Layout, skitter = true) => spawn(0, { x: 0, z: 0, heading: 0, count: 1, skitter }, plan, id) as Zombie;
-export type Zombie = Omit<ReturnType<typeof spawn>, "club" | "carrier" | "fetch" | "under"> & { club?: Zombie; carrier?: Zombie; fetch?: Zombie; under?: Zombie };
+export const puppet = (id: number, plan: Layout, skitter = true) => spawn(0, { x: 0, z: 0, heading: 0, count: 1, skitter }, plan, id) as unknown as Zombie;
+export type Zombie = Omit<ReturnType<typeof spawn>, "club" | "carrier" | "fetch" | "under" | "__proto__"> & { readonly centers: T.Vector3[]; club?: Zombie; carrier?: Zombie; fetch?: Zombie; under?: Zombie };
 // A player the horde can go after. Leave out anyone on the stairs.
 export type Hunted = DeckTarget & { readonly id: PlayerId; deck: number };
 // One swing of a club landing: on a player, on whoever is named, or on the truck.
@@ -156,7 +176,9 @@ export function horde(
   settings = enemyDefaults(),
   emit: Emit = () => {},
   // With a seed, they do the same every time as long as the same happens around them.
-  { seed, most = capacity }: { seed?: number; most?: number } = {},
+  // A thrifty one lets those far from everyone think less often.
+  // A strained one takes no newcomers.
+  { seed, most = capacity, thrifty = false, strained = () => false }: { seed?: number; most?: number; thrifty?: boolean; strained?: () => boolean } = {},
 ) {
   const luck = seed === undefined ? undefined : stream(seed);
   const nav = navigation(structure);
@@ -169,9 +191,9 @@ export function horde(
   const active = (kind: EnemyKind) => enemies && settings[kind].enabled;
   const kindOf = (a: { skitter?: boolean }) => a.skitter ? "skitters" : "zombies";
   function spawnGroup(group: Encounter) {
-    if (!active(kindOf(group))) return 0;
+    if (!active(kindOf(group)) || strained()) return 0;
     const count = Math.min(group.count, most - crowd.length);
-    for (let i = 0; i < count; i++) crowd.push(spawn(i, group, structure.plan, ++born) as Zombie);
+    for (let i = 0; i < count; i++) crowd.push(spawn(i, group, structure.plan, ++born) as unknown as Zombie);
     return count;
   }
   function spawnKind(kind: EnemyKind, near = true, driving = false) {
@@ -226,13 +248,16 @@ export function horde(
   function burst(at: T.Vector3, dir: T.Vector3, count: number, size?: T.Vector3, color = blood, limb = !!size) {
     emit({ is: "burst", at: at.clone(), dir: dir.clone(), count, size, color, limb });
   }
-  // Note where each part of a body is, for shots to hit, and let the wheels
+  // Note that the parts of a body are elsewhere now, for shots to hit, and let the wheels
   // destroy whatever they roll over.
   function measure(a: Zombie, scroll: number) {
-    const visit: Visitor = { joint: (part, x, y, z) => { a.centers[part].set(x, y, z); } };
-    if (a.skitter ? scroll && !a.delay : scroll && Math.abs(a.x) < 7 && Math.abs(a.z) < 10 + Math.abs(scroll))
-      visit.crush = (part, at) => (!a.skitter || !a.delay) && underTire(tires, at.elements, scroll) && crush(a, part);
-    shape(a, visit);
+    a.moved = true;
+    if (!scroll || Math.abs(a.x) >= 7 || Math.abs(a.z) >= 10 + Math.abs(scroll) || (a.skitter && a.delay)) return;
+    const { centers } = a;
+    shape(a, {
+      joint: (part, x, y, z) => { centers[part].set(x, y, z); },
+      crush: (part, at) => (!a.skitter || !a.delay) && underTire(tires, at.elements, scroll) && crush(a, part),
+    });
   }
   function crush(a: Zombie, part: number) {
     if (a.skitter) {
@@ -299,6 +324,7 @@ export function horde(
     }
   }
   let launch = 0, angle = 0;
+  let turn = 0, last = 0; // Ticks so far, and how long the last one was.
   function throwDebris(dt: number, scroll: number, storm: Storm, core: ReturnType<typeof touchdown>) {
     if (core && Math.hypot(core.x,core.z) < 110) {
       launch += dt * 16 * core.power;
@@ -349,7 +375,7 @@ export function horde(
     const rotation=new T.Matrix3().setFromMatrix4(motion);
     for (const a of crowd) {
       if (a.aboard || a.grabbed || a.climbing) continue;
-      const {x,z,driftX,driftZ}=a;
+      const {x,z,driftX,driftZ,dx,dz}=a;
       a.x=m[0]*x+m[8]*z+m[12];
       a.z=m[2]*x+m[10]*z+m[14]-scroll;
       a.yaw+=yaw;
@@ -357,6 +383,8 @@ export function horde(
       if (a.sprint) a.sprint.heading+=yaw;
       a.driftX=m[0]*driftX+m[8]*driftZ;
       a.driftZ=m[2]*driftX+m[10]*driftZ;
+      a.dx=m[0]*dx+m[8]*dz;
+      a.dz=m[2]*dx+m[10]*dz;
       if (a.flight) {
         a.flight.velocity.applyMatrix3(rotation);
         a.flight.angle-=yaw;
@@ -449,6 +477,14 @@ export function horde(
     }
     const parked = !scroll && !speedNow && !isVan(structure.plan);
     pile.begin(crowd, parked, dt, factoryBody(structure.plan));
+    turn++;
+    // Only wanderers and those a long way off, with nothing else on their minds.
+    const far = (a: Zombie) => !a.skitter && !a.delay && !a.aboard && !a.climbing && !a.missing && !a.stun && !a.sprint && !a.cue && !a.rest &&
+      !a.carrier && !a.grabbed && !a.flight && !a.club && !a.fetch && !a.patience && !a.attacking &&
+      !a.gather && !a.under && !a.riders && !a.mount && !a.haul && !a.sprawl && !a.fall && a.y === roadHeight &&
+      Math.hypot(a.x, a.z) > remote && !afoot.some((p) => Math.hypot(p.x - a.x, p.z - a.z) < remote);
+    const calm = thrifty && !core && !windy && dt > 0 && last > 0;
+    for (const a of crowd) a.coasting = calm && (turn + a.id) % thoughts !== 0 && far(a);
     nav.begin(crowd.filter((a) => !a.carrier && !a.under && !a.sprawl));
     rally(crowd, dt);
     blows.length = 0;
@@ -476,7 +512,20 @@ export function horde(
         }
         continue;
       }
-      if (!a.skitter && !a.carrier) ease(a, dt);
+      if (a.coasting) {
+        const k = dt / last, x = a.x + a.dx * k, z = a.z + a.dz * k + scroll;
+        a.z += scroll;
+        if (!terrain?.walled(x, z, .25)) [a.x, a.z] = [x, z];
+        a.dx *= k;
+        a.dz *= k;
+        a.phase += a.beat * dt;
+        a.coast += dt;
+        continue;
+      }
+      // All the time that has passed since it last thought.
+      const span = dt + a.coast;
+      a.coast = 0;
+      if (!a.skitter && !a.carrier) ease(a, span);
       if (a.carrier) {
         a.attacking = false;
         a.dx = a.dz = 0;
@@ -616,7 +665,7 @@ export function horde(
         scroll,
         lowered && !a.skitter,
         crawling,
-        dt,
+        span,
         via && player ? { ...player, x: a.x + (via.x - a.x) * far!, z: a.z + (via.z - a.z) * far! } : player,
         range,
         walks(target) ? target : undefined,
@@ -654,11 +703,12 @@ export function horde(
         crowd.splice(i, 1);
         continue;
       }
-      express(a, dt);
+      express(a, span);
       const pace = a.aboard && !a.skitter ? Math.min(1, Math.hypot(a.dx, a.dz) / Math.max(1e-6, dt * speed)) : a.climbing || a.aboard ? 1 : Math.hypot(a.driftX, a.driftZ);
       // Bounds and swings cover more ground than steps.
       const beat = gait === "hound" ? 2.4 : gait === "hop" || gait === "hands" ? 3 : 4;
       const tempo = Math.max(crawling ? 3 : 1, Math.min(24, pace * (crawling ? (a.sprint ? 9 : 3) : beat * speed / a.size)));
+      a.beat = tempo;
       a.phase += a.skitter
         ? Math.hypot(a.dx, a.dz, a.y-oldY) * 12
         : dt * (a.attacking ? 5 : tempo);
@@ -708,6 +758,7 @@ export function horde(
       }
       if (stats) stats.snowPhysicsMs += performance.now() - start;
     }
+    last = dt;
     if (storm) throwDebris(dt, scroll, storm, core);
     for (const a of crowd) {
       a.rise = terrain && !a.aboard && !a.climbing && !a.haul && !a.flight ? terrain.rise(a.x, a.z) : 0;
@@ -725,6 +776,8 @@ export function horde(
     for (const a of crowd) {
       if (a.delay > 0) continue;
       trails.back(a, ago, shift);
+      // Nowhere near it, so there is no need to know where its parts are.
+      if (ray.distanceSqToPoint(point.set(a.x, a.y + a.rise + 1, a.z).add(shift)) > 16 * scale * scale) continue;
       if (ray.distanceSqToPoint(point.addVectors(a.centers[0], shift)) > 1.8 * scale * scale + (scale > 1 ? 1 : 0)) continue;
       const centers = spots(a, scale);
       if (ray.distanceSqToPoint(point.addVectors(centers[0], shift)) > 1.8) continue;

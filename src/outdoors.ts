@@ -22,7 +22,10 @@ import { horizontalScale } from "./worldScale.ts";
 // The enemies to start with. Leave them out for a world without any.
 export type Enemies = { readonly settings: EnemySettings; on: boolean;
   readonly seed?: number; // What the horde does by chance follows from this.
-  readonly most?: number }; // Zombies and skitters at once.
+  readonly most?: number; // Zombies and skitters at once.
+  // See `horde`.
+  readonly thrifty?: boolean;
+  readonly strained?: () => boolean };
 type Scenery = { readonly mapped: boolean; readonly obstacles?: Obstacles; readonly tracks?: GroundTracks; readonly cars?: CarSurface[] };
 
 const driving = ({ player, walker }: Rider) => walker.vehicle.seats.seat(player.id) === "driver";
@@ -44,7 +47,7 @@ export class Outdoors {
   readonly #emit: Emit;
   #road?: ReturnType<typeof roadFrame>;
   constructor(craft: Vehicle, journey: Journey, riders: readonly Rider[], household: Household, ground: Scenery, emit: Emit, enemies?: Enemies, land?: Ground) {
-    const { settings, on, seed = Math.floor(Math.random() * 2 ** 32), most }: Enemies = enemies ?? { settings: enemyDefaults(), on: false };
+    const { settings, on, seed = Math.floor(Math.random() * 2 ** 32), most, thrifty, strained }: Enemies = enemies ?? { settings: enemyDefaults(), on: false };
     this.#craft = craft;
     this.#journey = journey;
     this.#riders = riders;
@@ -54,7 +57,7 @@ export class Outdoors {
     this.#settings = settings;
     this.#emit = emit;
     this.flock = new Flock(settings.eagles);
-    this.horde = horde(craft.structure, on ? undefined : [], (source) => household.gunshot(source), this.flock.eagles, settings, emit, { seed, most });
+    this.horde = horde(craft.structure, on ? undefined : [], (source) => household.gunshot(source), this.flock.eagles, settings, emit, { seed, most, thrifty, strained });
     this.enable(on);
   }
   #on = false;

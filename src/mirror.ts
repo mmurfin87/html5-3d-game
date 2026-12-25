@@ -11,7 +11,7 @@ import { restore, type PlayerRecord, type Save, type VehicleRecord } from "./rec
 import { dug, parked, walk, type Rider } from "./riders.ts";
 import { decode } from "./saves.ts";
 import { fitsFloor, Walker } from "./ship.ts";
-import { retotal } from "./snow.ts";
+import { SnowListener } from "./snowNews.ts";
 import type { Seat } from "./seats.ts";
 import type { Voyage } from "./voyage.ts";
 import { Loadout, Weapon, type Source } from "./weapons.ts";
@@ -27,7 +27,7 @@ type State = Omit<Save, "savedAt"> & { live: Live };
 type Tick = Extract<ToBrowser, { t: "tick" }>;
 // Where things are, by name. Everything here is drawn part way between messages.
 type Poses = Record<string, readonly number[]>;
-type Update = { at: number; done: number; change: Tick["change"]; events: WorldEvent[]; poses: Poses };
+type Update = { at: number; done: number; change: Tick["change"]; events: WorldEvent[]; poses: Poses; snow?: Tick["snow"] };
 // What this player asked their legs to do in one tick.
 type Step = { tick: number; x: number; z: number; run: boolean; held: boolean; effort: number; sheltered: boolean;
   // What they were doing with their hands, and which gun they were on.
@@ -114,6 +114,8 @@ export class Mirror {
   #poses!: Poses;
   #queue: Update[] = [];
   #follower!: Follower;
+  #snow: SnowListener[] = [];
+  #calm = 0; // Ticks since this player last disturbed the snow.
   #now = 0; // The server's time, as drawn.
   #at = 0; // Of `#shown`.
   #tick = 0;
@@ -142,10 +144,11 @@ export class Mirror {
   welcome(state: unknown) {
     const { world, voyage: { surroundings, craft: { structure } }, rebuilt } = this.#to, before = JSON.stringify(structure.plan);
     const copy = structuredClone(state) as State;
-    for (const { snow } of copy.vehicles) if (snow) retotal(snow);
     const save = decode(JSON.stringify({ ...copy, savedAt: 0 }));
     this.#newest = structuredClone(state) as State;
-    this.#shown = structuredClone(state) as State;
+    // The snow has its own way here.
+    for (const v of this.#newest.vehicles) v.snow = [];
+    this.#shown = structuredClone(this.#newest);
     this.#follower = new Follower();
     this.#poses = posesOf(this.#shown, this.#follower);
     this.#queue = [];
@@ -160,6 +163,7 @@ export class Mirror {
     this.#sent = this.#drew = this.#reached = this.#now = this.#at = 0;
     this.#move = "";
     restore(world, save, surroundings);
+    this.#snow = this.#newest.vehicles.map(({ id }) => new SnowListener(world.voyages.find((v) => v.id === id)!.craft.snow.deposits));
     if (JSON.stringify(structure.plan) !== before) rebuilt();
     this.#sync();
     this.#settle();
@@ -169,9 +173,9 @@ export class Mirror {
     if (attention !== "ship") this.send({ do: "attend", to: attention });
   }
 
-  receive({ at, done, since, change, events }: Tick) {
+  receive({ at, done, since, change, events, snow }: Tick) {
     this.#newest = amend(this.#newest, structuredClone(change)) as State;
-    this.#queue.push({ at, done, change, events, poses: posesOf(this.#newest, this.#follower) });
+    this.#queue.push({ at, done, change, events, snow, poses: posesOf(this.#newest, this.#follower) });
     // Nobody is looking. Keep up with where things are, and let the rest pass.
     if (this.#queue.length > backlog) {
       this.#adopt(this.#queue.shift()!);
@@ -250,6 +254,9 @@ export class Mirror {
       gun: station?.index, trigger, from, acts: this.#acts });
     this.#acts = [];
     if (this.#steps.length > 300) this.#steps.shift();
+    this.#calm = move.x || move.z || move.dig ? 0 : this.#calm + 1;
+    // By now the server has told of any tracks they made.
+    if (this.#calm % 60 === 45) for (const snow of this.#snow) snow.mend();
     this.#hold();
     walk([rider], voyage.craft, journey, dt, { east: surface.east * gust, forward: surface.forward * gust }, surroundings.tracks);
     this.#hold();
@@ -302,7 +309,8 @@ export class Mirror {
     if (i >= 0) this.#blasts.splice(i, 1);
     return i >= 0;
   }
-  #adopt({ at, done, change, poses }: Update) {
+  #adopt({ at, done, change, poses, snow }: Update) {
+    snow?.forEach((news, i) => { if (news) this.#snow[i].hear(news); });
     this.#reached = done;
     this.#hopes = this.#hopes.filter((h) => h.n > done);
     this.#shown = amend(this.#shown, change) as State;
@@ -331,7 +339,7 @@ export class Mirror {
   }
   #layouts = new WeakMap<Voyage, string>();
   #vehicle(voyage: Voyage, r: VehicleRecord, l: Live["vehicles"][number]) {
-    const { craft: { structure, snow, doors, consoles }, journey: j, battery, arsenal, household } = voyage;
+    const { craft: { structure, doors, consoles }, journey: j, battery, arsenal, household } = voyage;
     const layout = JSON.stringify(r.layout), before = this.#layouts.get(voyage) ?? JSON.stringify(structure.plan);
     this.#layouts.set(voyage, layout);
     if (layout !== before) {
@@ -345,7 +353,6 @@ export class Mirror {
     Object.assign(j, structuredClone(r.journey));
     j.headlights = r.headlights;
     j.passing = l.journey;
-    if (snow.deposits !== r.snow) snow.restore(r.snow);
     doors.auto = r.doors.auto;
     l.doors.forEach((door, i) => { if (doors.leaves[i]) set(doors.leaves[i], door, ["mode", "manualOpen", "secured", "ajar"]); });
     consoles.channel = r.channel;

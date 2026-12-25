@@ -5,17 +5,22 @@ import type { Precipitation } from "./weather.ts";
 
 export type SnowStats = { snowPhysicsMs: number; snowTicks: number };
 
+const rounded = (sample: SnowSample) => Object.fromEntries(Object.entries(sample).map(([k, v]) =>
+  [k, typeof v === "number" ? Math.round(v * 1e6) / 1e6 : v])) as SnowSample;
 // The snow lying on one vehicle and on the ground around it.
 export class Snowpack {
   deposits = newSnow();
   #pending: SnowSample[] = [];
+  // What has fallen, while a server wants to know. It is rounded, as it will be sent.
+  fallen?: SnowSample[][];
   // Settle what the weather dropped this tick, given how far this vehicle's
   // wings extend. At 8× four climate seconds share one pass.
   fall(readings: Precipitation[], extension: number, rate: number, climateRate: number, stats?: SnowStats) {
     const group = rate === 8 ? 4 : 1;
     if (group === 1 || !climateRate) this.flush(stats);
     for (const { air, powder } of readings) {
-      this.#pending.push(snowSample(air, extension, powder));
+      const sample = snowSample(air, extension, powder);
+      this.#pending.push(this.fallen ? rounded(sample) : sample);
       if (this.#pending.length === group) this.flush(stats);
     }
   }
@@ -23,6 +28,7 @@ export class Snowpack {
     if (!this.#pending.length) return;
     const start = stats ? performance.now() : 0;
     applySnow(this.deposits, this.#pending);
+    this.fallen?.push([...this.#pending]);
     this.#pending.length = 0;
     if (stats) {
       stats.snowPhysicsMs += performance.now() - start;

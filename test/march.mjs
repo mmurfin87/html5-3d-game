@@ -198,5 +198,41 @@ test("a zombie takes hold of a player, who gets loose or does not", () => {
 test("a server keeps the horde to a size it can manage", () => {
   const { horde } = siege();
   while (horde.spawnKind("zombies"));
-  assert.equal(horde.voices.length, 240);
+  assert.equal(horde.voices.length, 420);
+});
+
+test("a server short of time lets no more zombies in", () => {
+  let strained = true;
+  const h = horde(new Structure(homeship()), [], undefined, undefined, undefined, undefined, { seed: 3, strained: () => strained });
+  assert.equal(h.spawnKind("zombies"), 0);
+  strained = false;
+  assert.ok(h.spawnKind("zombies") > 0);
+});
+
+test("those far away think less often, walk on as smoothly, and still notice the truck", () => {
+  const crowd = (thrifty) => horde(new Structure(homeship()), [{ x: 0, z: 100, heading: Math.PI, count: 30 }, { x: 100, z: 0, heading: 0, count: 20 }],
+    undefined, undefined, undefined, undefined, { seed: 11, thrifty });
+  const h = crowd(true), full = crowd(false);
+  const many = h.voices.map((a) => a);
+  let coasted = 0, steps = 0, jump = 0, last = many.map(({ x, z }) => ({ x, z }));
+  for (let i = 0; i < 600; i++) {
+    for (const each of [h, full]) each.step(1 / 60, 0);
+    many.forEach((a, n) => {
+      if (a.coasting) coasted++;
+      steps++;
+      jump = Math.max(jump, Math.hypot(a.x - last[n].x, a.z - last[n].z));
+      last[n] = { x: a.x, z: a.z };
+    });
+  }
+  assert.ok(coasted / steps > .85, "coasting " + coasted / steps);
+  assert.ok(jump < .1, "never jumps: " + jump);
+  // Both crowds have walked about as far.
+  const middle = (h) => { const group = h.voices.slice(0, 30); return [group.reduce((s, a) => s + a.x, 0) / 30, group.reduce((s, a) => s + a.z, 0) / 30]; };
+  const [a, b] = [middle(h), middle(full)];
+  assert.ok(Math.abs(a[1] - b[1]) < 5 && b[1] < 97 && a[1] < 97, JSON.stringify([a, b]));
+  // Shot at from here, they come.
+  h.gunshot();
+  for (let i = 0; i < 600; i++) h.step(1 / 60, 0);
+  assert.ok(middle(h)[1] < a[1] - 5, JSON.stringify([a, middle(h)]));
+  assert.ok(many.every((z) => !z.coasting || Math.hypot(z.x, z.z) > 45));
 });

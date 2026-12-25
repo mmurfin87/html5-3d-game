@@ -8,6 +8,7 @@ import { join } from "node:path";
 import WebSocket from "ws";
 import { Host } from "../server/host.ts";
 import { amend, protocolVersion, reasons } from "../src/protocol.ts";
+import { hear } from "../src/snowNews.ts";
 
 const key = "correct horse", tick = 1 / 60;
 const hello = (name, token, more) => ({ t: "hello", version: protocolVersion, key, name, token, ...more });
@@ -17,6 +18,7 @@ function follow(me, m) {
   if (m.t === "welcome") Object.assign(me, { id: m.you, token: m.token, state: m.state });
   if (m.t === "tick") {
     me.state = amend(me.state, m.change);
+    m.snow?.forEach((news, i) => { if (news) hear(me.state.vehicles[i].snow, news); });
     me.done = m.done;
     me.events.push(...m.events);
   }

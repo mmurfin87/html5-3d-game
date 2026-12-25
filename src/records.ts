@@ -13,7 +13,7 @@ import type { World } from "./world.ts";
 // How one browser was looking at the world. Only a game alone keeps this.
 export type View = { overview: boolean; run: boolean; yaw: number; pitch: number; radioSound?: RadioSound };
 
-function recordVehicle({ id, craft, journey: j, household, battery, surroundings }: Voyage) {
+function recordVehicle({ id, craft, journey: j, household, battery, surroundings }: Voyage, snowy: boolean) {
   const { structure, doors, snow, consoles: { channel, radar, mount, monitors } } = craft;
   return {
     id,
@@ -26,7 +26,7 @@ function recordVehicle({ id, craft, journey: j, household, battery, surroundings
     // Road numbers can change with the map, so keep the names of those in use.
     roads: { street: roads[j.street]?.key ?? "", destination: roads[j.destinationRoad]?.key ?? "" },
     headlights: j.headlights,
-    snow: snow.snapshot(),
+    snow: snowy ? snow.snapshot() : [],
     // Doors standing open only matter while automatic opening is off.
     doors: { auto: doors.auto, open: doors.auto ? [] : doors.leaves
       .filter((d) => d.secured === "Open" || (!d.secured && d.manualOpen && !d.ajar)).map((d) => d.name) },
@@ -69,7 +69,8 @@ function recordPlayer({ player, walker: w }: Rider, vehicle: Voyage["id"]) {
 export type VehicleRecord = ReturnType<typeof recordVehicle>;
 export type PlayerRecord = ReturnType<typeof recordPlayer>;
 
-export function record(world: World, view?: View) {
+// A server tells of the snow in its own way, and leaves it out here.
+export function record(world: World, view?: View, snowy = true) {
   const { clock, weather, voyages, fast, keepsRunning } = world;
   return {
     version: 2 as const,
@@ -81,7 +82,7 @@ export function record(world: World, view?: View) {
       weather: { ...weather, tuning: { ...weather.tuning }, strike: { ...weather.strike }, visibleStrike: { ...weather.visibleStrike }, cells: structuredClone(weather.cells) },
       fast, keepsRunning,
     },
-    vehicles: voyages.map(recordVehicle),
+    vehicles: voyages.map((v) => recordVehicle(v, snowy)),
     players: voyages.flatMap((v) => [...v.riders, ...v.resting].map((r) => recordPlayer(r, v.id))),
     ...(view ? { view } : {}),
   };

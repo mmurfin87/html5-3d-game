@@ -162,14 +162,22 @@ setInterval(() => {
 const tick = 1 / 60;
 function run(host: Host) {
   let last = performance.now(), carry = 0, ticks = 0, stopped = host.world.stopped;
+  let load = 0; // The share of its time that the world takes, lately.
   setInterval(() => {
     const now = performance.now();
     // After a stall, carry on from here instead of racing to catch up.
-    carry = Math.min(.25, carry + (now - last) / 1000);
+    const passed = now - last;
+    carry = Math.min(.25, carry + passed / 1000);
     last = now;
     for (; carry >= tick; carry -= tick) {
       host.tick(tick);
       if (++ticks % 3 === 0) host.broadcast();
+    }
+    // Averaged over about five seconds.
+    load += ((performance.now() - now) / Math.max(1, passed) - load) * Math.min(1, passed / 5000);
+    if (host.strained ? load < .5 : load > .7) {
+      host.strained = !host.strained;
+      log(host.strained ? "Short of time, so no more zombies for now" : "Keeping up again");
     }
     if (host.world.stopped !== stopped) {
       stopped = host.world.stopped;
