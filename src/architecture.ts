@@ -3,7 +3,7 @@ import { buildings,city } from "./region.ts";
 import { blocks, clearOfRoads, roadGap } from "./route.ts";
 import type { Obstacles } from "./obstacles.ts";
 import { placeStairs, type Opening, type Style } from "./floorPlan.ts";
-import { corner, gridOutline, type Outline } from "./outline.ts";
+import { corner, gridOutline, outlining, type Outline } from "./outline.ts";
 import { Site, type Design } from "./site.ts";
 import { horizontalScale, verticalScale } from "./worldScale.ts";
 
@@ -51,20 +51,40 @@ function use(tags:Record<string,string|undefined>,area:number,hangar:boolean):[S
   return ["house","House"];
 }
 
-// Only what a building is to walk into or drive against, for a world that draws nothing.
-export function buildingSite(building:Building,points:T.Vector3[],obstacles:Obstacles){
-  buildingModel(building,points,obstacles,mapped,true);
+// A world that draws nothing works a building out in two parts. A vehicle only
+// meets the walls, which take the footprint in whole cells. This gives that
+// footprint, if the building is one to walk into.
+export function buildingWalls(building:Building,points:T.Vector3[],obstacles:Obstacles){
+  const steps=fitWalls(building,points,obstacles);
+  for(;;){
+    const step=steps.next();
+    if(step.done) return step.value;
+  }
 }
-export function buildingModel(building:Building,points:T.Vector3[],obstacles?:Obstacles,proportions?:Proportions):T.Mesh;
-export function buildingModel(building:Building,points:T.Vector3[],obstacles:Obstacles|undefined,proportions:Proportions,bare:true):undefined;
-export function buildingModel({tags,id}:Building,points:T.Vector3[],obstacles?:Obstacles,{cell,tall,front}:Proportions=mapped,bare=false):T.Mesh|undefined{
-  const seed=Number(id);
+// The same a little at a time. Nearly every building is done in one step, but a
+// resort with thousands of corners takes a second to fit to the grid.
+export function* fitWalls(building:Building,points:T.Vector3[],obstacles:Obstacles):Generator<undefined,Outline|undefined>{
+  const outline=building.tags.building==="roof" ? undefined : yield* outlining(points,mapped.cell);
+  yield;
+  return construct(building,points,obstacles,mapped,"walls",{outline}).outline;
+}
+// The rest is for someone on foot: the door, the windows and the stairs. Finding
+// room for stairs takes longer than everything else together, so this waits until
+// someone comes near.
+export function buildingSite(building:Building,points:T.Vector3[],outline:Outline){
+  return construct(building,points,undefined,mapped,"site",{outline}).site;
+}
+export function buildingModel(building:Building,points:T.Vector3[],obstacles?:Obstacles,proportions:Proportions=mapped){
+  return construct(building,points,obstacles,proportions).mesh!;
+}
+function construct({tags,id}:Building,points:T.Vector3[],obstacles:Obstacles|undefined,{cell,tall,front}:Proportions,part?:"walls"|"site",known?:{outline?:Outline}):{mesh?:T.Mesh;outline?:Outline;site?:Site}{
+  const seed=Number(id), bare=!!part;
   const canopy=tags.building==="roof", church=tags.building==="church";
   const hotel=tags.building==="hotel" || !!tags.tourism;
   const hangar=tags.aeroway==="hangar";
   // Everything below is built from the footprint in whole cells, so the walls
   // outside are the walls of the rooms inside. Open canopies keep their own shape.
-  const snapped=canopy ? undefined : gridOutline(points,cell);
+  const snapped=canopy ? undefined : known ? known.outline : gridOutline(points,cell);
   const outlined=snapped && snapped.area>=9 ? snapped : undefined;
   const ring=outlined ? outlined.edges.map(e=>{
     const {x,z}=corner(outlined,e.i,e.j);
@@ -79,6 +99,22 @@ export function buildingModel({tags,id}:Building,points:T.Vector3[],obstacles?:O
     const n=new T.Vector3(u.z,0,-u.x).multiplyScalar(Math.sign(area));
     return {p,q,u,n,length,index};
   }).filter(e=>e.length>.001);
+  // Closely spaced collision samples leave the oversized driving corridor open.
+  function block({p,u,length}:typeof edges[number]) {
+    if(!obstacles || canopy) return;
+    const count=Math.ceil(length/1.5), at=(x:number)=>new T.Vector3(p.x+u.x*x,0,p.z+u.z*x);
+    for(let i=0;i<count;i++) {
+      const point=at(i*length/count);
+      if(!clearOfRoads(point,.35)) continue;
+      const next=at((i+1)*length/count);
+      const to=clearOfRoads(next,.35) ? next : point;
+      obstacles.add(point.x,point.z,.35,to.x,to.z,!!outlined);
+    }
+  }
+  if(part==="walls") {
+    edges.forEach(block);
+    return {outline:outlined};
+  }
   const longest=edges.reduce((a,b)=>a.length>b.length?a:b);
   const frontage=front ? edges.reduce((a,b)=>b.n.dot(front)*b.length>a.n.dot(front)*a.length?b:a) : edges.filter(e=>e.length>=Math.min(3,longest.length))
     .map(edge=>({edge,gap:roadGap(edge.p.clone().lerp(edge.q,.5))}))
@@ -145,15 +181,7 @@ export function buildingModel({tags,id}:Building,points:T.Vector3[],obstacles?:O
     function panel(x:number,w:number,y:number,h:number,d:number,color:T.ColorRepresentation) {
       face(color,at(x,y,d),at(x+w,y,d),at(x+w,y+h,d),at(x,y+h,d));
     }
-    // Closely spaced collision samples leave the oversized driving corridor open.
-    const count=Math.ceil(length/1.5);
-    if(obstacles && !canopy) for(let i=0;i<count;i++) {
-      const point=at(i*length/count,0);
-      if(!clearOfRoads(point,.35)) continue;
-      const next=at((i+1)*length/count,0);
-      const to=clearOfRoads(next,.35) ? next : point;
-      obstacles.add(point.x,point.z,.35,to.x,to.z,!!outlined);
-    }
+    block(edge);
     if(canopy) {
       const post=[p.clone().addScaledVector(u,.12),p.clone().addScaledVector(n,.12),
         p.clone().addScaledVector(u,-.12),p.clone().addScaledVector(n,-.12)];
@@ -249,10 +277,7 @@ export function buildingModel({tags,id}:Building,points:T.Vector3[],obstacles?:O
     }
   }
   const design:Design|undefined=outlined && entrance ? {style,label:tags.name || label,storeys:floors,pitch:height/floors,openings:[entrance,...openings],stairs} : undefined;
-  if(bare) {
-    if(design) obstacles?.addSite(new Site(id,outlined!,design,tall));
-    return;
-  }
+  if(bare) return {site:design && new Site(id,outlined!,design,tall)};
   const geometry=new T.BufferGeometry();
   geometry.setAttribute("position",new T.Float32BufferAttribute(positions,3));
   geometry.setAttribute("color",new T.Float32BufferAttribute(colors,3));
@@ -265,7 +290,7 @@ export function buildingModel({tags,id}:Building,points:T.Vector3[],obstacles?:O
     built.set(mesh,{outline:outlined!,design});
     obstacles?.addSite(new Site(id,outlined!,design,tall));
   }
-  return mesh;
+  return {mesh};
 }
 
 export function townBuildings(obstacles:Obstacles) {
