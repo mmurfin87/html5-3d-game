@@ -130,7 +130,7 @@ export class Host {
     if (!map) terrain([], [], obstacles);
     // A world from before the kinds of enemy were kept starts with today's: on, and only zombies.
     const settings = readEnemySettings(stored?.groups ? JSON.stringify(stored.groups) : null), on = stored?.groups ? !!stored.enemies : true;
-    const surroundings: Surroundings = { mapped: !!map, obstacles, land: map?.land, enemies: { settings, on, most: horde, thrifty: true, strained: () => this.strained } };
+    const surroundings: Surroundings = { mapped: !!map, obstacles, land: map?.land, posts: map?.posts, enemies: { settings, on, most: horde, thrifty: true, strained: () => this.strained } };
     if (stored) {
       if (stored.version !== 1) throw Error("This world was saved by a newer server.");
       // A world from the highway, on a server that now has Florida, or the other way round.

@@ -31,6 +31,7 @@ export class MapWindow {
   readonly land: { height(x: number, z: number): number };
   // Where a new world begins, and the trip it begins with.
   readonly start = atlas!.starts.northbound;
+  readonly posts = atlas!.posts ?? [];
   readonly #stream: ElevationWindow;
   readonly #roads = new RoadWindow();
   // Each building, once its walls are worked out.

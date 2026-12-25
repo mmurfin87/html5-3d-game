@@ -216,3 +216,16 @@ export const stairs = [
 // Columns under the wings, a metre square, clear of the drive.
 export const posts = [];
 for (const x0 of [63.2, 100.2]) for (const dx of [1.2, 8.15, 15.1]) for (const y of [112.6, 118.6]) posts.push([x0 + dx, y]);
+
+// Mounted guns: where the gunner stands, the level, and the way the gun faces. A first
+// set, one of each kind of place, until the scene they are for is worked out.
+export const guns = [
+  [90, 86.6, 1, "N"], // The gallery railing, over the lobby and its doors.
+  [90, 98.8, 0, "N"], // The main doorway.
+  [71, 118.5, 1, "N"], // A window at the end of the west wing, over the drive.
+  [108, 118.5, 1, "N"], // And of the east wing.
+  [0.3, 60, 1, "W"], // The roof's west parapet.
+  [149, 60, 1, "E"], // And its east.
+  [50.6, 26, 4, "E"], // A window at the top of the tower, over the roof.
+  [90, 71, 1, "S"], // A port cut in the south wall of the spine, over the roof.
+];

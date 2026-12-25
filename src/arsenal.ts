@@ -92,6 +92,10 @@ export class Arsenal {
   arms(holder: Holder): Arms {
     const { player } = holder, station = () => this.#battery.held(player);
     return {
+      emplaced: (walker, gun) => {
+        const s = this.#battery.stations[gun];
+        return !!s?.emplaced && !walker.route && this.#battery.reach(walker, s);
+      },
       train: (yaw, pitch) => { station()?.train(yaw, pitch); },
       // Holding the trigger keeps the rifle firing. A mounted gun fires in its own step.
       trigger: (held) => {

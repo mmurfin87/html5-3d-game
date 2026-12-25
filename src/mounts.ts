@@ -393,6 +393,11 @@ export function mounts(
     if (active) listen(active.weapon);
     for (const s of stations) {
       const w = s.weapon;
+      // One in a building stays put on the ground while the vehicle moves.
+      if (s.station.emplaced) {
+        s.root.position.set(s.site.x, s.site.y, s.site.z);
+        s.root.rotation.y = s.site.yaw;
+      }
       s.aim.rotation.copy(s.station.aim);
       s.flashes.forEach(
         (f, i) =>
@@ -406,7 +411,7 @@ export function mounts(
   }
   function render(camera: T.Camera, busy: boolean) {
     for (const s of stations)
-      s.root.visible = battery.fitted(s.station) && levels[Math.floor(s.site.deck)].visible;
+      s.root.visible = battery.fitted(s.station) && (s.station.emplaced || levels[Math.floor(s.site.deck)].visible);
     const station = nearby(), active = mine();
     enter.hidden = !!active || busy || !station;
     if (station)
@@ -414,6 +419,7 @@ export function mounts(
         station.weapon.aa==="flak" ? "E · Twin flak cannon" : station.weapon.twin
         ? "E · Enter twin turret"
         : station.weapon.paired ? "E · Use double MG"
+        : station.station.emplaced ? "E · Use mounted MG"
         : "E · Use rail MG";
     const relieved = station && battery.manned(station.station);
     if (relieved) enter.textContent += " · Relieve " + relieved.name;

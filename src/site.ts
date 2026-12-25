@@ -222,6 +222,9 @@ export class Site {
     });
     return corner(outline, next[0] + .5, next[1] + .5);
   }
+  // The mounted guns that stand here: where on the map, how far above the ground floor,
+  // and which way each faces as a step on the map.
+  get posts(): readonly (Point & { storey: number; height: number; facing: Point })[] { return []; }
   // Whether the dead can follow someone upstairs here.
   get climbed() { return false; }
   // Whether a point is close enough outside for the way around the walls to matter.

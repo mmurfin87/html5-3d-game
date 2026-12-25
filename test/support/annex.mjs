@@ -29,3 +29,6 @@ export const levels = [
 ];
 export const stairs = [{ room: "Stair A", low: 0, high: 2 }, { room: "Stair B", low: 0, high: 1 }];
 export const posts = [[2, 14], [18, 14]];
+// Mounted guns: at the parapet of the roof, at a port in the wall between the ward
+// and the corridor, and at the ward's north side over the open ground.
+export const guns = [[14, .3, 2, "S"], [2, 11.3, 1, "S"], [4, 15.7, 1, "N"]];

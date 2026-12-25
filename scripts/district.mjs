@@ -95,6 +95,8 @@ function elevation(data){
 
 // `drawings` are buildings of the source that were drawn by hand, floor by floor, each under its ID.
 export async function buildDistrict(path,ends,drawings={}){
+  // Buildings with mounted guns, in the order the guns are numbered: `Ground.posts`.
+  const posts=[];
   const {roads,data,project}=await district(path);
 
   for(const [i,key] of ends.entries()){
@@ -139,6 +141,7 @@ export async function buildDistrict(path,ends,drawings={}){
     if(kind==="buildings" && drawings[id]){
       // A drawing may reach beyond the footprint the source has, so it goes wherever its own grid does.
       const plan=compile(drawings[id],data.lat), [lon,lat]=plan.at;
+      if(plan.guns.length) posts.push({site:id,guns:plan.guns.length});
       place({key:"b"+id,building:{id,tags:t,ring:points,plan}},[[lon,lat],
         [lon+plan.columns*cellMetres/(111195*Math.cos(data.lat*Math.PI/180)),lat-plan.rows*cellMetres/111195]]);
       continue;
@@ -151,5 +154,5 @@ export async function buildDistrict(path,ends,drawings={}){
   const grades=profiles(roads);
   for(const [id,g] of grades) if(!roads[id].kind.startsWith("motorway") && !g.nodes.some(([d])=>g.lift(d)>0)) grades.delete(id);
   const starts={transfer:{street:0,distance:0,goal:{road:1,at:roads[1].curve.getLength()-10}}};
-  return {tiles,scenery,roads,grades,starts,junction:0,origin:["",data.lon,data.lat],heights:elevation(data)};
+  return {tiles,scenery,roads,grades,starts,posts,junction:0,origin:["",data.lon,data.lat],heights:elevation(data)};
 }

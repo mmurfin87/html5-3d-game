@@ -16,7 +16,9 @@ export const streaming=districtDrive || region==="orlando" && asked().get("strea
 type Start={street:number;distance:number};
 export type Atlas={root:string;version:string;size:number;keys:string[];origin:[string,number,number];junction:number;
   chart:{key:string;name:string;kind:string;length:number;line:[number,number][]}[];
-  starts:Record<string,Start & {goal?:{road:number;at:number}}> & {northbound:Start & {goal:{road:number;at:number}}};layers:typeof import("./beatty.ts").layers};
+  starts:Record<string,Start & {goal?:{road:number;at:number}}> & {northbound:Start & {goal:{road:number;at:number}}};layers:typeof import("./beatty.ts").layers;
+  // Buildings with mounted guns and how many each has, in the order the guns are numbered.
+  posts?:{site:string;guns:number}[]};
 async function readAtlas():Promise<Atlas>{
   const root="./maps/"+region+"/";
   const response=await source.read(root+"manifest.json");

@@ -262,6 +262,13 @@ test("the hospital on Oak Street comes with the map, drawn floor by floor", asyn
   const hit = (lon, lat) => map.obstacles.blocked({ reach: .1, radius: .1 }, at(lon, lat).x, at(lon, lat).z, 0);
   assert.ok(hit(-81.4101601, 28.2994), "the west wall");
   assert.ok(!hit(-81.4094714, 28.2999365), "under the west wing, on the drive");
+  // Its mounted guns are in the map's list, which numbers them for everyone.
+  assert.deepEqual(atlas.posts, [{ site: site.id, guns: site.posts.length }]);
+  assert.equal(site.posts.length, 8);
+  for (const post of site.posts) {
+    const behind = { x: post.x - post.facing.x * .5 * site.outline.cell, z: post.z - post.facing.z * .5 * site.outline.cell };
+    assert.ok(site.contains(behind.x, behind.z, post.storey), "somewhere to stand behind each");
+  }
   // Anything after someone finds its way from the street to every part of it and back.
   function chase(from, storey, to, goal) {
     let p = { ...from };

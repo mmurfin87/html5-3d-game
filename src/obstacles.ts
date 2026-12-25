@@ -81,6 +81,8 @@ export class Obstacles {
         lists.get(key)!.push(entry);
       }
   }
+  // A building that has been added, by the id it came with.
+  site(id:string){ return this.sites.find(s=>s.id===id); }
   addSite(site:Site){
     this.sites.push(site);
     this.file(this.lots,site.center,site.reach,site);

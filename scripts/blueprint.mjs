@@ -5,11 +5,15 @@
 // A drawing says where the rooms are and where the outside doors are. This works
 // out the rest: a wall around each room, a door from each room to a corridor,
 // windows along the outside, railings at every drop, and a flight in each stair room.
+//
+// `guns` lists the mounted guns: where the gunner stands, on which level, and which
+// way the gun faces. It goes on that side of the gunner's cell: over a railing, in a
+// window or a doorway. Where that side is a wall, a port is cut in the wall for it.
 
 import { cellMetres as cell, verticalMetres } from "../src/worldScale.ts";
 
 const air = 0, floor = 1, deck = 2, well = 3, solid = 4;
-const wall = 1, glass = 2, door = 3, rail = 4;
+const wall = 1, glass = 2, door = 3, rail = 4, port = 5;
 const open = new Set(["desk", "atrium"]); // Rooms without walls of their own.
 const blank = new Set(["service", "power"]); // Departments with no windows.
 
@@ -236,11 +240,26 @@ export function compile(drawing, latitude) {
     }
     return out;
   };
+  const facings = { N: [0, 0, 1, -1], S: [0, 1, 1, 1], W: [0, 0, 0, -1], E: [1, 0, 0, 1] };
+  const guns = (drawing.guns ?? []).map(([x, y, storey, facing]) => {
+    const level = levels[storey], [di, dj, top, side] = facings[facing] ?? [];
+    if (top === undefined) throw Error("A gun faces N, E, S or W, not " + facing);
+    // The first thing to stand at within two metres that way.
+    for (let i = Math.floor(along(x)), j = Math.floor(down(y)), n = 0; n < 4; n++, i += side * (1 - top), j += side * top) {
+      if (!level || !within(i, j) || !level.stands(level.kind[at(i, j)]) || stepped(i, j, storey)) throw Error("Nobody can stand at the gun at " + [x, y] + " on storey " + storey);
+      const k = level.key(i + di, j + dj, !!top);
+      if (!level.edges[k]) continue;
+      if (level.edges[k] === wall) level.edges[k] = port;
+      return [i + di, j + dj, top, storey, side];
+    }
+    throw Error("The gun at " + [x, y] + " on storey " + storey + " has nothing to stand at to the " + facing);
+  });
   const blueprint = {
     label: drawing.label,
     at: [drawing.at[0], drawing.at[1] + rows / stretch[1] / drawing.survey[1]],
     columns, rows, pitch: drawing.pitch, stairs,
     levels: levels.map(l => ({ cells: pack(l.kind), edges: strips(l), furniture: [] })),
+    guns,
   };
   check(blueprint);
   return blueprint;

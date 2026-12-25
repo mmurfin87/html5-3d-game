@@ -3,7 +3,7 @@ import { roadHeight } from "./exterior.ts";
 import type { Opening, Piece } from "./floorPlan.ts";
 import type { Ground } from "./ground.ts";
 import type { Walker } from "./ship.ts";
-import { air, deck, door, Drawn, floor, glass, head, lintel, rail, railing, runs, sill, wall, well } from "./blueprint.ts";
+import { air, deck, door, Drawn, floor, glass, head, lintel, port, rail, railing, runs, sill, wall, well } from "./blueprint.ts";
 import { exteriors, type Flight, type Site } from "./site.ts";
 
 // The rooms of the buildings nearest the player. Only a few exist at a time.
@@ -155,6 +155,9 @@ function drawn(site: Drawn, storey: number): Storey {
       part(head, full);
       part(sill, sill + .012, trim, .2);
       posts(head, length / Math.max(1, Math.round(length / 3)), trim);
+    } else if (kind === port) {
+      part(0, sill);
+      part(head, full);
     } else if (kind === rail) {
       part(railing - .012, railing, metal, .07);
       posts(railing, 1, metal);
@@ -276,6 +279,7 @@ export function interiors(scene: T.Scene, ground: Ground, shelter: (floors: { x:
       close(room);
       open.delete(id);
     }
+    let made = 0;
     const floors = near.map(site => {
       let room = open.get(site.id);
       if (!room || room.site !== site) {
@@ -290,10 +294,11 @@ export function interiors(scene: T.Scene, ground: Ground, shelter: (floors: { x:
       const ux = to.x - at.x, uz = to.z - at.z, y = roadHeight + ground.floor(site) - .02;
       room.root.matrix.set(ux, 0, -uz, at.x, 0, 1, 0, y, uz, 0, ux, at.z, 0, 0, 0, 1);
       const inside = site === home, height = inside ? (walker.footing.height - ground.floor(site)) / site.rise : 0;
-      // Out on a roof, everything that stands above it is in view.
-      const here = inside && site instanceof Drawn && site.local(ground.map(p).x, ground.map(p).z);
-      const roof = here && site.kind(Math.floor(here.i), Math.floor(here.j), walker.footing.storey) === deck;
-      const top = eyes ? roof ? site.design.storeys - 1 : walker.footing.storey + 1 : Math.floor(height + .45), low = eyes ? walker.footing.storey - 1 : top;
+      // A building drawn by hand has roofs to stand on and wings to look across at from
+      // its windows, so all of it is in view from anywhere in it.
+      const whole = eyes && site instanceof Drawn;
+      const top = whole ? site.design.storeys - 1 : eyes ? walker.footing.storey + 1 : Math.floor(height + .45);
+      const low = whole ? 0 : eyes ? walker.footing.storey - 1 : top;
       const wanted = (n: number) => n >= 0 && n < site.design.storeys && (inside ? n >= low && n <= top : !n);
       for (const [n, s] of room.storeys) if (!wanted(n)) {
         room.root.remove(s.group);
@@ -303,6 +308,8 @@ export function interiors(scene: T.Scene, ground: Ground, shelter: (floors: { x:
       for (let n = Math.max(0, inside ? low : 0); wanted(n); n++) {
         let s = room.storeys.get(n);
         if (!s) {
+          // The storeys around the player at once, and the rest one at a time.
+          if (whole && Math.abs(n - walker.footing.storey) > 1 && made++) continue;
           s = furnish(site, n);
           room.storeys.set(n, s);
           room.root.add(s.group);
