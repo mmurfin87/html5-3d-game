@@ -1,7 +1,7 @@
 import { Matrix4, Vector3 } from "three";
 import { roadHeight } from "./exterior.ts";
 import type { Obstacles } from "./obstacles.ts";
-import { corner, type Point } from "./outline.ts";
+import type { Point } from "./outline.ts";
 import type { Journey } from "./power.ts";
 import { alignedRoad, pavementLift, pavementsAt, roadFrame } from "./route.ts";
 import { Footing, type Site } from "./site.ts";
@@ -66,9 +66,9 @@ export class Ground {
     const rise = Math.min(.8, Math.max(0, ...corners.map(p => land(p.x, p.z) - base)));
     return (base + rise - this.#level) * this.#tall;
   }
-  site(p: Point) {
+  site(p: Point, storey = 0) {
     const { x, z } = this.map(p);
-    return this.obstacles.sitesNear(x, z).find(s => s.contains(x, z));
+    return this.obstacles.sitesNear(x, z).find(s => s.contains(x, z, storey));
   }
   sites(p: Point) {
     const { x, z } = this.map(p);
@@ -82,7 +82,7 @@ export class Ground {
     if (raised < step) for (const site of this.obstacles.sitesNear(b.x, b.z)) {
       const storey = site.step(a, b, at.site === site ? at.storey : 0, radius);
       if (storey === undefined) return;
-      if (!site.contains(b.x, b.z)) continue;
+      if (!site.contains(b.x, b.z, storey)) continue;
       next.site = site;
       next.storey = storey;
       next.raised = 0;
@@ -98,10 +98,12 @@ export class Ground {
   }
   // Take stock after arriving some other way, such as from a save.
   arrive(p: Point, storey = 0, raised?: number) {
-    const at = new Footing(), site = this.site(p), { x, z } = this.map(p);
+    // An upper floor may reach out over open ground.
+    const at = new Footing(), site = this.site(p, storey) ?? this.site(p), { x, z } = this.map(p);
     if (!site) return this.tread(p, p, Object.assign(at, { raised })) ?? at;
     at.site = site;
     at.storey = Math.max(0, Math.min(site.design.storeys - 1, storey));
+    if (!site.contains(x, z, at.storey)) at.storey = 0;
     at.raised = 0;
     at.height = this.floor(site) + site.height(x, z, at.storey);
     return at;
@@ -125,11 +127,8 @@ export class Ground {
       const next = site.toward(a, b);
       return next === b ? undefined : this.scene(next);
     }
-    const door = site.design.openings.find(o => o.door)!, e = site.outline.edges[door.edge], mid = door.at + door.width / 2;
-    const { cell } = site.outline;
-    const out = (depth: number) => corner(site.outline, e.i + e.di * mid + e.ni * depth, e.j + e.dj * mid + e.nj * depth);
-    const sill = out(-.5), next = site.toward(a, sill);
-    return this.scene(Math.hypot(a.x - sill.x, a.z - sill.z) < .8 * cell ? out(1) : next);
+    const { sill, out } = site.door(a), next = site.toward(a, sill);
+    return this.scene(Math.hypot(a.x - sill.x, a.z - sill.z) < .8 * site.outline.cell ? out : next);
   }
   // How far the ground is above the road, easing out from the level patch around the vehicle.
   rise(x: number, z: number) {

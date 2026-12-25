@@ -3,7 +3,7 @@ import {mapMetres} from "./worldScale.ts";
 export type NodePoint=[string,number,number];
 export type Edge=[number,number,NodePoint,NodePoint,import("./edgeCurve.ts").Context?];
 export type Feature={key:string} & (
-  {building:typeof import("./orlando.ts").buildings[number]} |
+  {building:typeof import("./orlando.ts").buildings[number] & {plan?:import("./blueprint.ts").Blueprint}} |
   {layer:typeof import("./orlando.ts").layers[number]} |
   {tree:[number,number,number]});
 export type Tile={
