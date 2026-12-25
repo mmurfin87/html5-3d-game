@@ -128,6 +128,11 @@ export class Drawn extends Site {
     });
   }
   override door(from: Point) { return nearest(this.doors, from); }
+  // Whether an upper floor stands over a point on the map.
+  over(x: number, z: number) {
+    const { i, j } = this.local(x, z);
+    return this.#cells.some((_, storey) => storey > 0 && [floor, well, solid].includes(this.kind(Math.floor(i), Math.floor(j), storey)));
+  }
   // A point in cells, on the map.
   place(i: number, j: number): Point {
     const { origin, cell } = this.outline;

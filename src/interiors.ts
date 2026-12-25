@@ -3,7 +3,8 @@ import { roadHeight } from "./exterior.ts";
 import type { Opening, Piece } from "./floorPlan.ts";
 import type { Ground } from "./ground.ts";
 import type { Walker } from "./ship.ts";
-import { exteriors, type Site } from "./site.ts";
+import { deck, door, Drawn, floor, glass, head, lintel, rail, railing, runs, sill, wall, well } from "./blueprint.ts";
+import { exteriors, type Flight, type Site } from "./site.ts";
 
 // The rooms of the buildings nearest the player. Only a few exist at a time.
 const cube = new T.BoxGeometry();
@@ -71,10 +72,10 @@ const pieces: Record<Piece, Block[]> = {
 };
 
 // Rows of cells become long strips, with the floor pattern measured in cells.
-function slab(site: Site, y: number, color: number, map: T.Texture | null, hole: boolean) {
-  const { outline } = site, plan = site.plan(0), at: number[] = [], uv: number[] = [], index: number[] = [];
+function slab(site: Site, y: number, color: number, map: T.Texture | null, has: (i: number, j: number) => boolean) {
+  const { outline } = site, at: number[] = [], uv: number[] = [], index: number[] = [];
   for (let j = 0; j < outline.rows; j++) for (let i = 0, from = -1; i <= outline.columns; i++) {
-    const here = outline.has(i, j) && !(hole && plan.isStairs(i, j));
+    const here = i < outline.columns && has(i, j);
     if (here && from < 0) from = i;
     if (here || from < 0) continue;
     const n = at.length / 3;
@@ -95,8 +96,69 @@ function slab(site: Site, y: number, color: number, map: T.Texture | null, hole:
   return mesh;
 }
 
+// One flight of stairs with its handrails, and the rail around the hole it comes up through.
+function flight(fittings: Boxes, s: Flight, storey: number, rise: number) {
+  const at = new T.Matrix4().makeRotationY(Math.atan2(-s.dj, s.di)).setPosition(s.i + .5 - s.di * .5 + s.dj * .5, 0, s.j + .5 - s.dj * .5 - s.di * .5);
+  if (storey < s.high) {
+    const steps = s.length * 3;
+    for (let n = 0; n < steps; n++) {
+      const y = rise * (n + 1) / steps;
+      fittings.add((n + .5) * s.length / steps, y - .06, s.width / 2, s.length / steps + .03, .12, s.width - .1, 0x9a7652, at);
+    }
+    for (const z of [.03, s.width - .03]) for (let n = 0; n <= s.length * 2; n++)
+      fittings.add(n / 2, rise * n / (2 * s.length) + .42, z, .05, .84, .05, 0x5c4635, at);
+  }
+  if (storey > s.low) {
+    // Open where the stairs arrive.
+    for (const z of [0, s.width]) {
+      fittings.add(s.length / 2, .8, z, s.length, .06, .06, 0x5c4635, at);
+      for (let n = 0; n <= s.length; n++) fittings.add(n, .4, z, .05, .8, .05, 0x5c4635, at);
+    }
+    if (storey === s.high) fittings.add(0, .8, s.width / 2, .06, .06, s.width, 0x5c4635, at);
+  }
+}
+
 type Storey = { group: T.Group; walls: T.InstancedMesh; ceiling: T.Mesh };
+// A storey of a building that was drawn by hand.
+function drawn(site: Drawn, storey: number): Storey {
+  const { rise, blueprint } = site, group = new T.Group(), walls = new Boxes(), fittings = new Boxes();
+  const color = 0xd5d9d2, trim = 0xeef0ea, metal = 0x7d878a;
+  for (const { i, j, length, top, kind } of runs(blueprint.levels[storey].edges)) {
+    // From one height to another, as shares of the storey.
+    const part = (low: number, high: number, tint = color, depth = .12) => walls.add(top ? i + length / 2 : i, (low + high) / 2 * rise, top ? j : j + length / 2,
+      top ? length : depth, (high - low) * rise, top ? depth : length, tint);
+    const posts = (high: number, every: number, tint: number) => {
+      for (let n = 0; n <= length; n += every) walls.add(top ? i + n : i, high / 2 * rise, top ? j : j + n, .06, high * rise, .06, tint);
+    };
+    if (kind === wall) part(0, 1);
+    else if (kind === door) part(lintel, 1);
+    else if (kind === glass) {
+      part(0, sill);
+      part(head, 1);
+      part(sill, sill + .012, trim, .2);
+      posts(head, length / Math.max(1, Math.round(length / 3)), trim);
+    } else if (kind === rail) {
+      part(railing - .012, railing, metal, .07);
+      posts(railing, 1, metal);
+    }
+  }
+  for (const { piece, i, j, turn } of site.furniture[storey].values()) {
+    const at = new T.Matrix4().makeRotationY(-turn * Math.PI / 2).setPosition(i + .5, 0, j + .5);
+    for (const [x, y, z, w, h, d, tint] of pieces[piece]) fittings.add(x, y, z, w, h, d, tint, at);
+  }
+  for (const s of site.flights) if (storey >= s.low && storey <= s.high) flight(fittings, s, storey, rise);
+  // The floor has a hole wherever stairs come up through it.
+  const hole = (i: number, j: number, upper: number) => site.stepped(i, j, upper) && site.stepped(i, j, upper - 1);
+  const indoors = (i: number, j: number) => [floor, well].includes(site.kind(i, j, storey));
+  const ceiling = slab(site, rise - .02, 0xdcdcd4, null, (i, j) => indoors(i, j) && site.kind(i, j, storey + 1) !== well && !hole(i, j, storey + 1));
+  const wallMesh = walls.mesh();
+  group.add(slab(site, 0, 0xa9b3b5, tileMap(), (i, j) => site.kind(i, j, storey) === floor && !hole(i, j, storey)),
+    slab(site, 0, 0x8d8a82, null, (i, j) => site.kind(i, j, storey) === deck), wallMesh, fittings.mesh(), ceiling);
+  group.position.y = storey * rise;
+  return { group, walls: wallMesh, ceiling };
+}
 export function furnish(site: Site, storey: number): Storey {
+  if (site instanceof Drawn) return drawn(site, storey);
   const { outline, design, rise, tall } = site, plan = site.plan(storey), group = new T.Group();
   const walls = new Boxes(), fittings = new Boxes(), color = plaster[(site.id.length + outline.columns + outline.rows + storey) % plaster.length];
   // Exteriors show the same openings in the same cells.
@@ -129,29 +191,11 @@ export function furnish(site: Site, storey: number): Storey {
     const at = new T.Matrix4().makeRotationY(-turn * Math.PI / 2).setPosition(i + .5, 0, j + .5);
     for (const [x, y, z, w, h, d, tint] of pieces[piece]) fittings.add(x, y, z, w, h, d, tint, at);
   }
-  const s = design.stairs;
-  if (s && storey < design.storeys - 1) {
-    const at = new T.Matrix4().makeRotationY(Math.atan2(-s.dj, s.di)).setPosition(s.i + .5 - s.di * .5 + s.dj * .5, 0, s.j + .5 - s.dj * .5 - s.di * .5);
-    const steps = s.length * 3;
-    for (let n = 0; n < steps; n++) {
-      const y = rise * (n + 1) / steps;
-      fittings.add((n + .5) * s.length / steps, y - .06, s.width / 2, s.length / steps + .03, .12, s.width - .1, 0x9a7652, at);
-    }
-    for (const z of [.03, s.width - .03]) for (let n = 0; n <= s.length * 2; n++)
-      fittings.add(n / 2, rise * n / (2 * s.length) + .42, z, .05, .84, .05, 0x5c4635, at);
-  }
-  if (s && storey) {
-    // A rail around the well, open where the stairs arrive.
-    const at = new T.Matrix4().makeRotationY(Math.atan2(-s.dj, s.di)).setPosition(s.i + .5 - s.di * .5 + s.dj * .5, 0, s.j + .5 - s.dj * .5 - s.di * .5);
-    for (const z of [0, s.width]) {
-      fittings.add(s.length / 2, .8, z, s.length, .06, .06, 0x5c4635, at);
-      for (let n = 0; n <= s.length; n++) fittings.add(n, .4, z, .05, .8, .05, 0x5c4635, at);
-    }
-    if (storey === design.storeys - 1) fittings.add(0, .8, s.width / 2, .06, .06, s.width, 0x5c4635, at);
-  }
-  const ceiling = slab(site, rise - .02, 0xcfc6b2, null, storey < design.storeys - 1);
+  for (const s of site.flights) flight(fittings, s, storey, rise);
+  const solid = (i: number, j: number) => outline.has(i, j), holed = (i: number, j: number) => outline.has(i, j) && !plan.isStairs(i, j);
+  const ceiling = slab(site, rise - .02, 0xcfc6b2, null, storey < design.storeys - 1 ? holed : solid);
   const wallMesh = walls.mesh();
-  group.add(slab(site, 0, boards[design.style], tileMap(), storey > 0), wallMesh, fittings.mesh(), ceiling);
+  group.add(slab(site, 0, boards[design.style], tileMap(), storey ? holed : solid), wallMesh, fittings.mesh(), ceiling);
   group.position.y = storey * rise;
   return { group, walls: wallMesh, ceiling };
 }
@@ -190,6 +234,11 @@ export function interiors(scene: T.Scene, ground: Ground, shelter: (floors: { x:
     const near = walking ? nearby(p) : [];
     const hidden = new Set<string>();
     if (home) hidden.add(home.id);
+    // Nor an upper floor that stands out over them.
+    if (walking && !eyes && !home) {
+      const at = ground.map(p);
+      for (const s of near) if (s instanceof Drawn && s.over(at.x, at.z)) hidden.add(s.id);
+    }
     // Nothing between the overhead camera and the player.
     if (walking && !eyes) for (const s of ground.sites(camera)) {
       const at = ground.map(camera);
