@@ -56,21 +56,26 @@ test("the heavier wing trips the shared motor only under motion demand", () => {
   j.command("solar");
   stepJourney(j, .1);
   assert.equal(j.trips.actuator, "motor");
-  assert.equal(j.extension, 1);
+  // The motors stop, and the crank takes the wings in at a fifth of the pace.
+  assert.ok(Math.abs(j.extension - (1 - .1 / 15)) < 1e-9);
   assert.equal(j.bus.delivered.actuator, 0);
   assert.ok(j.generationKW > 0);
   j.resetBreaker("actuator");
   assert.equal(j.trips.actuator, "motor");
   j.setWingLoad(0, 0);
-  stepJourney(j, .1);
-  assert.equal(j.extension, 1);
   j.resetBreaker("actuator");
-  stepJourney(j, .1);
+  stepJourney(j, 3);
+  assert.equal(j.extension, 0);
+  // A gust on the way out holds them where they are.
+  j.command("solar");
+  stepJourney(j, 2);
   const partial = j.extension;
-  assert.ok(partial < 1);
+  assert.ok(partial > .6 && partial < 1);
   j.setWingLoad(0, 120);
   stepJourney(j, .1);
   assert.equal(j.extension, partial);
+  assert.equal(j.trips.actuator, "motor");
+  j.resetBreaker("actuator");
   assert.equal(j.trips.actuator, "motor");
 });
 
