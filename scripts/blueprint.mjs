@@ -8,7 +8,8 @@
 //
 // `guns` lists the mounted guns: where the gunner stands, on which level, and which
 // way the gun faces. It goes on that side of the gunner's cell: over a railing, in a
-// window or a doorway. Where that side is a wall, a port is cut in the wall for it.
+// window or a doorway, whichever comes first within two metres. Where that is a wall,
+// a port is cut in the wall for it. With nothing there, it stands out on the floor.
 
 import { cellMetres as cell, verticalMetres } from "../src/worldScale.ts";
 
@@ -244,15 +245,18 @@ export function compile(drawing, latitude) {
   const guns = (drawing.guns ?? []).map(([x, y, storey, facing]) => {
     const level = levels[storey], [di, dj, top, side] = facings[facing] ?? [];
     if (top === undefined) throw Error("A gun faces N, E, S or W, not " + facing);
+    const i0 = Math.floor(along(x)), j0 = Math.floor(down(y));
+    const stands = (i, j) => level && within(i, j) && level.stands(level.kind[at(i, j)]) && !stepped(i, j, storey);
+    if (!stands(i0, j0)) throw Error("Nobody can stand at the gun at " + [x, y] + " on storey " + storey);
     // The first thing to stand at within two metres that way.
-    for (let i = Math.floor(along(x)), j = Math.floor(down(y)), n = 0; n < 4; n++, i += side * (1 - top), j += side * top) {
-      if (!level || !within(i, j) || !level.stands(level.kind[at(i, j)]) || stepped(i, j, storey)) throw Error("Nobody can stand at the gun at " + [x, y] + " on storey " + storey);
+    for (let i = i0, j = j0, n = 0; n < 4 && stands(i, j); n++, i += side * (1 - top), j += side * top) {
       const k = level.key(i + di, j + dj, !!top);
       if (!level.edges[k]) continue;
       if (level.edges[k] === wall) level.edges[k] = port;
       return [i + di, j + dj, top, storey, side];
     }
-    throw Error("The gun at " + [x, y] + " on storey " + storey + " has nothing to stand at to the " + facing);
+    // Or on a stand of its own, out on the floor.
+    return [i0 + di, j0 + dj, top, storey, side];
   });
   const blueprint = {
     label: drawing.label,

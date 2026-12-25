@@ -264,7 +264,7 @@ test("the hospital on Oak Street comes with the map, drawn floor by floor", asyn
   assert.ok(!hit(-81.4094714, 28.2999365), "under the west wing, on the drive");
   // Its mounted guns are in the map's list, which numbers them for everyone.
   assert.deepEqual(atlas.posts, [{ site: site.id, guns: site.posts.length }]);
-  assert.equal(site.posts.length, 8);
+  assert.equal(site.posts.length, 33);
   for (const post of site.posts) {
     const behind = { x: post.x - post.facing.x * .5 * site.outline.cell, z: post.z - post.facing.z * .5 * site.outline.cell };
     assert.ok(site.contains(behind.x, behind.z, post.storey), "somewhere to stand behind each");

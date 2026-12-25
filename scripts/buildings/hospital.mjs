@@ -217,15 +217,29 @@ export const stairs = [
 export const posts = [];
 for (const x0 of [63.2, 100.2]) for (const dx of [1.2, 8.15, 15.1]) for (const y of [112.6, 118.6]) posts.push([x0 + dx, y]);
 
-// Mounted guns: where the gunner stands, the level, and the way the gun faces. A first
-// set, one of each kind of place, until the scene they are for is worked out.
+// Mounted guns: where the gunner stands, the level, and the way the gun faces. These are
+// the places suggested with the floor plan, until the scene they are for is worked out.
 export const guns = [
-  [90, 86.6, 1, "N"], // The gallery railing, over the lobby and its doors.
-  [90, 98.8, 0, "N"], // The main doorway.
-  [71, 118.5, 1, "N"], // A window at the end of the west wing, over the drive.
-  [108, 118.5, 1, "N"], // And of the east wing.
-  [0.3, 60, 1, "W"], // The roof's west parapet.
-  [149, 60, 1, "E"], // And its east.
-  [50.6, 26, 4, "E"], // A window at the top of the tower, over the roof.
-  [90, 71, 1, "S"], // A port cut in the south wall of the spine, over the roof.
+  [89.8, 86, 0, "N"], // The lobby desk, covering the main doors.
+  [41, 18.4, 0, "S"], // The ambulance entry.
+  [5, 72, 0, "W"], // The west entrance.
+  [143, 50.5, 0, "S"], // The loading dock.
+  [56.5, 40, 0, "N"], // The cross corridor.
+  [89.8, 86.6, 1, "N"], [83, 86.6, 1, "N"], [96.6, 86.6, 1, "N"], // The gallery rail, down into the lobby.
+  [71.3, 118.5, 1, "N"], [108.3, 118.5, 1, "N"], // Sun room windows over the drive.
+  [78.5, 116, 1, "E"], [101.2, 116, 1, "W"], // And over the court between the wings.
+  [.6, 55, 1, "W"], // The roof's edge over the west entrance.
+  [75, 14.6, 1, "S"], // Over the service road.
+  [118, 36, 1, "E"], // Over the yard.
+  [149.5, 50, 1, "S"], // Over the dock.
+  [25, 14.6, 1, "S"], // A tower window over the helipad.
+  [35, 79.5, 1, "W"], [145, 79.5, 1, "E"], // The windows at the ends of the corridor.
+  [89.8, 86, 2, "N"], // A tall window over the lobby roof and the main entrance.
+  [71.3, 118.5, 2, "N"], [108.3, 118.5, 2, "N"],
+  [78.5, 116, 2, "E"], [101.2, 116, 2, "W"],
+  [35, 79.5, 2, "W"], [145, 79.5, 2, "E"],
+  [1, 26, 2, "W"], [50, 26, 2, "E"], // The windows at the ends of the tower.
+  [25, 14.6, 2, "S"],
+  [1, 26, 4, "W"], [50, 26, 4, "E"],
+  [25, 14.6, 4, "S"], [25, 37.2, 4, "N"], // The top of the tower, over the helipad and over the roofs.
 ];

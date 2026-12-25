@@ -367,7 +367,10 @@ test("guns stand where the drawing puts them: at a railing, in a window, and at 
   assert.deepEqual(blueprint.guns.map(([i, j, top, storey]) => new Drawn(annex.id, blueprint, { x: 0, z: 0 }, 1, 1).edge(i, j, !!top, storey)), [rail, port, glass]);
   const without = compile({ ...annex, guns: [] }, 0), [i, j, top, storey] = blueprint.guns[1];
   assert.equal(new Drawn(annex.id, without, { x: 0, z: 0 }, 1, 1).edge(i, j, !!top, storey), wall, "the port was a wall");
-  assert.throws(() => compile({ ...annex, guns: [[4, 13, 1, "E"]] }, 0), /nothing to stand at/);
+  // With nothing within two metres, it stands on the floor where it was drawn.
+  const [free] = compile({ ...annex, guns: [[4, 13.4, 1, "E"]] }, 0).guns;
+  assert.deepEqual(free, [9, 5, 0, 1, 1]);
+  assert.equal(new Drawn(annex.id, without, { x: 0, z: 0 }, 1, 1).edge(9, 5, false, 1), 0);
   assert.throws(() => compile({ ...annex, guns: [[10, 3, 1, "N"]] }, 0), /Nobody can stand/);
 });
 
