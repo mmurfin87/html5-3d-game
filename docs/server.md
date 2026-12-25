@@ -12,6 +12,7 @@ HOMESHIP_KEY='a long password for your friends' npm run server
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `HOMESHIP_KEY` | none | The password to get in, at least 8 characters. Required. A long random one keeps strangers out best, for example from `openssl rand -base64 18`. |
+| `HOMESHIP_DEV_KEY` | none | The password for the weather and enemies consoles and unlimited power, at least 8 characters and not the same as `HOMESHIP_KEY`. Without it, nobody can use them here. |
 | `PORT` | `8080` | The port to listen on. |
 | `HOMESHIP_WORLD` | `data/world.json` | Where to keep the world. |
 | `HOMESHIP_OPEN_PAGES` | none | Web pages that need no password, such as `https://play.example.com`. Anyone who knows the address can then play, and programs can claim to be that page. |
@@ -35,6 +36,16 @@ Open the game, then **Menu → Play with friends**, and enter the server's addre
 - If the connection drops, the page tries again until it is back.
 - The game page updates itself when a new version is published. If it then says that the versions differ, update the server too.
 
+## Developer consoles
+
+A new world has enemies on, with only zombies in groups of 7. The weather console, the enemies console and **Infinite power** change the world for everyone, so a server keeps them for whoever knows `HOMESHIP_DEV_KEY`.
+
+- In the game, open **Menu**, enter it under **Developer password** and choose **Unlock consoles**. The consoles then appear in the menu, and **F8** opens the weather console.
+- The page keeps the password until its tab closes, and gives it again by itself whenever it reconnects.
+- Everything the consoles do is a command the server checks (`src/developer.ts`), so a page that only pretends to be unlocked can do nothing.
+- Everyone sees the result. The server keeps which kinds of enemy come and how many, along with the weather. Broken instruments, unlimited power and the climate's pace last until the server restarts, and the pace also goes back to 1× once no developer is connected.
+- The map's developer mode, which drags the truck somewhere else, still works only in a game alone.
+
 ## Removing players
 
 A world holds 50 players, and each keeps their place for good. To see them, and to give up the places of some:
@@ -53,6 +64,7 @@ These limits are in `server/gate.ts` and `server/host.ts`:
 - **Connections:** each address can make 30 at once, then one every two seconds.
 - **Waiting to join:** a connection has five seconds to give the password. There is room for 8 from one address and 200 in all. When it is full, the one that has waited longest goes.
 - **Wrong passwords:** each address gets ten, then one a minute. Until then, it cannot join at all.
+- **Wrong developer passwords:** each address gets five, then one a minute. Until then even the right one is refused.
 - **New players:** eight at once, then one every ten minutes. Anyone who has played before can always come back.
 - **Commands:** 300 a second each, and long ones count as several. New layouts take turns and never use more than a twentieth of the server's time.
 

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {Box3, Matrix4, Scene, Vector3} from "three";
-import {enemyDefaults, groupSize, readEnemySettings} from "../src/enemySettings.ts";
+import {enemyDefaults, everyEnemy, groupSize, readEnemySettings} from "../src/enemySettings.ts";
 import { horde } from "./support/staged.mjs";
 import {eyeScale, person, personHeight} from "../src/model.ts";
 import {Structure, homeship} from "../src/ship.ts";
@@ -20,8 +20,9 @@ test("group sizes vary around their average", () => {
   }
 });
 
-test("stored settings fall back to 15 zombies, 7 skitters and 3 eagles", () => {
-  assert.deepEqual(Object.values(enemyDefaults()).map(g => g.size), [15, 7, 3]);
+test("a new game has only zombies, in groups of 7, and stored settings fall back to that", () => {
+  assert.deepEqual(enemyDefaults(), {zombies: {enabled: true, size: 7}, skitters: {enabled: false, size: 7}, eagles: {enabled: false, size: 3}});
+  assert.deepEqual(Object.values(everyEnemy()).map(g => [g.enabled, g.size]), [[true, 15], [true, 7], [true, 3]]);
   for (const bad of [null, "", "{", "4", '{"zombies":null}', '{"eagles":{"size":900,"enabled":"no"}}'])
     assert.deepEqual(readEnemySettings(bad), enemyDefaults());
   const saved = enemyDefaults();
@@ -51,7 +52,7 @@ test("each kind arrives in groups of its own", () => {
 });
 
 test("turning one kind off clears it, blocks it and leaves the other", () => {
-  const settings = enemyDefaults(), h = horde(new Scene(), structure, [], undefined, undefined, settings);
+  const settings = everyEnemy(), h = horde(new Scene(), structure, [], undefined, undefined, settings);
   h.spawnKind("zombies");
   const crowd = h.count("zombies");
   h.spawnKind("skitters");

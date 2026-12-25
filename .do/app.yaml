@@ -62,6 +62,10 @@ services:
       - key: HOMESHIP_KEY
         scope: RUN_TIME
         type: SECRET
+      # For the weather and enemies consoles. Anyone can play here, so only this keeps them the owner's.
+      - key: HOMESHIP_DEV_KEY
+        scope: RUN_TIME
+        type: SECRET
       # The disk here goes with each deployment, so the world is kept in Postgres.
       - key: DATABASE_URL
         scope: RUN_TIME

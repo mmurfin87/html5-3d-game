@@ -770,11 +770,14 @@
       #signal[data-state=lost] i {background:none;box-shadow:inset 0 0 0 2px #ff8f7a}
       #contact button {position:static;margin-left:12px;padding:8px 12px}
       body.online .solo, body:not(.online) .together {display:none!important}
+      /* The consoles, online, are for whoever has the server's developer password. */
+      body.online:not(.developer) .lab, body.developer #developerForm {display:none!important}
+      #developerForm {margin-top:10px}
       .together h2 {outline:none}
       #joinForm {margin-top:18px}
       #joinForm label[hidden] {display:none}
-      #joinForm label:not([hidden]), #welcome label {display:flex;align-items:center;gap:8px;margin:6px 0;font-size:14px}
-      #joinForm input, #welcome input {flex:1;min-width:0;padding:8px;font-size:16px;background:#203c49;color:white;border:1px solid #70c7bc;border-radius:6px}
+      #joinForm label:not([hidden]), #welcome label, #developerForm label {display:flex;align-items:center;gap:8px;margin:6px 0;font-size:14px}
+      #joinForm input, #welcome input, #developerForm input {flex:1;min-width:0;padding:8px;font-size:16px;background:#203c49;color:white;border:1px solid #70c7bc;border-radius:6px}
       @keyframes overboard {50% {color:#ffd9d2;background:#3b0b0bf2}}
       /* An engaged control and the one it needs first */
       button.waiting {animation:waiting .7s steps(1) infinite}
@@ -1307,6 +1310,11 @@
           <p id="friendsHere"></p>
           <p>The server keeps this world. It pauses once everyone has this menu open.</p>
           <button id="leave">Leave this world</button>
+          <form id="developerForm">
+            <label>Developer password <input name="password" type="password" autocomplete="off"></label>
+            <button>Unlock consoles</button>
+            <p id="developerNote" role="status"></p>
+          </form>
         </div>
         <div id="contactLog" hidden>
           <h2>Connection</h2>
@@ -1332,16 +1340,16 @@
           <option value="2" selected>Snapshot every 2 seconds</option>
           <option value="5">Snapshot every 5 seconds</option><option value="10">Snapshot every 10 seconds</option>
         </select></label></div>
-        <div class="solo"><label><input type="checkbox" id="infinitePower"> Infinite power</label></div>
+        <div class="lab"><label><input type="checkbox" id="infinitePower"> Infinite power</label><span class="together"> For everyone aboard</span></div>
         <div id="slots" class="solo"></div>
         <div class="solo">
           <label>Map <select id="region">
-            <option value="highway">Straight highway</option>
             <option value="i4west">Florida · OpenStreetMap</option>
+            <option value="highway">Straight highway</option>
           </select></label>
           <button id="startRegion">Start drive</button>
         </div>
-        <button id="openWeather" class="solo">Weather console</button><button id="openEnemies" class="solo">Enemies console</button><button id="edit">Edit layout</button><button id="resume">Resume</button>
+        <button id="openWeather" class="lab">Weather console</button><button id="openEnemies" class="lab">Enemies console</button><button id="edit">Edit layout</button><button id="resume">Resume</button>
         <h2 style="margin-top:18px">Choose a vehicle</h2>
         <p>Preview and customize before applying.<span class="solo"> Save your current layout first to keep it.</span></p>
         <button id="van">Camper van · 1 level</button><button id="semi">Semi · 53 ft trailer</button><button id="factoryTruck">Homeship · 3 levels</button><button id="scratch">Bare truck</button>

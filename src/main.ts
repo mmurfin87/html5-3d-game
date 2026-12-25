@@ -52,13 +52,14 @@ import { shelterFog } from "./shelterFog.ts";
 import { reading } from "./atmosphere.ts";
 import { weatherLab } from "./weatherLab.ts";
 import { enemyLab } from "./enemyLab.ts";
+import type { DeveloperCommand } from "./developer.ts";
 import { readEnemySettings } from "./enemySettings.ts";
 import { mounts } from "./mounts.ts";
 import {menu} from "./menu.ts";
 import {record,restore,type Save} from "./records.ts";
 import {Mirror} from "./mirror.ts";
 import {friends} from "./friends.ts";
-import {describeContact,friendsMenu,invitation,join} from "./online.ts";
+import {describeContact,developer,friendsMenu,invitation,join} from "./online.ts";
 import {checkRefit} from "./refit.ts";
 import {LocalStore} from "./saves.ts";
 import {buildView, disposeDeck} from "./buildView.ts";
@@ -146,10 +147,11 @@ const online = invited && await join(invited,{
   // Everything on this page belongs to one player.
   again: (state,you)=>{ if(you===online?.you) mirror?.welcome(state); else location.reload(); },
 });
-let savedEnemies: string | null = null, enemiesOn = false;
+let savedEnemies: string | null = null, enemiesOn = !online;
 try {
   savedEnemies = localStorage.getItem("homeship-enemy-groups");
-  enemiesOn = !online && localStorage.getItem("homeship-enemies") === "on";
+  // On, unless this browser turned them off.
+  enemiesOn = !online && localStorage.getItem("homeship-enemies") !== "off";
 } catch {}
 const enemySettings = readEnemySettings(savedEnemies);
 const surroundings = {mapped:beatty,obstacles,tracks,land,cars,enemies:{settings:enemySettings,on:enemiesOn}};
@@ -397,7 +399,9 @@ const me = online ? world.join(invited!.name,online.you as Player["id"]) : world
 const rider = voyage.board(me,walker), {household} = voyage, arms = voyage.arsenal.arms(rider);
 // Everything this player does aboard goes through here. Online, the commands
 // go to the server.
-const hands=()=>({player:me,walker,arms,company:household.company,journey,ship:voyage,navigator:routes,yard:{aboard:voyage.aboard,rebuild:applyLayout},world});
+const hands=()=>({player:me,walker,arms,company:household.company,journey,ship:voyage,navigator:routes,yard:{aboard:voyage.aboard,rebuild:applyLayout},world,
+  // A game alone is its player's to do anything with. A server decides who else may.
+  lab:{world,voyage}});
 function send(command: Command) {
   attend();
   give(command);
@@ -540,18 +544,27 @@ const infinitePower=document.querySelector<HTMLInputElement>("#infinitePower")!;
 try { infinitePower.checked=localStorage.getItem("homeship-infinite-power")==="on"; } catch {}
 journey.infinitePower=!online && infinitePower.checked;
 infinitePower.onchange=()=>{
-  journey.infinitePower=infinitePower.checked;
+  send({do:"freePower",on:infinitePower.checked});
+  if(online) return;
   try { localStorage.setItem("homeship-infinite-power",infinitePower.checked?"on":"off"); } catch {}
 };
 const enemyMode = document.getElementById("enemies") as HTMLSelectElement;
 enemyMode.value = enemiesOn ? "on" : "off";
-const lab = weatherLab(weather, craft.snow, journey,healthy,world);
+// For the consoles. What comes back says whether the world shown here includes it yet.
+function ask(command: DeveloperCommand) {
+  send(command);
+  const n = mirror?.sent ?? 0;
+  return () => !mirror || mirror.shows(n);
+}
+const lab = weatherLab(weather, craft.snow, journey,healthy,world,ask,!!online);
 const enemyPanel = enemyLab(enemySettings,{
-  enabled: () => enemyMode.value === "on",
+  enabled: () => online ? outdoors.on : enemyMode.value === "on",
   count: horde.count,
-  spawn: horde.spawnKind,
-  spawnSkitter: horde.spawnSkitter,
+  send: ask,
+  remote: !!online,
   changed() {
+    // The server keeps its own world's settings.
+    if (online) return enemyPanel.refresh();
     applyEnemyMode();
     try { localStorage.setItem("homeship-enemy-groups",JSON.stringify(enemySettings)); } catch {}
   },
@@ -638,10 +651,8 @@ for (const type of ["pointerdown","mousedown","click"] as const) {
     ),camera);
     const target = zombies.strikeTarget(picker,vehicle);
     if (!target) return;
-    const event = weather.strikeAt(target.x,target.z,journey.distance,target.y,target.name);
-    if (target.victim) horde.strikeVictim(target.victim);
-    else if (event.target==="Ground") horde.groundStrike(event,journey.distance);
-    else journey.lightning(event.target);
+    const {x,y,z,name,victim}=target;
+    send({do:"lightning",x,y,z,target:name,victim:victim?.id});
   },true);
 }
 const arsenal = combat(scene, me, walker, send, camera, canvas, guns, voyage.arsenal, () => horde.status,
@@ -862,7 +873,7 @@ addEventListener("keydown", (e) => {
     send({do:"silence"});
   if (e.code === "F8" && !e.repeat) {
     e.preventDefault();
-    if (online) return;
+    if (online && !developer()) return;
     if (lab.panel.open) lab.panel.close();
     else if (!document.querySelector("dialog[open]")) {
       keys.clear();
@@ -1707,6 +1718,7 @@ function describeFriends() {
   describeContact();
   const {names}=mates;
   if(online && document.activeElement!==enemyMode) enemyMode.value=outdoors.on ? "on" : "off";
+  if(online && document.activeElement!==infinitePower) infinitePower.checked=journey.infinitePower;
   setText(el("friendsHere"), !online ? "" : names.length ? "Here now: "+names.join(", ") : "Nobody else is here yet.");
 }
 // The touch layout moves occasional controls and readings into the menu.

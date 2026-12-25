@@ -1,4 +1,5 @@
 import { Host } from "../../server/host.ts";
+import { enemyKinds, everyEnemy } from "../../src/enemySettings.ts";
 import { highwayTileLength } from "../../src/exterior.ts";
 import { terrain } from "../../src/highway.ts";
 import { Mirror } from "../../src/mirror.ts";
@@ -11,10 +12,16 @@ import { World } from "../../src/world.ts";
 
 export const tick = 1 / 60;
 const key = "correct horse";
+export const developerKey = "battery staple";
 
 // A server and some browsers, with messages that take a while each way.
 export function network(delay = 4) {
-  const host = new Host({ key }), browsers = [];
+  const host = new Host({ key, developerKey }), browsers = [];
+  // These begin with every kind of enemy, but none until someone asks.
+  const { outdoors } = host.world.voyages[0], every = everyEnemy();
+  for (const kind of enemyKinds) Object.assign(outdoors.settings[kind], every[kind]);
+  outdoors.enable(false);
+  outdoors.horde.voices.length = 0;
   let now = 0, random = 7;
   const jitter = () => (random = random * 16807 % 2147483647) % 3;
   function join(name, token) {
@@ -22,6 +29,8 @@ export function network(delay = 4) {
     const post = (list, text) => list.push({ at: Math.max(list.at(-1)?.at ?? 0, now + delay + jitter()), text });
     const link = host.connect({ send: (text) => {
       const m = JSON.parse(text);
+      // Whether the server lets this one use the consoles.
+      if (m.t === "developer") return void (me.developer = m);
       if (m.t !== "welcome") return post(me.down, text);
       me.token = m.token;
       if (me.mirror) return me.mirror.welcome(m.state);

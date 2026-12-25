@@ -6,7 +6,7 @@ import type { SnowNews } from "./snowNews.ts";
 // What a server and the browsers playing on it say to each other, as JSON.
 
 // Change this whenever either side would misunderstand the other.
-export const protocolVersion = 5;
+export const protocolVersion = 6;
 
 export type ToServer =
   // The first message. `key` is the world's password. `token` is what the server
@@ -14,7 +14,10 @@ export type ToServer =
   | { t: "hello"; version: number; key: string; name: string; token?: string }
   // Commands are numbered from 1, so the browser knows which have been carried out.
   // `at` is the moment of the server's time that this browser was showing.
-  | { t: "do"; n: number; at?: number; command: Command };
+  | { t: "do"; n: number; at?: number; command: Command }
+  // Ask to be a developer, who may use the weather and enemies consoles. The page
+  // asks again each time it is let in.
+  | { t: "developer"; key: string };
 export type ToBrowser =
   // `run` changes whenever the server restarts.
   | { t: "welcome"; you: PlayerId; token: string; run?: string; state: unknown }
@@ -23,7 +26,9 @@ export type ToBrowser =
   // and `since` is for how many ticks the world has run with it.
   | { t: "tick"; at: number; done: number; since: number; change?: Change; events: WorldEvent[];
     // For each vehicle.
-    snow?: (SnowNews | null)[] };
+    snow?: (SnowNews | null)[] }
+  // Whether this browser is a developer now. If not, `why` says so in words.
+  | { t: "developer"; ok: boolean; why?: string };
 // Why the server closed the connection.
 export const reasons = { protocol: 4000, version: 4001, key: 4003, full: 4008, replaced: 4009, slow: 4010, busy: 4011 } as const;
 export type Reason = keyof typeof reasons;
@@ -87,6 +92,16 @@ const commands: { [K in Command["do"]]: { [P in Exclude<keyof Extract<Command, {
   layout: { plan },
   pace: { fast: flag },
   enemies: { on: flag },
+  enemyKind: { kind: text, enabled: maybe(flag), size: maybe(whole) },
+  spawn: { kind: text, one: flag },
+  storm: { kind: text, x: number, y: number },
+  stormSetting: { key: text, value: number },
+  lightning: { x: number, y: number, z: number, target: text, victim: maybe(whole) },
+  instrument: { id: text, on: flag },
+  snowfall: {},
+  season: { time: number },
+  climateRate: { rate: number },
+  freePower: { on: flag },
   steer: { throttle: number, steering: number },
   pilot: { on: flag },
   steps: { up: flag },

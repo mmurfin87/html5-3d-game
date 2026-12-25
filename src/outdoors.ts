@@ -1,6 +1,6 @@
 import * as T from "three";
 import { Flock, type Eagle, type Quarry } from "./birds.ts";
-import { enemyDefaults, type EnemySettings } from "./enemySettings.ts";
+import { everyEnemy, type EnemySettings } from "./enemySettings.ts";
 import type { Emit } from "./events.ts";
 import type { Ground } from "./ground.ts";
 import type { CarSurface } from "./highway.ts";
@@ -47,7 +47,7 @@ export class Outdoors {
   readonly #emit: Emit;
   #road?: ReturnType<typeof roadFrame>;
   constructor(craft: Vehicle, journey: Journey, riders: readonly Rider[], household: Household, ground: Scenery, emit: Emit, enemies?: Enemies, land?: Ground) {
-    const { settings, on, seed = Math.floor(Math.random() * 2 ** 32), most, thrifty, strained }: Enemies = enemies ?? { settings: enemyDefaults(), on: false };
+    const { settings, on, seed = Math.floor(Math.random() * 2 ** 32), most, thrifty, strained }: Enemies = enemies ?? { settings: everyEnemy(), on: false };
     this.#craft = craft;
     this.#journey = journey;
     this.#riders = riders;
@@ -61,6 +61,8 @@ export class Outdoors {
     this.enable(on);
   }
   #on = false;
+  // Which kinds come, and in what numbers. The consoles change these.
+  get settings() { return this.#settings; }
   get on() { return this.#on; }
   // On a copy of a server's world, which says when this changes.
   set on(on) { this.#on = on; }

@@ -1,6 +1,9 @@
 import { Vector3 } from "three";
 import { handheld } from "./arsenal.ts";
 import { perform, type Body, type Command } from "./commands.ts";
+import { forDevelopers } from "./developer.ts";
+import { devices } from "./devices.ts";
+import { enemyKinds } from "./enemySettings.ts";
 import type { WorldEvent } from "./events.ts";
 import type { Live } from "./live.ts";
 import { Haunting, posesOf as creatures, unpack } from "./menace.ts";
@@ -191,7 +194,8 @@ export class Mirror {
     if (command.do === "resist") this.#resist(n);
     if (personal.has(command.do)) perform(this.#to.body(), command);
     else if (command.do === "holdFire") this.#expect(n, () => { crew.holdFire = command.on; });
-    else if (!theirs.has(command.do)) this.#expect(n, () => perform(this.#to.body(), command));
+    // What a developer does only happens on the server too.
+    else if (!theirs.has(command.do) && !forDevelopers(command)) this.#expect(n, () => perform(this.#to.body(), command));
     if (command.do === "door" || command.do === "doors") this.#close(n);
     if (command.do === "move") {
       const text = JSON.stringify(command);
@@ -203,6 +207,11 @@ export class Mirror {
     if (command.do === "draw") this.#drew = this.#sent;
     this.#to.link.send(JSON.stringify({ t: "do", n: this.#sent, at: Math.round(this.#now * 1e3) / 1e3, command }));
   }
+
+  // How many commands this player has given, and whether what is shown includes
+  // them up to the one with this number.
+  get sent() { return this.#sent; }
+  shows(n: number) { return this.#reached >= n; }
 
   // Each press counts at once.
   #resist(n: number) {
@@ -325,6 +334,7 @@ export class Mirror {
     Object.assign(clock, past.clock);
     world.fast = past.fast;
     world.keepsRunning = past.keepsRunning;
+    world.climateRate = live.climateRate;
     Object.assign(weather, past.weather);
     band.time = live.band.time;
     band.event = live.band.event;
@@ -339,7 +349,7 @@ export class Mirror {
   }
   #layouts = new WeakMap<Voyage, string>();
   #vehicle(voyage: Voyage, r: VehicleRecord, l: Live["vehicles"][number]) {
-    const { craft: { structure, doors, consoles }, journey: j, battery, arsenal, household } = voyage;
+    const { craft: { structure, doors, consoles }, journey: j, battery, arsenal, household, outdoors } = voyage;
     const layout = JSON.stringify(r.layout), before = this.#layouts.get(voyage) ?? JSON.stringify(structure.plan);
     this.#layouts.set(voyage, layout);
     if (layout !== before) {
@@ -353,6 +363,9 @@ export class Mirror {
     Object.assign(j, structuredClone(r.journey));
     j.headlights = r.headlights;
     j.passing = l.journey;
+    for (const d of devices) j.healthy[d] = !l.faults.includes(d);
+    if (j.infinitePower !== l.freePower) j.infinitePower = l.freePower;
+    for (const kind of enemyKinds) Object.assign(outdoors.settings[kind], l.enemies[kind]);
     doors.auto = r.doors.auto;
     l.doors.forEach((door, i) => { if (doors.leaves[i]) set(doors.leaves[i], door, ["mode", "manualOpen", "secured", "ajar"]); });
     consoles.channel = r.channel;

@@ -1,12 +1,15 @@
+import { patience, type Ask } from "./developer.ts";
 import { enemyDefaults, enemyKinds, largestGroup, type EnemyKind, type EnemySettings } from "./enemySettings.ts";
 
 const names: Record<EnemyKind, string> = { zombies: "Zombies", skitters: "Skitters", eagles: "Eagles" };
 
+// The settings belong to the world. On a server's, `send` only asks, and the
+// answer shows here a moment later.
 export function enemyLab(settings: EnemySettings, game: {
   enabled: () => boolean; // The master switch in the game menu.
   count: (kind: EnemyKind) => number;
-  spawn: (kind: EnemyKind) => number;
-  spawnSkitter: () => number;
+  send: Ask;
+  remote: boolean;
   changed: () => void;
 }) {
   const panel = document.createElement("dialog");
@@ -24,9 +27,11 @@ export function enemyLab(settings: EnemySettings, game: {
     </fieldset>`).join("")}
     <p class="result" role="status"></p>
     <button class="reset">Reset defaults</button>
-    <p>Groups vary by up to half around the average. A new size affects the next group. Turning a type off removes it from the world. Saved in this browser.</p>`;
+    <p>Groups vary by up to half around the average. A new size affects the next group. Turning a type off removes it from the world. ${
+      game.remote ? "The server keeps these for everyone." : "Saved in this browser."}</p>`;
   document.body.append(panel);
   const result = panel.querySelector(".result")!;
+  const { touch, settled, clear } = patience();
   const rows = enemyKinds.map((kind) => {
     const row = panel.querySelector<HTMLElement>(`[data-kind=${kind}]`)!;
     const toggle = row.querySelector<HTMLInputElement>("[type=checkbox]")!;
@@ -34,26 +39,30 @@ export function enemyLab(settings: EnemySettings, game: {
     const single = row.querySelector<HTMLButtonElement>(".single");
     const spawn = row.querySelector<HTMLButtonElement>(".spawn")!;
     toggle.onchange = () => {
-      settings[kind].enabled = toggle.checked;
+      touch(toggle, game.send({ do: "enemyKind", kind, enabled: toggle.checked }));
       game.changed();
     };
     slider.oninput = () => {
-      settings[kind].size = slider.valueAsNumber;
+      touch(slider, game.send({ do: "enemyKind", kind, size: slider.valueAsNumber }));
       game.changed();
     };
-    function report(count: number) {
-      result.textContent = count ? `${names[kind]} spawned nearby: ${count}` : "Enemy limit reached";
+    function ask(one: boolean) {
+      const before = game.count(kind);
+      game.send({ do: "spawn", kind, one });
+      const count = game.count(kind) - before;
+      result.textContent = game.remote ? `Asked the server for ${one ? "a Skitter" : names[kind].toLowerCase()}`
+        : count > 0 ? `${names[kind]} spawned nearby: ${count}` : "Enemy limit reached";
       refresh();
     }
-    spawn.onclick = () => report(game.spawn(kind));
-    if (single) single.onclick = () => report(game.spawnSkitter());
+    spawn.onclick = () => ask(false);
+    if (single) single.onclick = () => ask(true);
     return () => {
       const { enabled, size } = settings[kind];
-      toggle.checked = enabled;
-      slider.value = String(size);
-      row.querySelector("output")!.textContent = String(size);
+      if (settled(toggle)) toggle.checked = enabled;
+      if (settled(slider)) slider.value = String(size);
+      row.querySelector("output")!.textContent = slider.value;
       row.querySelector(".count")!.textContent = game.count(kind) + " active";
-      for (const button of [spawn, single]) if (button) button.disabled = !enabled || !game.enabled();
+      for (const button of [spawn, single]) if (button) button.disabled = !toggle.checked || !game.enabled();
     };
   });
   function refresh() {
@@ -63,7 +72,8 @@ export function enemyLab(settings: EnemySettings, game: {
   }
   panel.querySelector<HTMLButtonElement>(".reset")!.onclick = () => {
     const defaults = enemyDefaults();
-    for (const kind of enemyKinds) Object.assign(settings[kind], defaults[kind]);
+    clear();
+    for (const kind of enemyKinds) game.send({ do: "enemyKind", kind, ...defaults[kind] });
     game.changed();
   };
   panel.querySelector<HTMLButtonElement>(".close")!.onclick = () => panel.close();

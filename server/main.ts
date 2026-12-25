@@ -11,6 +11,12 @@ if (key.length < 8) {
   console.error("Set HOMESHIP_KEY to a password of at least 8 characters. Everyone who plays needs it.");
   process.exit(1);
 }
+// The password for the weather and enemies consoles. Without one, nobody can use them here.
+const developerKey = env.HOMESHIP_DEV_KEY || undefined;
+if (developerKey && (developerKey.length < 8 || developerKey === key)) {
+  console.error("Set HOMESHIP_DEV_KEY to a password of at least 8 characters that is not HOMESHIP_KEY, or leave it out.");
+  process.exit(1);
+}
 const list = (text = "") => text.split(",").map((page) => page.trim().replace(/\/$/, "")).filter(Boolean);
 // The web pages that need no password. This only spares friends from typing it:
 // a program can say it is any page.
@@ -38,7 +44,7 @@ async function begin() {
   // Nobody gets these numbers again, so it does no harm to leave this set.
   const gone = (env.HOMESHIP_REMOVE ?? "").split(",").map((id) => id.trim()), leaving = stored?.save.players.filter((p) => gone.includes(p.id)) ?? [];
   if (stored && leaving.length) stored = without(stored, gone);
-  const next = new Host({ key, log }, stored);
+  const next = new Host({ key, developerKey, log }, stored);
   // By default the world stops when nobody is there.
   next.world.keepsRunning = env.HOMESHIP_ALWAYS === "1";
   host = next;
@@ -128,7 +134,7 @@ sockets.on("connection", (socket, request) => {
       if (reason === "key") guesses.take(address, now());
       setTimeout(() => turnAway(socket, reason), reason === "key" ? 1000 : 0);
     },
-  }, !!request.headers.origin && open.includes(request.headers.origin));
+  }, !!request.headers.origin && open.includes(request.headers.origin), address);
   socket.on("message", (data, binary) => {
     heard = now();
     if (binary || !guest.admitted && !guesses.left(address, now())) {

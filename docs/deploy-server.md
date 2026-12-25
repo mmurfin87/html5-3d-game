@@ -43,6 +43,7 @@ This repository is public. Keep account details such as the database cluster and
    | Secret | Value |
    | --- | --- |
    | `HOMESHIP_KEY` | The password for pages other than the app's own |
+   | `HOMESHIP_DEV_KEY` | The [developer password](server.md#developer-consoles), for the weather and enemies consoles. Leave it out to have none. |
    | `DATABASE_URL` | `postgresql://homeship:PASSWORD@HOST:25060/homeship`, with the password URL-encoded |
    | `DATABASE_CA_CERT` | The cluster's certificate, from `doctl databases get-ca CLUSTER_ID`. Line breaks may be written as `\n`. |
 

@@ -4,7 +4,7 @@ import { Vector3 } from "three";
 import { Pack } from "../src/dogs.ts";
 import { Crew } from "../src/crew.ts";
 import { CabDoors } from "../src/doors.ts";
-import { enemyDefaults } from "../src/enemySettings.ts";
+import { everyEnemy } from "../src/enemySettings.ts";
 import { roadHeight } from "../src/exterior.ts";
 import { gaitOf, pace } from "../src/gait.ts";
 import { horde } from "../src/horde.ts";
@@ -23,7 +23,7 @@ test.beforeEach(() => {
 test.after(() => { Math.random = random; });
 
 function fixture(...places) {
-  const settings = enemyDefaults();
+  const settings = everyEnemy();
   const h = horde(structure, places.map(([x, z]) => ({ x, z, heading: 0, count: 1 })), undefined, undefined, settings);
   settings.zombies.enabled = settings.skitters.enabled = false;
   const doors = new CabDoors(structure);

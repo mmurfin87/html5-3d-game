@@ -2,7 +2,7 @@ import { touchdown, wind, type Flight, type Storm } from "./tornadoPhysics.ts";
 import { roadHeight } from "./exterior.ts";
 import * as T from "three";
 import { shelter } from "./exposure.ts";
-import { enemyDefaults, groupSize, type GroupSetting } from "./enemySettings.ts";
+import { everyEnemy, groupSize, type GroupSetting } from "./enemySettings.ts";
 
 const V = T.Vector3;
 type Bird = {p:T.Vector3; v:T.Vector3; force:T.Vector3};
@@ -342,7 +342,7 @@ export class Eagles {
   private enabled = false;
   private hatched = 0;
 
-  constructor(setting:GroupSetting=enemyDefaults().eagles) {
+  constructor(setting:GroupSetting=everyEnemy().eagles) {
     this.setting=setting;
     this.setEnabled(setting.enabled);
   }

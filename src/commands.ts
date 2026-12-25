@@ -1,5 +1,6 @@
 import { bedOf, bedSeat, nearbyBed } from "./beds.ts";
 import { definitionOf } from "./definitions.ts";
+import { develop, forDevelopers, type DeveloperCommand, type Lab } from "./developer.ts";
 import { doorReach } from "./doors.ts";
 import { select } from "./furniture.ts";
 import { truckGuns, withinReach } from "./gunSites.ts";
@@ -52,6 +53,7 @@ export type Command =
   | { do: "pace"; fast: boolean }
   // Let enemies come after everyone aboard, or not.
   | { do: "enemies"; on: boolean }
+  | DeveloperCommand
   | PanelCommand;
 export type Send = (command: Command) => void;
 
@@ -78,6 +80,8 @@ export type Body = { readonly player: Player; readonly walker: Walker; readonly 
   readonly navigator: Pick<Navigator, "go" | "clear">;
   readonly yard: Yard;
   readonly world: { fast: boolean };
+  // Only a developer has one. See `developer.ts`.
+  readonly lab?: Lab;
   readonly company: Pick<Company, "call" | "pet" | "talk" | "pull" | "order" | "vacant"> };
 
 // Is this seat close enough to get into?
@@ -105,6 +109,10 @@ const atDoorPanel = (body: Body) => atStation(body, "solar");
 export function perform(body: Body, command: Command) {
   const { player, walker, arms, company } = body, { controls, struggle } = player;
   const { seats, doors } = walker.vehicle, who = { ...walker.p, name: player.id };
+  if (forDevelopers(command)) {
+    if (body.lab) develop(body.lab, command);
+    return;
+  }
   switch (command.do) {
     case "attend":
       controls.attention = command.to;

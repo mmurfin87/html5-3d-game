@@ -19,7 +19,9 @@ Stereo follows the camera orientation and your position on the truck. Listen for
 
 If someone has [put the game online with its server](docs/deploy-server.md), open their link and enter a name. Otherwise:
 
-One of you [runs a server](docs/server.md), which keeps one world for everyone. The rest open **Menu → Play with friends** and enter its address, a name and the password. You share one homeship, its crew and its animals, and see each other by name. The world pauses once everyone has the menu open or has left. **Leave this world** goes back to playing alone, and your own saves are untouched. Worlds on a server have the plain highway, and enemies once anyone turns **Menu → Enemies** on. Up to 420 zombies and Skitters come at once there.
+One of you [runs a server](docs/server.md), which keeps one world for everyone. The rest open **Menu → Play with friends** and enter its address, a name and the password. You share one homeship, its crew and its animals, and see each other by name. The world pauses once everyone has the menu open or has left. **Leave this world** goes back to playing alone, and your own saves are untouched. Worlds on a server have the plain highway, and enemies until anyone turns **Menu → Enemies** off. Up to 420 zombies and Skitters come at once there.
+
+The weather and enemies consoles and **Infinite power** change the world for everyone, so on a server they are for its developer. Enter the server's developer password under **Menu → Developer password** and choose **Unlock consoles**. The menu then shows them, and **F8** opens the weather console, as in a game alone. The page keeps the password until its tab closes. A server whose owner has set no developer password has no consoles.
 
 ## Cruising and charging
 
@@ -146,11 +148,11 @@ Any hit or near miss sends an eagle with empty talons back to a safe distance, w
 
 Eagles arrive in groups, three on average, and take turns to swoop. Each has 20 health, which does not recover: a bullet takes 1 and an explosion 4. The next group comes about a minute after the last eagle falls. Fallen eagles stay on the ground during the session.
 
-**Enemies** defaults to **Off** in the game menu. Switching it off clears zombies, Skitters, mutant eagles and their Crows. Wild Crows remain and weather continues normally. Your browser remembers this setting across journeys. When you play with friends, the switch is shared by everyone, and the server remembers it.
+**Enemies** defaults to **On** in the game menu. Switching it off clears zombies, Skitters, mutant eagles and their Crows. Wild Crows remain and weather continues normally. Your browser remembers this setting across journeys. When you play with friends, the switch is shared by everyone, and the server remembers it.
 
-**Menu → Enemies console** has a switch, an average group size and spawn buttons for each kind of enemy. The defaults are 15 zombies, 7 Skitters and 3 eagles, and each group varies by up to half either way. Turning a kind off removes it from the world. Your browser remembers these settings too.
+**Menu → Enemies console** has a switch, an average group size and spawn buttons for each kind of enemy. Only zombies come by default, in groups of 7. Skitters and eagles are off until you switch them on, in groups of 7 and 3. Each group varies by up to half either way. Turning a kind off removes it from the world. Your browser remembers these settings too. In a world on a server, its developer sets them for everyone and the server remembers them.
 
-With enemies on, zombies and Skitters appear along the highway in separate groups, up to 420 at once. Zombie groups come every 10–25 seconds and Skitter groups every 40–80 seconds, sooner while driving. Zombies go for people first, then animals, then the truck, and the nearest comes first among people. You and the crew count the same. They resume roaming when nothing is in range. A player on the road draws attention within 36 world units, even from a zombie beside the truck. A parked truck draws attention within 14 units, rising to 40–70 while driving depending on speed. Each shot reaches 115 units for 12 seconds, then fades over 8 seconds. Zombies stand as tall as you and the crew.
+With enemies on, zombies and any Skitters appear along the road in separate groups, up to 420 at once. Zombie groups come every 10–25 seconds and Skitter groups every 40–80 seconds, sooner while driving. Zombies go for people first, then animals, then the truck, and the nearest comes first among people. You and the crew count the same. They resume roaming when nothing is in range. A player on the road draws attention within 36 world units, even from a zombie beside the truck. A parked truck draws attention within 14 units, rising to 40–70 while driving depending on speed. Each shot reaches 115 units for 12 seconds, then fades over 8 seconds. Zombies stand as tall as you and the crew.
 
 Aim down from a gun and lead moving targets. Headshots and crushed heads kill instantly. Moving tires stamp snow and crush individual body parts in either direction. Zombies strike the truck and sometimes climb the lowered front steps while parked. Once aboard, they cross the patio and pursue you on the cockpit deck, in Engineering and along the motor catwalk, heading for the cab entrance when you go higher up. The gun display tracks kills for the session. Their attacks do not damage the truck.
 
@@ -275,8 +277,8 @@ Each per-frame value includes mean, 95th percentile and peak. Simulation include
 
 Use **Menu → Map → Start drive**. Save first. Each map keeps its own three local save slots.
 
-- [Straight highway](https://mmurfin87.github.io/html5-3d-game/) is the original endless road and the default.
-- [Florida · OpenStreetMap](https://mmurfin87.github.io/html5-3d-game/?route=i4west) starts the homeship northbound on Florida’s Turnpike near St. Cloud, heading toward I-4. The map includes the corridor through Lakeland to Tampa and the I-4 approach to downtown Orlando. Side streets end at the edges of the corridor.
+- [Florida · OpenStreetMap](https://mmurfin87.github.io/html5-3d-game/) is the default. It starts the homeship northbound on Florida’s Turnpike near St. Cloud, heading toward I-4. The map includes the corridor through Lakeland to Tampa and the I-4 approach to downtown Orlando. Side streets end at the edges of the corridor.
+- [Straight highway](https://mmurfin87.github.io/html5-3d-game/?route=highway) is the original endless road. The camper van and semi start there, and so do worlds on a server.
 
 Choose **Menu → Infinite power** to keep the battery full. Breakers and safety interlocks still work.
 

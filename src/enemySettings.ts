@@ -6,10 +6,17 @@ export type GroupSetting = { enabled: boolean; size: number }; // Size is the av
 export type EnemySettings = Record<EnemyKind, GroupSetting>;
 
 export const largestGroup: Record<EnemyKind, number> = { zombies: 60, skitters: 20, eagles: 10 };
-export const enemyDefaults = (): EnemySettings => ({
+// Every kind, for whatever is not told which to have.
+export const everyEnemy = (): EnemySettings => ({
   zombies: { enabled: true, size: 15 },
   skitters: { enabled: true, size: 7 },
   eagles: { enabled: true, size: 3 },
+});
+// What a new game or world starts with: only zombies, until someone asks for the others.
+export const enemyDefaults = (): EnemySettings => ({
+  zombies: { enabled: true, size: 7 },
+  skitters: { enabled: false, size: 7 },
+  eagles: { enabled: false, size: 3 },
 });
 
 // Vary each group evenly, by up to half, around the average.

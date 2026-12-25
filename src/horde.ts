@@ -1,7 +1,7 @@
 import { by, chance, stream } from "./chance.ts";
 import { express, hold, reel, swingSeconds } from "./march.ts";
 import { clearFlight, type Eagle, type Eagles } from "./birds.ts";
-import { enemyDefaults, groupSize, type EnemyKind } from "./enemySettings.ts";
+import { everyEnemy, groupSize, type EnemyKind } from "./enemySettings.ts";
 import type { Strike } from "./severe.ts";
 import { elevation, personHeight, rise } from "./model.ts";
 import { factoryBody, fitsFloor, isVan, type Structure, type Layout, type Position } from "./ship.ts";
@@ -176,7 +176,7 @@ export function horde(
   initial?: Encounter[],
   onShot?: (source?: {x:number,z:number})=>void,
   eagles?: Eagles,
-  settings = enemyDefaults(),
+  settings = everyEnemy(),
   emit: Emit = () => {},
   // With a seed, they do the same every time as long as the same happens around them.
   // A thrifty one lets those far from everyone think less often.

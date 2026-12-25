@@ -1,3 +1,4 @@
+import { devices } from "./devices.ts";
 import { menace, plight } from "./menace.ts";
 import type { World } from "./world.ts";
 
@@ -35,7 +36,7 @@ function residents({ henhouse, pack, crew, voices }: Voyage["household"]) {
 }
 
 function vehicle(voyage: Voyage) {
-  const { id, craft, journey, household, battery, arsenal } = voyage;
+  const { id, craft, journey, household, battery, arsenal, outdoors } = voyage;
   const { doors, seats, consoles: { siren, monitors } } = craft;
   return {
     id,
@@ -49,14 +50,17 @@ function vehicle(voyage: Voyage) {
       units: monitors.units.map(({ powered, advance, revision }) => ({ powered, advance, revision })) },
     rounds: arsenal.rounds.map(({ by, p, v, scale, age, spent }) => ({ by, p: { ...p }, v: { ...v }, scale, age, spent })),
     menace: menace(voyage),
+    // What a developer has set from the consoles.
+    enemies: outdoors.settings, faults: devices.filter((d) => !journey.healthy[d]), freePower: journey.infinitePower,
     ...residents(household),
   };
 }
 
 export function live(world: World) {
-  const { band, voyages, players } = world;
+  const { band, voyages, players, climateRate } = world;
   return {
     band: { time: band.time, event: band.event },
+    climateRate,
     vehicles: voyages.map(vehicle),
     players: players.map((player) => {
       const { id, controls: { move, look, attention }, loadout: { drawn, pump, bolt, cooldown, loading, loadingFor } } = player;

@@ -13,7 +13,7 @@
 
 ## Streamed roads
 
-Run `npm run dev` with Node 24. Select **Florida · OpenStreetMap** or open `/?route=i4west`. Development and production builds generate the [I-4 corridor](#i-4-corridor) only. The Orlando and Tampa examples below document offline regression fixtures. Run `node scripts/road-tiles.mjs` to generate those fixtures separately.
+Run `npm run dev` with Node 24. The game opens on **Florida · OpenStreetMap**, which is `/?route=i4west`. The straight highway is `/?route=highway`. Development and production builds generate the [I-4 corridor](#i-4-corridor) only. The Orlando and Tampa examples below document offline regression fixtures. Run `node scripts/road-tiles.mjs` to generate those fixtures separately.
 
 - `manifest.json` under `maps/orlando/` lists the snapshot, tile keys, projection origin, starts, road names, lengths, save identifiers, coarse chart lines and waterways. The chart supports distant destination selection. It lacks the junction graph and exact road controls. X increases east and Z south. Keys are floor indices joined by an underscore.
 - Each `{version}/{x}_{z}.bin` carries roads and scenery. Road entries start with the exported road index, edge ordinal and two complete endpoints in [node ID, longitude, latitude] order. Extra controls, arc distances, road attributes and local bridge data reproduce the original curves, markings and deck heights even in isolation. The source is © OpenStreetMap contributors under ODbL. See [map provenance](maps.md).
@@ -81,7 +81,7 @@ After `node scripts/road-tiles.mjs`, run `node scripts/check-tampa.mjs` to repla
 
 ## I-4 corridor
 
-Open `/?route=i4west` to start the homeship northbound on Florida’s Turnpike near St. Cloud toward I-4. The Kissimmee to Tampa regression drive goes through Celebration, SR 417 and I-4 north of central Lakeland. The corridor also includes the I-4 approach from downtown Orlando. Older Orlando and Tampa links open the Florida drive. Retired map saves remain in local storage and are separate from the corridor slots.
+Open the game, or `/?route=i4west`, to start the homeship northbound on Florida’s Turnpike near St. Cloud toward I-4. The Kissimmee to Tampa regression drive goes through Celebration, SR 417 and I-4 north of central Lakeland. The corridor also includes the I-4 approach from downtown Orlando. Older Orlando and Tampa links open the Florida drive. Retired map saves remain in local storage and are separate from the corridor slots.
 
 The source file `scripts/i4.blocks` uses the same Geofabrik Florida snapshot, ODbL attribution and USGS source as Tampa. Regenerate it with `node scripts/i4-source.mjs /path/to/archive`. Road coverage follows I-4 and US 192 with two neighboring tiles on each side and an extension to I-275. Scenery uses a one-tile margin. This is a strip map and local side streets can end at its edges.
 

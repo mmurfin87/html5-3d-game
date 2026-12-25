@@ -96,8 +96,9 @@ export async function invitation(): Promise<Invitation | undefined> {
   if (home) {
     const name = read(kept, "homeship-name") ?? await askName();
     if (name) return { server: home, name, key: "" };
-    history.replaceState(history.state, "", alone);
-    return;
+    // Start again alone, on the map a game alone has.
+    location.replace(alone);
+    return new Promise(() => {});
   }
   const server = read(kept, "homeship-server"), name = read(kept, "homeship-name"), key = read(tab, "homeship-key");
   if (server && name && key) return { server, name, key };
@@ -107,6 +108,21 @@ export function playAlone(why?: string) {
   write(tab, "homeship-key");
   write(tab, "homeship-news", why);
   location.replace(alone);
+}
+
+// Whether the server lets this page use the weather and enemies consoles. The
+// password for that is kept until this tab closes, and given again after each drop.
+let trusted = false, asked: string | undefined;
+export const developer = () => trusted;
+function developing(ok: boolean, why?: string) {
+  const key = asked;
+  asked = undefined;
+  trusted = ok;
+  document.body.classList.toggle("developer", ok);
+  if (ok && key) write(tab, "homeship-developer", key);
+  // One that stopped working is not worth trying again.
+  if (!ok) write(tab, "homeship-developer");
+  el("developerNote").textContent = ok ? "" : why ?? "The server said no.";
 }
 
 const banner = () => el("contact");
@@ -124,16 +140,28 @@ export function join(to: Invitation, on: Pick<ConstructorParameters<typeof Conne
     const connection: Connection = new Connection(to, tokens, {
       welcome({ you, state }) {
         trouble();
+        asked = read(tab, "homeship-developer");
+        if (asked) connection.develop(asked);
         if (!first) return on.again(state, you);
         first = false;
         resolve({ you, state, connection });
       },
       tick: on.tick,
+      developer: developing,
       lost: () => trouble(first ? "Could not reach the server · Trying again…" : "Connection lost · Reconnecting…"),
       over: playAlone,
       note: contact.note,
     });
     watch(connection);
+    const form = el("developerForm") as HTMLFormElement, field = form.elements.namedItem("password") as HTMLInputElement;
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      if (!field.value || !connection.online) return;
+      asked = field.value;
+      field.value = "";
+      el("developerNote").textContent = "Asking…";
+      connection.develop(asked);
+    };
   });
 }
 

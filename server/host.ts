@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { perform, type Arms, type Command } from "../src/commands.ts";
-import { enemyDefaults } from "../src/enemySettings.ts";
+import { readEnemySettings, type EnemySettings } from "../src/enemySettings.ts";
 import type { WorldEvent } from "../src/events.ts";
 import { terrain } from "../src/highway.ts";
 import { live, type Live } from "../src/live.ts";
@@ -17,6 +17,7 @@ import { homeship, Structure, Walker } from "../src/ship.ts";
 import { Vehicle } from "../src/vehicle.ts";
 import type { Surroundings, Voyage } from "../src/voyage.ts";
 import { World } from "../src/world.ts";
+import { Allowance } from "./gate.ts";
 
 // One world and everyone connected to it. This knows nothing about sockets,
 // files or the time of day.
@@ -27,10 +28,13 @@ export type Link = { send(text: string): void; close(code: number, reason: Reaso
 export type Stored = { version: 1; tokens: Partial<Record<PlayerId, string>>; save: Save;
   last?: number; // The highest number any player has had, so that no one else gets it.
   enemies?: boolean; // Whether they are on.
+  groups?: EnemySettings; // Which kinds come, and how many. Worlds from before these were kept have none.
   start?: string }; // What HOMESHIP_START_OVER was when this world began.
 type Guest = { readonly link: Link; readonly player: Player; done: number; since: number; spare: number };
 export type Settings = {
   readonly key: string; // The password to get in.
+  // The password for the weather and enemies consoles. Nobody can use them without one.
+  readonly developerKey?: string;
   readonly most?: number; // Players at once.
   // How long someone who lost their connection stays put before they count as away.
   readonly patience?: number;
@@ -64,6 +68,10 @@ export class Host {
   readonly world = new World();
   strained = false; // Whether keeping up takes most of its time. Then no more zombies come.
   readonly #key: Buffer;
+  readonly #developerKey?: Buffer;
+  readonly #developers = new Set<Player>();
+  // Wrong developer passwords from one address: five, then one a minute.
+  readonly #guesses = new Allowance(5, 60);
   readonly #most: number;
   readonly #patience: number;
   readonly #log: (text: string) => void;
@@ -84,15 +92,18 @@ export class Host {
   #snow: SnowTeller[] = [];
 
   readonly #run = new Date().toISOString(); // Tells browsers whether the server has restarted.
-  constructor({ key, most = 8, patience = 20, log = () => {} }: Settings, stored?: Stored) {
+  constructor({ key, developerKey, most = 8, patience = 20, log = () => {} }: Settings, stored?: Stored) {
     this.#key = digest(key);
+    if (developerKey) this.#developerKey = digest(developerKey);
     this.#most = most;
     this.#patience = patience;
     this.#log = log;
     const { world } = this, obstacles = new Obstacles(highwayTileLength);
     terrain([], [], obstacles);
+    // A world from before the kinds of enemy were kept starts with today's: on, and only zombies.
+    const settings = readEnemySettings(stored?.groups ? JSON.stringify(stored.groups) : null), on = stored?.groups ? !!stored.enemies : true;
     // The plain highway.
-    const surroundings: Surroundings = { mapped: false, obstacles, enemies: { settings: enemyDefaults(), on: !!stored?.enemies, most: horde, thrifty: true, strained: () => this.strained } };
+    const surroundings: Surroundings = { mapped: false, obstacles, enemies: { settings, on, most: horde, thrifty: true, strained: () => this.strained } };
     if (stored) {
       if (stored.version !== 1) throw Error("This world was saved by a newer server.");
       restore(world, decode(JSON.stringify(stored.save)), surroundings);
@@ -111,12 +122,14 @@ export class Host {
   store(): Stored {
     const save = record(this.world);
     decode(JSON.stringify(save));
-    return { version: 1, tokens: { ...this.#tokens }, save, last: this.#last, enemies: this.world.voyages[0].outdoors.on };
+    const { on, settings } = this.world.voyages[0].outdoors;
+    return { version: 1, tokens: { ...this.#tokens }, save, last: this.#last, enemies: on, groups: structuredClone(settings) };
   }
 
   // Someone has connected. Pass on what they send, and say when they have gone.
-  // Those from a page that is `trusted` need no password.
-  connect(link: Link, trusted = false) {
+  // Those from a page that is `trusted` need no password. `from` is their address,
+  // for counting wrong developer passwords.
+  connect(link: Link, trusted = false, from = "") {
     let guest: Guest | undefined, over = false;
     const refuse = (reason: Reason) => {
       if (over) return;
@@ -139,6 +152,10 @@ export class Host {
           if (typeof entry === "string") return refuse(entry);
           guest = entry;
           return;
+        }
+        if (m.t === "developer") {
+          if (typeof m.key !== "string" || m.key.length > 200) return refuse("protocol");
+          return this.#unlock(guest, m.key, from);
         }
         const command = m.t === "do" ? readCommand(m.command) : undefined;
         if (!command || !Number.isSafeInteger(m.n)) return refuse("protocol");
@@ -171,6 +188,7 @@ export class Host {
     if (!player && this.#newcomers < 1) return "busy";
     if (before) {
       this.#guests.delete(before);
+      this.#demote(before.player);
       before.link.close(reasons.replaced, "replaced");
     }
     if (player) {
@@ -202,6 +220,27 @@ export class Host {
     this.#log(`${player.id} connected (${this.#guests.size} here)`);
     return guest;
   }
+  // Let this player use the consoles, if they know the password for them.
+  #unlock({ link, player }: Guest, key: string, from: string) {
+    const say = (ok: boolean, why?: string) => this.#send(link, { t: "developer", ok, why });
+    if (!this.#developerKey) return say(false, "This server has no developer password.");
+    if (this.#developers.has(player)) return say(true);
+    if (this.#guesses.left(from, this.#clock) < 1) return say(false, "Too many wrong passwords. Wait a minute, then try again.");
+    if (!timingSafeEqual(digest(key), this.#developerKey)) {
+      this.#guesses.take(from, this.#clock);
+      this.#log(`${player.id} gave a wrong developer password`);
+      return say(false, "That developer password is not right.");
+    }
+    this.#developers.add(player);
+    this.#log(`${player.id} is a developer`);
+    say(true);
+  }
+  // The page that had the password has gone. Whatever takes its place asks again.
+  #demote(player: Player) {
+    if (!this.#developers.delete(player) || this.#developers.size) return;
+    // Nobody is left to put the weather's pace back.
+    this.world.climateRate = 1;
+  }
   #owner(token: string) {
     if (!token) return;
     const hash = digest(token);
@@ -210,6 +249,7 @@ export class Host {
   #lose(guest: Guest, how?: string) {
     if (!this.#guests.delete(guest)) return;
     this.#layouts.delete(guest.player);
+    this.#demote(guest.player);
     this.#idle(guest.player);
     this.#lost.set(guest.player, this.#patience);
     this.#log(`${guest.player.id} disconnected (${this.#guests.size} here)${how ? ": " + how : ""}`);
@@ -241,6 +281,7 @@ export class Host {
     if (!navigator) this.#navigators.set(voyage, navigator = new Navigator(journey, voyage.surroundings.mapped));
     try {
       perform({ player, walker: rider.walker, arms, journey, ship: voyage, navigator, world, company,
+        lab: this.#developers.has(player) ? { world, voyage } : undefined,
         yard: { aboard: voyage.aboard, rebuild: (plan) => { voyage.install(plan); } } }, command);
     } catch (error) {
       this.#log(`${player.id} "${command.do}" failed: ${error instanceof Error ? error.stack : error}`);

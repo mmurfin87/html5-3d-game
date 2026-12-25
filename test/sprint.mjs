@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { Vector3 } from "three";
 import { nextScream } from "../src/acoustics.ts";
 import { roadHeight } from "../src/exterior.ts";
-import { enemyDefaults } from "../src/enemySettings.ts";
+import { everyEnemy } from "../src/enemySettings.ts";
 import { horde, zombieScale } from "../src/horde.ts";
 import { Obstacles } from "../src/obstacles.ts";
 import { Structure, homeship } from "../src/ship.ts";
@@ -15,7 +15,7 @@ const dt = 1 / 60;
 const chest = roadHeight + 1.12 * zombieScale;
 // One zombie per position, far from the truck unless a test says otherwise.
 function fixture(...places) {
-  const settings = enemyDefaults();
+  const settings = everyEnemy();
   const h = horde(structure, places.map(([x, z, skitter]) => ({ x, z, skitter, heading: 0, count: 1 })),
     undefined, undefined, settings);
   // No random encounters after the first group.

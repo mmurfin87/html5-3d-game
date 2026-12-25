@@ -8,6 +8,7 @@ import { reading, seasons, spacing, year } from "./atmosphere.ts";
 import type { Conditions } from "./fronts.ts";
 import type { Weather } from "./weather.ts";
 import type { Journey } from "./power.ts";
+import { patience, type Ask } from "./developer.ts";
 
 export function vehicleWeather(a: Conditions) {
   const wind = Math.hypot(a.surface.forward,a.surface.east)*a.gust;
@@ -20,7 +21,10 @@ function layers(air: Conditions) {
     `Dew ${formatTemp(air.dew)} · Ground ${formatTemp(air.ground)} · Δ ${air.tendency.toFixed(1)} hPa/15s\nCharge ${Math.round(air.charge*100)}% · Shear ${formatSpeed(air.shear)}`;
 }
 
-export function weatherLab(w: Weather, snow: Snowpack, j: Journey, online:Record<Device,boolean>, pace:{climateRate:number}) {
+// Everything here that changes the world goes through `send`. On a server's world
+// that only asks, and what came of it shows a moment later (`remote`).
+export function weatherLab(w: Weather, snow: Snowpack, j: Journey, online:Readonly<Record<Device,boolean>>, pace:{readonly climateRate:number},
+  send:Ask, remote=false) {
   const panel = document.createElement("dialog");
   panel.id = "weather-lab";
   panel.setAttribute("aria-label","Weather console");
@@ -57,7 +61,7 @@ export function weatherLab(w: Weather, snow: Snowpack, j: Journey, online:Record
         <details class="devices">
           <summary>Instruments · all online</summary>
           <div></div>
-          <button>Restore all</button> · Session only
+          <button>Restore all</button> · ${remote ? "For everyone aboard" : "Session only"}
         </details>
         <div class="loads">
           <label>Snow <select>${surfaces.map(s=>`<option>${s.name}</option>`).join("")}</select></label>
@@ -71,26 +75,31 @@ export function weatherLab(w: Weather, snow: Snowpack, j: Journey, online:Record
         <input aria-label="Year position in seconds" type="range" min="0" max="4799" style="width:100%">
         <div class="seasons">${seasons.map(s => `<button>${s}</button>`).join("")}</div>
         <label>Climate rate <select class="rate"><option>0</option><option selected>1</option><option>10</option><option>60</option></select> × game</label>
-        <p>Clock edits persist in saves. Rate resets on close. Scrubbing regenerates cells. Rates are liquid equivalent. Climate speed moves storms while the day clock runs normally.</p>
+        <p>${remote ? "These change the weather for everyone in this world." : "Clock edits persist in saves."} Rate resets on close. Scrubbing regenerates cells. Rates are liquid equivalent. Climate speed moves storms while the day clock runs normally.</p>
       </div>
     </div>`;
+  const {touch,settled,clear}=patience();
   const faults=panel.querySelector(".devices")!;
-  function status(){
-    const count=devices.filter(key=>!online[key]).length;
-    faults.querySelector("summary")!.textContent="Instruments · "+(count?count+" offline":"all online");
-  }
-  for(const key of devices){
+  const switches=devices.map(key=>{
     const label=document.createElement("label");
     const toggle=document.createElement("input");
     toggle.type="checkbox";
     toggle.checked=online[key];
-    toggle.onchange=()=>{ online[key]=toggle.checked; status(); };
+    toggle.onchange=()=>{ touch(toggle,send({do:"instrument",id:key,on:toggle.checked})); status(); };
     label.append(toggle,labels[key]);
     faults.querySelector("div")!.append(label);
+    return {key,toggle};
+  });
+  function status(){
+    for(const {key,toggle} of switches) if(settled(toggle)) toggle.checked=online[key];
+    const count=switches.filter(({toggle})=>!toggle.checked).length;
+    faults.querySelector("summary")!.textContent="Instruments · "+(count?count+" offline":"all online");
   }
   faults.querySelector("button")!.onclick=()=>{
-    for(const key of devices) online[key]=true;
-    faults.querySelectorAll("input").forEach(input=>input.checked=true);
+    for(const {key,toggle} of switches) if(!toggle.checked){
+      toggle.checked=true;
+      touch(toggle,send({do:"instrument",id:key,on:true}));
+    }
     status();
   };
   const hud = document.createElement("div");
@@ -113,32 +122,32 @@ export function weatherLab(w: Weather, snow: Snowpack, j: Journey, online:Record
     input.min=String(minScale);
     input.max=String(maxScale);
     input.step="0.1";
-    function sync(){
-      input.value=String(w.tuning[key]);
-      value.textContent=w.tuning[key].toFixed(1)+"×";
+    function show(scale:number){
+      input.value=String(scale);
+      value.textContent=scale.toFixed(1)+"×";
       input.setAttribute("aria-valuetext",value.textContent);
     }
+    function set(scale:number){
+      show(scale);
+      touch(input,send({do:"stormSetting",key,value:scale}));
+    }
     input.oninput=()=>{
-      w.tuning[key]=input.valueAsNumber;
-      sync();
-      w.refresh(j.clock.hour,j.distance*1.8);
+      set(input.valueAsNumber);
       update();
     };
     row.append(names[key],input,value);
     tuning.querySelector("div")!.append(row);
-    return sync;
+    return {sync:()=>{ if(settled(input)) show(w.tuning[key]); },reset:()=>set(stormDefaults[key])};
   });
   tuning.querySelector("button")!.onclick=()=>{
-    Object.assign(w.tuning,stormDefaults);
-    controls.forEach(sync=>sync());
-    w.refresh(j.clock.hour,j.distance*1.8);
+    for(const control of controls) control.reset();
     update();
   };
   const keep = panel.querySelector<HTMLInputElement>("[type=checkbox]")!;
   const rate = panel.querySelector<HTMLSelectElement>(".rate")!;
   const setRate = (value: number) => {
     rate.value = String(value);
-    pace.climateRate = value;
+    touch(rate,send({do:"climateRate",rate:value}));
   };
   rate.onchange = () => setRate(Number(rate.value));
   const layer = panel.querySelector<HTMLSelectElement>(".layer")!;
@@ -199,7 +208,11 @@ export function weatherLab(w: Weather, snow: Snowpack, j: Journey, online:Record
       panel.querySelector(".seed [role=status]")!.textContent="Seeded cell no longer active.";
       seeded=undefined;
     }
-    slider.value = String(Math.floor(w.climateTime % year));
+    if (settled(slider)) slider.value = String(Math.floor(w.climateTime % year));
+    // Snowfall and new storms start a stopped climate again.
+    if (settled(rate)) rate.value = String(pace.climateRate);
+    controls.forEach(control=>control.sync());
+    status();
     panel.querySelector(".summary")!.textContent =
       `${c.season} · ${(w.climateTime%year/60).toFixed(2)} / 80 min · seed ${w.seed}` +
       (c.blend ? `\n${c.from} → ${c.to} ${Math.round(c.blend*100)}%` : "");
@@ -209,13 +222,13 @@ export function weatherLab(w: Weather, snow: Snowpack, j: Journey, online:Record
       ? w.powderTicks+" cm left · 1 cm per climate second" : "";
     const index=panel.querySelector<HTMLSelectElement>(".loads select")!.selectedIndex;
     const deposit=snow.deposits[index];
-    const pace=snowPace(deposit.depth);
+    const walkPace=snowPace(deposit.depth);
     const map=deposit.grid?.depth;
     const walkable=["ground","deck"].includes(surfaces[index].kind);
     panel.querySelector(".loads div")!.textContent =
       (map ? "Mean " : "") + `${(deposit.depth*100).toFixed(1)} cm · ${deposit.mass.toFixed(2)} kg/m² · ${formatTemp(deposit.temperature)}` +
       (surfaces[index].kind==="panel" ? " · "+Math.round(panelCover(deposit)*100)+"% covered" : "") +
-      (map ? " · Peak "+(Math.max(...map)*100).toFixed(1)+" cm" : walkable ? (pace ? " · Pace "+Math.round(pace*100)+"%" : " · Impassable") : "");
+      (map ? " · Peak "+(Math.max(...map)*100).toFixed(1)+" cm" : walkable ? (walkPace ? " · Pace "+Math.round(walkPace*100)+"%" : " · Impassable") : "");
     panel.querySelector(".vehicle .layers")!.textContent += "\n"+loads;
     inspect(cursor);
     panel.querySelector(".legend")!.textContent = layer.selectedIndex===4 ? "Violet shows charge. Gold marks rotation. White marks the latest strike." : layer.selectedIndex===3 ? "Visibility · red below 10 m, gold below 100 m, teal above." : layer.selectedIndex===2
@@ -247,17 +260,17 @@ export function weatherLab(w: Weather, snow: Snowpack, j: Journey, online:Record
     });
   }
   panel.querySelector<HTMLButtonElement>(".powder")!.onclick = () => {
-    w.queueSnow(j.clock.hour,j.distance*1.8);
-    if(rate.value==="0") setRate(1);
+    send({do:"snowfall"});
     update();
   };
   const scenario = panel.querySelector<HTMLSelectElement>(".seed select")!;
   panel.querySelector<HTMLButtonElement>(".seed button")!.onclick = () => {
     const [x,y] = offset(pinned ?? center);
     const kind = scenario.value as Scenario;
-    const ok = w.trigger(kind,x,j.distance*1.8+y);
-    if (ok) seeded=w.cells.at(-1);
-    if (ok && rate.value==="0") setRate(1);
+    const ok = w.cells.length<96;
+    if (ok) send({do:"storm",kind,x,y:j.distance*1.8+y});
+    // A copy of a server's world gets new cells with every message.
+    if (ok && !remote) seeded=w.cells.at(-1);
     layer.selectedIndex = ["Thunderstorm","Tornado","Hail"].includes(kind) ? 4 : kind==="Dense fog" ? 3 : 2;
     panel.querySelector(".seed [role=status]")!.textContent = ok
       ? kind+" developing toward "+(pinned===undefined?"your current location":"the pin")+". Allow 15–45 climate seconds."
@@ -266,8 +279,8 @@ export function weatherLab(w: Weather, snow: Snowpack, j: Journey, online:Record
   };
   layer.onchange = update;
   function seek(t: number) {
-    snow.flush();
-    w.seek(Math.floor(w.climateTime/year)*year+t,j.clock.hour,j.distance*1.8);
+    slider.value = String(t);
+    touch(slider,send({do:"season",time:t}));
     update();
   }
   slider.oninput = () => seek(slider.valueAsNumber);
@@ -276,7 +289,7 @@ export function weatherLab(w: Weather, snow: Snowpack, j: Journey, online:Record
   panel.querySelector(".close")!.addEventListener("click",()=>panel.close());
   let timer = 0;
   panel.onclose = () => {
-    setRate(1);
+    if (pace.climateRate !== 1) setRate(1);
     hud.hidden = !keep.checked;
     if (keep.checked) update();
     else clearInterval(timer);
@@ -288,7 +301,7 @@ export function weatherLab(w: Weather, snow: Snowpack, j: Journey, online:Record
     open() {
       clearInterval(timer);
       hud.hidden = true;
-      controls.forEach(sync=>sync());
+      clear();
       panel.showModal();
       cursor = pinned ?? center;
       cells.forEach(cell => cell.classList.remove("active"));

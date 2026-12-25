@@ -1,6 +1,6 @@
 import type { Detail, Note } from "./contact.ts";
 import type { PlayerId } from "./player.ts";
-import { protocolVersion, reasons, type Reason, type ToBrowser } from "./protocol.ts";
+import { protocolVersion, reasons, type Reason, type ToBrowser, type ToServer } from "./protocol.ts";
 
 // Getting into a world on a server, and back in after losing touch.
 
@@ -40,6 +40,8 @@ type Handlers = {
   lost(): void;
   // Turned away for good.
   over(why: string): void;
+  // The server's answer to `develop`.
+  developer?(ok: boolean, why?: string): void;
   // Everything that happens to the connection, for the record.
   note?: Note;
 };
@@ -70,6 +72,8 @@ export class Connection {
   // How long since the last message, in milliseconds.
   get quiet() { return performance.now() - this.#heard; }
   send(text: string) { if (this.#admitted) this.#socket?.send(text); }
+  // Ask to use the weather and enemies consoles.
+  develop(key: string) { this.send(JSON.stringify({ t: "developer", key } satisfies ToServer)); }
   close() {
     this.#done = true;
     this.#admitted = false;
@@ -107,6 +111,7 @@ export class Connection {
       if (this.#admitted && quiet > lull) this.#on.note?.("stalled", { ms: Math.round(quiet) });
       const m = JSON.parse(data) as ToBrowser;
       if (m.t === "tick") return this.#on.tick(m);
+      if (m.t === "developer") return this.#on.developer?.(m.ok, m.why);
       this.#tokens.set(server, m.token);
       this.#admitted = this.#known = true;
       this.#tries = 0;

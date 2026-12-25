@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Vector3 } from "three";
-import { enemyDefaults } from "../src/enemySettings.ts";
+import { everyEnemy } from "../src/enemySettings.ts";
 import { GroundTracks } from "../src/groundTracks.ts";
 import { truckGuns } from "../src/gunSites.ts";
 import { eyeScale } from "../src/model.ts";
@@ -14,7 +14,7 @@ import { perform } from "../src/commands.ts";
 
 const tick = 1 / 60;
 // A parked homeship with two players aboard, and only the enemies a test puts there.
-function aboard(settings = enemyDefaults()) {
+function aboard(settings = everyEnemy()) {
   const world = new World(), craft = new Vehicle(new Structure(homeship()));
   const voyage = world.launch(craft, { mapped: false, obstacles: new Obstacles(), tracks: new GroundTracks(), enemies: { settings, on: false } });
   world.weather.seed = 7;

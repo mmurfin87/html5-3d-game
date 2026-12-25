@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Vector3 } from "three";
 import { CabDoors } from "../src/doors.ts";
-import { enemyDefaults } from "../src/enemySettings.ts";
+import { everyEnemy } from "../src/enemySettings.ts";
 import { ladderTop, roadHeight } from "../src/exterior.ts";
 import { elevation } from "../src/model.ts";
 import { bearing, down, foes } from "../src/gunner.ts";
@@ -21,7 +21,7 @@ test.beforeEach(() => {
 test.after(() => { Math.random = random; });
 
 function fixture(count, { x = 0, z = -17, plan = homeship() } = {}) {
-  const structure = new Structure(plan), settings = enemyDefaults();
+  const structure = new Structure(plan), settings = everyEnemy();
   const h = horde(structure, [{ x, z, heading: 0, count }], undefined, undefined, settings);
   settings.zombies.enabled = settings.skitters.enabled = false;
   const doors = new CabDoors(structure), crowd = h.voices;
