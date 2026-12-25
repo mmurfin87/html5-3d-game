@@ -30,6 +30,7 @@ import type { Deposit } from "./snow.ts";
 import { localSnow } from "./walkSnow.ts";
 import { ladderFoot, ladderTop, midpoint, roadHeight } from "./exterior.ts";
 import { approach, navigation } from "./zombieNavigation.ts";
+import { carry, edge, gather, ground as footing, home, join, leave, level, lost, mostHerds, parting, place, ring, walk, type Herd } from "./herd.ts";
 import { ease, gaitOf, impact, pace as paces, prone } from "./gait.ts";
 import { loose, pickUp, reach, seek, settle } from "./carry.ts";
 import { heap, topple, type Breach } from "./pile.ts";
@@ -40,8 +41,8 @@ import { blood, shape, spots } from "./bodies.ts";
 import type { Emit } from "./events.ts";
 
 export const ground = -4.42;
-const shirts = [0x78342e, 0x364956, 0x946636, 0x454632, 0x684259];
-const skin = [0x94ab72, 0x738c79, 0xb1ad82];
+export const shirts = [0x78342e, 0x364956, 0x946636, 0x454632, 0x684259];
+export const skin = [0x94ab72, 0x738c79, 0xb1ad82];
 const vector = T.Vector3;
 
 // The body below is drawn 1.93 units tall, then scaled to match people.
@@ -181,7 +182,10 @@ export function horde(
   // With a seed, they do the same every time as long as the same happens around them.
   // A thrifty one lets those far from everyone think less often.
   // A strained one takes no newcomers.
-  { seed, most = capacity, thrifty = false, strained = () => false }: { seed?: number; most?: number; thrifty?: boolean; strained?: () => boolean } = {},
+  // `herds` is how many more zombies there can be, each only a place in a herd until
+  // someone is near. See `herd.ts`. With none, every zombie is its own from the start.
+  { seed, most = capacity, thrifty = false, strained = () => false, herds: throng = 0 }:
+    { seed?: number; most?: number; thrifty?: boolean; strained?: () => boolean; herds?: number } = {},
 ) {
   const luck = seed === undefined ? undefined : stream(seed);
   const nav = navigation(structure);
@@ -193,9 +197,23 @@ export function horde(
   let enemies = true;
   const active = (kind: EnemyKind) => enemies && settings[kind].enabled;
   const kindOf = (a: { skitter?: boolean }) => a.skitter ? "skitters" : "zombies";
+  const bands: Herd[] = [];
+  const herded = () => bands.reduce((n, h) => n + h.left, 0);
+  // Zombies come as a herd, standing off so that its near edge is where a group would be.
+  function muster(group: Encounter) {
+    const count = bands.length < mostHerds ? Math.min(group.count, throng - herded()) : 0;
+    if (count <= 0) return 0;
+    const h = gather(group, group.heading, born + 1, count, zombieScale), out = h.radius / Math.max(1, Math.hypot(group.x, group.z));
+    h.x += group.x * out;
+    h.z += group.z * out;
+    bands.push(h);
+    born += count;
+    return count;
+  }
   function spawnGroup(group: Encounter) {
     if (!active(kindOf(group)) || strained()) return 0;
-    const count = Math.min(group.count, most - crowd.length);
+    if (throng && !group.skitter) return muster(group);
+    const count = Math.max(0, Math.min(group.count, most - crowd.length));
     for (let i = 0; i < count; i++) crowd.push(spawn(i, group, structure.plan, ++born) as unknown as Zombie);
     return count;
   }
@@ -220,11 +238,14 @@ export function horde(
       if (on) {
         nextSpawn[kind] = 10 + chance() * 15;
         if (kind === "zombies") spawnKind(kind, false);
-      } else for (let i = crowd.length - 1; i >= 0; i--)
-        if (kindOf(crowd[i]) === kind) {
-          nav.release(crowd[i]);
-          crowd.splice(i, 1);
-        }
+      } else {
+        for (let i = crowd.length - 1; i >= 0; i--)
+          if (kindOf(crowd[i]) === kind) {
+            nav.release(crowd[i]);
+            crowd.splice(i, 1);
+          }
+        if (kind === "zombies") bands.length = 0;
+      }
     }
     eagles?.setEnabled(active("eagles"));
   }
@@ -328,6 +349,10 @@ export function horde(
   }
   let launch = 0, angle = 0;
   let turn = 0, last = 0; // Ticks so far, and how long the last one was.
+  // Walking along the road with nothing else on its mind.
+  const placid = (a: Zombie) => !a.skitter && !a.delay && !a.aboard && !a.climbing && !a.missing && !a.stun && !a.sprint && !a.cue && !a.rest &&
+    !a.carrier && !a.grabbed && !a.flight && !a.club && !a.fetch && !a.patience && !a.attacking &&
+    !a.gather && !a.under && !a.riders && !a.mount && !a.haul && !a.sprawl && !a.fall && a.y === roadHeight;
   function throwDebris(dt: number, scroll: number, storm: Storm, core: ReturnType<typeof touchdown>) {
     if (core && Math.hypot(core.x,core.z) < 110) {
       launch += dt * 16 * core.power;
@@ -418,6 +443,7 @@ export function horde(
   ) {
     tires = definitionOf(structure.plan).tires;
     if (motion) moveGround(motion,scroll);
+    for (const h of bands) carry(h, scroll, motion);
     shotAge += dt;
     const range = hearingRange(speedNow, shotAge);
     for (const kind of herds) {
@@ -493,9 +519,7 @@ export function horde(
     pile.begin(crowd, parked, dt, factoryBody(structure.plan));
     turn++;
     // Only wanderers and those a long way off, with nothing else on their minds.
-    const far = (a: Zombie) => !a.skitter && !a.delay && !a.aboard && !a.climbing && !a.missing && !a.stun && !a.sprint && !a.cue && !a.rest &&
-      !a.carrier && !a.grabbed && !a.flight && !a.club && !a.fetch && !a.patience && !a.attacking &&
-      !a.gather && !a.under && !a.riders && !a.mount && !a.haul && !a.sprawl && !a.fall && a.y === roadHeight &&
+    const far = (a: Zombie) => placid(a) &&
       Math.hypot(a.x, a.z) > remote && !afoot.some((p) => Math.hypot(p.x - a.x, p.z - a.z) < remote);
     const calm = thrifty && !core && !windy && dt > 0 && last > 0;
     for (const a of crowd) a.coasting = calm && (turn + a.id) % thoughts !== 0 && far(a);
@@ -779,9 +803,104 @@ export function horde(
     }
     last = dt;
     if (storm) throwDebris(dt, scroll, storm, core);
+    if (throng) drove(dt, afoot, range, terrain);
     for (const a of crowd) {
       a.rise = terrain && !a.aboard && !a.climbing && !a.haul && !a.flight ? terrain.rise(a.x, a.z) : 0;
       if (!a.delay) measure(a, scroll);
+    }
+  }
+
+  const truck = { x: 0, z: 0 }, spot = { x: 0, z: 0 };
+  // How near it is to the truck or to whoever is on foot, and which of them that is.
+  // The truck comes first, and is as near as its hull.
+  function nearestOf(at: Point, foci: readonly Point[]) {
+    let by = foci[0], d = Math.hypot(Math.max(0, Math.abs(at.x) - 6), Math.max(0, -10.6 - at.z, at.z - 8));
+    for (let i = 1; i < foci.length; i++) {
+      const f = foci[i], r = Math.hypot(at.x - f.x, at.z - f.z);
+      if (r < d) [by, d] = [f, r];
+    }
+    return { by, d };
+  }
+  // One of a herd steps out of it, a zombie from here on.
+  function single(h: Herd, i: number, at: Point) {
+    const a = spawn(0, { ...at, heading: h.heading, count: 1 }, structure.plan, h.ids[i]) as unknown as Zombie;
+    a.yaw = h.heading + h.sway[i];
+    a.phase = h.phase + h.beat[i];
+    a.speed = h.pace[i];
+    a.driftX = Math.sin(h.heading) * h.moving;
+    a.driftZ = Math.cos(h.heading) * h.moving;
+    a.rise = footing(h, i);
+    leave(h, i);
+    crowd.push(a);
+  }
+  // And one goes back to being a place in a herd, if there is a herd for it.
+  const herdable = (a: Zombie) => placid(a) && !a.wounded && !a.crushed && !a.atFoot && !a.scream;
+  function fold(a: Zombie) {
+    const h = home(bands, a, a.size);
+    if (!h) return false;
+    join(h, a);
+    return lose(a);
+  }
+  function lose(a: Zombie) {
+    nav.release(a);
+    crowd.splice(crowd.indexOf(a), 1);
+    return true;
+  }
+  // Left behind on the road, too hurt to be one of a herd again.
+  const straggling = (a: Zombie) => !a.skitter && !a.aboard && !a.climbing && !a.grabbed && !a.carrier && !a.flight;
+  // Herds notice what a zombie would, walk on, and give up whoever has come within
+  // the ring. The nearest become their own first. When there is no room for more,
+  // whoever of them is furthest off makes way: back into a herd if it has nothing on
+  // its mind, and forgotten if it is a straggler beyond where they part. Failing
+  // that the herd waits at the ring.
+  function drove(dt: number, afoot: readonly Hunted[], range: number, terrain?: Pick<Ground, "rise">) {
+    const foci: Point[] = [truck, ...afoot];
+    const waiting: { h: Herd; i: number; d: number; by: Point; x: number; z: number }[] = [];
+    for (const h of bands) {
+      const walker = afoot.length < 2 ? afoot[0] : afoot.reduce((p, q) => edge(h, q) < edge(h, p) ? q : p);
+      h.target = walker && edge(h, walker) <= footRange ? walker : edge(h, truck) <= range ? truck : undefined;
+      h.held = undefined;
+      if (!foci.some((f) => edge(h, f) < ring + (f === truck ? 13 : 0))) continue;
+      for (let i = 0; i < h.out.length; i++) {
+        if (h.out[i]) continue;
+        const { by, d } = nearestOf(place(h, i, spot), foci);
+        if (d < ring) waiting.push({ h, i, d, by, x: spot.x, z: spot.z });
+      }
+    }
+    waiting.sort((a, b) => a.d - b.d);
+    // The dead take up no room, short of twice as many bodies as there may be zombies.
+    let swaps = 4, room = true, alive = waiting.length ? crowd.reduce((n, a) => n + Number(!a.delay), 0) : 0;
+    for (const w of waiting) {
+      if (room && (alive >= most || crowd.length >= 2 * most)) {
+        // Whoever is furthest out, if that is well beyond this one.
+        let furthest: Zombie | undefined, beyond = w.d + 8;
+        if (swaps-- > 0) for (const a of crowd) {
+          if (a.delay) continue;
+          const { d } = nearestOf(a, foci);
+          if (d > beyond && (herdable(a) || d > parting && straggling(a))) [furthest, beyond] = [a, d];
+        }
+        room = !!furthest && (herdable(furthest) && fold(furthest) || beyond > parting && lose(furthest));
+        if (room) alive--;
+      }
+      if (room) {
+        single(w.h, w.i, w);
+        alive++;
+      } else w.h.held ??= w.by;
+    }
+    // Now and then, let go of whoever has wandered off with nothing on its mind.
+    if (turn % 8 === 0) for (let i = crowd.length - 1; i >= 0; i--) {
+      const a = crowd[i];
+      if (herdable(a) && nearestOf(a, foci).d > parting) fold(a);
+    }
+    for (let i = bands.length - 1; i >= 0; i--) {
+      const h = bands[i];
+      if (!h.left || foci.every((f) => edge(h, f) > lost(h))) {
+        bands.splice(i, 1);
+        continue;
+      }
+      walk(h, dt);
+      // A few herds each tick find how the ground lies under them.
+      if (terrain && (turn + i) % 8 === 0) level(h, (x, z) => terrain.rise(x, z), 0.5);
     }
   }
 
@@ -984,7 +1103,10 @@ export function horde(
     spawnGroup: lucky(spawnGroup),
     spawnKind: lucky((kind: EnemyKind) => spawnKind(kind)),
     count: (kind: EnemyKind) => kind === "eagles" ? eagles?.live.length ?? 0
-      : crowd.filter((a) => !a.delay && kindOf(a) === kind).length,
+      : crowd.filter((a) => !a.delay && kindOf(a) === kind).length + (kind === "zombies" ? herded() : 0),
+    // Whether zombies far from everyone walk as herds, and the herds there are.
+    herding: throng > 0,
+    herds: bands as readonly Herd[],
     // Eagles, and the Crows they have sent to attack.
     get raiders() { return eagles ? [...eagles.members,...eagles.minions.filter(c=>c.phase==="attack")] : []; },
     groundStrike: lucky(groundStrike),

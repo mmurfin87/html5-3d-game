@@ -44,6 +44,8 @@ import { tireRadius } from "./tires.ts";
 import {GroundTracks} from "./groundTracks.ts";
 import { definitionOf } from "./definitions.ts";
 import { hordeView } from "./hordeView.ts";
+import { herdView } from "./herdView.ts";
+import { multitude } from "./herd.ts";
 import {weatherStation} from "./weatherStation.ts";
 import { FrameStats, ticksDue, tickSeconds } from "./performance.ts";
 import { solarCover, roofIndex, footing, snowLimit, snowPace, snowReport } from "./snow.ts";
@@ -153,8 +155,8 @@ try {
   // On, unless this browser turned them off.
   enemiesOn = !online && localStorage.getItem("homeship-enemies") !== "off";
 } catch {}
-const enemySettings = readEnemySettings(savedEnemies);
-const surroundings = {mapped:beatty,obstacles,tracks,land,cars,enemies:{settings:enemySettings,on:enemiesOn}};
+const enemySettings = readEnemySettings(savedEnemies, !online);
+const surroundings = {mapped:beatty,obstacles,tracks,land,cars,enemies:{settings:enemySettings,on:enemiesOn,herds:online ? 0 : multitude}};
 const voyage = world.launch(craft,surroundings,online && (online.state as Save).vehicles[0].id);
 const {journey,outdoors,battery} = voyage, {horde} = outdoors;
 const departure=atlas?.starts.northbound;
@@ -429,6 +431,7 @@ const talons = document.getElementById("talons")!;
 let scratched = 0;
 const rooms = interiors(scene,voyage.ground!,deposits.shelter);
 const zombies = hordeView(scene,structure,horde);
+const herds = herdView(scene,horde);
 const { struggle } = me;
 let passing: Passing | undefined;
 const blackout = document.getElementById("blackout")!;
@@ -1060,6 +1063,7 @@ function step(dt: number) {
     viewer: me.id, scale: walkingLook() ? eyeScale : 1,
     visibleDeck: overview || walkingLook() || guns.active || walker.side ? Infinity : Math.floor(walker.height),
   });
+  herds.step(walkingLook() ? eyeScale : 1, camera.position);
   guns.step(dt);
   chickens.step();
   dogs.step(dt);

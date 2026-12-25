@@ -1,6 +1,6 @@
 import { year } from "./atmosphere.ts";
 import { devices, type Device } from "./devices.ts";
-import { enemyKinds, largestGroup, type EnemyKind } from "./enemySettings.ts";
+import { enemyKinds, largest, type EnemyKind } from "./enemySettings.ts";
 import { scenarios, type Scenario } from "./severe.ts";
 import { maxScale, minScale, stormKeys, type StormSettings } from "./stormSettings.ts";
 import type { Voyage } from "./voyage.ts";
@@ -61,7 +61,7 @@ export function develop({ world, voyage }: Lab, command: DeveloperCommand) {
       if (!enemyKinds.includes(kind)) return;
       const setting = outdoors.settings[kind];
       if (enabled !== undefined) setting.enabled = enabled === true;
-      if (Number.isInteger(size) && size! >= 1 && size! <= largestGroup[kind]) setting.size = size!;
+      if (Number.isInteger(size) && size! >= 1 && size! <= largest(kind, horde.herding)) setting.size = size!;
       // Whatever was turned off leaves at once.
       outdoors.enable(outdoors.on);
       return;

@@ -6,6 +6,9 @@ export type GroupSetting = { enabled: boolean; size: number }; // Size is the av
 export type EnemySettings = Record<EnemyKind, GroupSetting>;
 
 export const largestGroup: Record<EnemyKind, number> = { zombies: 60, skitters: 20, eagles: 10 };
+// Where zombies far from everyone walk as herds, a group of them can be a great many.
+export const largestHerd = 2000;
+export const largest = (kind: EnemyKind, herds = false) => kind === "zombies" && herds ? largestHerd : largestGroup[kind];
 // Every kind, for whatever is not told which to have.
 export const everyEnemy = (): EnemySettings => ({
   zombies: { enabled: true, size: 15 },
@@ -26,14 +29,14 @@ export function groupSize(average: number) {
 }
 
 // Browser storage can hold anything, so take only what makes sense.
-export function readEnemySettings(text: string | null): EnemySettings {
+export function readEnemySettings(text: string | null, herds = false): EnemySettings {
   const settings = enemyDefaults();
   let saved: Partial<Record<EnemyKind, Partial<GroupSetting> | null>> | null = null;
   try { saved = JSON.parse(text ?? "null"); } catch {}
   for (const kind of enemyKinds) {
     const { enabled, size } = saved?.[kind] ?? {};
     if (typeof enabled === "boolean") settings[kind].enabled = enabled;
-    if (Number.isInteger(size) && size! >= 1 && size! <= largestGroup[kind]) settings[kind].size = size!;
+    if (Number.isInteger(size) && size! >= 1 && size! <= largest(kind, herds)) settings[kind].size = size!;
   }
   return settings;
 }
