@@ -13,10 +13,13 @@ const seizeTime = 0.16; // It is already in mid-leap.
 const recoilTime = 0.32;
 const roadDeck = -2;
 
+// Further apart in height than this, nobody can be reached. It is a step or two of a
+// staircase, and well short of a storey.
+export const reachUp = 1.2;
 type Predator = {
   skitter: boolean; attacking: boolean; surface: number;
   delay: number; grabbed: boolean; grounded: boolean; stun: number;
-  deck: number; x: number; y: number; z: number; tuck: number; strike: number;
+  deck: number; x: number; y: number; z: number; rise?: number; tuck: number; strike: number;
   prey?: unknown;
   mark?: PlayerId;
   aboard: boolean; climbing: boolean; missing: number; size: number; face: number; maul: number;
@@ -139,8 +142,10 @@ export class Struggle {
 
   // Skitters have already leapt, and take hold of whoever they landed nearest.
   // A zombie has to be close enough to lay hands on them.
-  private caught(a: Predator, player?: Position, doors?: CabDoors, others: readonly Position[] = []) {
+  private caught(a: Predator, player?: Position, doors?: CabDoors, others: readonly Position[] = [], rise = 0) {
     if (!a.attacking || a.prey || a.grabbed || a.delay || a.stun || !canGrip(a)) return false;
+    // On another floor of a building.
+    if (!a.aboard && Math.abs((a.rise ?? 0) - rise) > reachUp) return false;
     if (a.skitter) {
       const deck = a.aboard ? a.deck : roadDeck;
       const apart = (p: Position) => p.deck === deck ? Math.hypot(a.x - p.x, a.z - p.z) : Infinity;
@@ -153,12 +158,13 @@ export class Struggle {
   }
 
   // `others` are the other players it could have caught instead.
-  step(dt: number, crowd: readonly Predator[], available: boolean, player?: Position, doors?: CabDoors, others?: readonly Position[]) {
+  // `rise` is how far up a building they are.
+  step(dt: number, crowd: readonly Predator[], available: boolean, player?: Position, doors?: CabDoors, others?: readonly Position[], rise = 0) {
     this.cooldown = Math.max(0, this.cooldown-dt);
     this.impact = Math.max(0, this.impact-dt*7);
     if (!this.attacker) {
       if (!available || !this.ready) return;
-      const a = crowd.find(a => this.caught(a, player, doors, others));
+      const a = crowd.find(a => this.caught(a, player, doors, others, rise));
       if (!a) return;
       a.grabbed = true;
       this.begin(a, { x: a.x, y: a.y + (a.skitter ? 0 : 1.6 * a.size), z: a.z });
@@ -180,11 +186,11 @@ export class Struggle {
 }
 
 // Everyone who could be caught this tick, each with their own struggle.
-export type Catchable = { readonly id: PlayerId; readonly struggle: Struggle; readonly at: Position; readonly available: boolean; readonly doors?: CabDoors };
+export type Catchable = { readonly id: PlayerId; readonly struggle: Struggle; readonly at: Position; readonly available: boolean; readonly doors?: CabDoors; readonly rise?: number };
 export function stepStruggles(dt: number, crowd: readonly Predator[], people: readonly Catchable[]) {
   const free = people.filter(p => p.available && p.struggle.ready);
   for (const p of people) {
-    p.struggle.step(dt, crowd, p.available, p.at, p.doors, free.filter(o => o !== p).map(o => o.at));
+    p.struggle.step(dt, crowd, p.available, p.at, p.doors, free.filter(o => o !== p).map(o => o.at), p.rise);
     const { attacker } = p.struggle;
     if (attacker && !("letGo" in attacker)) attacker.mark = p.id;
   }

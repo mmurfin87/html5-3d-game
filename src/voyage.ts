@@ -73,6 +73,7 @@ export class Voyage {
     this.household = new Household(craft, this.journey, this.riders, emit);
     const { horde } = this.outdoors = new Outdoors(craft, this.journey, this.riders, this.household, surroundings, emit, surroundings.enemies, this.ground);
     this.battery = this.household.guns = new Battery(craft, this.riders, horde, emit);
+    this.battery.walls = this.ground;
     this.arsenal = new Arsenal(craft, this.riders, this.battery, horde, emit);
     this.#scale = surroundings.mapped ? horizontalScale : 1;
   }

@@ -262,6 +262,35 @@ test("the hospital on Oak Street comes with the map, drawn floor by floor", asyn
   const hit = (lon, lat) => map.obstacles.blocked({ reach: .1, radius: .1 }, at(lon, lat).x, at(lon, lat).z, 0);
   assert.ok(hit(-81.4101601, 28.2994), "the west wall");
   assert.ok(!hit(-81.4094714, 28.2999365), "under the west wing, on the drive");
+  // Anything after someone finds its way from the street to every part of it and back.
+  function chase(from, storey, to, goal) {
+    let p = { ...from };
+    for (let n = 0; n < 6000; n++) {
+      const aim = site.route(p, storey, to, goal), gap = Math.hypot(aim.x - p.x, aim.z - p.z), stride = .25 * site.outline.cell;
+      if (aim === to && storey === goal && gap < 2 * stride) return n;
+      const next = { x: p.x + (aim.x - p.x) / gap * stride, z: p.z + (aim.z - p.z) / gap * stride };
+      for (const to of [next, { x: next.x, z: p.z }, { x: p.x, z: next.z }]) {
+        const found = site.step(p, to, storey, .25);
+        if (found === undefined) continue;
+        [p, storey] = [to, found];
+        break;
+      }
+    }
+    assert.fail("stopped at " + JSON.stringify(site.local(p.x, p.z)) + " on storey " + storey);
+  }
+  const street = at(-81.4092429, 28.30012), places = [
+    [at(-81.409258, 28.299653), 3, "the top of the spine"],
+    [at(-81.4099, 28.29919), 4, "the top of the tower"],
+    [at(-81.4094318, 28.299985), 2, "the west wing"],
+    [at(-81.4090539, 28.299985), 1, "the east wing"],
+    [at(-81.4088, 28.29950), 1, "the roof"],
+    [at(-81.4088, 28.29950), 0, "the rooms under it"],
+  ];
+  for (const [p, storey, name] of places) {
+    assert.ok(chase(street, 0, p, storey) > 100, name);
+    assert.ok(chase(p, storey, street, 0) > 100, "back from " + name);
+  }
+  assert.ok(chase(places[1][0], 4, places[0][0], 3) > 100, "from the tower to the spine");
 });
 
 test("what a building is to walk into is worked out when someone on foot comes near", async () => {

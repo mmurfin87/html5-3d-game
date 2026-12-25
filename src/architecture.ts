@@ -149,17 +149,21 @@ function drawnModel({id,plan}:Building & {plan:Blueprint},obstacles?:Obstacles){
       const now=n<(top?columns:rows) && (here!==inside(a,b,s) || parapet) ? [here,parapet?rail:kind,site.kind(here?i:a,here?j:b,s)===solid && s>0].join() : "";
       if(now===last) continue;
       if(last){
-        const [indoors,type,plant]=last.split(","), out=indoors==="true" ? -.15 : .15, color=plant==="true" ? metal : cream;
-        const at=(m:number,y:number,d=0):[number,number,number]=>top ? [m,line+d,y] : [line+d,m,y];
-        const panel=(y0:number,y1:number,tone:number,detail=false,d=0)=>face(tone,detail,at(from,y0,d),at(n,y0,d),at(n,y1,d),at(from,y1,d));
+        const [,type,plant]=last.split(","), color=plant==="true" ? metal : cream;
+        const at=(m:number,y:number):[number,number,number]=>top ? [m,line,y] : [line,m,y];
+        const panel=(y0:number,y1:number,tone:number)=>face(tone,false,at(from,y0),at(n,y0),at(n,y1),at(from,y1));
         if(+type===rail) panel(low,low+railing*pitch,cream);
         else{
           // Leave a real hole for a door.
           if(+type===door){
             if(!s) panel(-3,0,color);
             panel(low+lintel*pitch,high,color);
+          }else if(+type===glass){
+            // The pane is part of the wall, so that it still shows from far off.
+            panel(s ? low : -3,low+sill*pitch,color);
+            panel(low+sill*pitch,low+head*pitch,pane);
+            panel(low+head*pitch,high,color);
           }else panel(s ? low : -3,high,color);
-          if(+type===glass) panel(low+sill*pitch,low+head*pitch,pane,true,out);
         }
       }
       from=n;
