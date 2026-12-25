@@ -335,6 +335,26 @@ export class Drawn extends Site {
       ...this.place(top ? i + .5 : i, top ? j : j + .5), storey, facing: top ? { x: 0, z: side } : { x: side, z: 0 }, panel: !!kind,
     }));
   }
+  // Set down in a drawn building, a gun goes to the first railing, window, doorway or
+  // port within two metres of the way its bearer faces, squarely. With none, it stands
+  // on the floor a cell ahead of them.
+  override mount(at: Point, storey: number, facing: Point) {
+    const { i, j } = this.local(at.x, at.z), top = Math.abs(facing.z) > Math.abs(facing.x), side = Math.sign(top ? facing.z : facing.x) || 1;
+    const stands = (a: number, b: number) => [floor, deck].includes(this.kind(a, b, storey)) && !this.stepped(a, b, storey);
+    const edgeOf = (a: number, b: number): [number, number] => top ? [a, side > 0 ? b + 1 : b] : [side > 0 ? a + 1 : a, b];
+    const at0 = (a: number, b: number) => {
+      const [ei, ej] = edgeOf(a, b);
+      return { ...this.place(top ? a + .5 : ei, top ? ej : b + .5), facing: top ? { x: 0, z: side } : { x: side, z: 0 } };
+    };
+    const i0 = Math.floor(i), j0 = Math.floor(j), [di, dj] = top ? [0, side] : [side, 0];
+    for (let a = i0, b = j0, n = 0; n < 4 && stands(a, b); n++, a += di, b += dj) {
+      const kind = this.edge(...edgeOf(a, b), top, storey);
+      if ([rail, glass, door, port].includes(kind)) return at0(a, b);
+      if (kind) break;
+    }
+    // Clear of their feet if there is room.
+    return !this.edge(...edgeOf(i0, j0), top, storey) && stands(i0 + di, j0 + dj) ? at0(i0 + di, j0 + dj) : at0(i0, j0);
+  }
   #posts?: Site["posts"];
   override get posts() {
     return this.#posts ??= (this.blueprint.guns ?? []).map(([i, j, top, storey, side]) => ({

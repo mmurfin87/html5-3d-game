@@ -7,6 +7,7 @@ import { Vehicle } from "./vehicle.ts";
 import type { Surroundings, Voyage } from "./voyage.ts";
 import { capacity, type Ammo } from "./weapons.ts";
 import type { Supplies } from "./supply.ts";
+import type { Moved } from "./ground.ts";
 import type { World } from "./world.ts";
 
 // What a save holds, and how to put it back. This works without a browser.
@@ -37,13 +38,16 @@ function recordVehicle({ id, craft, journey: j, household, battery, surroundings
       screens: { radar: { ...radar }, camera: { yaw: mount.yaw, pitch: mount.pitch, zoom: mount.zoom },
         monitors: monitors.units.map(({ mode, feed }) => ({ mode, feed })) },
       guns: battery.stations.map(({ weapon: { cans, heat, overheated } }) => ({ cans: structuredClone(cans), heat, overheated })),
-    } as { screens?: Screens; guns?: Gun[] },
+      // The guns from buildings that players have moved, by number: where each stands, or who carries it.
+      moved: battery.stations.flatMap((s) => s.moved ? [{ gun: s.index, ...structuredClone(s.moved) }] : []),
+    } as { screens?: Screens; guns?: Gun[]; moved?: MovedGun[] },
     ...household.save() as Partial<ReturnType<typeof household.save>>,
   };
 }
 type Consoles = Vehicle["consoles"];
 type Screens = { radar: Consoles["radar"]; camera: { yaw: number; pitch: number; zoom: number };
   monitors: Pick<Consoles["monitors"]["units"][number], "mode" | "feed">[] };
+export type MovedGun = { gun: number } & (Moved | { by: string });
 type Gun = { cans: { rounds: number; reload: number }[]; heat: number; overheated: boolean };
 
 function recordPlayer({ player, walker: w }: Rider, vehicle: Voyage["id"]) {
@@ -134,6 +138,8 @@ function restoreVehicle(world: World, r: VehicleRecord, surroundings: Surroundin
     Object.assign(consoles.mount, camera);
     monitors.forEach(({ mode, feed }, side) => consoles.monitors.set(side, mode, feed < count ? feed : undefined));
   }
+  for (const s of battery.stations) s.moved = undefined;
+  for (const { gun, ...moved } of r.moved ?? []) if (battery.stations[gun]?.emplaced) battery.stations[gun].moved = structuredClone(moved);
   for (const { index, weapon } of battery.stations) {
     const { cans = [], heat = 0, overheated = false } = r.guns?.[index] ?? {};
     Object.assign(weapon, { heat, overheated });

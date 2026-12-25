@@ -507,3 +507,71 @@ test("power is worked from in front of its controls, locked doors follow the bre
   copy.supplies.restore(save.world.supplies);
   assert.ok(copy.supplies.of(site.id).lit(1) && copy.supplies.of(site.id) !== world.supplies.of(site.id));
 });
+
+test("a gun from a building is carried off and stood at a railing, on a floor, or out in the open, and saved there", () => {
+  const obstacles = new Obstacles(), world = new World();
+  const voyage = world.launch(new Vehicle(new Structure(homeship())), { mapped: false, obstacles, posts: [{ site: annex.id, guns: 3 }] });
+  const { ground, battery } = voyage, site = new Drawn(annex.id, blueprint, ground.map({ x: 30, z: -16 }), 1, 1);
+  obstacles.addSite(site);
+  const player = world.join("Ann"), { walker } = voyage.board(player, new Walker({ deck: -2, x: 9, z: 0 }, voyage.craft));
+  const body = { player, walker, arms: voyage.arsenal.arms({ player, walker }), journey: voyage.journey, ship: voyage, world,
+    navigator: { go() {}, clear() {} }, company: voyage.household.company, yard: { aboard: voyage.aboard, rebuild() {} } };
+  const slot = battery.stations[truckGuns.length + 1], [gi, gj] = blueprint.guns[1];
+  const stand = (i, j, storey) => {
+    Object.assign(walker.p, ground.scene(site.place(i, j)));
+    walker.arrive(storey);
+    walker.lift = walker.footing.height;
+  };
+  // The way to turn to face along the map's x or z.
+  const toward = (x, z) => {
+    const a = ground.scene({ x: 0, z: 0 }), b = ground.scene({ x, z });
+    return Math.atan2(a.x - b.x, a.z - b.z);
+  };
+  const act = (command) => { perform(body, readCommand(command)); world.step(1 / 60); };
+  world.step(1 / 60);
+  stand(gi + .5, gj - .5, 0);
+  act({ do: "carry" });
+  assert.equal(battery.carried(player), undefined, "not from the storey below");
+  stand(gi + .5, gj - .5, 1);
+  act({ do: "carry" });
+  assert.equal(battery.carried(player), slot);
+  assert.ok(!battery.fitted(slot), "nowhere while it is carried");
+  act({ do: "sit", seat: slot.seat });
+  assert.equal(voyage.craft.seats.seat(player.id), undefined);
+  // Up on the roof, a cell and a half from its east edge. Set down facing east, it goes to the parapet.
+  stand(38.5, 24.5, 2);
+  act({ do: "emplace", yaw: toward(1, .2) });
+  assert.equal(battery.carried(player), undefined);
+  assert.deepEqual(slot.moved, { ...site.place(40, 24.5), facing: { x: 1, z: 0 }, lift: walker.lift });
+  assert.ok(battery.fitted(slot));
+  const there = ground.scene(site.place(40, 24.5));
+  assert.ok(Math.hypot(slot.site.x - there.x, slot.site.z - there.z) < 1e-9 && Math.abs(slot.site.y - (-4.39 + walker.lift)) < 1e-9);
+  stand(39.5, 24.5, 2);
+  act({ do: "sit", seat: slot.seat });
+  assert.equal(battery.held(player), slot, "and is used from behind it there");
+  act({ do: "stand" });
+  // With nothing to stand it at, it goes on the floor a cell ahead of them, squarely.
+  act({ do: "carry" });
+  stand(30.5, 20.5, 2);
+  act({ do: "emplace", yaw: toward(-.3, -1) });
+  assert.deepEqual(slot.moved, { ...site.place(30.5, 19), facing: { x: 0, z: -1 }, lift: walker.lift });
+  stand(30.5, 19.5, 2);
+  // Out in the open it stands just ahead of them, facing as they do.
+  act({ do: "carry" });
+  stand(-20, 5, 0);
+  act({ do: "emplace", yaw: toward(-1, 0) });
+  const here = ground.map(walker.p);
+  assert.ok(Math.abs(slot.moved.facing.x + 1) < 1e-9 && slot.moved.x < here.x && Math.abs(slot.moved.z - here.z) < 1e-9);
+  assert.ok(battery.fitted(slot));
+  // All of that is saved, and anything else is refused.
+  const raw = JSON.parse(JSON.stringify(record(world))), save = decode(JSON.stringify(raw));
+  assert.deepEqual(save.vehicles[0].moved, [{ gun: slot.index, ...slot.moved }]);
+  for (const bad of [[{ gun: 99, by: "p1" }], [{ gun: 11, x: 0, z: 0, lift: 0, facing: { x: 3, z: 0 } }], [{ gun: 11, by: "p1" }, { gun: 11, by: "p2" }]])
+    assert.throws(() => decode(JSON.stringify({ ...raw, vehicles: [{ ...raw.vehicles[0], moved: bad }] })), JSON.stringify(bad));
+  // One carried by someone who is no longer there goes back to where it was drawn.
+  act({ do: "carry" });
+  assert.equal(battery.carried(player), slot);
+  slot.moved = { by: "nobody" };
+  world.step(1 / 60);
+  assert.ok(slot.moved === undefined && battery.fitted(slot));
+});

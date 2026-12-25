@@ -442,7 +442,7 @@ export function horde(
     motion?: T.Matrix4,
     crew: Position[] = [],
     obstructed?: (x: number, z: number) => boolean,
-    terrain?: Pick<Ground, "pace" | "toward" | "rise">,
+    terrain?: Pick<Ground, "pace" | "toward" | "rise" | "site">,
   ) {
     tires = definitionOf(structure.plan).tires;
     if (motion) moveGround(motion,scroll);
@@ -656,6 +656,7 @@ export function horde(
       const x = a.x,
         z = a.z + (a.aboard ? 0 : scroll);
       const oldY = a.y;
+      let via: { x: number; z: number } | undefined; // The next place on its way round the walls of a building.
       // Once it has picked someone to leap at, it sees it through.
       let target: DeckTarget | undefined = !a.pounce ? quarry(a) : !a.prey ? within.find(p => p.id === a.mark) : crew.includes(a.prey) ? a.prey : undefined;
       // Take anyone within reach before going after someone further away.
@@ -704,8 +705,8 @@ export function horde(
         }
       } else if (!attached) {
         // Get at someone indoors by way of the door. Aim well past it to keep up the pace.
-        // One that has gone upstairs keeps to the way down however far off they are.
-        const via = player && !a.aboard && (a.storey || Math.hypot(player.x - a.x, player.z - a.z) < footRange)
+        // One that has gone into a building with stairs keeps to the way out however far off they are.
+        via = player && !a.aboard && (a.storey || Math.hypot(player.x - a.x, player.z - a.z) < footRange || terrain?.site(a)?.climbed)
           ? terrain?.toward(a, player, a.storey, player.storey) : undefined;
         const far = via && 2 / Math.max(.05, Math.hypot(via.x - a.x, via.z - a.z));
         nav.advance(
@@ -723,7 +724,13 @@ export function horde(
       }
       // Slide along the walls of buildings, and go up and down their stairs.
       if (terrain && !a.aboard && !a.climbing && !a.flight) {
-        const from = { x, z }, ways = [{ x: a.x, z: a.z }, { x: a.x, z }, { x, z: a.z }, from];
+        const from = { x, z }, ways = [{ x: a.x, z: a.z }];
+        // Where the crowd has pushed it into something, it keeps to its way instead.
+        if (via) {
+          const gap = Math.hypot(via.x - x, via.z - z), share = gap && Math.min(gap, dt * speed) / gap, tx = x + (via.x - x) * share, tz = z + (via.z - z) * share;
+          ways.push({ x: tx, z: tz }, { x: tx, z }, { x, z: tz });
+        }
+        ways.push({ x: a.x, z }, { x, z: a.z }, from);
         for (const to of ways) {
           const on = to === from ? a.storey : terrain.pace(from, to, .25, a.storey);
           if (on === undefined) continue;

@@ -39,6 +39,9 @@ export type Command =
   | { do: "sit"; seat: Seat }
   // Start or stop a building's generator, or throw one of its breakers, from in front of them.
   | { do: "power"; flip: Flip }
+  // Pick up the gun from a building that they are beside, and set it down again, turned that way.
+  | { do: "carry" }
+  | { do: "emplace"; yaw: number }
   | { do: "stand" }
   | { do: "door"; name: string }
   | { do: "doors"; auto: boolean }
@@ -74,6 +77,9 @@ export class Controls {
 export type Arms = {
   // Whether someone could take hold of a gun that stands in a building. Its number counts on from the vehicle's own.
   emplaced?(walker: Walker, gun: number): boolean;
+  // Pick up a gun that stands in a building, and stand it where they are now.
+  carry?(walker: Walker): void;
+  emplace?(walker: Walker, yaw: number): void;
   train(yaw: number, pitch: number): void;
   trigger(held: boolean): void;
   launch(): void;
@@ -188,6 +194,8 @@ export function perform(body: Body, command: Command) {
       controls.halt();
       return;
     }
+    case "carry": return void arms.carry?.(walker);
+    case "emplace": return void arms.emplace?.(walker, command.yaw);
     case "power": {
       const at = walker.afoot && !walker.route ? body.ship.ground?.control(walker.p, walker.footing.storey) : undefined, plan = at?.site.power;
       // The generator is worked at its own switch, and everything else at the panel.

@@ -268,6 +268,20 @@ function checkVehicle(v: VehicleRecord, save: Save) {
       check(feedModes.includes(m.mode) && Number.isInteger(m.feed) && within(m.feed, 0, 50));
     }
   }
+  if (v.moved !== undefined) {
+    check(Array.isArray(v.moved) && v.moved.length <= 50 && new Set(v.moved.map((m) => m?.gun)).size === v.moved.length);
+    for (const m of v.moved) {
+      check(m && typeof m === "object" && Number.isInteger(m.gun) && within(m.gun, 0, 49));
+      if ("by" in m) {
+        fields(m, { gun: 0, by: "" });
+        check(m.by.length <= 40);
+      } else {
+        fields(m, { gun: 0, x: 0, z: 0, lift: 0, facing: {} });
+        fields(m.facing, { x: 0, z: 0 });
+        check(within(m.lift, -1e4, 1e4) && within(Math.hypot(m.facing.x, m.facing.z), .99, 1.01));
+      }
+    }
+  }
   if (v.guns !== undefined) {
     check(Array.isArray(v.guns) && v.guns.length <= 50);
     for (const gun of v.guns) {

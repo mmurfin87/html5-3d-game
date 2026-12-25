@@ -440,7 +440,7 @@ const blackout = document.getElementById("blackout")!;
 const bruise = document.getElementById("bruise")!;
 let pummelled = 0;
 const drawGrab = grabView(struggle, captureMouse, text => world.describe(text, me), send);
-const guns = mounts(vehicle, levels, walker, me, send, canvas, keys, battery, () => horde.status);
+const guns = mounts(vehicle, levels, walker, me, send, canvas, keys, battery, () => horde.status, voyage.ground, () => cabUI.walk.yaw);
 const gear = switchgear(walker, voyage.ground!, world.supplies, send, el("gear") as HTMLButtonElement, el("switchboard") as HTMLDialogElement);
 const crew = shipmates(vehicle,walker,world,me,send,household,battery,journey);
 const mates = friends(vehicle,voyage,me);
@@ -903,6 +903,7 @@ addEventListener("keydown", (e) => {
     if (!document.querySelector("dialog[open]") && (crew.key(e.code) || dogs.key(e.code))) {e.preventDefault();return}
     if (e.code==="Escape" && reclining) {standUp();return;}
     if (e.code === "KeyO") pressDoor(nearbyDoor());
+    if (e.code === "KeyL" && !overview && guns.shift()) return;
     if (e.code === "KeyE") {
       if (startShoveling() || useLever() || cabUI.useFocusedControl()) return;
       const door = facedDoor();
@@ -990,7 +991,7 @@ let leverWanders = false;
 function updatePrompts(door: ReturnType<typeof nearbyDoor>) {
   const ready: Prompt[] = [];
   if (!shovelButton.hidden) ready.push({label:shovelButton.textContent!,run(){},dig:true});
-  const fixed = [el("mount"),el("gear"),el("station"),breakers];
+  const fixed = [el("mount"),el("gear"),el("haul"),el("station"),breakers];
   for (const button of leverWanders ? [...fixed,lever] : [lever,...fixed])
     if (!button.hidden) ready.push({label:withoutKey(button.textContent!).replace(/ · E$/,""),run:()=>button.click()});
   // A closed door in the way comes first. One off to the side is still offered.

@@ -12,6 +12,8 @@ const step = .3; // Map units. Higher edges have to be walked around.
 
 // The world as it lies around one vehicle. Everything here takes and returns
 // positions in the vehicle's frame.
+// Where a player has stood a gun: on the map, how far above the road's own height, and the way it faces.
+export type Moved = { x: number; z: number; lift: number; facing: Point };
 export class Ground {
   readonly obstacles: Obstacles;
   #journey: Journey;
@@ -182,6 +184,19 @@ export class Ground {
       const at = this.scene(post), ahead = this.scene({ x: post.x + post.facing.x, z: post.z + post.facing.z });
       return { deck: -2, x: at.x, y: roadHeight + this.floor(site) + post.height, z: at.z, yaw: Math.atan2(at.x - ahead.x, at.z - ahead.z) };
     }
+  }
+  // A gun that someone has stood somewhere, as the vehicle sees it now.
+  stand({ x, z, lift, facing }: Moved) {
+    const at = this.scene({ x, z }), ahead = this.scene({ x: x + facing.x, z: z + facing.z });
+    return { deck: -2, x: at.x, y: roadHeight + lift, z: at.z, yaw: Math.atan2(at.x - ahead.x, at.z - ahead.z) };
+  }
+  // Where a gun would go if someone on foot set it down, turned to `yaw`. In a building
+  // that is up to the building. In the open it stands just ahead of them.
+  emplace(p: Point, storey: number, lift: number, yaw: number): Moved {
+    const at = this.map(p), ahead = this.map({ x: p.x - Math.sin(yaw), z: p.z - Math.cos(yaw) });
+    const gap = Math.hypot(ahead.x - at.x, ahead.z - at.z), facing = { x: (ahead.x - at.x) / gap, z: (ahead.z - at.z) / gap };
+    const site = this.obstacles.sitesNear(at.x, at.z).find(s => s.contains(at.x, at.z, storey));
+    return { ...site ? site.mount(at, storey, facing) : { ...this.map({ x: p.x - .9 * Math.sin(yaw), z: p.z - .9 * Math.cos(yaw) }), facing }, lift };
   }
   // The length of a shot before it meets a wall.
   sight(from: Point & { y: number }, to: Point & { y: number }) {

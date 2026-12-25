@@ -10,6 +10,7 @@ import type { Seat } from "./seats.ts";
 import { roadHeight } from "./exterior.ts";
 import { roofDeck, type Walker } from "./ship.ts";
 import type { Vehicle } from "./vehicle.ts";
+import type { Moved } from "./ground.ts";
 import { Weapon } from "./weapons.ts";
 
 // What a shot can do to whatever is outside.
@@ -51,6 +52,8 @@ export class Station {
   // One that stands in a building has no place until that building is near.
   readonly emplaced: boolean;
   placed = true;
+  // Where a player has stood it since, or who is carrying it. Nothing while it is where it was drawn.
+  moved?: Moved | { by: string };
   slide = 0; // How far the last shot has pushed it back.
   gunner?: Gunner; // Crew assigned to it, though someone may have relieved them.
   constructor(site: GunSite, index: number, emplaced = false) {
@@ -156,16 +159,18 @@ export class Shot {
 export class Battery {
   readonly stations: Station[] = truckGuns.map((site, index) => new Station(site, index));
   readonly shots = Array.from({ length: 96 }, () => new Shot());
-  #land?: Pick<Ground, "sight" | "post">;
+  #land?: Pick<Ground, "sight" | "post" | "stand" | "emplace">;
   // The ground around: walls that stop rounds, and where the guns in buildings stand.
-  set land(ground: Pick<Ground, "sight" | "post"> | undefined) {
+  set land(ground: Pick<Ground, "sight" | "post" | "stand" | "emplace"> | undefined) {
     this.#land = ground;
     for (const shot of this.shots) shot.walls = ground;
   }
   // Follow the guns in buildings as the vehicle moves past them.
   #settle() {
     for (const s of this.stations) if (s.emplaced) {
-      const at = this.#land?.post(s.index - truckGuns.length);
+      // One whose bearer has gone goes back to where it was drawn.
+      if (s.moved && "by" in s.moved && !this.#riders.some((r) => r.player.id === (s.moved as { by: string }).by)) s.moved = undefined;
+      const m = s.moved, at = !m ? this.#land?.post(s.index - truckGuns.length) : "by" in m ? undefined : this.#land?.stand(m);
       s.placed = !!at;
       if (at) s.move(at);
       else if (this.#craft.seats.occupant(s.seat)) this.#craft.seats.vacate(this.#craft.seats.occupant(s.seat)!);
@@ -190,6 +195,29 @@ export class Battery {
     if (!this.fitted(s) || !withinReach(p, s.site)) return false;
     const { x, y, z, yaw } = s.site;
     return !s.emplaced || Math.abs(roadHeight + lift - y) < 1 && (p.x - x) * Math.sin(yaw) + (p.z - z) * Math.cos(yaw) > 0;
+  }
+  // The gun from a building that a player is carrying.
+  carried({ id }: Pick<Player, "id">) { return this.stations.find((s) => s.moved && "by" in s.moved && s.moved.by === id); }
+  // One that someone on foot could pick up: within reach on their storey, from any side, with nobody on it.
+  loose({ p, route, lift }: Pick<Walker, "p" | "lift" | "route">) {
+    if (route) return;
+    return this.stations.find((s) => s.emplaced && this.fitted(s) && withinReach(p, s.site) && Math.abs(roadHeight + lift - s.site.y) < 1 && !this.#craft.seats.occupant(s.seat));
+  }
+  // Take one up, to stand it somewhere else.
+  carry(walker: Pick<Walker, "p" | "lift" | "route">, player: Pick<Player, "id">) {
+    const s = this.carried(player) || this.held(player) ? undefined : this.loose(walker);
+    if (!s) return false;
+    s.moved = { by: player.id };
+    s.placed = false;
+    return true;
+  }
+  // Stand the one they carry where they are, turned to `yaw`.
+  emplace(walker: Pick<Walker, "p" | "lift" | "afoot" | "footing">, player: Pick<Player, "id">, yaw: number) {
+    const s = this.carried(player);
+    if (!s || !this.#land || !walker.afoot) return false;
+    s.moved = this.#land.emplace(walker.p, walker.footing.storey, walker.lift, yaw);
+    this.#settle();
+    return true;
   }
   // The gun a player is using.
   held({ id }: Pick<Player, "id">) { return this.stations.find((s) => this.#craft.seats.occupant(s.seat) === id); }

@@ -35,7 +35,7 @@ export function approach(x: number, z: number, heading = Math.atan2(-x, -z)) {
     waypoint: ladderTop,
   };
 }
-type Agent = ReturnType<typeof approach> & { skitter?: boolean; gather?: Breach; deck?: number; togo?: number; side?: number; held?: number; coasting?: boolean; prowl?: { to: Position; time: number } };
+type Agent = ReturnType<typeof approach> & { storey?: number; skitter?: boolean; gather?: Breach; deck?: number; togo?: number; side?: number; held?: number; coasting?: boolean; prowl?: { to: Position; time: number } };
 const clamp = (x: number, min: number, max: number) =>
   Math.max(min, Math.min(max, x));
 
@@ -217,6 +217,8 @@ export function navigation(structure: Structure) {
           if (!near) continue;
           for (const b of near) {
             if (a.coasting && b.coasting) continue;
+            // Those on different floors of a building do not crowd one another.
+            if ((a.storey ?? 0) !== (b.storey ?? 0)) continue;
             const dx = a.x - b.x,
               dz = a.z - b.z,
               d2 = dx * dx + dz * dz;

@@ -226,6 +226,12 @@ export class Site {
   // The mounted guns that stand here: where on the map, how far above the ground floor,
   // and which way each faces as a step on the map.
   get posts(): readonly (Point & { storey: number; height: number; facing: Point })[] { return []; }
+  // Where a gun set down by someone at a point on a storey would stand, and the way it
+  // would face, as near as it can to the way they face. Here it is out on the floor, a cell ahead.
+  mount(at: Point, _storey: number, facing: Point): Point & { facing: Point } {
+    const { cell } = this.outline;
+    return { x: at.x + facing.x * cell, z: at.z + facing.z * cell, facing };
+  }
   // Electricity of its own, if it has any, and where its controls are on the map: the
   // generator's switch, and the panel of breakers. Each is on a wall, faced from in front.
   get power(): PowerPlan | undefined { return undefined; }

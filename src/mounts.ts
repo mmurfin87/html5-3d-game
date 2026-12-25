@@ -7,6 +7,7 @@ import type { WorldEvent } from "./events.ts";
 import type { Player } from "./player.ts";
 import type { Send } from "./commands.ts";
 import { pivot, tracerPoint, type Battery, type Station } from "./battery.ts";
+import type { Ground } from "./ground.ts";
 import { Weapon, capacity, reloadSeconds } from "./weapons.ts";
 
 const dark = 0x172934,
@@ -182,6 +183,9 @@ export function mounts(
   keys: Set<string>,
   battery: Battery,
   status = () => "",
+  // The ground outside, and the way this player faces on foot, for standing a gun somewhere.
+  ground?: Ground,
+  facing = () => 0,
 ) {
   const stations = battery.stations.map(mount);
   for (const station of stations) vehicle.add(station.root);
@@ -300,6 +304,16 @@ export function mounts(
     if (reload.textContent !== text) reload.textContent = text;
   }
   enter.onclick = use;
+  // A gun from a building can be picked up and stood somewhere else, turned the way its bearer looks.
+  const haul = element("haul");
+  function shift() {
+    if (mine() || !walker.afoot) return false;
+    if (battery.carried(me)) send({ do: "emplace", yaw: facing() });
+    else if (battery.loose(walker)) send({ do: "carry" });
+    else return false;
+    return true;
+  }
+  haul.onclick = shift;
   element("dismount").onclick = leave;
   reload.onclick = () => { if (mine()) send({ do: "reload" }); };
   let alternate = false;
@@ -393,10 +407,14 @@ export function mounts(
     if (active) listen(active.weapon);
     for (const s of stations) {
       const w = s.weapon;
-      // One in a building stays put on the ground while the vehicle moves.
+      // One in a building stays put on the ground while the vehicle moves. One that this
+      // player carries is shown where it would go if they set it down now.
       if (s.station.emplaced) {
-        s.root.position.set(s.site.x, s.site.y, s.site.z);
-        s.root.rotation.y = s.site.yaw;
+        const going = s.station === battery.carried(me) && walker.afoot ? ground?.stand(ground.emplace(walker.p, walker.footing.storey, walker.lift, facing())) : undefined;
+        const { x, y, z, yaw } = going ?? s.site;
+        s.root.position.set(x, y, z);
+        s.root.rotation.y = yaw;
+        s.root.userData.going = !!going;
       }
       s.aim.rotation.copy(s.station.aim);
       s.flashes.forEach(
@@ -411,9 +429,12 @@ export function mounts(
   }
   function render(camera: T.Camera, busy: boolean) {
     for (const s of stations)
-      s.root.visible = battery.fitted(s.station) && (s.station.emplaced || levels[Math.floor(s.site.deck)].visible);
+      s.root.visible = s.root.userData.going || battery.fitted(s.station) && (s.station.emplaced || levels[Math.floor(s.site.deck)].visible);
     const station = nearby(), active = mine();
     enter.hidden = !!active || busy || !station;
+    const carrying = !active && walker.afoot && battery.carried(me);
+    haul.hidden = !!active || busy || !carrying && !battery.loose(walker);
+    if (!haul.hidden) haul.textContent = carrying ? "L · Set the gun down here" : "L · Carry this gun";
     if (station)
       enter.textContent = station.weapon.aa==="quad" ? "E · Quad AA machine gun" :
         station.weapon.aa==="flak" ? "E · Twin flak cannon" : station.weapon.twin
@@ -458,6 +479,7 @@ export function mounts(
       if (value) trigger = false;
     },
     use,
+    shift,
     leave,
     aim,
     control,

@@ -49,7 +49,7 @@ const repeat = 30; // Ticks before saying again what has not changed.
 const leap = 3; // Anything that went this far since the last message did not walk there.
 // These only happen on the server: everyone aboard has a part in them, or they take
 // long to work out. Everything else happens here first.
-const theirs = new Set<Command["do"]>(["layout", "destination", "resist", "pull", "pet", "talk", "call", "holdFire", "enemies", "power"]);
+const theirs = new Set<Command["do"]>(["layout", "destination", "resist", "pull", "pet", "talk", "call", "holdFire", "enemies", "power", "carry", "emplace"]);
 // These change nothing but the player and what they hold.
 const personal = new Set<Command["do"]>(["move", "aim", "attend", "draw", "trigger", "launch", "reload"]);
 const drive = ["distance", "lateral", "longitudinal", "yaw", "trailerAngle", "odometer", "speed", "stairLift", "extension"] as const;
@@ -387,6 +387,8 @@ export class Mirror {
     if (monitors.latest) monitors.latest = { ...monitors.latest };
     monitors.units.forEach((unit, i) => Object.assign(unit, r.screens!.monitors[i], l.monitors.units[i]));
     const mine = voyage === this.#to.voyage ? battery.held(this.#me) : undefined;
+    for (const s of battery.stations) s.moved = undefined;
+    for (const { gun, ...moved } of l.moved ?? []) if (battery.stations[gun]?.emplaced) battery.stations[gun].moved = moved;
     for (const { index, weapon } of battery.stations) {
       if (index === mine?.index) continue;
       const { cans, heat, overheated } = r.guns![index];

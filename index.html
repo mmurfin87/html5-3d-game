@@ -818,8 +818,8 @@
         #petInspector .petRow, #crewInspector .petRow {font-size:12px}
       }
       .mounted #controls > :not(#gunnery) {display:none}
-      #mount,#gear {left:50%;top:28%;transform:translateX(-50%);white-space:nowrap;color:#ffd482}
-      #gear {top:34%}
+      #mount,#gear,#haul {left:50%;top:28%;transform:translateX(-50%);white-space:nowrap;color:#ffd482}
+      #gear,#haul {top:34%}
       #switchboard div {display:grid;gap:4px;margin-top:10px}
       #switchboard div button {margin:0;text-align:left;border-left:6px solid #56636a}
       #switchboard div button[aria-pressed="true"] {border-left-color:#58e06a}
@@ -990,7 +990,7 @@
       #stick,#act,#also,#camera,#quick,#driveBar,#driveThumb {display:none}
       @media (pointer:coarse),(max-width:760px) {
         #controls {--edge:14px;--base:clamp(12px,4cqh,34px)}
-        .game-actions,#controls > :is(#lever,#shovel,#mount,#gear),#pets,#crew,#hint,#speed,#pilot,#controls small:not(#clock),#stickHelp,#driver #stand,#gunnery #gunHint {display:none}
+        .game-actions,#controls > :is(#lever,#shovel,#mount,#gear,#haul),#pets,#crew,#hint,#speed,#pilot,#controls small:not(#clock),#stickHelp,#driver #stand,#gunnery #gunHint {display:none}
         #controls::after {display:none}
 
         #stick {display:block;position:absolute;left:0;bottom:0;width:min(47%,230px);height:min(58%,250px);pointer-events:auto}
@@ -1096,6 +1096,7 @@
           <button id="shovel" hidden></button>
           <button id="mount" hidden></button>
           <button id="gear" hidden></button>
+          <button id="haul" hidden></button>
           <div id="hands" hidden>
             <button id="holster" title="Switch weapon · X or mouse wheel">Draw shotgun</button>
             <output id="personalKills"></output>
