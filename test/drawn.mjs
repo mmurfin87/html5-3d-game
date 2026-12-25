@@ -2,11 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { compile } from "../scripts/blueprint.mjs";
 import { buildingModel, buildingSite, buildingWalls } from "../src/architecture.ts";
-import { air, deck, door, Drawn, floor, glass, rail, runs, solid, wall, well } from "../src/blueprint.ts";
+import { air, deck, door, Drawn, floor, glass, head, rail, sill, runs, solid, wall, well } from "../src/blueprint.ts";
 import { Clock } from "../src/clock.ts";
 import { Ground } from "../src/ground.ts";
 import { Obstacles } from "../src/obstacles.ts";
 import { Journey } from "../src/power.ts";
+import { horde } from "../src/horde.ts";
+import { Shot, Station } from "../src/battery.ts";
+import { reachUp, stepStruggles, Struggle } from "../src/struggle.ts";
 import { mainWay } from "../src/region.ts";
 import { homeship, Structure, Walker } from "../src/ship.ts";
 import { Vehicle } from "../src/vehicle.ts";
@@ -229,11 +232,130 @@ test("the outside of a drawn building has walls, roofs and the underside of what
   assert.equal(Math.round(flat.get(3)), 16 * 20, "and the roof of the loft");
   assert.equal(flat.size, 3, "nothing covers the ground floor but the floor above");
   const { shell } = mesh.geometry.userData;
-  assert.ok(shell.length > 100 && shell.length < p.count, "windows are left out from far away");
+  assert.equal(shell.length, p.count, "windows are part of the walls, and still show from far away");
+  const color = mesh.geometry.attributes.color, dark = new Set();
+  for (let n = 0; n < p.count; n++) if (color.getX(n) < .1) dark.add(Math.round(p.getY(n) / site.design.pitch * 100) / 100);
+  assert.deepEqual([...dark].sort((a, b) => a - b), [0, 1, 2].flatMap(s => [s + sill, s + head]).map(v => Math.round(v * 100) / 100), "panes from sill to head on every storey");
   let low = Infinity, high = -Infinity;
   for (let n = 0; n < p.count; n++) {
     low = Math.min(low, p.getY(n));
     high = Math.max(high, p.getY(n));
   }
   assert.deepEqual([low, Math.round(high / pitch * 100) / 100], [-3, 3], "from below the ground to the top of the third storey");
+});
+
+test("a pursuer finds its way to someone on any storey, by the stairs, and back out", () => {
+  const { ground, site, at } = world();
+  // Go a quarter of a cell at a time toward wherever the way leads, as one of the dead does.
+  function chase(from, storey, to, goal, most = 1500) {
+    let p = { ...from }, height = 0;
+    for (let n = 0; n < most; n++) {
+      const via = ground.toward(p, to, storey, goal);
+      if (!via && storey === goal && Math.hypot(to.x - p.x, to.z - p.z) < .6) return { p, storey, steps: n, height };
+      const aim = via ?? to, gap = Math.hypot(aim.x - p.x, aim.z - p.z), next = { x: p.x + (aim.x - p.x) / gap * .25, z: p.z + (aim.z - p.z) / gap * .25 };
+      // Slide along whatever is in the way.
+      for (const to of [next, { x: next.x, z: p.z }, { x: p.x, z: next.z }]) {
+        const found = ground.pace(p, to, .25, storey);
+        if (found === undefined) continue;
+        assert.ok(Math.abs(found - storey) <= 1);
+        [p, storey] = [to, found];
+        break;
+      }
+      height = Math.max(height, ground.rise(p.x, p.z, storey));
+    }
+    assert.fail("never got there: stopped at " + [p.x, p.z] + " on storey " + storey);
+  }
+  const outside = at(...cell(10, -5)), loft = at(...cell(4, 8)), roof = at(...cell(18, 14)), ward = at(...cell(4, 13)), hall = at(...cell(16, 8));
+  const up = chase(outside, 0, loft, 2);
+  assert.equal(up.storey, 2, "in by a door and up two flights");
+  assert.ok(Math.abs(up.height - ground.floor(site) - 2 * site.rise) < 1e-6);
+  assert.equal(chase(up.p, 2, roof, 2).storey, 2, "out onto the roof");
+  assert.equal(chase(roof, 2, ward, 1).storey, 1, "down a flight to the storey that stands out over the ground");
+  // The second stairs are nearer the hall, and reach the storey above it.
+  const down = chase(ward, 1, hall, 0);
+  assert.equal(down.storey, 0);
+  assert.equal(chase(hall, 0, ward, 1).storey, 1);
+  // Out to someone who has left, from two storeys up.
+  const out = chase(loft, 2, outside, 0);
+  assert.equal(out.storey, 0);
+  assert.equal(ground.site(out.p), undefined);
+  // Someone part of the way up a flight is followed onto it.
+  const [i, j, di, dj] = blueprint.stairs[0], onFlight = at(i + 2 * di, j + 2 * dj);
+  const after = chase(outside, 0, onFlight, 0);
+  assert.ok(ground.rise(after.p.x, after.p.z, 0) > ground.floor(site) + .2 * site.rise, "up the first steps after them");
+});
+
+test("the dead follow someone up the stairs of a drawn building, and catch them there", () => {
+  const { ground, site, at } = world(), structure = new Structure(homeship()), dt = 1 / 60;
+  // Someone standing in the loft, two storeys up.
+  const loft = at(...cell(4, 8)), rise = ground.floor(site) + 2 * site.rise;
+  const player = { deck: -2, id: "p1", ...loft, storey: 2, rise };
+  const crowd = horde(structure, [{ ...at(...cell(10, -5)), heading: 0, count: 1 }]), struggle = new Struggle();
+  const step = () => {
+    crowd.step(dt, 0, true, undefined, undefined, undefined, [player], 0, undefined, undefined, undefined, undefined, undefined, ground);
+    stepStruggles(dt, crowd.voices, [{ id: "p1", struggle, at: player, available: true, rise: player.rise }]);
+    return crowd.voices[0];
+  };
+  let storeys = new Set(), under = Infinity;
+  for (let n = 0; n < 60 * 240 && !struggle.active; n++) {
+    const a = step();
+    assert.ok(a, "it is still there");
+    storeys.add(a.storey);
+    const here = ground.map(a);
+    if (!site.onStairs(here.x, here.z)) assert.ok(!site.stops(here.x, here.z, .15, a.storey), "in a wall at " + [a.x, a.z] + " on storey " + a.storey);
+    // Right under them on the floor below, it cannot reach.
+    if (a.storey < 2 && !site.onStairs(here.x, here.z)) under = Math.min(under, Math.hypot(a.x - player.x, a.z - player.z));
+  }
+  assert.deepEqual([...storeys], [0, 1, 2]);
+  assert.ok(struggle.active, "caught on the top floor");
+  const a = struggle.attacker;
+  assert.ok(Math.abs(a.rise - rise) < 1e-6 && Math.hypot(a.x - player.x, a.z - player.z) <= 1.01);
+  assert.ok(reachUp < site.rise);
+});
+
+test("nobody is caught from the floor below, and the dead come back down after someone who leaves", () => {
+  const { ground, site, at } = world(), structure = new Structure(homeship()), dt = 1 / 60;
+  // The ward stands out over open ground. One of the dead waits right underneath.
+  const ward = at(...cell(4, 13)), player = { deck: -2, id: "p1", ...ward, storey: 1, rise: ground.floor(site) + site.rise };
+  const crowd = horde(structure, [{ ...ward, heading: 0, count: 1 }]), struggle = new Struggle();
+  const step = () => {
+    crowd.step(dt, 0, true, undefined, undefined, undefined, [player], 0, undefined, undefined, undefined, undefined, undefined, ground);
+    stepStruggles(dt, crowd.voices, [{ id: "p1", struggle, at: player, available: true, rise: player.rise }]);
+    return crowd.voices[0];
+  };
+  for (let n = 0; n < 120; n++) {
+    const a = step();
+    assert.equal(a.storey, 0);
+    assert.ok(!struggle.active && !a.attacking, "it cannot reach up through the floor");
+  }
+  // It goes round by a door and the stairs. Once it is up, they step outside.
+  const a = crowd.voices[0];
+  for (let n = 0; n < 60 * 240 && a.storey < 1; n++) step();
+  assert.equal(a.storey, 1);
+  Object.assign(player, at(...cell(10, -5)), { storey: 0, rise: 0 });
+  for (let n = 0; n < 60 * 240 && (a.storey || ground.site(a)); n++) step();
+  assert.equal(a.storey, 0);
+  assert.equal(ground.site(a), undefined, "down the stairs and out by a door");
+});
+
+test("a round from a mounted gun stops at a wall, and goes on under a floor that stands on columns", () => {
+  const { ground, site, at } = world();
+  // A gun on the side of the truck that faces the building, level with a row of its cells.
+  function reach(j) {
+    const station = new Station({ deck: 0, x: 5.46, y: 0, z: at(0, j).z, yaw: -Math.PI / 2 }, 0), shot = new Shot();
+    let far = 0;
+    const range = { gunshot() {}, hit(start, end) { far = Math.max(far, end.x); } };
+    shot.walls = ground;
+    shot.launch(station, undefined, range, () => {});
+    for (let n = 0; n < 600 && shot.live; n++) shot.advance(1 / 60, range, () => {});
+    assert.ok(!shot.live);
+    return { far };
+  }
+  const wall = Array.from({ length: 32 }, (_, j) => j).find(j => site.edge(0, j, false, 0) === 1 && site.edge(0, j + 1, false, 0) === 1);
+  const west = at(0, wall).x - .5, stopped = reach(wall);
+  assert.ok(Math.abs(stopped.far - west) < .05, "at the west wall: " + stopped.far + " for " + west);
+  // Further along, the ground under the upper floor is open.
+  assert.equal(site.kind(0, 5, 0), 0);
+  assert.equal(site.kind(0, 5, 1), 1);
+  assert.ok(reach(5).far > west + 60);
 });

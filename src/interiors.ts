@@ -3,7 +3,7 @@ import { roadHeight } from "./exterior.ts";
 import type { Opening, Piece } from "./floorPlan.ts";
 import type { Ground } from "./ground.ts";
 import type { Walker } from "./ship.ts";
-import { deck, door, Drawn, floor, glass, head, lintel, rail, railing, runs, sill, wall, well } from "./blueprint.ts";
+import { air, deck, door, Drawn, floor, glass, head, lintel, rail, railing, runs, sill, wall, well } from "./blueprint.ts";
 import { exteriors, type Flight, type Site } from "./site.ts";
 
 // The rooms of the buildings nearest the player. Only a few exist at a time.
@@ -123,18 +123,36 @@ type Storey = { group: T.Group; walls: T.InstancedMesh; ceiling: T.Mesh };
 function drawn(site: Drawn, storey: number): Storey {
   const { rise, blueprint } = site, group = new T.Group(), walls = new Boxes(), fittings = new Boxes();
   const color = 0xd5d9d2, trim = 0xeef0ea, metal = 0x7d878a;
-  for (const { i, j, length, top, kind } of runs(blueprint.levels[storey].edges)) {
+  // An outside wall stands just inside the line of the exterior, which is drawn over it from outdoors.
+  const outdoors = (i: number, j: number) => [air, deck].includes(site.kind(i, j, storey));
+  const inward = (i: number, j: number, top: boolean) => {
+    const before = top ? outdoors(i, j - 1) : outdoors(i - 1, j), after = outdoors(i, j);
+    return before === after ? 0 : before ? .075 : -.075;
+  };
+  const stretches = [...runs(blueprint.levels[storey].edges)].flatMap(({ i, j, length, top, kind }) => {
+    // One stretch for each part of a run that faces the same way.
+    const parts: { i: number; j: number; length: number; top: boolean; kind: number; shift: number }[] = [];
+    for (let n = 0; n < length; n++) {
+      const shift = kind === rail ? 0 : inward(top ? i + n : i, top ? j : j + n, top), last = parts.at(-1);
+      if (last?.shift === shift) last.length++;
+      else parts.push({ i: top ? i + n : i, j: top ? j : j + n, length: 1, top, kind, shift });
+    }
+    return parts;
+  });
+  // The top of a wall stops just short of the floor above, which would otherwise show through it.
+  const full = 1 - .01 / rise;
+  for (const { i, j, length, top, kind, shift } of stretches) {
     // From one height to another, as shares of the storey.
-    const part = (low: number, high: number, tint = color, depth = .12) => walls.add(top ? i + length / 2 : i, (low + high) / 2 * rise, top ? j : j + length / 2,
+    const part = (low: number, high: number, tint = color, depth = .12) => walls.add(top ? i + length / 2 : i + shift, (low + high) / 2 * rise, top ? j + shift : j + length / 2,
       top ? length : depth, (high - low) * rise, top ? depth : length, tint);
     const posts = (high: number, every: number, tint: number) => {
-      for (let n = 0; n <= length; n += every) walls.add(top ? i + n : i, high / 2 * rise, top ? j : j + n, .06, high * rise, .06, tint);
+      for (let n = 0; n <= length; n += every) walls.add(top ? i + n : i + shift, high / 2 * rise, top ? j + shift : j + n, .06, high * rise, .06, tint);
     };
-    if (kind === wall) part(0, 1);
-    else if (kind === door) part(lintel, 1);
+    if (kind === wall) part(0, full);
+    else if (kind === door) part(lintel, full);
     else if (kind === glass) {
       part(0, sill);
-      part(head, 1);
+      part(head, full);
       part(sill, sill + .012, trim, .2);
       posts(head, length / Math.max(1, Math.round(length / 3)), trim);
     } else if (kind === rail) {
@@ -151,6 +169,8 @@ function drawn(site: Drawn, storey: number): Storey {
   const hole = (i: number, j: number, upper: number) => site.stepped(i, j, upper) && site.stepped(i, j, upper - 1);
   const indoors = (i: number, j: number) => [floor, well].includes(site.kind(i, j, storey));
   const ceiling = slab(site, rise - .02, 0xdcdcd4, null, (i, j) => indoors(i, j) && site.kind(i, j, storey + 1) !== well && !hole(i, j, storey + 1));
+  // Ceilings are only lit by what the ground throws back, which leaves them dark.
+  (ceiling.material as T.MeshLambertMaterial).emissive.set(0x4b4b47);
   const wallMesh = walls.mesh();
   group.add(slab(site, 0, 0xa9b3b5, tileMap(), (i, j) => site.kind(i, j, storey) === floor && !hole(i, j, storey)),
     slab(site, 0, 0x8d8a82, null, (i, j) => site.kind(i, j, storey) === deck), wallMesh, fittings.mesh(), ceiling);
@@ -270,7 +290,10 @@ export function interiors(scene: T.Scene, ground: Ground, shelter: (floors: { x:
       const ux = to.x - at.x, uz = to.z - at.z, y = roadHeight + ground.floor(site) - .02;
       room.root.matrix.set(ux, 0, -uz, at.x, 0, 1, 0, y, uz, 0, ux, at.z, 0, 0, 0, 1);
       const inside = site === home, height = inside ? (walker.footing.height - ground.floor(site)) / site.rise : 0;
-      const top = eyes ? walker.footing.storey + 1 : Math.floor(height + .45), low = eyes ? walker.footing.storey - 1 : top;
+      // Out on a roof, everything that stands above it is in view.
+      const here = inside && site instanceof Drawn && site.local(ground.map(p).x, ground.map(p).z);
+      const roof = here && site.kind(Math.floor(here.i), Math.floor(here.j), walker.footing.storey) === deck;
+      const top = eyes ? roof ? site.design.storeys - 1 : walker.footing.storey + 1 : Math.floor(height + .45), low = eyes ? walker.footing.storey - 1 : top;
       const wanted = (n: number) => n >= 0 && n < site.design.storeys && (inside ? n >= low && n <= top : !n);
       for (const [n, s] of room.storeys) if (!wanted(n)) {
         room.root.remove(s.group);

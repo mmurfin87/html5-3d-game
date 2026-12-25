@@ -117,24 +117,43 @@ export class Ground {
     const p = this.map({ x, z });
     return this.obstacles.sitesNear(p.x, p.z).some(s => s.stops(p.x, p.z, radius));
   }
-  // Where to head next to get at someone, in or out of a building by its door.
-  // Nothing if there is a clear way there already.
-  toward(from: Point, to: Point): Point | undefined {
-    const site = this.site(to) ?? this.site(from);
-    if (!site) return;
+  // One step by something on the ground that is after someone. Returns the storey it
+  // ends on, or nothing if a wall is in the way. Only some buildings let it upstairs.
+  pace(from: Point, to: Point, radius: number, storey = 0): number | undefined {
     const a = this.map(from), b = this.map(to);
-    if (site.contains(b.x, b.z)) {
-      const next = site.toward(a, b);
+    let next = 0;
+    for (const site of this.obstacles.sitesNear(b.x, b.z)) {
+      if (!site.climbed) {
+        if (site.stops(b.x, b.z, radius) && !site.stops(a.x, a.z, radius)) return;
+        continue;
+      }
+      const found = site.step(a, b, site.contains(a.x, a.z, storey) ? storey : 0, radius);
+      if (found === undefined) return;
+      if (site.contains(b.x, b.z, found)) next = found;
+    }
+    return next;
+  }
+  // Where to head next to get at someone, in or out of a building by its door.
+  // Nothing if there is a clear way there already. `storey` is the one the pursuer
+  // is on, and `goal` the one of whoever it is after.
+  toward(from: Point, to: Point, storey = 0, goal = 0): Point | undefined {
+    const a = this.map(from), b = this.map(to);
+    const site = this.site(to, goal) ?? this.site(from, storey) ?? this.obstacles.sitesNear(a.x, a.z).find(s => s.beside(a.x, a.z));
+    if (!site) return;
+    if (site.climbed || site.contains(b.x, b.z, goal)) {
+      const next = site.route(a, storey, b, goal);
       return next === b ? undefined : this.scene(next);
     }
-    const { sill, out } = site.door(a), next = site.toward(a, sill);
-    return this.scene(Math.hypot(a.x - sill.x, a.z - sill.z) < .8 * site.outline.cell ? out : next);
+    const { sill, out } = site.door(a), next = site.route(a, storey, sill, 0);
+    return this.scene(!storey && Math.hypot(a.x - sill.x, a.z - sill.z) < .8 * site.outline.cell ? out : next);
   }
   // How far the ground is above the road, easing out from the level patch around the vehicle.
-  rise(x: number, z: number) {
+  rise(x: number, z: number, storey = 0) {
+    const site = this.site({ x, z }, storey), p = this.map({ x, z });
+    // Upstairs, or part of the way there.
+    if (site?.climbed && (storey || site.onStairs(p.x, p.z))) return this.floor(site) + site.height(p.x, p.z, storey);
     const t = Math.min(1, Math.hypot(Math.max(0, Math.abs(x) - 6), Math.max(0, Math.abs(z) - 11)) / 3);
     if (!t || !this.#land && !this.#lift) return 0;
-    const site = this.site({ x, z }), p = this.map({ x, z });
     const raised = Math.max(0, ...pavementsAt(p.x, p.z).filter(h => h <= this.#lift + step));
     return (site ? this.floor(site) : ((this.#land?.(p.x, p.z) ?? 0) + raised - this.#level) * this.#tall) * t * t * (3 - 2 * t);
   }

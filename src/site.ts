@@ -222,6 +222,12 @@ export class Site {
     });
     return corner(outline, next[0] + .5, next[1] + .5);
   }
+  // Whether the dead can follow someone upstairs here.
+  get climbed() { return false; }
+  // Whether a point is close enough outside for the way around the walls to matter.
+  beside(_x: number, _z: number) { return false; }
+  // The same from any storey to any other, where they can.
+  route(from: Point, _storey: number, to: Point, _goal: number): Point { return this.toward(from, to); }
   // How much of a straight line gets past the walls, from 0 to 1. Heights are in
   // cells above the ground floor. Shots pass through doors and windows.
   sight(from: Point & { y: number }, to: Point & { y: number }) {

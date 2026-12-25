@@ -5,7 +5,7 @@ import { everyEnemy, groupSize, type EnemyKind } from "./enemySettings.ts";
 import type { Strike } from "./severe.ts";
 import { elevation, personHeight, rise } from "./model.ts";
 import { factoryBody, fitsFloor, isVan, type Structure, type Layout, type Position } from "./ship.ts";
-import { vulnerable } from "./struggle.ts";
+import { reachUp, vulnerable } from "./struggle.ts";
 import { isAnimal, type Clasp } from "./holds.ts";
 import type { PlayerId } from "./player.ts";
 import { climb, canPounce, type Leap, type Pounce, type DeckTarget, type WallPoint, type Search } from "./skitter.ts";
@@ -81,6 +81,7 @@ function spawn(i: number, group: Encounter, plan: Layout, id = 0) {
     id, // Tells it from the others for as long as the world runs.
     skitter,
     rise: 0, // How far the ground here is above the vehicle's own level patch.
+    storey: 0, // Which floor of a building it has climbed to.
     size: skitter ? 1 : zombieScale, // Zombies only. Skitters have one fixed size.
     grabbed: false,
     // The crew member or animal being hunted or held. Undefined means a player.
@@ -167,7 +168,9 @@ function spawn(i: number, group: Encounter, plan: Layout, id = 0) {
 export const puppet = (id: number, plan: Layout, skitter = true) => spawn(0, { x: 0, z: 0, heading: 0, count: 1, skitter }, plan, id) as unknown as Zombie;
 export type Zombie = Omit<ReturnType<typeof spawn>, "club" | "carrier" | "fetch" | "under" | "__proto__"> & { readonly centers: T.Vector3[]; club?: Zombie; carrier?: Zombie; fetch?: Zombie; under?: Zombie };
 // A player the horde can go after. Leave out anyone on the stairs.
-export type Hunted = DeckTarget & { readonly id: PlayerId; deck: number };
+// `storey` and `rise` say how far up a building someone on foot is.
+export type Hunted = DeckTarget & { readonly id: PlayerId; deck: number; storey?: number; rise?: number };
+
 // One swing of a club landing: on a player, on whoever is named, or on the truck.
 export type Blow = { attacker: Zombie; victim?: Position | PlayerId };
 export type Missile = ReturnType<typeof projectile> & { rock?: boolean };
@@ -439,7 +442,7 @@ export function horde(
     motion?: T.Matrix4,
     crew: Position[] = [],
     obstructed?: (x: number, z: number) => boolean,
-    terrain?: Pick<Ground, "walled" | "toward" | "rise">,
+    terrain?: Pick<Ground, "pace" | "toward" | "rise">,
   ) {
     tires = definitionOf(structure.plan).tires;
     if (motion) moveGround(motion,scroll);
@@ -553,7 +556,8 @@ export function horde(
       if (a.coasting) {
         const k = dt / last, x = a.x + a.dx * k, z = a.z + a.dz * k + scroll;
         a.z += scroll;
-        if (!terrain?.walled(x, z, .25)) [a.x, a.z] = [x, z];
+        const on = terrain ? terrain.pace(a, { x, z }, .25, a.storey) : 0;
+        if (on !== undefined) [a.x, a.z, a.storey] = [x, z, on];
         a.dx *= k;
         a.dz *= k;
         a.phase += a.beat * dt;
@@ -700,7 +704,9 @@ export function horde(
         }
       } else if (!attached) {
         // Get at someone indoors by way of the door. Aim well past it to keep up the pace.
-        const via = player && !a.aboard && Math.hypot(player.x - a.x, player.z - a.z) < footRange ? terrain?.toward(a, player) : undefined;
+        // One that has gone upstairs keeps to the way down however far off they are.
+        const via = player && !a.aboard && (a.storey || Math.hypot(player.x - a.x, player.z - a.z) < footRange)
+          ? terrain?.toward(a, player, a.storey, player.storey) : undefined;
         const far = via && 2 / Math.max(.05, Math.hypot(via.x - a.x, via.z - a.z));
         nav.advance(
         a,
@@ -715,11 +721,17 @@ export function horde(
         doors,
         );
       }
-      // Slide along the walls of buildings.
-      if (terrain && !a.aboard && !a.climbing && !a.flight && terrain.walled(a.x, a.z, .25) && !terrain.walled(x, z, .25)) {
-        if (!terrain.walled(a.x, z, .25)) a.z = z;
-        else if (!terrain.walled(x, a.z, .25)) a.x = x;
-        else [a.x, a.z] = [x, z];
+      // Slide along the walls of buildings, and go up and down their stairs.
+      if (terrain && !a.aboard && !a.climbing && !a.flight) {
+        const from = { x, z }, ways = [{ x: a.x, z: a.z }, { x: a.x, z }, { x, z: a.z }, from];
+        for (const to of ways) {
+          const on = to === from ? a.storey : terrain.pace(from, to, .25, a.storey);
+          if (on === undefined) continue;
+          [a.x, a.z, a.storey] = [to.x, to.z, on];
+          break;
+        }
+        // Nobody is reached from the floor above or below.
+        if (a.attacking && player && Math.abs((player.rise ?? 0) - a.rise) > reachUp && Math.hypot(player.x - a.x, player.z - a.z) < 1.5) a.attacking = false;
       }
       if (a.sprint?.found) a.sprint.heading = a.yaw;
       if (a.club) wield(a, player, target);
@@ -763,7 +775,7 @@ export function horde(
       if (a.attacking || a.swing) a.swing += dt / swingSeconds;
       if (before < impact && a.swing >= impact && a.attacking) {
         const on = a.aboard ? target : nearbyTarget(a.x, a.z, player, range) === player ? player : undefined;
-        const close = on && (!a.aboard || (on.deck ?? 0) === a.deck) && Math.hypot(on.x - a.x, on.z - a.z) < 1.4;
+        const close = on && (a.aboard ? (on.deck ?? 0) === a.deck : Math.abs((player?.rise ?? 0) - a.rise) <= reachUp) && Math.hypot(on.x - a.x, on.z - a.z) < 1.4;
         blows.push({ attacker: a, victim: close ? a.prey ?? (a.aboard ? a.mark : player?.id) : undefined });
         burst(a.club!.centers[1], downward, 5);
       }
@@ -805,7 +817,7 @@ export function horde(
     if (storm) throwDebris(dt, scroll, storm, core);
     if (throng) drove(dt, afoot, range, terrain);
     for (const a of crowd) {
-      a.rise = terrain && !a.aboard && !a.climbing && !a.haul && !a.flight ? terrain.rise(a.x, a.z) : 0;
+      a.rise = terrain && !a.aboard && !a.climbing && !a.haul && !a.flight ? terrain.rise(a.x, a.z, a.storey) : 0;
       if (!a.delay) measure(a, scroll);
     }
   }
