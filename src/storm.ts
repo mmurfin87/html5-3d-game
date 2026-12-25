@@ -37,6 +37,9 @@ export function storm(scene: T.Scene) {
     let n = 0;
     const extra = snow ? 6400 : w.local.type==="Rain" ? 1600 : 0;
     const count = 3200 + Math.round(extra*w.strength);
+    // Snow and hail are drawn large enough to read from the far camera.
+    // Within reach of the eye they shrink, or each one would be a plank.
+    const eye = snow || w.hail ? camera.getWorldPosition(view) : undefined;
     for (let i=0; i<count; i++) {
       const [a,b,c] = seeds[i];
       const x = T.MathUtils.euclideanModulo(a + w.drift - around.x, 50) - 25 + around.x;
@@ -54,13 +57,16 @@ export function storm(scene: T.Scene) {
       if (sheltered?.(x, z)) continue;
       m.makeRotationZ(snow ? Math.atan(w.wind/2) : w.hail ? fall : Math.atan(w.wind / 14));
       m.scale(size.set(width, snow ? width + .38*blowing : w.hail ? width : sleet ? .16 : .44+.22*w.strength, width));
+      if (eye) m.scale(size.setScalar(nearScale(Math.hypot(x-eye.x, y-eye.y, z-eye.z))));
       drops.setMatrixAt(n++, m.setPosition(x, y, z));
     }
     drops.count = n;
     drops.instanceMatrix.needsUpdate = true;
   };
 }
-const size = new T.Vector3();
+const size = new T.Vector3(), view = new T.Vector3();
+// Holds a flake to about the size it shows at ten units away.
+export const nearScale = (distance: number) => Math.min(1, Math.max(.06, distance/10));
 const still = { x: 0, y: 0, z: 0 };
 
 // A pane attached to the glass keeps the dashboard and side views unobscured.
