@@ -102,6 +102,20 @@ test("nobody is grabbed without a leap to see coming, however close", () => {
   }
 });
 
+test("it leaps at a player in reach, even while after a pet shut inside", () => {
+  const h = horde(structure, [{x: 6, z: -5, heading: 0, count: 1, skitter: true}]), a = h.voices[0];
+  const player = {deck: 3, x: 0, z: 0}, pet = {deck: 2, x: 0, z: 1};
+  Object.assign(a, {x: 0, y: elevation(3), z: 1.5, aboard: true, climbing: true, surface: Math.PI / 2, tuck: 1});
+  const doors = new CabDoors(structure);
+  assert.ok(canPounce(a, player, structure.plan, doors) && !canPounce(a, pet, structure.plan, doors));
+  const step = (guarded) => h.step(1 / 60, 0, false, undefined, undefined, undefined, people(undefined, {...player, guarded}), 0, doors, undefined, undefined, [pet]);
+  step(true);
+  assert.ok(a.prey === pet && !a.pounce, "it cannot have the player yet, so it wants the pet");
+  step(false);
+  assert.ok(a.pounce && !a.prey);
+  assert.deepEqual([a.pounce.to.x, a.pounce.to.z, a.pounce.to.deck], [0, 0, 3]);
+});
+
 test("it leaves a guarded player alone", () => {
   const f = fixture(floor(0, 0), {deck: 0, x: 0, z: 2, guarded: true});
   assert.ok(!f.run(5, () => f.a.pounce || f.a.attacking));

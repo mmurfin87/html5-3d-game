@@ -618,10 +618,11 @@ export function horde(
       let target: DeckTarget | undefined = !a.pounce ? quarry(a) : !a.prey ? within.find(p => p.id === a.mark) : crew.includes(a.prey) ? a.prey : undefined;
       // Take anyone within reach before going after someone further away.
       if (a.skitter && !a.pounce && !a.leap && !(target && !target.guarded && canPounce(a,target,structure.plan,doors))) {
-        const other = a.prey ? undefined : within.find(p => p !== target && !p.guarded && canPounce(a,p,structure.plan,doors));
+        const other = within.find(p => p !== target && !p.guarded && canPounce(a,p,structure.plan,doors));
         const easy = other ? undefined : crew.find(p => canPounce(a,p,structure.plan,doors));
         if (other) {
           target = other;
+          a.prey = undefined;
           a.mark = other.id;
         }
         if (easy) target = a.prey = easy;
