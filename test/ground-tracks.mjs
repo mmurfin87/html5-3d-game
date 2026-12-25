@@ -117,6 +117,49 @@ test("flat runs and detailed cells cover each location exactly once",()=>{
   assert.ok(covered.every(n=>n===1));
 });
 
+test("over a map the sheet is cut into short cells that cover each location once",()=>{
+  const tracks=new GroundTracks();
+  tracks.update({mass:10,depth:.1},0);
+  for(let x=-70;x<70;x+=2) tracks.step({x,z:-15},0,.1);
+  const {geo,rebuild}=flatGeometry(tracks,true);
+  rebuild();
+  const bounds=geo.attributes.bounds,side=190,reach=192;
+  const covered=new Uint8Array(4*side*reach);
+  for(let z=-height/2;z<height/2;z++) for(let x=-width/2;x<width/2;x++)
+    if(tracks.slots[(z+height/2)*width+x+width/2]) covered[(z+reach)*2*side+x+side]++;
+  for(let i=0;i<geo.instanceCount;i++){
+    const left=bounds.getX(i),right=bounds.getY(i),near=bounds.getZ(i),far=bounds.getW(i);
+    // Land is sampled only at a cell's corners, so a long one cuts through a slope.
+    assert.ok(right-left<=2 && far-near<=2);
+    for(let z=near;z<far;z++) for(let x=left;x<right;x++) covered[(z+reach)*2*side+x+side]++;
+  }
+  assert.ok(covered.every(n=>n===1));
+});
+
+test("snow is kept off a building's floors but not off the open ground between its wings",()=>{
+  const scene=new Scene(),tracks=new GroundTracks();
+  const update=groundCover(scene,tracks,new DataTexture());
+  const shader={uniforms:{},vertexShader:"",fragmentShader:""};
+  scene.children[0].material.onBeforeCompile(shader);
+  const {floorPlan0,floorPlan1,indoors}=shader.uniforms;
+  assert.deepEqual([...floorPlan0.value.image.data],[0]);
+  // Two wings with a forecourt between them.
+  const outline={columns:3,rows:2,has:(i,j)=>j===0 || i!==1};
+  update.shelter([{x:40,z:-12,ux:0,uz:-1,outline}]);
+  assert.deepEqual([...floorPlan0.value.image.data],[255,255,255,255,0,255]);
+  assert.deepEqual([floorPlan0.value.image.width,floorPlan0.value.image.height],[3,2]);
+  assert.deepEqual(indoors.value.slice(0,2).map(v=>v.toArray()),[[40,-12,0,-1],[3,2,0,0]]);
+  assert.deepEqual([...floorPlan1.value.image.data],[0]);
+  const plan=floorPlan0.value;
+  update.shelter([{x:41,z:-12,ux:0,uz:-1,outline}]);
+  assert.equal(floorPlan0.value,plan);
+  let freed=false;
+  plan.addEventListener("dispose",()=>freed=true);
+  update.shelter([]);
+  assert.ok(freed);
+  assert.deepEqual([...floorPlan0.value.image.data],[0]);
+});
+
 test("tire treads deform two strips, persist after rebasing and fill with snowfall",()=>{
   const tracks=new GroundTracks(), ground={mass:10,depth:.1};
   tracks.update(ground,0);
