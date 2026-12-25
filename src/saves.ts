@@ -142,6 +142,22 @@ function restoreMap({world:{roads:old}}:Save, {journey:j,roads:names}:VehicleRec
     arrived:false,autopilot:false,speed:0,throttle:0});
 }
 
+function checkSupplies(all: NonNullable<Save["world"]["supplies"]>) {
+  check(all && typeof all === "object" && !Array.isArray(all) && Object.keys(all).length <= 20);
+  for (const [site, supply] of Object.entries(all)) {
+    fields(supply, { running: false, main: true, closed: [], fuel: 0, plan: {} });
+    const { running, main, closed, fuel, plan } = supply;
+    fields(plan, { capacity: 0, standby: 0, hours: 0, breakers: [] });
+    check(site.length <= 40 && typeof running === "boolean" && typeof main === "boolean");
+    check(within(plan.capacity, 0, 1e6) && within(plan.standby, 0, 1e6) && within(plan.hours, 0, 1e4) && within(fuel, 0, plan.hours));
+    check(Array.isArray(plan.breakers) && plan.breakers.length <= 40 && Array.isArray(closed) && closed.length === plan.breakers.length);
+    check(closed.every((c) => typeof c === "boolean"));
+    for (const b of plan.breakers) {
+      fields(b, { name: "", load: 0 });
+      check(typeof b.name === "string" && b.name.length <= 60 && within(b.load, 0, 1e6));
+    }
+  }
+}
 function checkWeather(w: Save["world"]["weather"]) {
   fields(w, new Weather());
   fields(w.tuning, stormDefaults);
@@ -322,6 +338,7 @@ export function decode(raw: string): Save {
   fields(clock, { hour: 0, day: 1 });
   check(within(clock.hour, 0, 24) && Number.isInteger(clock.day) && clock.day >= 1);
   check(typeof fast === "boolean" && typeof keepsRunning === "boolean");
+  if (s.world.supplies !== undefined) checkSupplies(s.world.supplies);
   checkWeather(weather);
   check(Array.isArray(s.vehicles) && s.vehicles.length >= 1 && s.vehicles.length <= 20 && unique(s.vehicles));
   for (const v of s.vehicles) checkVehicle(v, s);

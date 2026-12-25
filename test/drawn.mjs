@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { compile } from "../scripts/blueprint.mjs";
 import { buildingModel, buildingSite, buildingWalls } from "../src/architecture.ts";
-import { air, deck, door, Drawn, floor, glass, head, port, rail, sill, runs, solid, wall, well } from "../src/blueprint.ts";
+import { air, deck, door, Drawn, floor, glass, head, lock, port, rail, sill, runs, solid, wall, well } from "../src/blueprint.ts";
 import { Clock } from "../src/clock.ts";
 import { Ground } from "../src/ground.ts";
 import { Obstacles } from "../src/obstacles.ts";
@@ -12,6 +12,10 @@ import { Shot, Station } from "../src/battery.ts";
 import { perform } from "../src/commands.ts";
 import { truckGuns } from "../src/gunSites.ts";
 import { World } from "../src/world.ts";
+import { Supply } from "../src/supply.ts";
+import { record } from "../src/records.ts";
+import { decode } from "../src/saves.ts";
+import { readCommand } from "../src/protocol.ts";
 import { reachUp, stepStruggles, Struggle } from "../src/struggle.ts";
 import { mainWay } from "../src/region.ts";
 import { homeship, Structure, Walker } from "../src/ship.ts";
@@ -423,4 +427,83 @@ test("someone on foot takes a gun in a building from behind it on its own storey
   assert.ok(reached.length && Math.max(...reached) < 2.5, "into the floor of the corridor: " + Math.max(...reached));
   perform(body, { do: "stand" });
   assert.equal(voyage.craft.seats.seat(player.id), undefined);
+});
+
+test("a generator carries what its breakers ask for, until they ask too much or the fuel is gone", () => {
+  const supply = new Supply(new Drawn(annex.id, blueprint, { x: 0, z: 0 }, 1, 1).power);
+  supply.flip(0);
+  assert.ok(!supply.emergency && !supply.lit(0) && supply.load === 0, "nothing without the generator");
+  supply.flip("generator");
+  assert.ok(supply.emergency && supply.lit(0) && !supply.lit(1));
+  assert.equal(supply.load, 35);
+  // Both floors are more than it can carry. The main breaker opens, and only the emergency lights stay.
+  supply.flip(1);
+  assert.ok(!supply.main && supply.emergency && !supply.lit(0) && !supply.lit(1));
+  assert.equal(supply.load, 5);
+  supply.flip("main");
+  assert.ok(!supply.main, "it opens again at once while both are closed");
+  supply.flip(0);
+  supply.flip("main");
+  assert.ok(supply.main && supply.lit(1) && !supply.lit(0));
+  // Two hours at full load is what the tank holds, so longer at less.
+  supply.step(1);
+  assert.ok(Math.abs(supply.fuel - (2 - 35 / 50)) < 1e-9);
+  supply.step(2);
+  assert.ok(!supply.running && supply.fuel === 0 && !supply.lit(1) && !supply.emergency);
+  supply.flip("generator");
+  assert.ok(!supply.running, "it will not start dry");
+});
+
+test("power is worked from in front of its controls, locked doors follow the breakers, and all of it is saved", () => {
+  const obstacles = new Obstacles(), world = new World();
+  const voyage = world.launch(new Vehicle(new Structure(homeship())), { mapped: false, obstacles });
+  // The same building with its office and its ward locked.
+  const blueprint = compile({ ...annex, power: { ...annex.power, locks: ["Office", "Ward"] } }, 0);
+  assert.throws(() => compile({ ...annex, power: { ...annex.power, locks: ["Vault"] } }, 0), /No room called Vault/);
+  const { ground } = voyage, site = new Drawn(annex.id, blueprint, ground.map({ x: 30, z: -16 }), 1, 1);
+  obstacles.addSite(site);
+  const player = world.join("Ann"), { walker } = voyage.board(player, new Walker({ deck: -2, x: 9, z: 0 }, voyage.craft));
+  const body = { player, walker, arms: voyage.arsenal.arms({ player, walker }), journey: voyage.journey, ship: voyage, world,
+    navigator: { go() {}, clear() {} }, company: voyage.household.company, yard: { aboard: voyage.aboard, rebuild() {} } };
+  const stand = (i, j, storey = 0) => {
+    Object.assign(walker.p, ground.scene(site.place(i, j)));
+    walker.arrive(storey);
+    walker.lift = walker.footing.height;
+  };
+  const flip = (what) => { perform(body, readCommand({ do: "power", flip: what })); world.step(1 / 60); return world.supplies.of(site.id); };
+  assert.equal(readCommand({ do: "power", flip: "everything" }), undefined);
+  const [[gi, gj], [pi, pj]] = blueprint.power.controls;
+  assert.deepEqual(site.controls.map(c => c.panel), [false, true]);
+  // The switch is on the west wall of the office, and worked from the corridor.
+  stand(gi - 3, gj + .5);
+  assert.equal(flip("generator"), undefined, "not from across the room");
+  stand(gi - .5, gj + .5, 1);
+  assert.equal(flip("generator"), undefined, "nor from the floor above");
+  stand(gi - .5, gj + .5);
+  assert.equal(flip(1), undefined, "nor a breaker from the generator");
+  assert.ok(flip("generator").running);
+  // The ward upstairs is locked. Nobody walks or sees in until its breaker is live.
+  const [door0] = [...runs(blueprint.levels[1].edges)].filter(r => r.kind === lock), { i, j } = door0;
+  // One short step up to the door from the corridor side.
+  const cross = () => ground.pace(ground.scene(site.place(i + .5, j - .49)), ground.scene(site.place(i + .5, j - .15)), .2, 1);
+  const eye = (dj) => ({ ...site.place(i + .5, j + dj), y: site.rise + .3 * site.rise });
+  const seen = () => site.sight(eye(-.5), eye(.5)) === 1;
+  assert.ok(cross() === undefined && !seen() && !site.unlocked(i, j, true, 1));
+  stand(pi + .5, pj + .5);
+  assert.equal(flip("generator").running, true, "the generator is not stopped from the panel");
+  assert.ok(flip(1).lit(1));
+  assert.ok(cross() === 1 && seen() && site.unlocked(i, j, true, 1));
+  // A pursuer upstairs now has a way in to someone in the ward.
+  const inside = site.place(i + .5, j + 4.5), outside = site.place(i + .5, j - 1.5);
+  const next = site.route(outside, 1, inside, 1);
+  assert.ok(next && Math.hypot(next.x - inside.x, next.z - inside.z) < Math.hypot(outside.x - inside.x, outside.z - inside.z));
+  // Saved with the world, and read back.
+  const save = decode(JSON.stringify(record(world)));
+  assert.deepEqual(save.world.supplies[site.id], { running: true, main: true, closed: [false, true], fuel: world.supplies.of(site.id).fuel, plan: site.power });
+  // Too much opens the main breaker, which locks the ward again.
+  assert.ok(!flip(0).main);
+  assert.ok(cross() === undefined && !seen());
+  const copy = new World();
+  copy.supplies.restore(save.world.supplies);
+  assert.ok(copy.supplies.of(site.id).lit(1) && copy.supplies.of(site.id) !== world.supplies.of(site.id));
 });

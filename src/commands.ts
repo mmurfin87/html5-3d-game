@@ -14,6 +14,7 @@ import { refit, type Yard } from "./refit.ts";
 import { sofaSeat, type Seat } from "./seats.ts";
 import type { Layout, Walker } from "./ship.ts";
 import type { Voyage } from "./voyage.ts";
+import type { Flip, Supplies } from "./supply.ts";
 import type { Handheld } from "./weapons.ts";
 
 // What a player is looking at: the game, the whole vehicle from outside, a panel
@@ -36,6 +37,8 @@ export type Command =
   | { do: "reload" }
   | { do: "draw"; weapon?: Handheld }
   | { do: "sit"; seat: Seat }
+  // Start or stop a building's generator, or throw one of its breakers, from in front of them.
+  | { do: "power"; flip: Flip }
   | { do: "stand" }
   | { do: "door"; name: string }
   | { do: "doors"; auto: boolean }
@@ -78,10 +81,10 @@ export type Arms = {
 };
 export type Body = { readonly player: Player; readonly walker: Walker; readonly arms: Arms;
   readonly journey: Journey;
-  readonly ship: Pick<Voyage, "id" | "muster" | "threaten">;
+  readonly ship: Pick<Voyage, "id" | "muster" | "threaten" | "ground">;
   readonly navigator: Pick<Navigator, "go" | "clear">;
   readonly yard: Yard;
-  readonly world: { fast: boolean };
+  readonly world: { fast: boolean; readonly supplies: Supplies };
   // Only a developer has one. See `developer.ts`.
   readonly lab?: Lab;
   readonly company: Pick<Company, "call" | "pet" | "talk" | "pull" | "order" | "vacant"> };
@@ -183,6 +186,13 @@ export function perform(body: Body, command: Command) {
       if (command.seat === "driver") player.home = body.ship.id;
       controls.trigger = false;
       controls.halt();
+      return;
+    }
+    case "power": {
+      const at = walker.afoot && !walker.route ? body.ship.ground?.control(walker.p, walker.footing.storey) : undefined, plan = at?.site.power;
+      // The generator is worked at its own switch, and everything else at the panel.
+      if (!at || !plan || at.panel === (command.flip === "generator")) return;
+      body.world.supplies.of(at.site.id, plan)!.flip(command.flip);
       return;
     }
     case "door": {

@@ -84,6 +84,7 @@ const commands: { [K in Command["do"]]: { [P in Exclude<keyof Extract<Command, {
   launch: {}, reload: {}, stand: {}, resist: {}, call: {}, stop: {}, silence: {}, clearDestination: {},
   draw: { weapon: maybe(either("shotgun", "rifle")) },
   sit: { seat: text },
+  power: { flip: (v) => v === "generator" || v === "main" || whole(v) },
   door: { name: text },
   doors: { auto: flag },
   pull: { from: text },

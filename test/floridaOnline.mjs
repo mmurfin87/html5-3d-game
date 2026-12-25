@@ -1,4 +1,4 @@
-import { Drawn } from "../src/blueprint.ts";
+import { Drawn, lock, runs } from "../src/blueprint.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -269,6 +269,19 @@ test("the hospital on Oak Street comes with the map, drawn floor by floor", asyn
     const behind = { x: post.x - post.facing.x * .5 * site.outline.cell, z: post.z - post.facing.z * .5 * site.outline.cell };
     assert.ok(site.contains(behind.x, behind.z, post.storey), "somewhere to stand behind each");
   }
+  // Its electricity: seven breakers that ask for nearly twice what the generator carries,
+  // a switch and a panel with somewhere to stand in front of each, and eight locked doors.
+  const { power } = site;
+  assert.equal(power.breakers.length, 7);
+  assert.ok(power.breakers.reduce((sum, b) => sum + b.load, power.standby) > 1.5 * power.capacity);
+  assert.deepEqual(site.controls.map(c => c.panel), [false, true]);
+  for (const c of site.controls) {
+    const front = { x: c.x - c.facing.x * .5 * site.outline.cell, z: c.z - c.facing.z * .5 * site.outline.cell };
+    assert.ok(site.contains(front.x, front.z, c.storey) && !site.stops(front.x, front.z, .2, c.storey), "somewhere to stand at the controls");
+  }
+  const locks = [...runs(site.blueprint.levels[0].edges)].filter(r => r.kind === lock);
+  assert.equal(locks.length, 8);
+  for (const { i, j, top } of locks) assert.notEqual(site.feed(i, j, 0) ?? site.feed(top ? i : i - 1, top ? j - 1 : j, 0), undefined, "every lock is on a breaker");
   // Anything after someone finds its way from the street to every part of it and back.
   function chase(from, storey, to, goal) {
     let p = { ...from };

@@ -32,3 +32,11 @@ export const posts = [[2, 14], [18, 14]];
 // Mounted guns: at the parapet of the roof, at a port in the wall between the ward
 // and the corridor, and at the ward's north side over the open ground.
 export const guns = [[14, .3, 2, "S"], [2, 11.3, 1, "S"], [4, 15.7, 1, "N"]];
+// Its own electricity: a generator that carries either floor's breaker but not both,
+// with its switch and its panel on the office's outside walls.
+export const power = {
+  capacity: 50, standby: 5, hours: 2,
+  breakers: [["Ground", 30, { 0: [[0, 0, 20, 10]] }], ["Upstairs", 30, { 1: [[0, 0, 20, 16]], 2: [[0, 0, 8, 10]] }]],
+  generator: [7.5, 9, 0, "E"],
+  panel: [12.5, 9, 0, "W"],
+};

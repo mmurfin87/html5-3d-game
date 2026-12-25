@@ -6,6 +6,7 @@ import { Structure, Walker } from "./ship.ts";
 import { Vehicle } from "./vehicle.ts";
 import type { Surroundings, Voyage } from "./voyage.ts";
 import { capacity, type Ammo } from "./weapons.ts";
+import type { Supplies } from "./supply.ts";
 import type { World } from "./world.ts";
 
 // What a save holds, and how to put it back. This works without a browser.
@@ -81,6 +82,7 @@ export function record(world: World, view?: View, snowy = true) {
       clock: { hour: clock.hour, day: clock.day },
       weather: { ...weather, tuning: { ...weather.tuning }, strike: { ...weather.strike }, visibleStrike: { ...weather.visibleStrike }, cells: structuredClone(weather.cells) },
       fast, keepsRunning,
+      supplies: world.supplies.record() as ReturnType<Supplies["record"]> | undefined, // Missing from older saves.
     },
     vehicles: voyages.map((v) => recordVehicle(v, snowy)),
     players: voyages.flatMap((v) => [...v.riders, ...v.resting].map((r) => recordPlayer(r, v.id))),
@@ -98,6 +100,7 @@ export function restore(world: World, save: Save, surroundings: Surroundings) {
   Object.assign(world.clock, past.clock);
   world.fast = past.fast;
   world.keepsRunning = past.keepsRunning;
+  world.supplies.restore(past.supplies);
   world.weather.clearBoltTails();
   Object.assign(world.weather, past.weather);
   for (const r of vehicles) restoreVehicle(world, r, surroundings);

@@ -64,6 +64,7 @@ export function live(world: World) {
   return {
     band: { time: band.time, event: band.event },
     climateRate,
+    supplies: world.supplies.record() as ReturnType<World["supplies"]["record"]> | undefined, // Missing from older servers.
     vehicles: voyages.map(vehicle),
     players: players.map((player) => {
       const { id, controls: { move, look, attention }, loadout: { drawn, pump, bolt, cooldown, loading, loadingFor } } = player;

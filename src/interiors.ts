@@ -3,8 +3,9 @@ import { roadHeight } from "./exterior.ts";
 import type { Opening, Piece } from "./floorPlan.ts";
 import type { Ground } from "./ground.ts";
 import type { Walker } from "./ship.ts";
-import { air, deck, door, Drawn, floor, glass, head, lintel, port, rail, railing, runs, sill, wall, well } from "./blueprint.ts";
+import { air, deck, door, Drawn, floor, glass, head, lintel, lock, port, rail, railing, runs, sill, wall, well } from "./blueprint.ts";
 import { exteriors, type Flight, type Site } from "./site.ts";
+import type { Supplies, Supply } from "./supply.ts";
 
 // The rooms of the buildings nearest the player. Only a few exist at a time.
 const cube = new T.BoxGeometry();
@@ -36,8 +37,9 @@ class Boxes {
     const matrix = new T.Matrix4().makeScale(w, h, d).setPosition(x, y, z);
     this.#parts.push({ matrix: within ? matrix.premultiply(within) : matrix, color });
   }
-  mesh() {
-    const mesh = new T.InstancedMesh(cube, solid, Math.max(1, this.#parts.length)), tint = new T.Color();
+  get empty() { return !this.#parts.length; }
+  mesh(material: T.Material = solid) {
+    const mesh = new T.InstancedMesh(cube, material, Math.max(1, this.#parts.length)), tint = new T.Color();
     this.#parts.forEach(({ matrix, color }, i) => {
       mesh.setMatrixAt(i, matrix);
       mesh.setColorAt(i, tint.set(color));
@@ -118,11 +120,27 @@ function flight(fittings: Boxes, s: Flight, storey: number, rise: number) {
   }
 }
 
-type Storey = { group: T.Group; walls: T.InstancedMesh; ceiling: T.Mesh };
+// What a storey has for one breaker, or for none: its lamps go on and off together.
+type Zone = { feed?: number; floor: T.MeshLambertMaterial; ceiling: T.MeshLambertMaterial; walls: T.MeshLambertMaterial };
+type Storey = { group: T.Group; walls: T.Object3D; ceiling: T.Object3D;
+  zones?: Zone[];
+  // The leaf of each locked door, and the lamp over it.
+  locks?: { leaf: T.Mesh; lamp: T.MeshBasicMaterial; i: number; j: number; top: boolean }[];
+  // The lamps of the generator's switch and of the breaker panel: the main one, then each breaker's.
+  lamps?: { running?: T.MeshBasicMaterial; main?: T.MeshBasicMaterial; breakers: T.MeshBasicMaterial[] };
+};
+const lampOff = 0x2a2422, lampGo = 0x58e06a, lampStop = 0xe0503c, lampWait = 0xe0a83c;
 // A storey of a building that was drawn by hand.
 function drawn(site: Drawn, storey: number): Storey {
-  const { rise, blueprint } = site, group = new T.Group(), walls = new Boxes(), fittings = new Boxes();
+  const { rise, blueprint } = site, group = new T.Group(), fittings = new Boxes();
   const color = 0xd5d9d2, trim = 0xeef0ea, metal = 0x7d878a;
+  // Walls, floors and ceilings are kept apart by the breaker that lights them.
+  const none = 255, feed = (i: number, j: number) => site.feed(i, j, storey) ?? none;
+  const parts = new Map<number, Boxes>(), wallsOf = (zone: number) => parts.get(zone) ?? parts.set(zone, new Boxes()).get(zone)!;
+  const beside = (i: number, j: number, top: boolean) => {
+    const here = feed(i, j);
+    return here !== none ? here : top ? feed(i, j - 1) : feed(i - 1, j);
+  };
   // An outside wall stands just inside the line of the exterior, which is drawn over it from outdoors.
   const outdoors = (i: number, j: number) => [air, deck].includes(site.kind(i, j, storey));
   const inward = (i: number, j: number, top: boolean) => {
@@ -131,17 +149,19 @@ function drawn(site: Drawn, storey: number): Storey {
   };
   const stretches = [...runs(blueprint.levels[storey].edges)].flatMap(({ i, j, length, top, kind }) => {
     // One stretch for each part of a run that faces the same way.
-    const parts: { i: number; j: number; length: number; top: boolean; kind: number; shift: number }[] = [];
+    const parts: { i: number; j: number; length: number; top: boolean; kind: number; shift: number; zone: number }[] = [];
     for (let n = 0; n < length; n++) {
-      const shift = kind === rail ? 0 : inward(top ? i + n : i, top ? j : j + n, top), last = parts.at(-1);
-      if (last?.shift === shift) last.length++;
-      else parts.push({ i: top ? i + n : i, j: top ? j : j + n, length: 1, top, kind, shift });
+      const [a, b] = [top ? i + n : i, top ? j : j + n], shift = kind === rail ? 0 : inward(a, b, top), zone = beside(a, b, top), last = parts.at(-1);
+      if (last?.shift === shift && last.zone === zone) last.length++;
+      else parts.push({ i: a, j: b, length: 1, top, kind, shift, zone });
     }
     return parts;
   });
+  const locks: NonNullable<Storey["locks"]> = [], shut = new T.MeshLambertMaterial({ color: 0x55677a });
   // The top of a wall stops just short of the floor above, which would otherwise show through it.
   const full = 1 - .01 / rise;
-  for (const { i, j, length, top, kind, shift } of stretches) {
+  for (const { i, j, length, top, kind, shift, zone } of stretches) {
+    const walls = wallsOf(zone);
     // From one height to another, as shares of the storey.
     const part = (low: number, high: number, tint = color, depth = .12) => walls.add(top ? i + length / 2 : i + shift, (low + high) / 2 * rise, top ? j + shift : j + length / 2,
       top ? length : depth, (high - low) * rise, top ? depth : length, tint);
@@ -150,6 +170,18 @@ function drawn(site: Drawn, storey: number): Storey {
     };
     if (kind === wall) part(0, full);
     else if (kind === door) part(lintel, full);
+    else if (kind === lock) {
+      part(lintel, full);
+      // A leaf that is taken away while the door is unlocked, and a lamp over it that says which.
+      const leaf = new T.Mesh(cube, shut), lamp = new T.MeshBasicMaterial({ color: lampOff }), light = new T.Mesh(cube, lamp);
+      leaf.position.set(top ? i + length / 2 : i + shift, lintel / 2 * rise, top ? j + shift : j + length / 2);
+      leaf.scale.set(top ? length : .08, lintel * rise, top ? .08 : length);
+      leaf.castShadow = leaf.receiveShadow = true;
+      light.position.set(leaf.position.x, (lintel + .035) * rise, leaf.position.z);
+      light.scale.set(top ? .3 : .2, .08, top ? .2 : .3);
+      group.add(leaf, light);
+      locks.push({ leaf, lamp, i, j, top });
+    }
     else if (kind === glass) {
       part(0, sill);
       part(head, full);
@@ -168,17 +200,83 @@ function drawn(site: Drawn, storey: number): Storey {
     for (const [x, y, z, w, h, d, tint] of pieces[piece]) fittings.add(x, y, z, w, h, d, tint, at);
   }
   for (const s of site.flights) if (storey >= s.low && storey <= s.high) flight(fittings, s, storey, rise);
+  // The generator's switch and the panel of breakers, each a cabinet on its wall with lamps.
+  const lamps: NonNullable<Storey["lamps"]> = { breakers: [] }, plan = site.power;
+  for (const [i, j, top, s, side, panel] of plan ? blueprint.power!.controls : []) {
+    if (s !== storey) continue;
+    // Along the wall, and out from it toward whoever stands in front.
+    const along = top ? [1, 0] : [0, 1], out = top ? [0, -side] : [-side, 0], [ci, cj] = top ? [i + .5, j] : [i, j + .5];
+    const box = (a: number, y: number, o: number, w: number, h: number, d: number, tint: number | T.Material) => {
+      const x = ci + along[0] * a + out[0] * o, z = cj + along[1] * a + out[1] * o, sx = Math.abs(along[0]) * w + Math.abs(out[0]) * d, sz = Math.abs(along[1]) * w + Math.abs(out[1]) * d;
+      if (typeof tint === "number") return void fittings.add(x, y, z, sx, h, sz, tint);
+      const mesh = new T.Mesh(cube, tint);
+      mesh.position.set(x, y, z);
+      mesh.scale.set(sx, h, sz);
+      group.add(mesh);
+    };
+    const lamp = () => new T.MeshBasicMaterial({ color: lampOff });
+    if (panel) {
+      const n = plan!.breakers.length, width = .34 + .18 * n;
+      box(0, 1.25, .12, width + .2, 1.1, .16, 0x70777a);
+      box(0, 1.25, .2, width + .1, 1, .02, 0x8b9396);
+      box(-width / 2 + .1, 1.42, .22, .14, .2, .02, lamps.main = lamp());
+      box(-width / 2 + .1, 1.08, .215, .1, .3, .03, 0x23272a);
+      for (let k = 0; k < n; k++) {
+        const a = -width / 2 + .34 + .18 * k;
+        box(a, 1.42, .22, .08, .08, .02, lamps.breakers[k] = lamp());
+        box(a, 1.12, .215, .07, .22, .03, 0x23272a);
+      }
+    } else {
+      box(0, 1.2, .1, .6, .9, .14, 0xd0a02a);
+      box(0, 1.2, .18, .5, .8, .02, 0xb98a1c);
+      box(0, 1.42, .2, .12, .12, .02, lamps.running = lamp());
+      box(0, 1.08, .2, .1, .3, .05, 0x23272a);
+    }
+  }
   // The floor has a hole wherever stairs come up through it.
   const hole = (i: number, j: number, upper: number) => site.stepped(i, j, upper) && site.stepped(i, j, upper - 1);
   const indoors = (i: number, j: number) => [floor, well].includes(site.kind(i, j, storey));
-  const ceiling = slab(site, rise - .02, 0xdcdcd4, null, (i, j) => indoors(i, j) && site.kind(i, j, storey + 1) !== well && !hole(i, j, storey + 1));
-  // Ceilings are only lit by what the ground throws back, which leaves them dark.
-  (ceiling.material as T.MeshLambertMaterial).emissive.set(0x4b4b47);
-  const wallMesh = walls.mesh();
-  group.add(slab(site, 0, 0xa9b3b5, tileMap(), (i, j) => site.kind(i, j, storey) === floor && !hole(i, j, storey)),
-    slab(site, 0, 0x8d8a82, null, (i, j) => site.kind(i, j, storey) === deck), wallMesh, fittings.mesh(), ceiling);
+  const fed = new Set<number>();
+  for (let j = 0; j < blueprint.rows; j++) for (let i = 0; i < blueprint.columns; i++) if (site.kind(i, j, storey) === floor || site.kind(i, j, storey) === well) fed.add(feed(i, j));
+  for (const zone of parts.keys()) fed.add(zone);
+  const walls = new T.Group(), ceilings = new T.Group(), zones: Zone[] = [];
+  for (const zone of fed) {
+    const within = (i: number, j: number) => feed(i, j) === zone;
+    const tiles = slab(site, 0, 0xa9b3b5, tileMap(), (i, j) => within(i, j) && site.kind(i, j, storey) === floor && !hole(i, j, storey));
+    const ceiling = slab(site, rise - .02, 0xdcdcd4, null, (i, j) => within(i, j) && indoors(i, j) && site.kind(i, j, storey + 1) !== well && !hole(i, j, storey + 1));
+    const material = solid.clone(), mesh = wallsOf(zone).mesh(material);
+    mesh.userData.own = true;
+    group.add(tiles);
+    ceilings.add(ceiling);
+    walls.add(mesh);
+    zones.push({ feed: zone === none ? undefined : zone, floor: tiles.material as T.MeshLambertMaterial, ceiling: ceiling.material as T.MeshLambertMaterial, walls: material });
+  }
+  group.add(slab(site, 0, 0x8d8a82, null, (i, j) => site.kind(i, j, storey) === deck), walls, fittings.mesh(), ceilings);
   group.position.y = storey * rise;
-  return { group, walls: wallMesh, ceiling };
+  return { group, walls, ceiling: ceilings, zones, locks, lamps };
+}
+
+// Light a storey by what its building's electricity is doing. With no generator
+// running, daylight is all there is, and that is less the darker it is outside.
+const daylight = new T.Color(0x4b4b47), glow = new T.Color();
+function light({ zones, locks, lamps: signs }: Storey, site: Drawn, supply: Supply | undefined, darkness: number) {
+  // Lamps count for more the darker it is outside.
+  const day = 1 - darkness, lamps = .35 + .65 * darkness;
+  for (const zone of zones ?? []) {
+    const lit = zone.feed !== undefined && !!supply?.lit(zone.feed), emergency = !!supply?.emergency;
+    // The emergency lamps are few and amber.
+    zone.ceiling.emissive.copy(daylight).multiplyScalar(day).add(glow.set(lit ? 0xc9c9bb : emergency ? 0x4a2a10 : 0).multiplyScalar(lit ? lamps : 1));
+    zone.floor.emissive.set(lit ? 0x70726a : emergency ? 0x1c1008 : 0).multiplyScalar(lit ? lamps : 1);
+    zone.walls.emissive.set(lit ? 0x7c7c72 : emergency ? 0x24140a : 0).multiplyScalar(lit ? lamps : 1);
+  }
+  for (const { leaf, lamp, i, j, top } of locks ?? []) {
+    const open = site.unlocked(i, j, top, Math.round(leaf.parent!.position.y / site.rise));
+    leaf.visible = !open;
+    lamp.color.set(open ? lampGo : supply?.emergency ? lampStop : lampOff);
+  }
+  signs?.running?.color.set(supply?.running ? lampGo : lampOff);
+  signs?.main?.color.set(!supply?.running ? lampOff : supply.main ? lampGo : lampStop);
+  signs?.breakers.forEach((lamp, n) => lamp.color.set(!supply?.closed[n] ? lampOff : supply.lit(n) ? lampGo : lampWait));
 }
 export function furnish(site: Site, storey: number): Storey {
   if (site instanceof Drawn) return drawn(site, storey);
@@ -224,7 +322,7 @@ export function furnish(site: Site, storey: number): Storey {
 }
 
 type Room = { site: Site; root: T.Group; storeys: Map<number, Storey> };
-export function interiors(scene: T.Scene, ground: Ground, shelter: (floors: { x: number; z: number; ux: number; uz: number; columns: number; rows: number }[]) => void) {
+export function interiors(scene: T.Scene, ground: Ground, supplies: Supplies, shelter: (floors: { x: number; z: number; ux: number; uz: number; columns: number; rows: number }[]) => void) {
   const open = new Map<string, Room>(), cut = new Set<string>();
   // One lamp, moved to wherever the player is. Its count never changes, so shaders stay the same.
   const lamp = new T.PointLight(0xffd9a0, 0, 13, 1.1);
@@ -234,13 +332,12 @@ export function interiors(scene: T.Scene, ground: Ground, shelter: (floors: { x:
     for (const s of room.storeys.values()) drop(s);
   }
   function drop({ group }: Storey) {
-    for (const child of group.children as T.Mesh[]) {
+    group.traverse((child) => {
+      if (!(child instanceof T.Mesh)) return;
       if (child instanceof T.InstancedMesh) child.dispose();
-      else {
-        child.geometry.dispose();
-        (child.material as T.Material).dispose();
-      }
-    }
+      else if (child.geometry !== cube) child.geometry.dispose();
+      if (!(child instanceof T.InstancedMesh) || child.userData.own) (child.material as T.Material).dispose();
+    });
   }
   // Take away an exterior, or put it back. Far blocks are merged, so show the near side of that block.
   function hide(id: string, hidden: boolean) {
@@ -317,6 +414,7 @@ export function interiors(scene: T.Scene, ground: Ground, shelter: (floors: { x:
         // Lower the walls to see in from above.
         s.walls.scale.y = inside && !eyes ? Math.min(1, 1.05 / site.rise) : 1;
         s.ceiling.visible = !inside || eyes;
+        if (site instanceof Drawn) light(s, site, supplies.of(site.id), darkness);
       }
       return { x: at.x, z: at.z, ux, uz, columns, rows };
     });

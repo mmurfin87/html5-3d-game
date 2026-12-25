@@ -7,6 +7,8 @@ import { Struggle } from "./struggle.ts";
 import type { Vehicle } from "./vehicle.ts";
 import { Voyage, type Surroundings, type Timings, type VehicleId } from "./voyage.ts";
 import { Loadout } from "./weapons.ts";
+import { secondsPerHour } from "./electrical.ts";
+import { Supplies } from "./supply.ts";
 import { Weather } from "./weather.ts";
 
 // The number after the highest in use.
@@ -18,6 +20,7 @@ export class World {
   readonly weather = new Weather();
   readonly band = new Airwaves();
   readonly players: Player[] = [];
+  readonly supplies = new Supplies(); // The electricity of buildings that make their own.
   readonly voyages: Voyage[] = [];
   #events: WorldEvent[] = [];
   // Settings for everyone.
@@ -70,6 +73,8 @@ export class World {
       clock.dayLength = weather.local.hours;
       for (const voyage of voyages) voyage.shade(weather);
       clock.advance(dt);
+      this.supplies.step(dt / secondsPerHour);
+      for (const { ground } of voyages) if (ground) this.supplies.energise(ground.obstacles);
       for (const voyage of voyages) voyage.drive(dt, weather, timings);
     }
     for (const voyage of voyages) voyage.finish(dt, weather, timings);
