@@ -57,6 +57,7 @@ import { enemyLab } from "./enemyLab.ts";
 import type { DeveloperCommand } from "./developer.ts";
 import { readEnemySettings } from "./enemySettings.ts";
 import { mounts } from "./mounts.ts";
+import { switchgear } from "./switchgear.ts";
 import {menu} from "./menu.ts";
 import {record,restore,type Save} from "./records.ts";
 import {Mirror} from "./mirror.ts";
@@ -448,7 +449,7 @@ const dogs = companions(vehicle, walker, world, me, send, household);
 const skyBirds = birds(scene,outdoors.flock);
 const talons = document.getElementById("talons")!;
 let scratched = 0;
-const rooms = interiors(scene,voyage.ground!,deposits.shelter);
+const rooms = interiors(scene,voyage.ground!,world.supplies,deposits.shelter);
 const zombies = hordeView(scene,structure,horde);
 const herds = herdView(scene,horde);
 const { struggle } = me;
@@ -458,6 +459,7 @@ const bruise = document.getElementById("bruise")!;
 let pummelled = 0;
 const drawGrab = grabView(struggle, captureMouse, text => world.describe(text, me), send);
 const guns = mounts(vehicle, levels, walker, me, send, canvas, keys, battery, () => horde.status);
+const gear = switchgear(walker, voyage.ground!, world.supplies, send, el("gear") as HTMLButtonElement, el("switchboard") as HTMLDialogElement);
 const crew = shipmates(vehicle,walker,world,me,send,household,battery,journey);
 const mates = friends(vehicle,voyage,me);
 const overboard = document.getElementById("overboard")!;
@@ -924,7 +926,7 @@ addEventListener("keydown", (e) => {
       const door = facedDoor();
       if (door) return pressDoor(door);
       if (inEngineering()) return openCabinet();
-      const handled = !overview && guns.use();
+      const handled = !overview && (guns.use() || gear.use());
       if (!handled) cabUI.use();
       if (canLook()) captureMouse();
       else releaseMouse();
@@ -1006,7 +1008,7 @@ let leverWanders = false;
 function updatePrompts(door: ReturnType<typeof nearbyDoor>) {
   const ready: Prompt[] = [];
   if (!shovelButton.hidden) ready.push({label:shovelButton.textContent!,run(){},dig:true});
-  const fixed = [el("mount"),el("station"),breakers];
+  const fixed = [el("mount"),el("gear"),el("station"),breakers];
   for (const button of leverWanders ? [...fixed,lever] : [lever,...fixed])
     if (!button.hidden) ready.push({label:withoutKey(button.textContent!).replace(/ · E$/,""),run:()=>button.click()});
   // A closed door in the way comes first. One off to the side is still offered.
@@ -1084,6 +1086,9 @@ function step(dt: number) {
   });
   herds.step(walkingLook() ? eyeScale : 1, camera.position);
   guns.step(dt);
+  gear.step();
+  // A guest is only told which breakers are live, and the doors here follow them.
+  world.supplies.energise(voyage.ground!.obstacles);
   chickens.step();
   dogs.step(dt);
   crew.step(walkingLook());

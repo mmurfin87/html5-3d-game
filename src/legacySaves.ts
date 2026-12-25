@@ -242,7 +242,7 @@ export function upgrade(s: Old): Save {
   return {
     version: 2,
     savedAt: s.savedAt,
-    world: { map: region, roads: { length: map.length, count: map.count }, clock: { hour, day }, weather, fast: v.fast, keepsRunning: false },
+    world: { map: region, roads: { length: map.length, count: map.count }, clock: { hour, day }, weather, fast: v.fast, keepsRunning: false, supplies: undefined },
     vehicles: [{
       id: "v1", layout, pose: undefined, journey, roads: { street: map.street, destination: map.destination }, headlights: v.headlights, snow,
       doors: { auto: s.autoDoors, open: s.openDoors }, channel: v.channel,

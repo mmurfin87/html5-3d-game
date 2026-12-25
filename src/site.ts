@@ -1,4 +1,5 @@
 import { FloorPlan, type Opening, type Stairwell, type Style } from "./floorPlan.ts";
+import type { PowerPlan } from "./supply.ts";
 import { corner, type Outline, type Point } from "./outline.ts";
 
 export type Design = { style: Style; label: string; storeys: number; pitch: number; openings: Opening[]; stairs?: Stairwell };
@@ -225,6 +226,12 @@ export class Site {
   // The mounted guns that stand here: where on the map, how far above the ground floor,
   // and which way each faces as a step on the map.
   get posts(): readonly (Point & { storey: number; height: number; facing: Point })[] { return []; }
+  // Electricity of its own, if it has any, and where its controls are on the map: the
+  // generator's switch, and the panel of breakers. Each is on a wall, faced from in front.
+  get power(): PowerPlan | undefined { return undefined; }
+  get controls(): readonly (Point & { storey: number; facing: Point; panel: boolean })[] { return []; }
+  // Told which of its breakers are live, whenever that may have changed.
+  energise(_live: readonly boolean[]) {}
   // Whether the dead can follow someone upstairs here.
   get climbed() { return false; }
   // Whether a point is close enough outside for the way around the walls to matter.

@@ -1,6 +1,7 @@
 import { stairCells, type Furniture, type Piece } from "./floorPlan.ts";
 import type { Point } from "./outline.ts";
 import { nearest, sides, Site, thickness, type Flight } from "./site.ts";
+import type { PowerPlan } from "./supply.ts";
 import { mapMetres } from "./worldScale.ts";
 
 // A building drawn by hand rather than worked out from its footprint. It comes with
@@ -22,13 +23,23 @@ export type Blueprint = {
   // Mounted guns, each on one side of a cell: i, j, one if that is the top side, storey,
   // and one or minus one for firing toward higher or lower i or j.
   guns?: number[][];
+  // Electricity of its own: see `supply.ts`.
+  power?: {
+    capacity: number;
+    standby: number;
+    hours: number;
+    breakers: [string, number][]; // The name of each and its load.
+    feeds: number[][]; // What each feeds: breaker, storey, then the cells from i0, j0 up to i1, j1.
+    controls: number[][]; // The generator's switch and the breaker panel, placed as guns are, then 0 or 1.
+  };
 };
 // What a cell is. A well is indoors with no floor, open to the storey below. Nobody
 // can stand in a well or in anything solid: a lift shaft, a column, plant on a roof.
 export const air = 0, floor = 1, deck = 2, well = 3, solid = 4;
-// What runs along the side of a cell. Only a door lets anyone through. A port is a
+// What runs along the side of a cell. Only a door lets anyone through, and a lock is a
+// door that is shut until the breaker that feeds it is live. A port is a
 // wall with an opening for a gun, from sill to head.
-export const wall = 1, glass = 2, door = 3, rail = 4, port = 5;
+export const wall = 1, glass = 2, door = 3, rail = 4, port = 5, lock = 6;
 export const pieces: Piece[] = ["bed", "wardrobe", "sofa", "table", "counter", "stove", "fridge", "tub", "sink", "shelf", "crate", "bench", "desk", "cabinet", "pew", "altar", "plant"];
 const margin = 3; // Cells outside the walls where a pursuer finds its way around.
 const far = 65535; // Steps to somewhere that cannot be reached.
@@ -112,8 +123,8 @@ export class Drawn extends Site {
     const within = (a: number, b: number, half: number) => Math.abs(i - a - .5) < half + radius && Math.abs(j - b - .5) < half + radius;
     for (let b = cj - 1; b <= cj + 1; b++) for (let a = ci - 1; a <= ci + 1; a++) {
       const left = this.edge(a, b, false, storey), top = this.edge(a, b, true, storey);
-      if (left && left !== door && touches(a, b, 0, 1)) return true;
-      if (top && top !== door && touches(a, b, 1, 0)) return true;
+      if (left && !this.#passes(left, a, b, false, storey) && touches(a, b, 0, 1)) return true;
+      if (top && !this.#passes(top, a, b, true, storey) && touches(a, b, 1, 0)) return true;
       if (this.kind(a, b, storey) === solid && within(a, b, .5)) return true;
       if (furniture?.has(this.key(a, b)) && within(a, b, .42)) return true;
     }
@@ -140,7 +151,7 @@ export class Drawn extends Site {
       if (!stands(i, j)) continue;
       sides.forEach(([x, z], side) => {
         const a = i + x, b = j + z, between = this.between(i, j, side, storey);
-        if (a >= -margin && b >= -margin && a < columns + margin && b < rows + margin && (!between || between === door) && stands(a, b)) ways[this.#at(i, j)] |= 1 << side;
+        if (a >= -margin && b >= -margin && a < columns + margin && b < rows + margin && (!between || between === door || between === lock && this.#unlockedSide(i, j, side, storey)) && stands(a, b)) ways[this.#at(i, j)] |= 1 << side;
       });
     }
     return this.#ways[storey] = ways;
@@ -277,6 +288,53 @@ export class Drawn extends Site {
   }
   // Where each mounted gun stands on the map, how far up the building, and which way
   // it faces as a step on the map. Whoever fires it stands behind it on that storey.
+  // What its generator can carry and what each breaker takes, if it has any.
+  #power?: PowerPlan;
+  override get power(): PowerPlan | undefined {
+    const { power } = this.blueprint;
+    return this.#power ??= power && { capacity: power.capacity, standby: power.standby, hours: power.hours, breakers: power.breakers.map(([name, load]) => ({ name, load })) };
+  }
+  // Which breaker feeds each cell of a storey, and 255 where only the emergency lights reach.
+  #fed: Uint8Array[] = [];
+  #feeds(storey: number) {
+    let fed = this.#fed[storey];
+    if (fed) return fed;
+    const { columns, rows } = this.outline;
+    fed = this.#fed[storey] = new Uint8Array(this.#width * (rows + 2 * margin)).fill(255);
+    for (const [n, s, i0, j0, i1, j1] of this.blueprint.power?.feeds ?? []) if (s === storey)
+      for (let j = Math.max(0, j0); j < Math.min(rows, j1); j++) for (let i = Math.max(0, i0); i < Math.min(columns, i1); i++) if (fed[this.#at(i, j)] === 255) fed[this.#at(i, j)] = n;
+    return fed;
+  }
+  feed(i: number, j: number, storey: number): number | undefined {
+    const { columns, rows } = this.outline;
+    if (i < 0 || j < 0 || i >= columns || j >= rows || storey < 0 || storey >= this.blueprint.levels.length) return;
+    const n = this.#feeds(storey)[this.#at(i, j)];
+    return n === 255 ? undefined : n;
+  }
+  // Which breakers are live. A locked door opens while the one that feeds it is.
+  #live: boolean[] = [];
+  override energise(live: readonly boolean[]) {
+    if (live.length === this.#live.length && live.every((on, n) => on === this.#live[n])) return;
+    this.#live = [...live];
+    // The ways through it have changed.
+    this.#ways = [];
+    this.#chases = [];
+  }
+  // Whether the breaker on either side of a locked door is live.
+  unlocked(i: number, j: number, top: boolean, storey: number) {
+    const a = this.feed(i, j, storey), b = top ? this.feed(i, j - 1, storey) : this.feed(i - 1, j, storey);
+    return !!this.#live[a ?? b ?? -1];
+  }
+  #unlockedSide(i: number, j: number, side: number, storey: number) {
+    return side === 0 ? this.unlocked(i, j, true, storey) : side === 1 ? this.unlocked(i + 1, j, false, storey) : side === 2 ? this.unlocked(i, j + 1, true, storey) : this.unlocked(i, j, false, storey);
+  }
+  #passes(kind: number, i: number, j: number, top: boolean, storey: number) { return kind === door || kind === lock && this.unlocked(i, j, top, storey); }
+  #controls?: Site["controls"];
+  override get controls() {
+    return this.#controls ??= (this.blueprint.power?.controls ?? []).map(([i, j, top, storey, side, kind]) => ({
+      ...this.place(top ? i + .5 : i, top ? j : j + .5), storey, facing: top ? { x: 0, z: side } : { x: side, z: 0 }, panel: !!kind,
+    }));
+  }
   #posts?: Site["posts"];
   override get posts() {
     return this.#posts ??= (this.blueprint.guns ?? []).map(([i, j, top, storey, side]) => ({
@@ -316,7 +374,9 @@ export class Drawn extends Site {
         continue;
       }
       const along = ti <= tj;
-      if (blocks(along ? this.edge(Math.max(i, i + si), j, false, storey) : this.edge(i, Math.max(j, j + sj), true, storey), t)) return t;
+      const [ei, ej] = along ? [Math.max(i, i + si), j] : [i, Math.max(j, j + sj)], kind = this.edge(ei, ej, !along, storey);
+      // A locked door is a wall until it opens.
+      if (blocks(kind === lock ? this.unlocked(ei, ej, !along, storey) ? door : wall : kind, t)) return t;
       if (along) {
         i += si;
         ti += 1 / Math.abs(di);

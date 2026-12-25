@@ -157,6 +157,15 @@ export class Ground {
     const raised = Math.max(0, ...pavementsAt(p.x, p.z).filter(h => h <= this.#lift + step));
     return (site ? this.floor(site) : ((this.#land?.(p.x, p.z) ?? 0) + raised - this.#level) * this.#tall) * t * t * (3 - 2 * t);
   }
+  // The controls of a building's electricity that someone on foot is standing at:
+  // in front of them, within a step, on their storey.
+  control(p: Point, storey: number) {
+    const at = this.map(p);
+    for (const site of this.obstacles.sitesNear(at.x, at.z)) for (const c of site.controls) {
+      const dx = (at.x - c.x) / site.outline.cell, dz = (at.z - c.z) / site.outline.cell;
+      if (c.storey === storey && Math.hypot(dx, dz) < 1.6 && dx * c.facing.x + dz * c.facing.z < 0) return { site, panel: c.panel };
+    }
+  }
   // The buildings on this map that have mounted guns and how many each has, in an
   // order that every copy of the world agrees on. A gun's number counts through them.
   posts: readonly { site: string; guns: number }[] = [];

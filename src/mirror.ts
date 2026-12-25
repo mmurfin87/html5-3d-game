@@ -49,7 +49,7 @@ const repeat = 30; // Ticks before saying again what has not changed.
 const leap = 3; // Anything that went this far since the last message did not walk there.
 // These only happen on the server: everyone aboard has a part in them, or they take
 // long to work out. Everything else happens here first.
-const theirs = new Set<Command["do"]>(["layout", "destination", "resist", "pull", "pet", "talk", "call", "holdFire", "enemies"]);
+const theirs = new Set<Command["do"]>(["layout", "destination", "resist", "pull", "pet", "talk", "call", "holdFire", "enemies", "power"]);
 // These change nothing but the player and what they hold.
 const personal = new Set<Command["do"]>(["move", "aim", "attend", "draw", "trigger", "launch", "reload"]);
 const drive = ["distance", "lateral", "longitudinal", "yaw", "trailerAngle", "odometer", "speed", "stairLift", "extension"] as const;
@@ -342,6 +342,7 @@ export class Mirror {
     world.fast = past.fast;
     world.keepsRunning = past.keepsRunning;
     world.climateRate = live.climateRate;
+    world.supplies.restore(live.supplies);
     Object.assign(weather, past.weather);
     band.time = live.band.time;
     band.event = live.band.event;

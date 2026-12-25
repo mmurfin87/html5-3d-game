@@ -10,11 +10,16 @@
 // way the gun faces. It goes on that side of the gunner's cell: over a railing, in a
 // window or a doorway, whichever comes first within two metres. Where that is a wall,
 // a port is cut in the wall for it. With nothing there, it stands out on the floor.
+//
+// `power` gives a building electricity of its own: what its generator can carry, a
+// breaker for each part with its load and the rectangles it feeds on each level, and
+// where on a wall the generator's switch and the breaker panel are. `locks` names rooms
+// whose doors are held shut until the breaker that feeds them is live.
 
 import { cellMetres as cell, verticalMetres } from "../src/worldScale.ts";
 
 const air = 0, floor = 1, deck = 2, well = 3, solid = 4;
-const wall = 1, glass = 2, door = 3, rail = 4, port = 5;
+const wall = 1, glass = 2, door = 3, rail = 4, port = 5, lock = 6;
 const open = new Set(["desk", "atrium"]); // Rooms without walls of their own.
 const blank = new Set(["service", "power"]); // Departments with no windows.
 
@@ -258,12 +263,45 @@ export function compile(drawing, latitude) {
     // Or on a stand of its own, out on the floor.
     return [i0 + di, j0 + dj, top, storey, side];
   });
+  // The switch and the panel go on the first wall within two metres of where they are drawn.
+  const control = ([x, y, storey, facing], kind) => {
+    const level = levels[storey], [di, dj, top, side] = facings[facing];
+    for (let i = Math.floor(along(x)), j = Math.floor(down(y)), n = 0; n < 4; n++, i += side * (1 - top), j += side * top) {
+      if (!level || !within(i, j) || !level.stands(level.kind[at(i, j)])) break;
+      const edge = level.edges[level.key(i + di, j + dj, !!top)];
+      if (edge === wall) return [i + di, j + dj, top, storey, side, kind];
+      if (edge) break;
+    }
+    throw Error("There is no wall for the controls at " + [x, y] + " on storey " + storey);
+  };
+  const { power } = drawing;
+  for (const name of power?.locks ?? []) {
+    let found = 0;
+    levels.forEach(({ edges, room, key, low }, storey) => {
+      const locked = (i, j) => rooms[storey][room(i, j) - 1]?.[0].startsWith(name);
+      for (let j = 0; j <= rows; j++) for (let i = 0; i <= columns; i++) for (const top of [false, true]) {
+        const k = key(i, j, top), [a, b] = low(i, j, top);
+        if (edges[k] !== door || !locked(i, j) && !locked(a, b)) continue;
+        edges[k] = lock;
+        found++;
+      }
+    });
+    if (!found) throw Error("No room called " + name + " has a door to lock");
+  }
+  const supply = power && {
+    capacity: power.capacity, standby: power.standby, hours: power.hours,
+    breakers: power.breakers.map(([name, load]) => [name, load]),
+    // Breaker, storey, then the cells from one corner up to the other.
+    feeds: power.breakers.flatMap(([, , feeds], n) => Object.entries(feeds).flatMap(([storey, list]) => list.map(r => [n, +storey, ...span(["", ...r])]))),
+    controls: [control(power.generator, 0), control(power.panel, 1)],
+  };
   const blueprint = {
     label: drawing.label,
     at: [drawing.at[0], drawing.at[1] + rows / stretch[1] / drawing.survey[1]],
     columns, rows, pitch: drawing.pitch, stairs,
     levels: levels.map(l => ({ cells: pack(l.kind), edges: strips(l), furniture: [] })),
     guns,
+    ...supply && { power: supply },
   };
   check(blueprint);
   return blueprint;
@@ -306,7 +344,7 @@ function check({ columns, rows, levels, stairs }) {
     const [s, i, j] = queue[q];
     for (const [x, z, a, b, top] of [[0, -1, i, j, 1], [1, 0, i + 1, j, 0], [0, 1, i, j + 1, 1], [-1, 0, i, j, 0]]) {
       const e = edge(s, a, b, top);
-      if (!e || e === door) visit(s, i + x, j + z);
+      if (!e || e === door || e === lock) visit(s, i + x, j + z);
     }
     // Onto the stairs at either end, and off at the other on the next storey.
     for (const [si, sj, di, dj, length, width, low, high] of stairs) for (let w = 0; w < width; w++) {

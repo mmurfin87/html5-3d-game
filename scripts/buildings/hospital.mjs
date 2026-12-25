@@ -243,3 +243,25 @@ export const guns = [
   [1, 26, 4, "W"], [50, 26, 4, "E"],
   [25, 14.6, 4, "S"], [25, 37.2, 4, "N"], // The top of the tower, over the helipad and over the roofs.
 ];
+
+// Its own electricity. One generator in the plant, which carries about half of what
+// the seven breakers ask for between them. Each breaker feeds the rectangles listed
+// under each level. Stairs, corridors and anything else outside them have only the
+// emergency lights, which come on with the generator. The doors of the locked rooms
+// are held shut until their breaker is live.
+const blockWest = [[34, 70, 89.85, 119.7]], blockEast = [[89.85, 70, 146, 119.7]], towerFloors = [[0, 13.8, 51, 38]];
+export const power = {
+  capacity: 400, standby: 20, hours: 6,
+  breakers: [
+    ["Emergency", 120, { 0: [[0, 13.8, 55, 70], [0, 70, 27.4, 95.1], [27.4, 86, 33, 95.1], [27.4, 95.1, 55.6, 119.3]] }],
+    ["Imaging and surgery", 180, { 0: [[55, 13.8, 95.5, 46.5], [55, 46.5, 118.8, 70]] }],
+    ["Lobby and public", 80, { 0: [[27.4, 70, 150.3, 86], [33, 86, 150.3, 95.1], [55.6, 95.1, 150.3, 119.6]] }],
+    ["Kitchen and plant", 100, { 0: [[95.5, 0, 125.6, 46.5], [118.8, 49.1, 150.3, 70]] }],
+    ["Bed floors west", 70, { 1: blockWest, 2: blockWest, 3: blockWest }],
+    ["Bed floors east", 70, { 1: blockEast, 2: blockEast, 3: blockEast }],
+    ["South-west tower", 90, { 1: towerFloors, 2: towerFloors, 3: towerFloors, 4: towerFloors }],
+  ],
+  generator: [97, 4, 0, "W"],
+  panel: [97, 40, 0, "W"],
+  locks: ["Pharmacy", "Sally port", "Secure"],
+};
