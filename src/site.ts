@@ -11,6 +11,11 @@ const margin = 3; // Cells outside the walls where a pursuer finds their way aro
 const sides = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
 const between = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v));
 
+// The middle of a footprint, and how far it is from there to the furthest corner.
+export function spread(outline: Outline) {
+  return { center: corner(outline, outline.columns / 2, outline.rows / 2), reach: Math.hypot(outline.columns, outline.rows) / 2 * outline.cell };
+}
+
 // A building that people can walk into, placed on the map. One cell is one unit
 // in the frame of whoever is walking.
 export class Site {
@@ -19,7 +24,7 @@ export class Site {
   readonly design: Design;
   readonly rise: number; // From one storey to the next, in cells.
   readonly center: Point;
-  readonly reach: number; // From the center to the furthest corner.
+  readonly reach: number;
   readonly corners: readonly Point[];
   #plans: FloorPlan[];
   // `tall` is how many cells high one unit of the exterior model is.
@@ -30,8 +35,7 @@ export class Site {
     this.rise = design.pitch * tall;
     this.tall = tall;
     this.corners = outline.edges.map(e => corner(outline, e.i, e.j));
-    this.center = corner(outline, outline.columns / 2, outline.rows / 2);
-    this.reach = Math.hypot(outline.columns, outline.rows) / 2 * outline.cell;
+    ({ center: this.center, reach: this.reach } = spread(outline));
     this.#plans = plans;
   }
   readonly tall: number;

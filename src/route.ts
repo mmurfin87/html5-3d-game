@@ -353,6 +353,8 @@ export function mapPose(j:Journey,mapped:boolean) {
 
 export let planRoute=atlas ? localNetwork([],roads) : network([mainWay,spurWay,...streets],roads);
 const installed=new Set<WindowCurve>();
+// Each road's loaded stretches, as curves and as the pieces they are indexed by.
+let laid=new Map<number,{key:string;runs:WindowCurve["runs"];segments:Segment[]}>();
 let loadedCenter:{east:number;south:number}|undefined;
 export function installRoads(tiles:Map<string,Tile>,east:number,south:number){
   if(!atlas) return;
@@ -366,22 +368,43 @@ export function installRoads(tiles:Map<string,Tile>,east:number,south:number){
     for(const [id,profile] of Object.entries(tile.profiles)) grades.set(Number(id),gradeProfile(profile));
     for(const [id,attributes] of Object.entries(tile.attributes)) Object.assign(roads[Number(id)],attributes);
   }
+  const stretches=new Map<number,typeof runs>();
   for(const edges of runs){
-    const road=roads[edges[0][0]],curve=road.curve as WindowCurve;
-    const run=splineRun(edges,project);
-    curve.runs.push(run);
-    installed.add(curve);
-    // Keep the same sampling phase used by the resident road's spatial index.
-    const count=Math.max(2,Math.ceil(curve.distance/3));
-    const start=Math.floor(run.from/curve.distance*count);
-    const end=Math.min(count,Math.ceil(run.end/curve.distance*count));
-    let a=curve.getPointAt(start/count);
-    for(let i=start+1;i<=end;i++){
-      const b=curve.getPointAt(i/count);
-      indexSegment({road,a,b,i,count});
-      a=b;
-    }
+    const r=edges[0][0];
+    if(!stretches.has(r)) stretches.set(r,[]);
+    stretches.get(r)!.push(edges);
   }
+  const next:typeof laid=new Map();
+  for(const [r,group] of stretches){
+    const road=roads[r],curve=road.curve as WindowCurve;
+    // Moving on by a tile leaves most roads loaded just as they were. Fitting
+    // curves to them and sampling those is most of the work, so keep it.
+    const key=group.map(edges=>edges[0][1]+"+"+edges.length).join();
+    let kept=laid.get(r);
+    if(kept?.key!==key){
+      kept={key,runs:[],segments:[]};
+      curve.runs=kept.runs;
+      for(const edges of group){
+        const run=splineRun(edges,project);
+        kept.runs.push(run);
+        // Keep the same sampling phase used by the resident road's spatial index.
+        const count=Math.max(2,Math.ceil(curve.distance/3));
+        const start=Math.floor(run.from/curve.distance*count);
+        const end=Math.min(count,Math.ceil(run.end/curve.distance*count));
+        let a=curve.getPointAt(start/count);
+        for(let i=start+1;i<=end;i++){
+          const b=curve.getPointAt(i/count);
+          kept.segments.push({road,a,b,i,count});
+          a=b;
+        }
+      }
+    }
+    curve.runs=kept.runs;
+    installed.add(curve);
+    kept.segments.forEach(indexSegment);
+    next.set(r,kept);
+  }
+  laid=next;
   planRoute=localNetwork(runs,roads);
 }
 const straightLength=5000/1.8;

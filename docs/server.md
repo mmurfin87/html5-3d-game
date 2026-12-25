@@ -31,7 +31,7 @@ The world is saved every minute, whenever everyone has left, and when the server
 
 ## The map
 
-A new world starts where a game alone does: northbound on Florida's Turnpike near St. Cloud, on the autopilot's trip towards Tampa. The server loads the roads, bridges, hills and buildings around the truck, and around anyone who walks far from it, as it goes (`src/mapWindow.ts`). Nothing is drawn there, so a building is only its walls, doors, floors and stairs.
+A new world starts where a game alone does: northbound on Florida's Turnpike near St. Cloud, on the autopilot's trip towards Tampa. The server loads the roads, bridges, hills and buildings around the truck, and around anyone who walks far from it, as it goes (`src/mapWindow.ts`). Nothing is drawn there. A building is first only its walls, fitted to the walking grid a few each tick, which is all a vehicle meets. Its door, windows and stairs are worked out when someone on foot comes near, by the same rules a page draws them with.
 
 - The page and the server each make the map from the same source, and must have the same version of it. A page that has another says so and asks to be reloaded.
 - A page that asked for a different map changes to the server's by itself.

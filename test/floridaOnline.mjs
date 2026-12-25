@@ -19,7 +19,7 @@ source.read = async (path) => {
   try { return new Response(await readFile(folder + path)); } catch { return new Response(null, { status: 404 }); }
 };
 const { Host, moved } = await import("../server/host.ts");
-const { buildingSite } = await import("../src/architecture.ts");
+const { built: drawn, buildingModel, buildingSite, buildingWalls } = await import("../src/architecture.ts");
 const { readMap } = await import("../src/binaryMap.ts");
 const { openMap } = await import("../src/mapWindow.ts");
 const { Obstacles } = await import("../src/obstacles.ts");
@@ -61,7 +61,7 @@ test("a new world starts where the map does, on its first trip, and browsers are
   assert.ok(Math.hypot(now.x - seen.x, now.z - seen.z) < 1.5);
   assert.ok(turn(now.heading, seen.heading) < .05);
   assert.equal(shown.street, journey.street);
-  assert.ok(map.obstacles.count.sites > 100, "there are buildings to walk into");
+  assert.ok(map.obstacles.count.size > 1000, "there are walls to run into");
 });
 
 test("a browser shows the route the server planned, without planning it", async () => {
@@ -194,7 +194,7 @@ test("the map is loaded around someone who walks far from the truck", async () =
   const { plan } = activeRoute(journey, true), tile = atlas.size / 1.8;
   let far = plan.points[0];
   for (const p of plan.points) if (Math.max(Math.abs(p.x - home.x), Math.abs(p.z - home.z)) > 8 * tile) { far = p; break; }
-  const built = () => { while (map.work(1000)); return map.obstacles.count.sites; };
+  const built = () => { while (map.work(1000)); return map.obstacles.count.size; };
   const before = built();
   await map.follow(home, [{ x: far.x, z: far.z }]);
   assert.ok(built() > before, "there are buildings out there too");
@@ -214,11 +214,14 @@ test("a building is the same whichever part of the map was loaded first", async 
   const tile = await readMap(atlas.root, atlas.version, x + "_" + z, new AbortController().signal);
   const buildings = tile.scenery.filter((f) => "building" in f).slice(0, 60);
   assert.ok(buildings.length > 5);
+  const points = ({ ring }) => ring.map(([lon, lat]) => project(["", lon, lat]));
+  // The way a server works them out: the walls first, and the rest when someone is near.
   function plans() {
     return buildings.map(({ building }) => {
-      const walls = new Obstacles();
-      buildingSite(building, building.ring.map(([lon, lat]) => project(["", lon, lat])), walls);
-      return JSON.stringify([walls.items, walls.sites.map((s) => [s.outline.edges, s.design])]);
+      const walls = new Obstacles(), outline = buildingWalls(building, points(building), walls);
+      const site = outline && buildingSite(building, points(building), outline);
+      assert.equal(walls.count.sites, 0);
+      return JSON.stringify([walls.items, outline?.edges, site?.design]);
     });
   }
   // With this tile in the far corner of what is loaded, and then in the middle.
@@ -226,6 +229,43 @@ test("a building is the same whichever part of the map was loaded first", async 
   const far = plans();
   await map.follow({ x: (x + .5) * size, z: (z + .5) * size });
   assert.deepEqual(plans(), far);
+  // And a page, which draws each one whole, has the same walls and the same door.
+  const whole = buildings.map(({ building }) => {
+    const walls = new Obstacles(), plan = drawn.get(buildingModel(building, points(building), walls));
+    return JSON.stringify([walls.items, plan?.outline.edges, plan?.design]);
+  });
+  assert.deepEqual(whole, far);
+  assert.ok(far.some((plan) => JSON.parse(plan)[2]?.openings.length > 1), "some have doors and windows");
+});
+
+test("what a building is to walk into is worked out when someone on foot comes near", async () => {
+  const { map, journey, run, ship: { ground } } = await florida(), { obstacles } = map, home = mapPose(journey, true), tile = atlas.size / 1.8;
+  while (map.work(1000));
+  const walls = obstacles.count.size;
+  assert.ok(walls > 5000, "there are walls for the truck to run into");
+  assert.equal(obstacles.count.sites, 0);
+  // Driving past, with nobody out of the truck, leaves them be.
+  await run(10);
+  assert.equal(obstacles.count.sites, 0);
+  // Someone on foot asks what is around them. Look outwards for the nearest buildings.
+  let found = [];
+  for (let ring = 0; !found.length && ring < 12; ring++) for (let i = -ring; i <= ring; i++) for (let j = -ring; j <= ring; j++)
+    if (Math.max(Math.abs(i), Math.abs(j)) === ring) found.push(...obstacles.sitesNear(home.x + i * 48, home.z + j * 48, 48));
+  const [site] = found, { x, z } = site.center;
+  assert.ok(site.design.openings.some((o) => o.door));
+  assert.ok(obstacles.count.sites < 200, "only those nearby");
+  assert.ok(found.some((s) => ground.arrive(ground.scene(s.center)).site === s), "and someone can stand in one");
+  // Once worked out it is kept, while the tiles around it change.
+  const here = mapPose(journey, true);
+  await map.follow({ x: here.x + tile, z: here.z });
+  await map.follow(here);
+  while (map.work(1000));
+  assert.ok(obstacles.sitesNear(x, z).includes(site));
+  // The rest are still to be found when someone goes there.
+  const before = obstacles.count.sites;
+  let more = 0;
+  for (let i = -20; i <= 20; i++) for (let j = -20; j <= 20; j++) more += obstacles.sitesNear(x + i * 48, z + j * 48, 48).length;
+  assert.ok(obstacles.count.sites > before && more > 0);
 });
 
 test("the real server starts on the map, lets someone in and saves", { timeout: 120_000 }, async () => {

@@ -10,6 +10,9 @@ export class Obstacles {
   private items: {x:number;z:number;radius:number;toX:number;toZ:number;wall:boolean}[]=[];
   private sites:Site[]=[];
   private lots=new Map<string,Site[]>();
+  // Buildings nobody has been near yet. What one is to walk into takes a while to
+  // work out, and most are only ever driven past.
+  private plots=new Map<string,(()=>void)[]>();
   // Buildings along the endless highway, which are different every time.
   roadside?:(x:number,z:number)=>readonly {site:Site;walls:readonly {x:number;z:number;radius:number}[]}[];
   private period:number;
@@ -68,19 +71,39 @@ export class Obstacles {
         }
     }
   }
-  addSite(site:Site){
-    this.sites.push(site);
-    const {x,z}=site.center,margin=site.reach+2;
+  // Wherever someone could be standing and find this building near them.
+  private file<V>(lists:Map<string,V[]>,{x,z}:{x:number;z:number},reach:number,entry:V){
+    const margin=reach+2;
     for(let u=Math.floor((x-margin)/48);u<=Math.floor((x+margin)/48);u++)
       for(let v=Math.floor((z-margin)/48);v<=Math.floor((z+margin)/48);v++){
         const key=u+","+v;
-        if(!this.lots.has(key)) this.lots.set(key,[]);
-        this.lots.get(key)!.push(site);
+        if(!lists.has(key)) lists.set(key,[]);
+        lists.get(key)!.push(entry);
       }
+  }
+  addSite(site:Site){
+    this.sites.push(site);
+    this.file(this.lots,site.center,site.reach,site);
+  }
+  // A building with this footprint, to be worked out once someone on foot is near.
+  // `site` is asked for it once at most.
+  deferSite({center,reach}:{center:{x:number;z:number};reach:number},site:()=>Site|undefined){
+    let asked=false;
+    this.file(this.plots,center,reach,()=>{
+      if(asked) return;
+      asked=true;
+      const found=site();
+      if(found) this.addSite(found);
+    });
   }
   // Buildings to walk into within a couple of units of here.
   sitesNear(x:number,z:number,margin=2):Site[]{
-    const fixed=this.lots.get(Math.floor(x/48)+","+Math.floor(z/48))?.filter(s=>s.near(x,z,margin))??[];
+    const key=Math.floor(x/48)+","+Math.floor(z/48), plots=this.plots.get(key);
+    if(plots){
+      this.plots.delete(key);
+      for(const plot of plots) plot();
+    }
+    const fixed=this.lots.get(key)?.filter(s=>s.near(x,z,margin))??[];
     return this.roadside ? [...fixed,...this.roadside(x,z).map(b=>b.site).filter(s=>s.near(x,z,margin))] : fixed;
   }
   // Bridge spans use a separate index and survive scenery window changes.
@@ -89,6 +112,7 @@ export class Obstacles {
     this.cells.clear();
     this.sites=[];
     this.lots.clear();
+    this.plots.clear();
     for(const group of groups) this.include(group);
   }
   // Add what another set holds, such as one building.

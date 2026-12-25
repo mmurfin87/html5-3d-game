@@ -143,8 +143,9 @@ function touches(loop: readonly Corner[], before: readonly Corner[]) {
   return false;
 }
 // Slide away steps one cell deep and slivers one cell wide, moving the shorter
-// neighbor onto the line of the longer one.
-function smooth(loop: Corner[]) {
+// neighbor onto the line of the longer one. It stops between slides, as a resort
+// with thousands of them takes a second.
+function* smooth(loop: Corner[]): Generator<undefined, Corner[]> {
   const length = (k: number, from = loop) => {
     const a = from[k], b = from[(k + 1) % from.length];
     return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
@@ -155,6 +156,7 @@ function smooth(loop: Corner[]) {
   // nothing touched to begin with.
   const sound = !collides(loop);
   while (loop.length > 4) {
+    yield;
     const k = loop.findIndex((p, n) => length(n) < 2 && !kept.has(name(p, loop[(n + 1) % loop.length])));
     if (k < 0) break;
     const n = loop.length, before = (k + n - 1) % n, after = (k + 1) % n;
@@ -170,7 +172,15 @@ function smooth(loop: Corner[]) {
   return loop;
 }
 
-export function gridOutline(ring: readonly Point[], cell: number): Outline | undefined {
+export function gridOutline(ring: readonly Point[], cell: number) {
+  const steps = outlining(ring, cell);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+// The same a little at a time, for a server with a world to keep going meanwhile.
+export function* outlining(ring: readonly Point[], cell: number): Generator<undefined, Outline | undefined> {
   const last = ring.at(-1)!, points = last.x === ring[0].x && last.z === ring[0].z ? ring.slice(0, -1) : ring;
   const sides = points.map((p, k) => {
     const q = points[(k + 1) % points.length];
@@ -198,8 +208,10 @@ export function gridOutline(ring: readonly Point[], cell: number): Outline | und
   const [columns, rows] = [left, top].map((low, axis) => Math.ceil(Math.max(...shape.map(p => p[axis])) - 1e-6) - low);
   if (!(columns > 0 && rows > 0)) return;
   const mask = raster(shape.map(p => [p[0] - left, p[1] - top] as const), columns, rows);
+  yield;
   if (!tidy(mask, columns, rows)) return;
-  const loop = smooth(straighten(trace(mask, columns)));
+  yield;
+  const loop = yield* smooth(straighten(trace(mask, columns)));
   const cells = raster(loop, columns, rows), area = signedArea(loop);
   const [i, j] = [left + phase[0], top + phase[1]];
   return {
