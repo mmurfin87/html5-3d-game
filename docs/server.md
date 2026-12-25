@@ -12,7 +12,7 @@ HOMESHIP_KEY='a long password for your friends' npm run server
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `HOMESHIP_KEY` | none | The password to get in, at least 8 characters. Required. A long random one keeps strangers out best, for example from `openssl rand -base64 18`. |
-| `HOMESHIP_DEV_KEY` | none | The password for the weather and enemies consoles and unlimited power, at least 8 characters and not the same as `HOMESHIP_KEY`. Without it, nobody can use them here. |
+| `HOMESHIP_DEV_KEY` | none | The password for the weather and enemies consoles and unlimited power, at least 8 characters. Without it, nobody can use them here. It may be the same as `HOMESHIP_KEY`, and then everyone who has that password can use them. |
 | `PORT` | `8080` | The port to listen on. |
 | `HOMESHIP_WORLD` | `data/world.json` | Where to keep the world. |
 | `HOMESHIP_OPEN_PAGES` | none | Web pages that need no password, such as `https://play.example.com`. Anyone who knows the address can then play, and programs can claim to be that page. |

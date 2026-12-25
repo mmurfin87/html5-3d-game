@@ -13,8 +13,8 @@ if (key.length < 8) {
 }
 // The password for the weather and enemies consoles. Without one, nobody can use them here.
 const developerKey = env.HOMESHIP_DEV_KEY || undefined;
-if (developerKey && (developerKey.length < 8 || developerKey === key)) {
-  console.error("Set HOMESHIP_DEV_KEY to a password of at least 8 characters that is not HOMESHIP_KEY, or leave it out.");
+if (developerKey && developerKey.length < 8) {
+  console.error("Set HOMESHIP_DEV_KEY to a password of at least 8 characters, or leave it out.");
   process.exit(1);
 }
 const list = (text = "") => text.split(",").map((page) => page.trim().replace(/\/$/, "")).filter(Boolean);
