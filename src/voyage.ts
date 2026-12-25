@@ -35,6 +35,8 @@ export type Surroundings = {
   readonly land?: { height(x: number, z: number): number };
   readonly cars?: CarSurface[]; // Wrecks along the highway.
   readonly enemies?: Enemies;
+  // Buildings on the map with mounted guns, and how many each has: `Ground.posts`.
+  readonly posts?: readonly { site: string; guns: number }[];
 };
 const metres = 1.8; // In one road unit.
 
@@ -72,8 +74,10 @@ export class Voyage {
     if (obstacles) this.ground = new Ground(this.journey, mapped, obstacles, land && ((x, z) => land.height(x, z)));
     this.household = new Household(craft, this.journey, this.riders, emit);
     const { horde } = this.outdoors = new Outdoors(craft, this.journey, this.riders, this.household, surroundings, emit, surroundings.enemies, this.ground);
-    this.battery = this.household.guns = new Battery(craft, this.riders, horde, emit);
-    this.battery.walls = this.ground;
+    const posts = this.ground && surroundings.posts || [];
+    if (this.ground) this.ground.posts = posts;
+    this.battery = this.household.guns = new Battery(craft, this.riders, horde, emit, posts.reduce((sum, p) => sum + p.guns, 0));
+    this.battery.land = this.ground;
     this.arsenal = new Arsenal(craft, this.riders, this.battery, horde, emit);
     this.#scale = surroundings.mapped ? horizontalScale : 1;
   }

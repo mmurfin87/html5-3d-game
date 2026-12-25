@@ -50,7 +50,7 @@ if(import.meta.main){
   await publish(path,id,await packets(district.tiles,district),district.scenery,district.origin,[]);
 }
 
-export async function publish(dir,version,{payload,pages,chart,starts,junction},scenery,origin,layers){
+export async function publish(dir,version,{payload,pages,chart,starts,junction,posts=[]},scenery,origin,layers){
   await mkdir(dir+"/"+version,{recursive:true});
   const {files:regionsByKey,index}=regions(pages);
   const publish=(key,data)=>writeFile(dir+"/"+version+"/"+key+".bin",packMap(version,key,data));
@@ -58,6 +58,6 @@ export async function publish(dir,version,{payload,pages,chart,starts,junction},
   for(const [key,edges] of regionsByKey) await publish("route_"+key,edges);
   for(const [key,packet] of payload)
     await publish(key,{version,...packet,scenery:scenery.get(key)??[]});
-  await writeFile(dir+"/manifest.json",JSON.stringify({version,size,keys:[...payload.keys()],origin,chart,starts,junction,layers}));
+  await writeFile(dir+"/manifest.json",JSON.stringify({version,size,keys:[...payload.keys()],origin,chart,starts,junction,posts,layers}));
   console.log(payload.size,dir,version);
 }

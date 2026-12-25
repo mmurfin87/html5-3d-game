@@ -45,5 +45,5 @@ export async function packets(tiles,source){
     });
     payload.set(key,{edges,attributes,profiles,fixtures:fixtures.get(key)??[]});
   }
-  return {payload,pages,chart,starts,junction};
+  return {payload,pages,chart,starts,junction,posts:source?.posts??[]};
 }

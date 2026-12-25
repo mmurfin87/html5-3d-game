@@ -7,6 +7,7 @@ import { stationName, truckGuns, withinReach, type GunSite } from "./gunSites.ts
 import { isPlayer, type Player } from "./player.ts";
 import type { Rider } from "./riders.ts";
 import type { Seat } from "./seats.ts";
+import { roadHeight } from "./exterior.ts";
 import { roofDeck, type Walker } from "./ship.ts";
 import type { Vehicle } from "./vehicle.ts";
 import { Weapon } from "./weapons.ts";
@@ -47,9 +48,14 @@ export class Station {
   readonly aim = new T.Euler(0, 0, 0, "YXZ");
   readonly post;
   readonly barrels: T.Vector3[];
+  // One that stands in a building has no place until that building is near.
+  readonly emplaced: boolean;
+  placed = true;
   slide = 0; // How far the last shot has pushed it back.
   gunner?: Gunner; // Crew assigned to it, though someone may have relieved them.
-  constructor(site: GunSite, index: number) {
+  constructor(site: GunSite, index: number, emplaced = false) {
+    this.emplaced = emplaced;
+    this.placed = !emplaced;
     this.site = site;
     this.index = index;
     this.seat = `gun:${index}`;
@@ -60,6 +66,12 @@ export class Station {
     this.post = { origin: new T.Vector3(site.x, site.y + pivot, site.z), yaw: site.yaw, weapon,
       // The patio mount hangs over the rail, to cover the foot of the front steps.
       down: paired ? -1.05 : down };
+  }
+  // Put one that stands on the ground where it now is from the vehicle.
+  move(at: GunSite) {
+    Object.assign(this.site, at);
+    this.post.origin.set(at.x, at.y + pivot, at.z);
+    this.post.yaw = at.yaw;
   }
   // Which way it points.
   turn(out: T.Quaternion) {
@@ -139,29 +151,53 @@ export class Shot {
 }
 
 // The guns fixed to one vehicle, whoever is using them, and the rounds they fire.
+// With them go the guns that stand in buildings on the map it drives through, which
+// anyone travelling with it can use while they are there.
 export class Battery {
-  readonly stations = truckGuns.map((site, index) => new Station(site, index));
+  readonly stations: Station[] = truckGuns.map((site, index) => new Station(site, index));
   readonly shots = Array.from({ length: 96 }, () => new Shot());
-  set walls(ground: Pick<Ground, "sight"> | undefined) { for (const shot of this.shots) shot.walls = ground; }
+  #land?: Pick<Ground, "sight" | "post">;
+  // The ground around: walls that stop rounds, and where the guns in buildings stand.
+  set land(ground: Pick<Ground, "sight" | "post"> | undefined) {
+    this.#land = ground;
+    for (const shot of this.shots) shot.walls = ground;
+  }
+  // Follow the guns in buildings as the vehicle moves past them.
+  #settle() {
+    for (const s of this.stations) if (s.emplaced) {
+      const at = this.#land?.post(s.index - truckGuns.length);
+      s.placed = !!at;
+      if (at) s.move(at);
+      else if (this.#craft.seats.occupant(s.seat)) this.#craft.seats.vacate(this.#craft.seats.occupant(s.seat)!);
+    }
+  }
   readonly #craft: Vehicle;
   readonly #riders: readonly Rider[];
   readonly #range: Range;
   readonly #emit: Emit;
   #next = 0;
-  constructor(craft: Vehicle, riders: readonly Rider[], range: Range, emit: Emit = () => {}) {
+  // `emplaced` is how many guns stand in buildings on the map.
+  constructor(craft: Vehicle, riders: readonly Rider[], range: Range, emit: Emit = () => {}, emplaced = 0) {
+    for (let n = 0; n < emplaced; n++) this.stations.push(new Station({ deck: -2, x: 0, y: 0, z: 0, yaw: 0 }, this.stations.length, true));
     this.#craft = craft;
     this.#riders = riders;
     this.#range = range;
     this.#emit = emit;
   }
-  fitted(s: Station) { return definitionOf(this.#craft.structure.plan).guns.includes(s.site); }
+  fitted(s: Station) { return s.emplaced ? s.placed : definitionOf(this.#craft.structure.plan).guns.includes(s.site); }
+  // Close enough to take hold of it. One in a building is taken from behind, on its own storey.
+  reach({ p, lift }: Pick<Walker, "p" | "lift">, s: Station) {
+    if (!this.fitted(s) || !withinReach(p, s.site)) return false;
+    const { x, y, z, yaw } = s.site;
+    return !s.emplaced || Math.abs(roadHeight + lift - y) < 1 && (p.x - x) * Math.sin(yaw) + (p.z - z) * Math.cos(yaw) > 0;
+  }
   // The gun a player is using.
   held({ id }: Pick<Player, "id">) { return this.stations.find((s) => this.#craft.seats.occupant(s.seat) === id); }
   // The crew member on this gun. A player who takes it relieves them.
   manned(s: Station) { return s.gunner && this.#craft.seats.occupant(s.seat) === s.gunner.name ? s.gunner : undefined; }
   // A gun this player could take now.
-  near({ p, route }: Walker, { id }: Pick<Player, "id">) {
-    if (!route) return this.stations.find((s) => this.fitted(s) && withinReach(p, s.site) && !this.#craft.seats.taken(s.seat, id));
+  near({ p, route, lift }: Walker, { id }: Pick<Player, "id">) {
+    if (!route) return this.stations.find((s) => this.reach({ p, lift }, s) && !this.#craft.seats.taken(s.seat, id));
   }
   // Crew see every station except those players are using.
   posts(limit = 6, approaching: readonly Foe[] = []) {
@@ -201,6 +237,7 @@ export class Battery {
   }
   // `mine` is the gun this browser's own player is on, which goes off here first.
   coast(dt: number, mine?: Station, firing = false) {
+    this.#settle();
     const burst = (at: T.Vector3) => { this.#emit({ is: "blast", at: at.clone(), by: "flak" }); };
     for (const shot of this.shots) shot.advance(dt, blank, shot.own ? burst : () => {});
     for (const s of this.stations) {
@@ -224,6 +261,7 @@ export class Battery {
     s.slide = w.cooldown * kick;
   }
   step(dt: number) {
+    this.#settle();
     const range = this.#range, { voices = [], raiders } = range;
     const burst = (at: T.Vector3) => {
       this.#emit({ is: "blast", at: at.clone(), by: "flak" });

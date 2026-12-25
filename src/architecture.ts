@@ -1,7 +1,7 @@
 import * as T from "three";
 import { buildings,city } from "./region.ts";
 import { blocks, clearOfRoads, project, roadGap } from "./route.ts";
-import { air, deck, door, Drawn, floor, glass, head, lintel, rail, railing, sill, solid, well, type Blueprint } from "./blueprint.ts";
+import { air, deck, door, Drawn, floor, glass, head, lintel, port, rail, railing, sill, solid, well, type Blueprint } from "./blueprint.ts";
 import type { Obstacles } from "./obstacles.ts";
 import { placeStairs, type Opening, type Style } from "./floorPlan.ts";
 import { corner, gridOutline, outlining, type Outline } from "./outline.ts";
@@ -162,6 +162,9 @@ function drawnModel({id,plan}:Building & {plan:Blueprint},obstacles?:Obstacles){
             // The pane is part of the wall, so that it still shows from far off.
             panel(s ? low : -3,low+sill*pitch,color);
             panel(low+sill*pitch,low+head*pitch,pane);
+            panel(low+head*pitch,high,color);
+          }else if(+type===port){
+            panel(s ? low : -3,low+sill*pitch,color);
             panel(low+head*pitch,high,color);
           }else panel(s ? low : -3,high,color);
         }

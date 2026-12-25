@@ -19,12 +19,16 @@ export type Blueprint = {
     furniture: number[]; // i, j, which piece, quarter turns.
   }[];
   stairs: number[][]; // i, j, di, dj, length, width, lowest storey, highest.
+  // Mounted guns, each on one side of a cell: i, j, one if that is the top side, storey,
+  // and one or minus one for firing toward higher or lower i or j.
+  guns?: number[][];
 };
 // What a cell is. A well is indoors with no floor, open to the storey below. Nobody
 // can stand in a well or in anything solid: a lift shaft, a column, plant on a roof.
 export const air = 0, floor = 1, deck = 2, well = 3, solid = 4;
-// What runs along the side of a cell. Only a door lets anyone through.
-export const wall = 1, glass = 2, door = 3, rail = 4;
+// What runs along the side of a cell. Only a door lets anyone through. A port is a
+// wall with an opening for a gun, from sill to head.
+export const wall = 1, glass = 2, door = 3, rail = 4, port = 5;
 export const pieces: Piece[] = ["bed", "wardrobe", "sofa", "table", "counter", "stove", "fridge", "tub", "sink", "shelf", "crate", "bench", "desk", "cabinet", "pew", "altar", "plant"];
 const margin = 3; // Cells outside the walls where a pursuer finds its way around.
 const far = 65535; // Steps to somewhere that cannot be reached.
@@ -271,6 +275,14 @@ export class Drawn extends Site {
     const { i, j } = this.local(x, z);
     return this.#cells.some((_, storey) => storey > 0 && [floor, well, solid].includes(this.kind(Math.floor(i), Math.floor(j), storey)));
   }
+  // Where each mounted gun stands on the map, how far up the building, and which way
+  // it faces as a step on the map. Whoever fires it stands behind it on that storey.
+  #posts?: Site["posts"];
+  override get posts() {
+    return this.#posts ??= (this.blueprint.guns ?? []).map(([i, j, top, storey, side]) => ({
+      ...this.place(top ? i + .5 : i, top ? j : j + .5), storey, height: storey * this.rise, facing: top ? { x: 0, z: side } : { x: side, z: 0 },
+    }));
+  }
   // A point in cells, on the map.
   place(i: number, j: number): Point {
     const { origin, cell } = this.outline;
@@ -292,7 +304,7 @@ export class Drawn extends Site {
     let ti = di ? ((si > 0 ? i + 1 : i) - a.i) / di : Infinity, tj = dj ? ((sj > 0 ? j + 1 : j) - a.j) / dj : Infinity;
     const blocks = (kind: number, t: number) => {
       const h = (from.y + dy * t) / rise - storey;
-      return kind === wall || kind === glass && (h < sill || h > head) || kind === door && h > lintel || kind === rail && h < railing;
+      return kind === wall || (kind === glass || kind === port) && (h < sill || h > head) || kind === door && h > lintel || kind === rail && h < railing;
     };
     if (this.kind(i, j, storey) === solid) return 0;
     for (;;) {

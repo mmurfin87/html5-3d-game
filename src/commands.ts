@@ -69,6 +69,8 @@ export class Controls {
 
 // The guns and hand weapons this player can reach through a command.
 export type Arms = {
+  // Whether someone could take hold of a gun that stands in a building. Its number counts on from the vehicle's own.
+  emplaced?(walker: Walker, gun: number): boolean;
   train(yaw: number, pitch: number): void;
   trigger(held: boolean): void;
   launch(): void;
@@ -85,12 +87,13 @@ export type Body = { readonly player: Player; readonly walker: Walker; readonly 
   readonly company: Pick<Company, "call" | "pet" | "talk" | "pull" | "order" | "vacant"> };
 
 // Is this seat close enough to get into?
-export function canReach(walker: Walker, seat: Seat) {
+export function canReach(walker: Walker, seat: Seat, arms?: Arms) {
   const { p, route, structure: { plan } } = walker;
   if (route) return false;
   if (seat === "driver") return select(p, undefined, "seat") === "seat";
   if (seat.startsWith("gun:")) {
-    const site = truckGuns[Number(seat.slice(4))];
+    const gun = Number(seat.slice(4)), site = truckGuns[gun];
+    if (gun >= truckGuns.length) return !!arms?.emplaced?.(walker, gun);
     return !!site && definitionOf(plan).guns.includes(site) && withinReach(p, site);
   }
   if (seat.startsWith("bed:")) {
@@ -175,7 +178,7 @@ export function perform(body: Body, command: Command) {
     }
     case "sit": {
       const bed = bedOf(command.seat);
-      if (!canReach(walker, command.seat) || bed && !company.vacant(bed) || !seats.take(command.seat, player.id)) return;
+      if (!canReach(walker, command.seat, arms) || bed && !company.vacant(bed) || !seats.take(command.seat, player.id)) return;
       if (bed) player.bed = command.seat;
       if (command.seat === "driver") player.home = body.ship.id;
       controls.trigger = false;

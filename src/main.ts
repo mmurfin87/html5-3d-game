@@ -156,7 +156,7 @@ try {
   enemiesOn = !online && localStorage.getItem("homeship-enemies") !== "off";
 } catch {}
 const enemySettings = readEnemySettings(savedEnemies, !online);
-const surroundings = {mapped:beatty,obstacles,tracks,land,cars,enemies:{settings:enemySettings,on:enemiesOn,herds:online ? 0 : multitude}};
+const surroundings = {mapped:beatty,obstacles,tracks,land,cars,posts:atlas?.posts,enemies:{settings:enemySettings,on:enemiesOn,herds:online ? 0 : multitude}};
 const voyage = world.launch(craft,surroundings,online && (online.state as Save).vehicles[0].id);
 const {journey,outdoors,battery} = voyage, {horde} = outdoors;
 // A new trip begins northbound on the Turnpike, or parked wherever `&at=` names: `hospital`.
@@ -1412,7 +1412,8 @@ function render() {
     afield && !overview ? {x:player.x,y:walker.lift,z:player.z} : undefined,
     walker.site && !overview ? (x,z)=>voyage.ground!.site({x,z})===walker.site : undefined);
   const afootNow=walker.afoot && !overview;
-  rooms(walker,eyes,camera.position,1-light);
+  // At a gun in a building the view is from behind it, with the rooms as they are on foot.
+  rooms(walker,eyes || !!battery.held(me)?.emplaced,camera.position,1-light);
   const room = cabUI.seated ? "Cab" : roomAt(walker.snowPosition);
   const degrees = room ? journey.rooms[room] : weather.local.surface.temperature;
   ice.update(journey.frost);

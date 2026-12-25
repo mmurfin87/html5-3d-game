@@ -2,13 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { compile } from "../scripts/blueprint.mjs";
 import { buildingModel, buildingSite, buildingWalls } from "../src/architecture.ts";
-import { air, deck, door, Drawn, floor, glass, head, rail, sill, runs, solid, wall, well } from "../src/blueprint.ts";
+import { air, deck, door, Drawn, floor, glass, head, port, rail, sill, runs, solid, wall, well } from "../src/blueprint.ts";
 import { Clock } from "../src/clock.ts";
 import { Ground } from "../src/ground.ts";
 import { Obstacles } from "../src/obstacles.ts";
 import { Journey } from "../src/power.ts";
 import { horde } from "../src/horde.ts";
 import { Shot, Station } from "../src/battery.ts";
+import { perform } from "../src/commands.ts";
+import { truckGuns } from "../src/gunSites.ts";
+import { World } from "../src/world.ts";
 import { reachUp, stepStruggles, Struggle } from "../src/struggle.ts";
 import { mainWay } from "../src/region.ts";
 import { homeship, Structure, Walker } from "../src/ship.ts";
@@ -81,7 +84,7 @@ test("a drawing becomes floors, walls, doors, windows, railings and stairs", () 
   assert.deepEqual(site.flights.map(f => [f.low, f.high]), [[0, 2], [0, 1]]);
   const found = (storey) => new Set(runs(blueprint.levels[storey].edges).map(r => r.kind));
   assert.deepEqual([...found(0)].sort(), [wall, glass, door]);
-  assert.deepEqual([...found(1)].sort(), [wall, glass, door, rail], "a railing round the open hall");
+  assert.deepEqual([...found(1)].sort(), [wall, glass, door, rail, port], "a railing round the open hall, and a port for a gun");
   assert.deepEqual([...found(2)].sort(), [wall, glass, door, rail], "and round the roof");
   assert.equal(site.doors.length, 2, "two ways in from outside");
   // Compiling again gives the same building.
@@ -358,4 +361,66 @@ test("a round from a mounted gun stops at a wall, and goes on under a floor that
   assert.equal(site.kind(0, 5, 0), 0);
   assert.equal(site.kind(0, 5, 1), 1);
   assert.ok(reach(5).far > west + 60);
+});
+
+test("guns stand where the drawing puts them: at a railing, in a window, and at a port cut in a wall", () => {
+  assert.deepEqual(blueprint.guns.map(([i, j, top, storey]) => new Drawn(annex.id, blueprint, { x: 0, z: 0 }, 1, 1).edge(i, j, !!top, storey)), [rail, port, glass]);
+  const without = compile({ ...annex, guns: [] }, 0), [i, j, top, storey] = blueprint.guns[1];
+  assert.equal(new Drawn(annex.id, without, { x: 0, z: 0 }, 1, 1).edge(i, j, !!top, storey), wall, "the port was a wall");
+  // With nothing within two metres, it stands on the floor where it was drawn.
+  const [free] = compile({ ...annex, guns: [[4, 13.4, 1, "E"]] }, 0).guns;
+  assert.deepEqual(free, [9, 5, 0, 1, 1]);
+  assert.equal(new Drawn(annex.id, without, { x: 0, z: 0 }, 1, 1).edge(9, 5, false, 1), 0);
+  assert.throws(() => compile({ ...annex, guns: [[10, 3, 1, "N"]] }, 0), /Nobody can stand/);
+});
+
+test("someone on foot takes a gun in a building from behind it on its own storey, and its rounds leave by the opening", () => {
+  const obstacles = new Obstacles(), world = new World();
+  const voyage = world.launch(new Vehicle(new Structure(homeship())), { mapped: false, obstacles, posts: [{ site: annex.id, guns: 3 }] });
+  const { ground, battery } = voyage, site = new Drawn(annex.id, blueprint, ground.map({ x: 30, z: -16 }), 1, 1);
+  const player = world.join("Ann"), { walker } = voyage.board(player, new Walker({ deck: -2, x: 9, z: 0 }, voyage.craft));
+  const body = { player, walker, arms: voyage.arsenal.arms({ player, walker }), journey: voyage.journey, ship: voyage, world,
+    navigator: { go() {}, clear() {} }, company: voyage.household.company, yard: { aboard: voyage.aboard, rebuild() {} } };
+  assert.equal(battery.stations.length, truckGuns.length + 3);
+  const [roof, slot, window] = battery.stations.slice(truckGuns.length);
+  world.step(1 / 60);
+  assert.ok(!battery.fitted(roof), "nowhere until its building is there");
+  obstacles.addSite(site);
+  world.step(1 / 60);
+  assert.ok(battery.fitted(roof) && battery.fitted(slot) && battery.fitted(window));
+  // The one at the port in the ward's wall, one storey up. It faces south, along the map's z.
+  const at = (i, j) => ground.scene(site.place(i, j)), [i, j] = blueprint.guns[1], foot = at(i + .5, j);
+  assert.ok(Math.hypot(slot.site.x - foot.x, slot.site.z - foot.z) < 1e-9);
+  assert.ok(Math.abs(slot.site.y - (-4.39 + ground.floor(site) + site.rise)) < 1e-9);
+  const stand = (cells, storey) => {
+    Object.assign(walker.p, at(i + .5, j + cells));
+    walker.arrive(storey);
+    walker.lift = walker.footing.height;
+    perform(body, { do: "sit", seat: slot.seat });
+    return voyage.craft.seats.seat(player.id);
+  };
+  assert.equal(stand(.5, 1), undefined, "not from in front of it, through the port");
+  assert.equal(stand(-.5, 0), undefined, "nor from the storey below");
+  assert.equal(stand(-.5, 1), slot.seat, "from behind it");
+  assert.equal(battery.held(player), slot);
+  // Fire level. The rounds go out by the port, south over the corridor, and on until a wall.
+  const reached = [];
+  voyage.outdoors.horde.hit = (start, end) => { reached.push(ground.map(end).z - site.place(0, j).z); return false; };
+  perform(body, { do: "aim", yaw: 0, pitch: 0 });
+  perform(body, { do: "trigger", held: true });
+  for (let n = 0; n < 30; n++) world.step(1 / 60);
+  perform(body, { do: "trigger", held: false });
+  for (let n = 0; n < 120; n++) world.step(1 / 60);
+  assert.ok(reached.length > 3 && Math.min(...reached) > 0, "all of it beyond the wall");
+  assert.ok(Math.max(...reached) > 1.5, "through the port: " + Math.max(...reached));
+  // Aimed at the floor, they stop at the wall under the port.
+  reached.length = 0;
+  perform(body, { do: "aim", yaw: 0, pitch: -.7 });
+  perform(body, { do: "trigger", held: true });
+  for (let n = 0; n < 30; n++) world.step(1 / 60);
+  perform(body, { do: "trigger", held: false });
+  for (let n = 0; n < 60; n++) world.step(1 / 60);
+  assert.ok(reached.length && Math.max(...reached) < 2.5, "into the floor of the corridor: " + Math.max(...reached));
+  perform(body, { do: "stand" });
+  assert.equal(voyage.craft.seats.seat(player.id), undefined);
 });

@@ -157,6 +157,23 @@ export class Ground {
     const raised = Math.max(0, ...pavementsAt(p.x, p.z).filter(h => h <= this.#lift + step));
     return (site ? this.floor(site) : ((this.#land?.(p.x, p.z) ?? 0) + raised - this.#level) * this.#tall) * t * t * (3 - 2 * t);
   }
+  // The buildings on this map that have mounted guns and how many each has, in an
+  // order that every copy of the world agrees on. A gun's number counts through them.
+  posts: readonly { site: string; guns: number }[] = [];
+  // Where one of those guns is now, as the vehicle sees it: the foot of its mount and
+  // the way it faces. Nothing while its building is too far off to have been loaded.
+  post(n: number) {
+    for (const { site: id, guns } of this.posts) {
+      if (n >= guns) {
+        n -= guns;
+        continue;
+      }
+      const site = this.obstacles.site(id), post = site?.posts[n];
+      if (!site || !post) return;
+      const at = this.scene(post), ahead = this.scene({ x: post.x + post.facing.x, z: post.z + post.facing.z });
+      return { deck: -2, x: at.x, y: roadHeight + this.floor(site) + post.height, z: at.z, yaw: Math.atan2(at.x - ahead.x, at.z - ahead.z) };
+    }
+  }
   // The length of a shot before it meets a wall.
   sight(from: Point & { y: number }, to: Point & { y: number }) {
     const length = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z), found = new Set<Site>();
