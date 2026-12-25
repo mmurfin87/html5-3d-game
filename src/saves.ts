@@ -8,7 +8,7 @@ import { validPack } from "./dogs.ts";
 import { eaveCount } from "./eaveSnow.ts";
 import { cellModel } from "./fronts.ts";
 import { modes as climateModes } from "./hvac.ts";
-import { validateLayout } from "./layout.ts";
+import { unround, validateLayout } from "./layout.ts";
 import { upgrade } from "./legacySaves.ts";
 import { cabLights, headlightSettings } from "./panels.ts";
 import { Journey } from "./power.ts";
@@ -291,7 +291,10 @@ function checkPlayer(r: PlayerRecord, vehicles: VehicleRecord[]) {
     for (const key of Object.keys(initialAmmo) as (keyof Ammo)[])
       check(Number.isInteger(r.ammo[key]) && within(r.ammo[key], 0, initialAmmo[key]));
   }
-  if (!r.route && !semiOutside) validateLayout(ship.layout, p);
+  if (!r.route && !semiOutside) {
+    unround(p, ship.layout);
+    validateLayout(ship.layout, p);
+  }
   r.route = r.route ? readRoute(p, r.route, ship.layout) : null;
 }
 
