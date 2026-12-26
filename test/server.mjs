@@ -77,9 +77,11 @@ test("what is sent is what JSON would keep of it, with numbers to four places", 
   const host = new Host({ key, developerKey: "battery staple" }), ann = visitor(host, hello("Ann", undefined, { developer: "battery staple" }));
   run(host, 1);
   ann.do({ do: "enemies", on: true });
-  run(host, 8);
+  run(host, 1);
+  truth(host).outdoors.horde.spawnGroup({ x: 0, z: 25, heading: 0, count: 20 });
+  run(host, 2);
   const { savedAt: _, ...rest } = record(host.world, undefined, false), state = { ...rest, live: live(host.world) };
-  assert.ok(Object.keys(state.live.vehicles[0].menace.zombies.movements).length > 5);
+  assert.ok(Object.keys(state.live.vehicles[0].menace.zombies.movements).length >= 20);
   assert.equal(JSON.stringify(rounded(state)), JSON.stringify(viaText(state)));
 });
 
