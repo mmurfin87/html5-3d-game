@@ -1,3 +1,5 @@
+import { bedAt } from "./beds.ts";
+import { longBeds } from "./oldBeds.ts";
 import { bindUnitMenu } from "./units.ts";
 import { EditorHistory, sameLayout, type Edit } from "./editorHistory.ts";
 import { straight, directions, occupies, turn, turns, type Landing, type Heading } from "./staircase.ts";
@@ -8,13 +10,12 @@ import {
   flightAt,
   stairsFor,
   destinations,
-  original,
   tile,
   type Layout,
   type Walker,
 } from "./ship.ts";
 import {
-  addTurn, turnOptions,
+  addTurn, turnOptions, layBed, paintCell,
   editable,
   CellError,
   levelName,
@@ -294,11 +295,11 @@ export function menu(
     item.prepend(icon);
     palette.append(item);
   }
-  let facing: Heading = "N";
+  let facing: Heading = "N", pillow: Heading = "N";
   const arrows = { N:"↑", E:"→", S:"↓", W:"←" };
   const help = el("stairHelp");
   function describe() {
-    help.hidden = brush !== "stairs" && brush !== "turn" && brush !== "rotate";
+    help.hidden = !["stairs","turn","rotate","bed"].includes(brush);
     if (start && start.deck !== Number(deck.value)) {
       help.hidden = false;
       help.textContent = "Switchback preview · ";
@@ -309,6 +310,14 @@ export function menu(
       help.textContent = deck.value === "2" ? "Start on Cockpit or Habitat to climb one level."
         : !start ? "Tap a clear starting platform. Each flight climbs ⅓ level over one tread."
         : "Tap a teal arrow for landing " + (path.length+1) + " of 3. Tap the current platform to go back.";
+      return;
+    }
+    if (brush === "bed") {
+      help.textContent = "Tap a cell for the pillow. The foot takes the next one. Tap a bed to turn it.";
+      help.prepend(button("↻ Pillow " + arrows[pillow] + " " + pillow, () => {
+        pillow = clockwise[pillow];
+        draw();
+      }));
       return;
     }
     if (brush === "rotate") {
@@ -387,8 +396,8 @@ export function menu(
     const firstRow = -7;
     for (let z = firstRow; d >= 0 && z <= 7; z++) {
       for (let x = -5; x <= 5; x++) {
-        const key = [d, x, z].join(),
-          kind = tile(d, x, z, draft, paths);
+        const kind = tile(d, x, z, draft, paths);
+        const bed = bedAt({ deck: d, x, z }, draft);
         const existing = built.find(s => occupies(s,d,x,z));
         const selectedStep = current && current.x === x && current.z === z;
         const heading = current && (Object.keys(directions) as Heading[]).find(h =>
@@ -487,10 +496,19 @@ export function menu(
             }
             return;
           }
-          const next = { ...draft };
-          if (brush === (van ? "floor" : draft.levels === undefined ? original(d, x, z) : "void")) delete next[key];
-          else next[key] = brush;
-          change(next);
+          if (brush === "bed") {
+            try {
+              const { plan, bed } = layBed(draft, d, x, z, pillow);
+              pillow = bed.heading;
+              change(plan);
+              validateDraft();
+              message.textContent = "Bed · pillow " + arrows[pillow] + " " + pillow + ". Tap it again to turn it.";
+            } catch (e) {
+              fail(e);
+            }
+            return;
+          }
+          change(paintCell(draft, d, x, z, brush));
         });
         const spawnLanding =
           d === 1 &&
@@ -553,7 +571,8 @@ export function menu(
         const hatch = draft.levels === undefined && turretEntry(d, x, z);
         if (hatch) cell.textContent = x < 0 ? "◀" : "▶";
         cell.title =
-          (existing ? "Switchback " + cell.textContent : heading ? "Next landing " + heading : hatch ? "Turret hatch" : kind === "pen" ? "Chicken pen" : kind) +
+          (existing ? "Switchback " + cell.textContent : heading ? "Next landing " + heading : hatch ? "Turret hatch" : kind === "pen" ? "Chicken pen"
+            : bed ? (kind === "foot" ? "Foot of a bed" : "Bed") + " · pillow " + bed.heading : kind) +
           (shared
             ? " · All levels · exit sideways"
             : flight
@@ -633,7 +652,7 @@ export function menu(
         cell.dataset.kind !== brush && !["stairs","landing"].includes(cell.dataset.kind!)) cell.click();
   }
   grid.onpointerdown = e => {
-    if (!e.isPrimary || e.button || !Object.hasOwn(tools,brush)) return;
+    if (!e.isPrimary || e.button || !Object.hasOwn(tools,brush) || brush === "bed") return;
     const cell = e.target as HTMLElement;
     if (!cell.dataset.cell || ["stairs","landing"].includes(cell.dataset.kind!)) return;
     painting = true;
@@ -695,7 +714,7 @@ export function menu(
       if (start) throw Error("Finish the switchback or select another tool to cancel it.");
       validateLayout(draft);
       const file = new Blob(
-        [JSON.stringify({ version: 1, layout: draft }, null, 2)],
+        [JSON.stringify({ version: 2, layout: draft }, null, 2)],
         { type: "application/json" },
       );
       const a = document.createElement("a");
@@ -716,10 +735,12 @@ export function menu(
     try {
       if (file.size > 64000) throw Error("Layout file too large.");
       const data = JSON.parse(await file.text());
-      if (data.version !== 1 || data.journey)
-        throw Error("Choose a version 1 layout file.");
-      validateLayout(data.layout);
-      change(data.layout);
+      if (![1, 2].includes(data.version) || data.journey)
+        throw Error("Choose a layout file.");
+      // Beds were one cell long in version 1.
+      const layout = data.version === 1 ? longBeds(data.layout).plan : data.layout;
+      validateLayout(layout);
+      change(layout);
     } catch (e) {
       fail(e);
     }

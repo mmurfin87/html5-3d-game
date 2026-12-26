@@ -50,11 +50,11 @@ test("save slots round-trip independently with travel, storm and custom deck", a
   };
   try {
     const store = new LocalStore();
-    const custom = { "1,1,0": "bed", "wall,1,4,1,x": "desk,window,shelf" };
+    const custom = { "1,1,0": "bedN", "1,1,1": "foot", "wall,1,4,1,x": "desk,window,shelf" };
     validateLayout(custom, spawn);
     structure.install(custom);
-    assert.equal(tile(1, 1, 0, structure.plan), "bed");
-    assert.equal(open(1, 1, 0, structure.plan), false);
+    assert.equal(tile(1, 1, 0, structure.plan), "bedN");
+    for (const z of [0, 1]) assert.equal(open(1, 1, z, structure.plan), false);
     const s = snapshot();
     await store.write("1", JSON.stringify(s));
     structure.install({});
@@ -72,7 +72,12 @@ test("save slots round-trip independently with travel, storm and custom deck", a
 });
 test("invalid saves and layouts leave the live deck untouched", () => {
   for (const plan of [
-    { "1,0,0": "bed" },
+    { "1,0,0": "bedN", "1,0,1": "foot" },
+    { "1,1,0": "bed" },
+    { "1,1,0": "bedN" },
+    { "1,1,1": "foot" },
+    { "1,1,0": "bedN", "1,1,1": "foot", "1,1,-1": "foot" },
+    { "1,1,0": "bedN", "1,1,1": "foot", "1,2,1": "bedE" },
     { "1,-4,1": "floor" },
     { "0,-2,-8": "wall" },
     { "1,1,0": "bad" },
@@ -82,7 +87,7 @@ test("invalid saves and layouts leave the live deck untouched", () => {
     assert.throws(() => validateLayout(plan), JSON.stringify(plan));
   }
   assert.throws(() =>
-    validateLayout({ "1,1,0": "bed" }, { ...spawn, x: 0.35 }),
+    validateLayout({ "1,1,0": "bedN", "1,1,1": "foot" }, { ...spawn, x: 0.35 }),
   );
   for (const bad of [
     { version: 2 },
@@ -119,7 +124,7 @@ test("stairs resume with their progress and direction", () => {
 
 test("legacy saves clear only the furniture and fittings in the turret entrances", () => {
   const save = snapshot();
-  const adjacent = { "1,4,6": "bed", "wall,1,-4,-1,x": "desk,window,shelf" };
+  const adjacent = { "1,4,1": "bedN", "1,4,2": "foot", "wall,1,-4,-1,x": "desk,window,shelf" };
   save.layout = { ...adjacent, "1,4,-7": "locker", "wall,1,-4,-7,x": "desk,window,shelf" };
   assert.deepEqual(decode(JSON.stringify(save)).layout, adjacent);
 });
@@ -468,7 +473,11 @@ test("Save slots retain the crew, accept older saves and reject corrupted crew s
   const save = snapshot();
   assert.equal(decode(JSON.stringify(save)).crew, undefined);
   save.crew = new Crew(new Pack(new CabDoors(structure))).save();
-  assert.deepEqual(decode(JSON.stringify(save)).crew, save.crew);
+  // Beds have moved since saves were in this version, and their owners with them.
+  const beds = [["1:-2,7", "1:-4,7"], ["1:1,7", "1:2,7"], ["1:0,7", "1:0,7"], ["1:2,4", "1:3,4"]];
+  save.crew.members.forEach((m, i) => { m.bed = beds[i][0]; });
+  const { crew } = decode(JSON.stringify(save));
+  assert.deepEqual(crew, { ...save.crew, members: save.crew.members.map((m, i) => ({ ...m, bed: beds[i][1] })) });
   save.crew.members[0].skills.gunnery = 7;
   assert.throws(() => decode(JSON.stringify(save)));
 });

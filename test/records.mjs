@@ -169,7 +169,7 @@ test("damaged records are refused", () => {
     door: (s) => s.vehicles[0].doors.open = ["Nowhere"],
     snow: (s) => s.vehicles[1].snow.pop(),
     dogs: (s) => s.vehicles[1].dogs.dogs[0].energy = 5,
-    layout: (s) => s.vehicles[0].layout = { ...ship.layout, "1,0,0": "bed" },
+    layout: (s) => s.vehicles[0].layout = { ...ship.layout, "1,0,0": "bedS", "1,0,-1": "foot" },
     view: (s) => s.view.pitch = 3,
   })) {
     const bad = JSON.parse(JSON.stringify(good));

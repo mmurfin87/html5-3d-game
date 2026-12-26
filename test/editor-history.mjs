@@ -4,7 +4,7 @@ import { EditorHistory } from "../src/editorHistory.ts";
 
 test("undoing each switchback step preserves earlier furniture and redo restores the flight", () => {
   const history = new EditorHistory();
-  const draft = { "1,-1,1": "bed" };
+  const draft = { "1,-1,1": "bedN" };
   const start = { deck: 1, x: -1, z: 0 };
   const states = [
     { draft: {}, path: "" },
@@ -23,7 +23,7 @@ test("undoing each switchback step preserves earlier furniture and redo restores
 test("unchanged edits preserve both history stacks and real edits replace redo", () => {
   const history = new EditorHistory();
   const empty = { draft: {}, path: "" };
-  const bed = { draft: { "1,-1,1": "bed" }, path: "" };
+  const bed = { draft: { "1,-1,1": "bedN" }, path: "" };
   history.record(empty, bed);
   assert.equal(history.record(bed, structuredClone(bed)), false);
   assert.deepEqual(history.move(bed, "undo"), empty);

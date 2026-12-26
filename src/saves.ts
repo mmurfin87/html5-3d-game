@@ -1,4 +1,4 @@
-import { isBed } from "./beds.ts";
+import { bedCells, isBed } from "./beds.ts";
 import { validFlock } from "./chickens.ts";
 import { Clock } from "./clock.ts";
 import { feedModes, radarRanges, radarViews } from "./consoles.ts";
@@ -10,7 +10,7 @@ import { eaveCount } from "./eaveSnow.ts";
 import { cellModel } from "./fronts.ts";
 import { modes as climateModes } from "./hvac.ts";
 import { unround, validateLayout } from "./layout.ts";
-import { rescale, upgrade } from "./legacySaves.ts";
+import { lengthenBeds, rescale, upgrade } from "./legacySaves.ts";
 import { cabLights, headlightSettings } from "./panels.ts";
 import { Journey } from "./power.ts";
 import { priorities, validTrip } from "./protection.ts";
@@ -359,7 +359,9 @@ export function decode(raw: string): Save {
   check(typeof fast === "boolean" && typeof keepsRunning === "boolean");
   check(s.world.cell === undefined || within(s.world.cell, .1, 10));
   check(Array.isArray(s.vehicles) && Array.isArray(s.players));
+  check(s.world.bed === undefined || s.world.bed === bedCells);
   rescale(s);
+  lengthenBeds(s);
   if (s.world.supplies !== undefined) checkSupplies(s.world.supplies);
   checkWeather(weather);
   check(Array.isArray(s.vehicles) && s.vehicles.length >= 1 && s.vehicles.length <= 20 && unique(s.vehicles));

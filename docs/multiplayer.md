@@ -79,7 +79,7 @@ A definition is plain data that the server can load without a browser:
 
 There are four to start: the standard homeship, the homeship built from scratch, the camper van and the semi. `Structure` finds its definition from `layout.vehicle` and `layout.levels`, so saves keep their format. Systems then ask what the vehicle has instead of which type it is. The browser matches each definition to a 3D model separately. A custom vehicle is a new definition plus its model.
 
-Interior tiles, stairs, collision, animal and zombie routes, pens and beds already come from the layout. So does the hull that skitters climb: `hull.ts` builds it from the cells that face open air. It still reads door positions, turrets, solar wings and the bounds in `exposure.ts` from the homeship tables, and should take them from the definition.
+Interior tiles, stairs, collision, animal and zombie routes, pens and beds already come from the layout. A bed is two cells there: `bedN`, `bedE`, `bedS` or `bedW` under the pillow, for the way the pillow lies from the foot, and `foot`. It goes by the cell under the pillow, in seats and saves. So does the hull that skitters climb: `hull.ts` builds it from the cells that face open air. It still reads door positions, turrets, solar wings and the bounds in `exposure.ts` from the homeship tables, and should take them from the definition.
 
 Do not add new `isVan()`, `isSemi()` or `factoryBody()` checks. Each change below removes the ones it touches.
 
@@ -136,7 +136,7 @@ Each change keeps single-player behavior and passes `npm test` and `npm run buil
    - `records.ts` has `record(world)` and `restore(world, save, surroundings)`, which need no browser. Vehicles and players already in the world stay the same objects, and any others are added. A save that lacks someone who is there is refused before anything changes.
    - Vehicles have stable IDs (`v1`, `v2`, …). Each record holds the layout, journey, doors, snow, crew and animals, and now the mounted guns, radar, roof camera and both monitors. Each player record names a vehicle and a place in it.
    - Each vehicle's `pose` is its place on the map in 1.8 m units, plus its heading. `Journey` still decides where it is when loading, until item 14.
-   - `saves.ts` checks a save. `legacySaves.ts` turns version 1 into version 2 first, as `v1` and `p1`.
+   - `saves.ts` checks a save. `legacySaves.ts` turns version 1 into version 2 first, as `v1` and `p1`. It also gives one-cell beds from older saves their second cell, using `oldBeds.ts`.
    - Not saved: enemies, struggles, shots in the air, and unlimited power. A game alone keeps that last one in its browser.
 
 **Homes: done.** Each player has a home vehicle, `Player.home`, kept in saves. It is the first one they board, then whichever they last sat down to drive. A vehicle cannot move until everyone whose home it is is aboard (`Voyage.muster`), and trying to drive it shows a "Man overboard" warning to everyone there. Nobody waits for a player who is away.

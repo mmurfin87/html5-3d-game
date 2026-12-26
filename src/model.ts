@@ -1,4 +1,4 @@
-import { headOf } from "./beds.ts";
+import { alongBed, headingOf } from "./beds.ts";
 import {upholstery} from "./lounge.ts";
 import { deckRoom } from "./thermal.ts";
 import { axles, axleHeight, tireOffset } from "./tires.ts";
@@ -450,12 +450,15 @@ export function deck(d: number, plan: Layout) {
           b(x + i * 0.14, 1.01, z, 0.08, 0.035, 0.64, dark);
         b(x, 0.68, z, 0.9, 0.07, 0.86, gold);
       }
-      if (t === "bed") {
-        b(x, 0.16, z, 0.89, 0.32, 0.99, 0x694437);
-        b(x, 0.37, z, 0.84, 0.14, 0.96, 0xe7d6b0);
-        const head = headOf({ z });
-        b(x, 0.46, z - 0.13 * head, 0.85, 0.09, 0.69, 0x2a777a);
-        b(x, 0.48, z + 0.31 * head, 0.62, 0.1, 0.24, 0xffeccc);
+      const heading = headingOf(t);
+      if (heading) {
+        // Frame, mattress, blanket and pillow, from the middle of the cell with the pillow.
+        const lengthwise = heading === "N" || heading === "S";
+        for (const [along, y, w, h, l, color] of [[-0.5, 0.16, 0.89, 0.32, 1.99, 0x694437], [-0.5, 0.37, 0.84, 0.14, 1.96, 0xe7d6b0],
+          [-0.63, 0.46, 0.85, 0.09, 1.69, 0x2a777a], [0.31, 0.48, 0.62, 0.1, 0.24, 0xffeccc]]) {
+          const at = alongBed({ x, z, heading }, along);
+          b(at.x, y, at.z, lengthwise ? w : l, h, lengthwise ? l : w, color);
+        }
       }
       if (t === "table") {
         for(const dx of [-.37,.37])for(const dz of [-.33,.33])
@@ -750,7 +753,7 @@ export function person(wear = outfit) {
   spade.add(blade);
   spade.visible = false;
   actor.add(spade);
-  return { actor, limbs, spade };
+  return { actor, limbs, spade, shadow };
 }
 
 export function rearGangway(plan: Layout) {

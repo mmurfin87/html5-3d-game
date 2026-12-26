@@ -184,7 +184,7 @@ const boards = switchboard(journey);
 truck.service.add(boards.root);
 const { body, wheels, stairs, shell } = truck;
 const levels = decks.map((_, i) => deck(i, structure.plan));
-const { actor, limbs, spade } = person();
+const { actor, limbs, spade, shadow } = person();
 actor.rotation.order = "YXZ";
 const canopy = roof(),
   details = fittings();
@@ -763,7 +763,7 @@ function standUp(){
 }
 // Lie back or get up in the view whenever this player's seat changes.
 function settle(){
-  const seat=craft.seats.seat(me.id), sofa=sofaOf(seat) ?? bedOf(seat);
+  const seat=craft.seats.seat(me.id), sofa=sofaOf(seat) ?? bedOf(seat,structure.plan);
   if(sofa && !reclining){
     reclining={seat:sofa,previous:firstPerson,...cabUI.walk};
     firstPerson=true;
@@ -1220,6 +1220,8 @@ function render() {
   const onTrailer=isSemi(structure.plan) && player.deck===-2 ? cargoHeight(player,journey.trailerAngle) : 0;
   actor.position.set(x, y + 0.045, z);
   actor.rotation.x = actor.rotation.z = 0;
+  actor.scale.setScalar(bodyScale);
+  shadow.visible = true;
   if (cabUI.seated) actor.position.set(cabUI.seat.x, 0.2 - seatDrop, cabUI.seat.z - 0.09);
   const stern = d >= 2 ? T.MathUtils.smoothstep(z, 6, 8) : 0;
   const outside =
@@ -1388,7 +1390,7 @@ function render() {
     camera.position.lerp(new T.Vector3(cabUI.seat.x,1.24,cabUI.seat.z-0.17),blendSeat);
     camera.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(view.pitch,view.yaw,0,"YXZ")),blendSeat);
   }
-  passing?.pose({actor,limbs},struggle.lost,bedOf(craft.seats.seat(me.id)));
+  passing?.pose({actor,limbs,shadow},struggle.lost,bedOf(craft.seats.seat(me.id),structure.plan));
   bridgeView.hidden=!atlas || !overview;
   if(!bridgeView.hidden){
     setText(bridgeView,["Aerial","Approach","Ship view"][bridgeCamera]);
@@ -1468,7 +1470,7 @@ function render() {
     const blocked = aim.id === "actuator" && journey.trips.actuator && journey.motorBlocked;
     setText(lever, blocked ? "Reset blocked · Check snow and wind" : "E · " + op + " " + aim.label);
   }
-  if(reclining)setText(lever,bedOf(craft.seats.seat(me.id)) ? "E · Get up" : "E · Stand up");
+  if(reclining)setText(lever,bedOf(craft.seats.seat(me.id),structure.plan) ? "E · Get up" : "E · Stand up");
   const bank=buriedCell();
   shovelButton.hidden=!bank;
   if(bank) {

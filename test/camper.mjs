@@ -18,7 +18,8 @@ test("the camper has one editable living space, a permanent cab and no truck dec
   validateLayout(plan);
   assert.equal(levelCount(plan),1);
   assert.equal(tile(0,0,-8,plan),"cab");
-  assert.equal(tile(0,-3,-3,plan),"bed");
+  assert.equal(tile(0,-3,-3,plan),"bedS");
+  assert.equal(tile(0,-2,-2,plan),"foot");
   assert.equal(editable(0,-3,-3,plan),true);
   for(const [deck,x,z] of [[0,1,-6],[0,-4,-6],[0,0,-1],[1,0,-6],[-1,0,-8],[0,-5,-8]]){
     assert.equal(editable(deck,x,z,plan),false);

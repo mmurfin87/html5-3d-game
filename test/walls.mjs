@@ -10,13 +10,13 @@ const structure = new Structure(homeship());
 test("both Habitat aisles accept floor furniture and remain inside the hull", () => {
   for (const side of [-1, 1]) {
     for (let z = -7; z <= 7; z++) assert.equal(editable(1, side * 4, z), z !== -7);
-    validateLayout({ ["1," + side * 4 + ",6"]: "bed" });
+    validateLayout({ ["1," + side * 4 + ",-1"]: "bedN", ["1," + side * 4 + ",0"]: "foot" });
     assert.ok(!validPosition({ deck: 1, x: side * 4.31, z: 0 }, {}));
   }
 });
 
 test("corner faces are independent and overhead storage clears the player", () => {
-  const plan = { "wall,1,4,7,x": "desk,window,shelf", "wall,1,4,7,z": "window,window,bookcase" };
+  const plan = { "1,4,7": "floor", "1,4,6": "floor", "wall,1,4,7,x": "desk,window,shelf", "wall,1,4,7,z": "window,window,bookcase" };
   validateLayout(plan);
   structure.install(plan);
   try {
@@ -44,14 +44,15 @@ test("wall slots enforce height, face and player clearance", () => {
     assert.throws(() => validateLayout({ [key]: value }), /Invalid Habitat wall/);
   assert.throws(() => validateLayout({ "wall,1,4,1,z": "solid,window,shelf" }));
   const plan = { [key]: "solid,shelf,shelf" };
-  validateLayout({ ...plan, "1,4,1": "bed" });
+  validateLayout({ ...plan, "1,4,1": "bedN", "1,4,2": "foot" });
+  validateLayout({ ...plan, "1,4,2": "bedS", "1,4,1": "foot" });
   assert.throws(() => validateLayout({ ...plan, "1,4,1": "counter" }), /wall furniture/);
   assert.throws(() => validateLayout(plan, { deck: 1, x: 4.2, z: 1 }), /player/);
 });
 
 test("Habitat turret entries cannot be covered by furniture or wall panels", () => {
   for (const x of [-4, 4]) {
-    assert.throws(() => validateLayout({ [`1,${x},-7`]: "bed" }), /protected cell/);
+    assert.throws(() => validateLayout({ [`1,${x},-7`]: "bedN", [`1,${x},-6`]: "foot" }), /protected cell/);
     assert.throws(() => validateLayout({ [`wall,1,${x},-7,x`]: "solid,solid,solid" }), /Invalid Habitat wall/);
   }
 });

@@ -63,7 +63,7 @@ test("express reserves all three decks and saves a reversible climb with no midd
       assert.equal(tile(deck, -1, z, plan), "stairs");
       assert.equal(passage({ deck, x: -1, z }, plan), undefined);
       assert.throws(() =>
-        changeFlight({ [[deck, -1, z].join()]: "bed" }, express, true),
+        changeFlight({ [[deck, -1, z].join()]: "foot" }, express, true),
       );
     }
   assert.throws(() => changeFlight({ "2,-1,-2": "plant" }, express, true));
@@ -149,7 +149,7 @@ test("blocked options are skipped without deleting stairs or furnishings", () =>
 });
 
 test("Habitat connectivity errors use the numbered editor grid", () => {
-  assert.throws(() => validateLayout({ "1,3,6": "wall", "1,4,7": "wall" }), {
+  assert.throws(() => validateLayout({ "1,3,6": "wall" }), {
     message: "Level 2 · Habitat · column 9, row 15 · This area is unreachable.",
     cell: { deck: 1, x: 3, z: 7 },
   });
