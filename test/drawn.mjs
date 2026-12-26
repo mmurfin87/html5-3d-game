@@ -526,6 +526,22 @@ test("power is worked from in front of its controls, locked doors follow the bre
   assert.ok(copy.supplies.of(site.id).lit(1) && copy.supplies.of(site.id) !== world.supplies.of(site.id));
 });
 
+test("a room opens into its own department, and has more doors only where they are drawn", () => {
+  // A corridor along the south, a shop with its store behind it, and a cold room that
+  // touches both the store and a clinic. The shop is locked.
+  const rooms = [["Shop", 0, 3, 6, 6, "shop"], ["Store", 0, 6, 6, 9, "shop"], ["Clinic", 6, 3, 14, 6, "clinic"], ["Cold room", 6, 6, 14, 9, "shop"]];
+  const plan = (level) => ({ ...annex, size: [14, 9], stairs: [], posts: [], guns: [],
+    power: { ...annex.power, generator: [5.6, 4, 0, "E"], panel: [5.6, 5, 0, "E"], breakers: [["All", 30, { 0: [[0, 0, 14, 9]] }]], locks: ["Shop"] },
+    levels: [{ floor: [[[0, 0], [14, 0], [14, 9], [0, 9]]], rooms, doors: [[0, 1, 0, 2]], ...level }] });
+  const name = (i, j) => rooms.find(([, x0, y0, x1, y1]) => i >= 2 * x0 && i < 2 * x1 && j >= 18 - 2 * y1 && j < 18 - 2 * y0)?.[0] ?? "corridor";
+  const joins = (drawing) => runs(compile(drawing, 0).levels[0].edges).filter(r => (r.kind === door || r.kind === lock) && (r.i || r.top))
+    .map(({ i, j, top, kind }) => [name(top ? i : i - 1, top ? j - 1 : j), name(i, j)].sort().join(" ") + (kind === lock ? " locked" : "")).sort();
+  // The clinic's wall is the longer, and is there first, but the cold room is the shop's.
+  assert.deepEqual(joins(plan()), ["Clinic corridor", "Cold room Store", "Shop Store", "Shop corridor locked"]);
+  assert.deepEqual(joins(plan({ through: [[10, 6]] })), ["Clinic Cold room", "Clinic corridor", "Cold room Store", "Shop Store", "Shop corridor locked"]);
+  assert.throws(() => compile(plan({ through: [[3, 1]] }), 0), /No wall between two rooms/);
+});
+
 // Someone in the annex with its office and its ward locked and everything they do carried
 // out, and the ward's door: on the storey above the ground, along the top of its cells.
 function locked() {
@@ -873,7 +889,10 @@ test("furniture leaves doors, stairs, guns and controls clear, and a way to ever
 
 test("a room of any kind five cells by four still has what it is for, and a way through it", () => {
   const kinds = { "Bed 1": "cot", "Exam 1": "gurney", "Resus 1": "gurney", Theatre: "couch", CT: "scanner", "Family waiting": "bench", "Nurse station": "counter|terminal", Admitting: "desk", "Medical records": "shelf",
-    Pharmacy: "shelf", Laboratory: "labBench|counter", Store: "shelf", Kitchen: "stove", Chapel: "pew", "Staff lockers": "locker", Morgue: "body", Generator: "engine", "Fuel tank": "tank" };
+    Pharmacy: "shelf", Laboratory: "labBench|counter", Store: "shelf", Kitchen: "stove", Chapel: "pew", "Staff lockers": "locker", Morgue: "body", Generator: "engine", "Fuel tank": "tank",
+    "Pre-op 1": "gurney", "Recovery 1": "gurney", Toilet: "toilet", Showers: "tub", "Changing room": "locker", "Billing office": "desk", "Doctors' office": "desk", "Interview room": "sofa|chair", "Seminar room": "table|chair",
+    "Play room": "shelf|table|bench", Scrub: "sink", "Isolation lobby 1": "sink", "Anaesthetic room 1": "gurney|machine|tank", "Blood draw 1": "chair", "Donor room": "couch", "Cold store": "fridge", "Dry store": "shelf",
+    "Wash-up": "sink|machine|counter", Servery: "counter", Kitchenette: "counter", "Therapy room": "couch", "Metal workshop": "labBench|counter|shelf|cabinet", Boilers: "engine" };
   const names = Object.keys(kinds), wide = 2.5 * names.length;
   // All in a row, along one corridor.
   const row = { ...annex, size: [wide, 4], stairs: [], posts: [], guns: [], power: undefined,

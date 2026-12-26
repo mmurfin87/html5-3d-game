@@ -1,4 +1,4 @@
-import { Drawn, lock, runs } from "../src/blueprint.ts";
+import { door, Drawn, lock, runs } from "../src/blueprint.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -327,8 +327,29 @@ test("the hospital on Oak Street comes with the map, drawn floor by floor", asyn
       if (/^Bed /.test(name)) assert.ok(within.some(piece => piece.startsWith("cot")), `a bed in ${name} on storey ${storey}`);
       if (/^(Resus|Exam |Triage \d)/.test(name)) assert.ok(within.some(piece => piece.startsWith("gurney")), `a trolley in ${name} on storey ${storey}`);
       if (/^(CT|MRI$)/.test(name)) assert.ok(within.includes("scanner"), "a scanner in " + name);
+      if (/^(Pre-op|Recovery)/.test(name)) assert.ok(within.some(piece => piece.startsWith("gurney")), `a trolley in ${name}`);
+      if (/^Theatre/.test(name)) assert.ok(within.includes("couch"), "a table in " + name);
+      if (/^Toilet/.test(name)) assert.ok(within.includes("toilet"), `a toilet in ${name} at ${x0}, ${y0} on storey ${storey}`);
     }
   });
+  // No room is larger than a real one, but for the lobby and what was drawn as a hall or for plant.
+  const halls = /^(Lobby|Gallery|Generator|Fuel tank|Breaker room|Chillers|Boilers)$/;
+  hospital.levels.forEach(({ rooms }, storey) => {
+    for (const [name, x0, y0, x1, y1, , kind] of rooms) if (!["block", "void"].includes(kind) && !halls.test(name))
+      assert.ok((x1 - x0) * (y1 - y0) < 82, `${name} on storey ${storey} is ${Math.round((x1 - x0) * (y1 - y0))} square metres`);
+  });
+  // Nobody gets into any part of the pharmacy but by its locked door.
+  const inside = hospital.levels[0].rooms.filter(r => r[5] === "pharmacy"), centre = ([, x0, y0, x1, y1]) => [Math.floor((x0 + x1) / 2 * across), Math.floor(site.outline.rows - (y0 + y1) / 2 * up)];
+  assert.ok(inside.length > 10);
+  const start = centre(inside.find(r => r[0] === "Passage")), key = ([i, j]) => i + "," + j, reached = new Set([key(start)]), queue = [start];
+  for (const [i, j] of queue) [[0, -1], [1, 0], [0, 1], [-1, 0]].forEach(([x, z], side) => {
+    const next = [i + x, j + z], between = site.between(i, j, side, 0);
+    if (between && between !== door || reached.has(key(next)) || !site.has(...next, 0)) return;
+    reached.add(key(next));
+    queue.push(next);
+  });
+  for (const room of inside) assert.ok(reached.has(key(centre(room))), room[0] + " is joined to the rest of the pharmacy");
+  assert.ok(queue.length < 520, "and to nothing else: " + queue.length);
   // Anything after someone finds its way from the street to every part of it and back.
   function chase(from, storey, to, goal) {
     let p = { ...from };
