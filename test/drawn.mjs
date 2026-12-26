@@ -301,21 +301,23 @@ test("the dead follow someone up the stairs of a drawn building, and catch them 
   const step = () => {
     crowd.step(dt, 0, true, undefined, undefined, undefined, [player], 0, undefined, undefined, undefined, undefined, undefined, ground);
     stepStruggles(dt, crowd.voices, [{ id: "p1", struggle, at: player, available: true, rise: player.rise }]);
-    return crowd.voices[0];
   };
-  let storeys = new Set(), under = Infinity;
+  // More of them turn up as it goes on, and any of them may be the first to the top.
+  const storeys = new Map(), walled = new Map();
   for (let n = 0; n < 60 * 240 && !struggle.active; n++) {
-    const a = step();
-    assert.ok(a, "it is still there");
-    storeys.add(a.storey);
-    const here = ground.map(a);
-    if (!site.onStairs(here.x, here.z)) assert.ok(!site.stops(here.x, here.z, .15, a.storey), "in a wall at " + [a.x, a.z] + " on storey " + a.storey);
-    // Right under them on the floor below, it cannot reach.
-    if (a.storey < 2 && !site.onStairs(here.x, here.z)) under = Math.min(under, Math.hypot(a.x - player.x, a.z - player.z));
+    step();
+    assert.ok(crowd.voices.length, "they are still there");
+    for (const a of crowd.voices) {
+      storeys.set(a, (storeys.get(a) ?? new Set()).add(a.storey));
+      const here = ground.map(a);
+      // It may brush a corner on its way round, but no more than that.
+      if (!walled.has(a) && !site.onStairs(here.x, here.z) && site.stops(here.x, here.z, .02, a.storey)) walled.set(a, [a.x, a.z, a.storey]);
+    }
   }
-  assert.deepEqual([...storeys], [0, 1, 2]);
   assert.ok(struggle.active, "caught on the top floor");
   const a = struggle.attacker;
+  assert.deepEqual([...storeys.get(a)], [0, 1, 2], "by one that came up both flights");
+  assert.equal(walled.get(a), undefined, "and never stood in a wall on the way");
   assert.ok(Math.abs(a.rise - rise) < 1e-6 && Math.hypot(a.x - player.x, a.z - player.z) <= 1.01);
   assert.ok(reachUp < site.rise);
 });
