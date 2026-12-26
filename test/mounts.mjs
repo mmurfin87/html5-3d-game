@@ -301,7 +301,8 @@ test("shots leave from the player's own eyes, along their view", () => {
   look.yaw = Math.PI / 2;
   arsenal.shoot();
   const [[from, to]] = rays, way = to.clone().sub(from).normalize();
-  assert.deepEqual(from.toArray(), [0, 1.35, -4]);
+  // A person 1.8 m tall has their eyes 1.68 m up, and 2.5 m is a level of 1.9 units.
+  assert.deepEqual(from.toArray().map(v => Math.round(v * 1e6) / 1e6), [0, 1.2768, -4]);
   assert.ok(way.x < -.999, "to port");
   // A weapon stays down while its owner is in a menu, whatever their trigger says.
   me.controls.attention = "menu";

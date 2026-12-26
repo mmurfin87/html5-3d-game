@@ -85,7 +85,7 @@ test("zombies stand as tall as people in every view", () => {
   assert.ok(Math.abs(tall - personHeight) < .01);
   const scene = new Scene();
   const h = horde(scene, structure, [{x: 60, z: 0, count: 1, heading: 0}]);
-  for (const scale of [1, eyeScale]) {
+  for (const scale of [1, eyeScale, 1.38]) {
     h.eye.scale = scale;
     h.voices[0].phase = 0;
     h.step(0, 0);

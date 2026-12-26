@@ -3,7 +3,7 @@ import type { Layout } from "./ship.ts";
 import type { Room } from "./thermal.ts";
 import { truckTires, type Tire } from "./tires.ts";
 import { pin } from "./trailer.ts";
-import { camperSize, semiSize } from "./worldScale.ts";
+import { camperSize, roomy, semiSize } from "./worldScale.ts";
 
 // What each type of vehicle has. Plain data, so a server can load it too.
 // Ask the definition what is there instead of which vehicle it is.
@@ -26,6 +26,8 @@ export type Body = {
   readonly center: number; // The middle of its length along z.
   // From the road to the roof. Left out when it depends on how many decks are built.
   readonly height?: number;
+  // The metres to one of those units along the ground and up, for what is drawn larger than the world around it.
+  readonly metres?: { readonly cell: number; readonly tall: number };
   // Narrow enough to drive in one lane rather than along the middle of the road.
   readonly keepsLane: boolean;
   // `pin` is where the trailer pivots.
@@ -74,9 +76,9 @@ const titles = { Patio: "Starboard", Cockpit: "Living area" };
 // The van and semi still press snow and crush zombies where the homeship's
 // tires would be. Their models have smaller wheels in other places.
 const van: Definition = { id: "van", name: "Camper van", doors: cab, guns: [], titles, steps: false, tires: truckTires,
-  body: { width: camperSize.width, length: camperSize.length, center: 0, height: camperSize.height, keepsLane: true } };
+  body: { width: camperSize.width, length: camperSize.length, center: 0, height: camperSize.height, metres: roomy, keepsLane: true } };
 const semi: Definition = { id: "semi", name: "Semi", doors: cab, guns: [], titles, steps: false, tires: truckTires,
-  body: { width: semiSize.width, length: 9.5 - semiSize.front, center: (9.5 + semiSize.front) / 2, height: semiSize.height, keepsLane: true,
+  body: { width: semiSize.width, length: 9.5 - semiSize.front, center: (9.5 + semiSize.front) / 2, height: semiSize.height, metres: roomy, keepsLane: true,
     // The closed gate stands .22 behind the box.
     trailer: { front: semiSize.trailerFront, length: semiSize.trailerLength + .22, pin } } };
 

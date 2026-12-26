@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {semiSize,camperSize,cellMetres,horizontalScale,verticalScale,mapMetres} from "../src/worldScale.ts";
+import {semiSize,camperSize,roomy,cellMetres,horizontalScale,verticalMetres,mapMetres} from "../src/worldScale.ts";
 import {Box3,Group} from "three";
 import {Journey} from "../src/power.ts";
 import {Obstacles} from "../src/obstacles.ts";
@@ -53,10 +53,10 @@ test("eastbound I-4 stops at the low deck, can reverse, and the camper passes in
   assert.equal(j.autopilot,false);
   assert.equal(step(-.25),-.25);
   size=extent(camperVan(),true);
-  assert.equal(camperSize.body*cellMetres,2.12);
-  assert.equal(horizontalScale,3.6);
+  assert.equal(camperSize.body*roomy.cell,2.12);
+  assert.deepEqual([cellMetres,horizontalScale,verticalMetres*1.9],[1,1.8,2.5]);
   assert.ok(Math.abs(size.height*mapMetres-2.25)<1e-6);
-  assert.ok(Math.abs((level-slab)*verticalScale/camperSize.height-4.8768/2.25)<1e-6);
+  assert.ok(Math.abs((level-slab)*mapMetres/roomy.tall/camperSize.height-4.8768/2.25)<1e-6);
   assert.ok(Math.abs((level-slab-size.height)*mapMetres-2.6268)<1e-6);
   Object.assign(j,entry,{autopilot:true,lateral:laneCenter(entry.street,entry.distance)});
   for(let i=0;i<135;i++){

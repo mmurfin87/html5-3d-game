@@ -3,7 +3,8 @@
 // ground on columns, a hall open to the floor above, a lift shaft, and a roof to walk on.
 export const id = "annex";
 export const at = [0, 0];
-export const survey = [111195, 111195];
+// Each unit of the drawing is two metres, and so two cells.
+export const survey = [111195 / 2, 111195 / 2];
 export const size = [20, 16];
 export const pitch = 3.6;
 export const label = "Annex";
@@ -31,7 +32,7 @@ export const stairs = [{ room: "Stair A", low: 0, high: 2 }, { room: "Stair B", 
 export const posts = [[2, 14], [18, 14]];
 // Mounted guns: at the parapet of the roof, at a port in the wall between the ward
 // and the corridor, and at the ward's north side over the open ground.
-export const guns = [[14, .3, 2, "S"], [2, 11.3, 1, "S"], [4, 15.7, 1, "N"]];
+export const guns = [[14, .3, 2, "S"], [2, 11.3, 1, "S"], [3.5, 15.7, 1, "N"]];
 // Its own electricity: a generator that carries either floor's breaker but not both,
 // with its switch and its panel on the office's outside walls.
 export const power = {

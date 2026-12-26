@@ -98,6 +98,7 @@ import {
   elevation,
   person,
   bodyScale,
+  eyeHeight,
   eyeScale,
   seatDrop,
   chassis,
@@ -1084,10 +1085,10 @@ function step(dt: number) {
   bruise.style.opacity = String(.8*pummelled**2);
   skyBirds.step(dt,player);
   zombies.step(dt, voyage.travel, definitionOf(structure.plan).tires, outdoors.motion, {
-    viewer: me.id, scale: walkingLook() ? eyeScale : bodyScale,
+    viewer: me.id, scale: walkingLook() ? eyeScale : 1,
     visibleDeck: overview || walkingLook() || guns.active || walker.side ? Infinity : Math.floor(walker.height),
   });
-  herds.step(walkingLook() ? eyeScale : bodyScale, camera.position);
+  herds.step(walkingLook() ? eyeScale : 1, camera.position);
   guns.step(dt);
   gear.step();
   // The server slides the doors for a guest, whose copy of a building may have loaded since.
@@ -1522,7 +1523,7 @@ function render() {
   const patio = d === 0 && z <= -7.5 && x >= 0.5 && x < 4.5;
   const inCab = d === 0 && z <= -7.5 && x >= -3.5 && x < 0.5;
   mixer?.radio(radio.reception,radio.sound,{
-    x:actor.position.x, y:cabUI.seated ? 1.24 : y+1.35, z:actor.position.z,
+    x:actor.position.x, y:cabUI.seated ? 1.24 : y+eyeHeight, z:actor.position.z,
     rightX:camera.matrixWorld.elements[0], rightZ:camera.matrixWorld.elements[2],
   },cockpit.speaker,inCab,craft.doors.leaves);
   chickens.listen(listener);

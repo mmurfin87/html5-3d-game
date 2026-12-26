@@ -25,12 +25,12 @@ import { network } from "./support/network.mjs";
 import * as annex from "./support/annex.mjs";
 import { leavesWay } from "./support/furniture.mjs";
 
-// Two cells to the metre: the annex is 40 cells by 32, with north at the top.
+// Two cells to each unit of the drawing: the annex is 40 cells by 32, with north at the top.
 const blueprint = compile(annex, 0), dt = 1 / 60;
 const sides = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 // Somewhere on the map far from any road, where walls are left out to keep the way clear.
 const away = [mainWay.points[0][1] + .05, mainWay.points[0][2] + .05];
-// Metres in the drawing to cells.
+// Units of the drawing to cells.
 const cell = (x, y) => [Math.floor(2 * x), Math.floor(32 - 2 * y)];
 
 function world() {
@@ -212,7 +212,8 @@ test("a drawn building that comes with the map has walls for a vehicle and floor
   assert.ok(site instanceof Drawn);
   assert.equal(buildingSite(building, [], outline), site, "worked out once");
   assert.deepEqual([outline.columns, outline.rows], [40, 32]);
-  const extent = { reach: .1, radius: .1 }, at = (x, y) => site.place(2 * x, 32 - 2 * y);
+  // A vehicle a metre across, which is too wide to go between the posts that make up a wall.
+  const extent = { reach: .1, radius: .5 }, at = (x, y) => site.place(2 * x, 32 - 2 * y);
   const hit = (x, y) => obstacles.blocked(extent, at(x, y).x, at(x, y).z, 0);
   assert.ok(hit(10, 0) && hit(0, 5) && hit(20, 9.5), "the walls of the ground floor");
   assert.ok(hit(2, 14) && hit(18, 14), "the columns");
@@ -363,7 +364,7 @@ test("a round from a mounted gun stops at a wall, and goes on under a floor that
     assert.ok(!shot.live);
     return { far };
   }
-  const wall = Array.from({ length: 32 }, (_, j) => j).find(j => site.edge(0, j, false, 0) === 1 && site.edge(0, j + 1, false, 0) === 1);
+  const wall = Array.from({ length: 32 }, (_, j) => j).find(j => site.edge(0, j, false, 0) === 1);
   const west = at(0, wall).x - .5, stopped = reach(wall);
   assert.ok(Math.abs(stopped.far - west) < .05, "at the west wall: " + stopped.far + " for " + west);
   // Further along, the ground under the upper floor is open.
@@ -594,15 +595,15 @@ test("a door in a building opens for someone who comes up to it, stays open whil
 });
 
 test("the leaves of a door slide apart, and what is left of them is a wall", () => {
-  const { supply, number, ground, spot, sees } = locked(), leaf = supply.doors[number]; // Four cells wide.
+  const { supply, number, ground, spot, sees } = locked(), leaf = supply.doors[number]; // Two cells wide.
   const fits = (across, radius = .2) => ground.pace(spot(.5, across), spot(.1, across), radius, 1) === 1;
   leaf.open = .5;
-  assert.ok(sees() && sees(.95) && !sees(1.05) && !sees(-1.05), "seen between them and not through them");
-  assert.ok(fits(.7) && !fits(.8) && !fits(-.8), "and walked through where there is room");
+  assert.ok(sees() && sees(.45) && !sees(.55) && !sees(-.55), "seen between them and not through them");
+  assert.ok(fits(.2) && !fits(.3) && !fits(-.3), "and walked through where there is room");
   leaf.open = .1;
   assert.ok(!fits(0));
   leaf.open = 1;
-  assert.ok(fits(1.7) && fits(-1.7) && sees(1.95));
+  assert.ok(fits(.7) && fits(-.7) && sees(.95));
 });
 
 test("in lockdown a door waits for a press, opens long enough to walk through and closes itself", () => {

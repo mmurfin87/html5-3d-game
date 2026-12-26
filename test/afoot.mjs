@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { verticalScale } from "../src/worldScale.ts";
 import { built, model } from "../src/architecture.ts";
 import { stairCells, inside } from "../src/floorPlan.ts";
 import { Ground } from "../src/ground.ts";
@@ -108,7 +109,7 @@ test("go through mapped buildings that face any way", () => {
   for (let i = 0; i < blocks.length; i += 25) {
     const plan = built.get(model(i));
     if (!plan) continue;
-    const site = new Site("t" + i, plan.outline, plan.design, 2.376);
+    const site = new Site("t" + i, plan.outline, plan.design, verticalScale);
     obstacles.replaceFootprints([]);
     obstacles.addSite(site);
     const walker = new Walker({ deck: -2, x: 9, z: 0 }, new Vehicle(structure));

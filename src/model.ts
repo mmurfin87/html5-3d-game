@@ -13,7 +13,7 @@ import type {Send} from "./commands.ts";
 import type {Navigator} from "./navigator.ts";
 import * as T from "three";
 import { ridgeRise, rise } from "./exterior.ts";
-import { trial, verticalMetres } from "./worldScale.ts";
+import { verticalMetres } from "./worldScale.ts";
 export { ridgeRise, rise };
 import {
   tile,
@@ -684,13 +684,16 @@ export function chassis(plan: Layout) {
 }
 export const outfit = { shirt: 0xe76128, sleeve: 0xff8c37, trim: 0xffdf99, skin: 0xb87851, hair: 0x212e32, pack: 0x464836, legs: dark };
 // From the floor to the top of the hair, for the player and everyone aboard.
-export const personHeight = trial ? 1.8 / verticalMetres : 1.08;
+export const personHeight = 1.8 / verticalMetres;
 // How much larger than it is modelled a person is drawn. They stand .045 above the floor.
-export const bodyScale = trial ? (personHeight - .045) / 1.035 : 1;
+export const bodyScale = (personHeight - .045) / 1.035;
 // How far a larger person sinks so that they still rest on a seat.
 export const seatDrop = .41 * (bodyScale - 1);
-// The player's eyes sit above their own model, so match them in first person.
-export const eyeScale = trial ? bodyScale : 1.38;
+// From the floor to the eyes of someone standing.
+export const eyeHeight = 1.68 / verticalMetres;
+// How much larger than life others look in first person. Eyes are at their real
+// height, so they are life size.
+export const eyeScale = 1;
 export function person(wear = outfit) {
   const actor = new T.Group();
   actor.scale.setScalar(bodyScale);

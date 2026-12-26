@@ -160,7 +160,7 @@ export function shipmates(
   function pose(i: number) {
     const m = crew.members[i], t = crew.tasks[i];
     const { actor, limbs, blanket, ball, bandage } = models.get(m.name)!;
-    const time = crew.time + i * 1.7, scale = eyes ? eyeScale : bodyScale;
+    const time = crew.time + i * 1.7, scale = bodyScale * (eyes ? eyeScale : 1);
     const kind = t.arrived > 0 && !t.waypoint ? t.job?.kind : undefined;
     const talking = t.paused > crew.time && !t.waypoint;
     actor.scale.setScalar(scale);

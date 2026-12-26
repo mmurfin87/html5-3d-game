@@ -255,10 +255,11 @@ export function compile(drawing, latitude) {
   const guns = (drawing.guns ?? []).map(([x, y, storey, facing]) => {
     const level = levels[storey], [di, dj, top, side] = facings[facing] ?? [];
     if (top === undefined) throw Error("A gun faces N, E, S or W, not " + facing);
-    let i0 = Math.floor(along(x)), j0 = Math.floor(down(y));
     const stands = (i, j) => level && within(i, j) && level.stands(level.kind[at(i, j)]) && !stepped(i, j, storey);
-    // With large cells the edge they stand at may have rounded past them. Then they stand a cell back.
-    if (!stands(i0, j0) && stands(i0 - side * (1 - top), j0 - side * top)) [i0, j0] = [i0 - side * (1 - top), j0 - side * top];
+    // Rounding to whole cells moves an edge by up to half of one. Where that has passed
+    // the gunner, they stand on the near side of it.
+    const [i0, j0] = [0, .5].map(back => [Math.floor(along(x) - back * side * (1 - top)), Math.floor(down(y) - back * side * top)])
+      .find(c => stands(...c)) ?? [-1, -1];
     if (!stands(i0, j0)) throw Error("Nobody can stand at the gun at " + [x, y] + " on storey " + storey);
     // The first thing to stand at within two metres that way.
     for (let i = i0, j = j0, n = 0; n < cells(2) && stands(i, j); n++, i += side * (1 - top), j += side * top) {

@@ -3,7 +3,7 @@ import type { Point } from "./outline.ts";
 import { doorReach } from "./doors.ts";
 import { nearest, sides, Site, thickness, type Flight } from "./site.ts";
 import type { PowerPlan, Supply } from "./supply.ts";
-import { cells, mapMetres, trial } from "./worldScale.ts";
+import { cells, mapMetres } from "./worldScale.ts";
 
 // A building drawn by hand rather than worked out from its footprint. It comes with
 // the map, already in whole cells: `scripts/blueprint.mjs` makes one from a drawing.
@@ -44,21 +44,19 @@ export const wall = 1, glass = 2, door = 3, rail = 4, port = 5, lock = 6;
 export const pieces: Piece[] = ["bed", "wardrobe", "sofa", "table", "counter", "stove", "fridge", "tub", "sink", "shelf", "crate", "bench", "desk", "cabinet", "pew", "altar", "plant",
   "cot", "gurney", "wheelchair", "drip", "cart", "monitor", "chair", "screen", "locker", "hamper", "tank", "scanner", "couch", "lamp", "machine", "vending",
   "gurneyDown", "chairDown", "cartDown", "wheelchairDown", "dripDown",
-  "terminal", "labBench", "bin", "cotLeft", "cotDown", "screenDown", "shelfDown", "cabinetDown", "tableDown", "benchDown", "lockerOpen", "plantDown", "binDown", "heap", "body", "pile", "engine"];
+  "terminal", "labBench", "bin", "cotLeft", "cotDown", "screenDown", "shelfDown", "cabinetDown", "tableDown", "benchDown", "lockerOpen", "plantDown", "binDown", "heap", "body", "pile", "engine", "foot"];
 const margin = 3; // Cells outside the walls where a pursuer finds its way around.
 const far = 65535; // Steps to somewhere that cannot be reached.
 // Heights as a share of a storey: a window's sill and head, a door's head, a railing's top.
-// A storey here is several times the height of the people in it, so sills and railings
-// are set by them and not by the storey: a railing comes two thirds of the way up someone.
-// In the trial storeys are 3 m, and these are 1.05, 2.25, 2.1 and 1.1 m.
-export const sill = trial ? .35 : .15, head = trial ? .75 : .62, lintel = trial ? .7 : .52, railing = trial ? .37 : .17;
+// In a storey of 3 m they are 1.05, 2.25, 2.1 and 1.1 m.
+export const sill = .35, head = .75, lintel = .7, railing = .37;
 
 type Landing = { storey: number; cells: [number, number][]; arrives: number; to: [number, number][]; length: number; steps?: Uint16Array };
 // How far from a door in Auto something coming up to it opens it, and how far off it
-// may stand and keep it open. A cell here is half a metre. In a doorway is as close as
+// may stand and keep it open: anywhere in the cell next to it. All are in cells. In a doorway is as close as
 // a leaf would come to touching them, and no further, or one of the dead who leans on
 // a door that is closing would open it again.
-const ahead = 2.5, beside = .8, amid = .3;
+const ahead = 1.25, beside = .6, amid = .3;
 
 export type Run = { i: number; j: number; length: number; top: boolean; kind: number };
 export function runs(edges: readonly number[]) {

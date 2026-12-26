@@ -12,6 +12,20 @@ import { stormDefaults } from "./stormSettings.ts";
 import { drifts, n, originalDriftCount, zones } from "./walkSnow.ts";
 import { turretEntries, wallKey } from "./walls.ts";
 import { initialAmmo, type Ammo } from "./weapons.ts";
+import { cellMetres } from "./worldScale.ts";
+
+// Buildings on the map have other walls, floors and stairs when a cell is another size.
+// Anyone who was on foot starts in the cab of their vehicle, guns taken from a building
+// are back in it, and its electricity is as it was found. What is aboard is unchanged,
+// and so is the open highway, which is not built to scale.
+export function rescale({ world, vehicles, players }: Save) {
+  if (world.cell !== cellMetres && world.map !== "highway") {
+    world.supplies = undefined;
+    for (const v of vehicles) v.moved = [];
+    for (const p of players) if (p.at?.deck === -2) Object.assign(p, { at: { deck: 0, x: -1, z: -8 }, route: null, afoot: undefined });
+  }
+  world.cell = cellMetres;
+}
 
 // Version 1 had one player and one vehicle, in one record with the world. It also
 // grew many fields over time, so an old save can lack any of these. What comes
@@ -242,7 +256,7 @@ export function upgrade(s: Old): Save {
   return {
     version: 2,
     savedAt: s.savedAt,
-    world: { map: region, roads: { length: map.length, count: map.count }, clock: { hour, day }, weather, fast: v.fast, keepsRunning: false, supplies: undefined },
+    world: { map: region, cell: undefined, roads: { length: map.length, count: map.count }, clock: { hour, day }, weather, fast: v.fast, keepsRunning: false, supplies: undefined },
     vehicles: [{
       id: "v1", layout, pose: undefined, journey, roads: { street: map.street, destination: map.destination }, headlights: v.headlights, snow,
       doors: { auto: s.autoDoors, open: s.openDoors }, channel: v.channel,

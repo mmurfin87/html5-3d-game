@@ -139,6 +139,7 @@ test("damaged records are refused", () => {
   for (const [what, spoil] of Object.entries({
     version: (s) => s.version = 3,
     map: (s) => s.world.map = "tampa",
+    cell: (s) => s.world.cell = 0,
     hour: (s) => s.world.clock.hour = 25,
     day: (s) => s.world.clock.day = 0,
     fast: (s) => s.world.fast = 1,

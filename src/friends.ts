@@ -64,7 +64,7 @@ export function friends(vehicle: T.Group, voyage: Voyage, me: Player) {
   }
   function pose(rider: ReturnType<typeof others>[number], dt: number) {
     const { player, walker } = rider, { controls: { look, move }, loadout, struggle: { active, elapsed, lost } } = player, friend = model(player), { actor, limbs, spade, tag } = friend;
-    const seat = walker.vehicle.seats.seat(player.id), sofa = sofaOf(seat), bed = bedOf(seat), scale = eyes ? eyeScale : bodyScale;
+    const seat = walker.vehicle.seats.seat(player.id), sofa = sofaOf(seat), bed = bedOf(seat), scale = bodyScale * (eyes ? eyeScale : 1);
     const mount = seat?.startsWith("gun:") ? voyage.battery.stations[Number(seat.slice(4))] : undefined;
     const at = feet(walker), { last } = friend;
     friend.last = at;
