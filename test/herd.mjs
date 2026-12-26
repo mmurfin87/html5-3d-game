@@ -6,7 +6,8 @@ import { develop } from "../src/developer.ts";
 import { everyEnemy, largestHerd, readEnemySettings } from "../src/enemySettings.ts";
 import { carry, edge, gather, join, leave, parting, place, ring } from "../src/herd.ts";
 import { herdView } from "../src/herdView.ts";
-import { horde } from "../src/horde.ts";
+import { roadHeight } from "../src/exterior.ts";
+import { horde, zombieScale } from "../src/horde.ts";
 import { Structure, homeship } from "../src/ship.ts";
 
 const structure = new Structure(homeship()), tick = 1 / 60;
@@ -198,6 +199,119 @@ test("a straggler falls in where it stands, and the herd makes room", () => {
   assert.equal(b.left, 23);
   assert.ok(b.out.length >= 23 && b.radius >= 9);
   assert.deepEqual(members(b).map((m) => m.id), [1, 77, 3, ...Array.from({ length: 20 }, (_, i) => 80 + i)]);
+});
+
+// A herd of this many, far up the road, and whoever in it stands nearest the truck.
+function distant(count, options) {
+  const { h, step } = herded(options);
+  h.spawnGroup({ x: 0, z: 90, heading: Math.PI, count });
+  const [b] = h.herds, all = members(b);
+  return { h, step, b, all, front: all.reduce((p, q) => Math.hypot(q.x, q.z) < Math.hypot(p.x, p.z) ? q : p) };
+}
+// From the roof of the truck to that high up one of them.
+function shoot(h, m, up) {
+  const eye = new Vector3(0, roadHeight + 3, 0), at = new Vector3(m.x, roadHeight + up * zombieScale, m.z);
+  return h.hit(eye, at.clone().add(at.clone().sub(eye).setLength(2)));
+}
+
+test("a shot at one of a herd lands as it would on any zombie", () => {
+  const { h, b, front } = distant(300);
+  assert.equal(shoot(h, front, 5), false, "over their heads");
+  assert.equal(h.voices.length, 0, "and nobody is disturbed");
+  assert.equal(shoot(h, front, 1), true);
+  const [a] = h.voices;
+  assert.equal(h.voices.length, 1, "only the one it reached is its own");
+  assert.equal(a.id, front.id);
+  assert.ok(a.wounded && a.sprint, "wounded, and off at whoever shot it");
+  assert.match(h.status, /HIT/);
+  assert.equal(shoot(h, front, 1.55), true);
+  assert.ok(a.delay > 0);
+  assert.match(h.status, /KILLS 1 · HEADSHOT/);
+  assert.equal(b.left, 299);
+  assert.equal(h.count("zombies"), 299);
+});
+
+test("a shot does not reach through whoever stands in front", () => {
+  const { h, b, all, front } = distant(300);
+  // Aimed at someone well back in the crowd, along the ground.
+  const back = all.find((m) => m.z > front.z + 6 && Math.abs(m.x - front.x) < 3);
+  const eye = new Vector3(0, roadHeight + .6, 0), at = new Vector3(back.x, roadHeight + .6, back.z);
+  assert.equal(h.hit(eye, at), true);
+  assert.ok(h.voices.length <= 3, "no more step out than it could have reached");
+  const [hurt] = h.voices.filter((a) => a.wounded || a.missing || a.delay);
+  assert.ok(Math.hypot(hurt.x, hurt.z) < Math.hypot(back.x, back.z) - 1, "someone nearer took it");
+  assert.equal(b.left + h.voices.length, 300);
+});
+
+test("one that is hurt sets off those around it, and they all come out of the herd", () => {
+  const { h, step, b, front } = distant(300);
+  shoot(h, front, 1);
+  const near = members(b).filter((m) => Math.hypot(m.x - front.x, m.z - front.z) <= 3).length;
+  assert.ok(near > 0);
+  step(.5);
+  assert.ok(h.voices.length > near, "and those around them in turn");
+  assert.ok(h.voices.filter((a) => a.sprint).length > near);
+  assert.equal(b.left + h.voices.length, 300);
+  // With no room for more, it is only the one.
+  const full = distant(300, { most: 1 });
+  shoot(full.h, full.front, 1);
+  full.step(.5);
+  assert.equal(full.h.voices.length, 1);
+});
+
+test("a blast kills whoever in a herd it reaches", () => {
+  const { h, b } = distant(300);
+  const centre = new Vector3(b.x, roadHeight + .6, b.z);
+  const within = (r) => members(b).filter((m) => Math.hypot(m.x - b.x, m.z - b.z) < r).length;
+  const close = within(4), reached = within(5);
+  assert.ok(close > 10);
+  h.blast(centre, 5);
+  const dead = h.voices.filter((a) => a.delay > 0).length;
+  assert.ok(dead >= close && dead <= reached);
+  assert.equal(within(5), 0, "nobody that near is left in the herd");
+  assert.equal(h.count("zombies"), 300 - dead);
+  assert.match(h.status, new RegExp(`KILLS ${dead} · GRENADE`));
+});
+
+test("lightning throws whoever in a herd it lands among", () => {
+  const { h, b } = distant(300);
+  const reached = members(b).filter((m) => Math.hypot(m.x - b.x, m.z - b.z) < 6).length;
+  h.groundStrike({ target: "Ground", x: b.x * 1.8, y: -b.z * 1.8 }, 0);
+  assert.equal(h.voices.length, reached);
+  assert.ok(h.voices.every((a) => a.flight));
+  assert.equal(b.left, 300 - reached);
+});
+
+test("a tornado takes a herd up, and those there is no room for are gone", () => {
+  const storm = { distance: 300, cars: [], impact() {}, funnel: { x: 0, y: 0, depth: 1, power: 1 } };
+  const blow = (h) => h.step(tick, 0, true, undefined, undefined, undefined, undefined, 0, undefined, storm);
+  const { h } = distant(300);
+  blow(h);
+  assert.equal(h.herds.length, 0);
+  assert.equal(h.voices.length, 300);
+  blow(h);
+  assert.ok(h.voices.every((a) => a.flight), "each of them in the air, as any zombie would be");
+  const few = distant(300, { most: 20 });
+  blow(few.h);
+  assert.equal(few.h.herds.length, 0);
+  assert.equal(few.h.voices.length, 20);
+  // Aloft but short of touching down, it takes nobody.
+  const calm = distant(300);
+  storm.funnel.depth = .9;
+  blow(calm.h);
+  assert.equal(calm.b.left, 300);
+});
+
+test("a gale carries a herd downwind", () => {
+  const walked = (gust) => {
+    const { h, b } = distant(100);
+    const storm = { distance: 2000, cars: [], impact() {}, gust };
+    for (let i = 0; i < 120; i++) h.step(tick, 0, true, undefined, undefined, undefined, undefined, 0, undefined, storm);
+    assert.equal(b.left, 100);
+    return b.x;
+  };
+  assert.ok(walked({ east: 120, forward: 0 }) - walked({ east: 0, forward: 0 }) > 2);
+  assert.ok(walked({ east: -120, forward: 0 }) - walked({ east: 0, forward: 0 }) < -2);
 });
 
 test("each herd is drawn as one mesh, showing only whoever is still in it", () => {
