@@ -7,3 +7,4 @@
 scripts/*
 !scripts/*.mjs
 !scripts/i4.blocks
+!scripts/buildings
