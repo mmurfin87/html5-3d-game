@@ -2,7 +2,11 @@ import type { Outline } from "./outline.ts";
 
 // What a building is for decides how its rooms are divided and furnished.
 export type Style = "house" | "shop" | "diner" | "motel" | "office" | "workshop" | "church";
-export type Piece = "bed" | "wardrobe" | "sofa" | "table" | "counter" | "stove" | "fridge" | "tub" | "sink" | "shelf" | "crate" | "bench" | "desk" | "cabinet" | "pew" | "altar" | "plant";
+export type Piece = "bed" | "wardrobe" | "sofa" | "table" | "counter" | "stove" | "fridge" | "tub" | "sink" | "shelf" | "crate" | "bench" | "desk" | "cabinet" | "pew" | "altar" | "plant"
+  // What a hospital has, and some of it knocked over.
+  | "cot" | "gurney" | "wheelchair" | "drip" | "cart" | "monitor" | "chair" | "screen" | "locker" | "hamper" | "tank" | "scanner" | "couch" | "lamp" | "machine" | "vending"
+  | "gurneyDown" | "chairDown" | "cartDown" | "wheelchairDown" | "dripDown"
+  | "terminal" | "labBench" | "bin" | "cotLeft" | "cotDown" | "screenDown" | "shelfDown" | "cabinetDown" | "tableDown" | "benchDown" | "lockerOpen" | "plantDown" | "binDown" | "heap" | "body" | "pile" | "engine";
 export type Furniture = { piece: Piece; i: number; j: number; turn: number }; // Quarter turns. Turned 0, its back is toward -j.
 export type Opening = {
   edge: number; at: number; width: number; // In cells along that wall.

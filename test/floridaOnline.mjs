@@ -28,6 +28,8 @@ const { atlas, region } = await import("../src/region.ts");
 const { activeRoute, clearRoute, mapPose, project, requestDestination, roads } = await import("../src/route.ts");
 const { horizontalScale } = await import("../src/worldScale.ts");
 const { network } = await import("./support/network.mjs");
+const { leavesWay } = await import("./support/furniture.mjs");
+const hospital = await import("../scripts/buildings/hospital.mjs");
 
 const key = "correct horse";
 const turn = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
@@ -282,6 +284,17 @@ test("the hospital on Oak Street comes with the map, drawn floor by floor", asyn
   const locks = [...runs(site.blueprint.levels[0].edges)].filter(r => r.kind === lock);
   assert.equal(locks.length, 8);
   for (const { i, j, top } of locks) assert.notEqual(site.feed(i, j, 0) ?? site.feed(top ? i : i - 1, top ? j - 1 : j, 0), undefined, "every lock is on a breaker");
+  // It is furnished, with beds wherever there are patients and a scanner in every scanning room.
+  leavesWay(site);
+  // Cells are not quite half a metre, so those on a room's edge count as in it.
+  const [across, up] = [site.outline.columns / hospital.size[0], site.outline.rows / hospital.size[1]];
+  hospital.levels.forEach(({ rooms }, storey) => {
+    for (const [name, x0, y0, x1, y1] of rooms) {
+      const within = [...site.furniture[storey].values()].filter(({ i, j }) => i + 1 > x0 * across && i < x1 * across && j + 1 > site.outline.rows - y1 * up && j < site.outline.rows - y0 * up).map(f => f.piece);
+      if (/^Bed /.test(name)) assert.ok(within.some(piece => piece.startsWith("cot")), `a bed in ${name} on storey ${storey}`);
+      if (/^(CT|MRI$)/.test(name)) assert.ok(within.includes("scanner"), "a scanner in " + name);
+    }
+  });
   // Anything after someone finds its way from the street to every part of it and back.
   function chase(from, storey, to, goal) {
     let p = { ...from };

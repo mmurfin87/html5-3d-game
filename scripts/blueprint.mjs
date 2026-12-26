@@ -15,9 +15,13 @@
 // breaker for each part with its load and the rectangles it feeds on each level, and
 // where on a wall the generator's switch and the breaker panel are. `locks` names rooms
 // whose doors are held shut until the breaker that feeds them is live.
+//
+// `furnish` fits out the rooms by their names: see `furnish.mjs`. It gives a seed, and
+// how much of what can be knocked over has been.
 
 import { cellMetres as cell, verticalMetres } from "../src/worldScale.ts";
 
+import { furnish } from "./furnish.mjs";
 const air = 0, floor = 1, deck = 2, well = 3, solid = 4;
 const wall = 1, glass = 2, door = 3, rail = 4, port = 5, lock = 6;
 const open = new Set(["desk", "atrium"]); // Rooms without walls of their own.
@@ -295,11 +299,15 @@ export function compile(drawing, latitude) {
     feeds: power.breakers.flatMap(([, , feeds], n) => Object.entries(feeds).flatMap(([storey, list]) => list.map(r => [n, +storey, ...span(["", ...r])]))),
     controls: [control(power.generator, 0), control(power.panel, 1)],
   };
+  // What stands in the rooms, if the drawing asks for any.
+  const furniture = drawing.furnish
+    ? furnish({ columns, rows, levels, rooms, span, stepped, guns, controls: supply?.controls, open, ...drawing.furnish })
+    : levels.map(() => []);
   const blueprint = {
     label: drawing.label,
     at: [drawing.at[0], drawing.at[1] + rows / stretch[1] / drawing.survey[1]],
     columns, rows, pitch: drawing.pitch, stairs,
-    levels: levels.map(l => ({ cells: pack(l.kind), edges: strips(l), furniture: [] })),
+    levels: levels.map((l, storey) => ({ cells: pack(l.kind), edges: strips(l), furniture: furniture[storey] })),
     guns,
     ...supply && { power: supply },
   };
@@ -322,7 +330,13 @@ function check({ columns, rows, levels, stairs }) {
     }
     return e;
   });
-  const stands = (s, i, j) => i >= 0 && j >= 0 && i < columns && j < rows && (kinds[s][j * columns + i] === floor || kinds[s][j * columns + i] === deck);
+  // Nobody stands where there is furniture, which must leave a way to everywhere else.
+  const filled = levels.map(l => {
+    const cells = new Set();
+    for (let n = 0; n < l.furniture.length; n += 4) cells.add(l.furniture[n + 1] * columns + l.furniture[n]);
+    return cells;
+  });
+  const stands = (s, i, j) => i >= 0 && j >= 0 && i < columns && j < rows && (kinds[s][j * columns + i] === floor || kinds[s][j * columns + i] === deck) && !filled[s].has(j * columns + i);
   const edge = (s, i, j, top) => edges[s][2 * (j * (columns + 1) + i) + top];
   const seen = kinds.map(() => new Uint8Array(size)), queue = [];
   const visit = (s, i, j) => {

@@ -40,7 +40,10 @@ export const air = 0, floor = 1, deck = 2, well = 3, solid = 4;
 // door that is shut until the breaker that feeds it is live. A port is a
 // wall with an opening for a gun, from sill to head.
 export const wall = 1, glass = 2, door = 3, rail = 4, port = 5, lock = 6;
-export const pieces: Piece[] = ["bed", "wardrobe", "sofa", "table", "counter", "stove", "fridge", "tub", "sink", "shelf", "crate", "bench", "desk", "cabinet", "pew", "altar", "plant"];
+export const pieces: Piece[] = ["bed", "wardrobe", "sofa", "table", "counter", "stove", "fridge", "tub", "sink", "shelf", "crate", "bench", "desk", "cabinet", "pew", "altar", "plant",
+  "cot", "gurney", "wheelchair", "drip", "cart", "monitor", "chair", "screen", "locker", "hamper", "tank", "scanner", "couch", "lamp", "machine", "vending",
+  "gurneyDown", "chairDown", "cartDown", "wheelchairDown", "dripDown",
+  "terminal", "labBench", "bin", "cotLeft", "cotDown", "screenDown", "shelfDown", "cabinetDown", "tableDown", "benchDown", "lockerOpen", "plantDown", "binDown", "heap", "body", "pile", "engine"];
 const margin = 3; // Cells outside the walls where a pursuer finds its way around.
 const far = 65535; // Steps to somewhere that cannot be reached.
 // Heights as a share of a storey: a window's sill and head, a door's head, a railing's top.

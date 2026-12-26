@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { compile } from "../scripts/blueprint.mjs";
+import { pieces as made } from "../scripts/furnish.mjs";
 import { buildingModel, buildingSite, buildingWalls } from "../src/architecture.ts";
-import { air, deck, door, Drawn, floor, glass, head, lock, port, rail, sill, runs, solid, wall, well } from "../src/blueprint.ts";
+import { air, deck, door, Drawn, floor, glass, head, lock, pieces, port, rail, sill, runs, solid, wall, well } from "../src/blueprint.ts";
 import { Clock } from "../src/clock.ts";
 import { Ground } from "../src/ground.ts";
 import { Obstacles } from "../src/obstacles.ts";
@@ -21,6 +22,7 @@ import { mainWay } from "../src/region.ts";
 import { homeship, Structure, Walker } from "../src/ship.ts";
 import { Vehicle } from "../src/vehicle.ts";
 import * as annex from "./support/annex.mjs";
+import { leavesWay } from "./support/furniture.mjs";
 
 // Two cells to the metre: the annex is 40 cells by 32, with north at the top.
 const blueprint = compile(annex, 0), dt = 1 / 60;
@@ -576,4 +578,52 @@ test("a gun from a building is carried off and stood at a railing, on a floor, o
   slot.moved = { by: "nobody" };
   world.step(1 / 60);
   assert.ok(slot.moved === undefined && battery.fitted(slot));
+});
+
+// The annex with its rooms put to a hospital's uses and fitted out. The other tests walk through it empty.
+const uses = { Office: "CT", Ward: "Bed 1", Loft: "Store" };
+const ward = { ...annex, furnish: { seed: 3, mess: .4 }, levels: annex.levels.map(l => ({ ...l, rooms: l.rooms.map(([name, ...rest]) => [uses[name] ?? name, ...rest]) })) };
+
+test("the build and the game agree on what each piece of furniture is", () => {
+  assert.deepEqual(made, pieces);
+  assert.equal(new Set(pieces).size, pieces.length);
+});
+
+test("rooms are furnished by their names, the same way for the same seed", () => {
+  const furnished = compile(ward, 0), site = new Drawn(annex.id, furnished, { x: 0, z: 0 }, 1, 1);
+  assert.ok(blueprint.levels.every(l => !l.furniture.length), "a drawing that asks for none has none");
+  // The pieces in a room, given in metres.
+  const inside = (storey, x0, y0, x1, y1) => [...site.furniture[storey].values()].filter(({ i, j }) => i >= 2 * x0 && i < 2 * x1 && j >= 32 - 2 * y1 && j < 32 - 2 * y0).map(f => f.piece);
+  assert.ok(inside(0, 8, 6, 12, 10).includes("scanner"), "a scanner in the scanning room");
+  assert.ok(inside(1, 0, 11, 8, 16).some(p => ["cot", "cotLeft", "cotDown"].includes(p)), "beds where there are patients");
+  assert.ok(inside(2, 0, 6, 8, 10).some(p => ["shelf", "shelfDown"].includes(p)), "shelves in the store");
+  assert.deepEqual(compile(ward, 0).levels, furnished.levels);
+  assert.notDeepEqual(compile({ ...ward, furnish: { seed: 4, mess: .4 } }, 0).levels, furnished.levels);
+  const fallen = mess => compile({ ...ward, furnish: { seed: 3, mess } }, 0).levels.flatMap(l => l.furniture.filter((_, n) => n % 4 === 2)).filter(p => /Down|Left|Open/.test(pieces[p])).length;
+  assert.equal(fallen(0), 0);
+  assert.ok(fallen(.8) > 5, "and more of it lies about where there was more trouble");
+});
+
+test("furniture leaves doors, stairs, guns and controls clear, and a way to everywhere", () => {
+  for (let seed = 1; seed <= 25; seed++) leavesWay(new Drawn(annex.id, compile({ ...ward, furnish: { seed, mess: .4 } }, 0), { x: 0, z: 0 }, 1, 1));
+});
+
+test("a room of any kind five cells by four still has what it is for, and a way through it", () => {
+  const kinds = { "Bed 1": "cot", "Exam 1": "gurney", "Resus 1": "gurney", Theatre: "couch", CT: "scanner", "Family waiting": "bench", "Nurse station": "counter|terminal", Admitting: "desk", "Medical records": "shelf",
+    Pharmacy: "shelf", Laboratory: "labBench|counter", Store: "shelf", Kitchen: "stove", Chapel: "pew", "Staff lockers": "locker", Morgue: "body", Generator: "engine", "Fuel tank": "tank" };
+  const names = Object.keys(kinds), wide = 2.5 * names.length;
+  // All in a row, along one corridor.
+  const row = { ...annex, size: [wide, 4], stairs: [], posts: [], guns: [], power: undefined,
+    levels: [{ floor: [[[0, 0], [wide, 0], [wide, 4], [0, 4]]], rooms: names.map((name, n) => [name, 2.5 * n, 0, 2.5 * n + 2.5, 2, ""]), doors: [[0, 2.5, 0, 3.5]] }] };
+  const found = names.map(() => 0);
+  for (let seed = 1; seed <= 20; seed++) {
+    const site = new Drawn("row", compile({ ...row, furnish: { seed, mess: .33 } }, 0), { x: 0, z: 0 }, 1, 1);
+    leavesWay(site);
+    names.forEach((name, n) => {
+      const within = [...site.furniture[0].values()].filter(({ i, j }) => j >= 4 && Math.floor(i / 5) === n);
+      assert.ok(within.length <= 9, "over half of " + name + " is left to walk in");
+      if (within.some(({ piece }) => new RegExp("^(" + kinds[name] + ")").test(piece))) found[n]++;
+    });
+  }
+  names.forEach((name, n) => assert.ok(found[n] >= 16, `${name} has a ${kinds[name]} in ${found[n]} of 20`));
 });

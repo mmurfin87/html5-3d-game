@@ -265,3 +265,6 @@ export const power = {
   panel: [97, 40, 0, "W"],
   locks: ["Pharmacy", "Sally port", "Secure"],
 };
+
+// Fitted out room by room, with a third of what could be knocked over lying where it fell.
+export const furnish = { seed: 700, mess: .33 };
