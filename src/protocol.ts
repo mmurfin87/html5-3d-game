@@ -6,7 +6,7 @@ import type { SnowNews } from "./snowNews.ts";
 // What a server and the browsers playing on it say to each other, as JSON.
 
 // Change this whenever either side would misunderstand the other.
-export const protocolVersion = 7;
+export const protocolVersion = 8;
 
 export type ToServer =
   // The first message. `key` is the world's password. `token` is what the server
@@ -81,11 +81,11 @@ const commands: { [K in Command["do"]]: { [P in Exclude<keyof Extract<Command, {
   aim: { yaw: number, pitch: number, auto: flag },
   trigger: { held: flag },
   attend: { to: either("ship", "overview", "menu", "pause") },
-  launch: {}, reload: {}, stand: {}, carry: {}, resist: {}, call: {}, stop: {}, silence: {}, clearDestination: {},
+  launch: {}, reload: {}, stand: {}, carry: {}, push: {}, resist: {}, call: {}, stop: {}, silence: {}, clearDestination: {},
   draw: { weapon: maybe(either("shotgun", "rifle")) },
   sit: { seat: text },
   emplace: { yaw: number },
-  power: { flip: (v) => v === "generator" || v === "main" || whole(v) },
+  power: { flip: (v) => ["generator", "main", "auto", "lockdown"].includes(v as string) || whole(v) },
   door: { name: text },
   doors: { auto: flag },
   pull: { from: text },

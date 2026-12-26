@@ -37,8 +37,11 @@ export type Command =
   | { do: "reload" }
   | { do: "draw"; weapon?: Handheld }
   | { do: "sit"; seat: Seat }
-  // Start or stop a building's generator, or throw one of its breakers, from in front of them.
+  // Start or stop a building's generator, throw one of its breakers, or put its doors in
+  // Auto or in lockdown, from in front of the controls.
   | { do: "power"; flip: Flip }
+  // Open the door of a building that they are standing at.
+  | { do: "push" }
   // Pick up the gun from a building that they are beside, and set it down again, turned that way.
   | { do: "carry" }
   | { do: "emplace"; yaw: number }
@@ -201,6 +204,11 @@ export function perform(body: Body, command: Command) {
       // The generator is worked at its own switch, and everything else at the panel.
       if (!at || !plan || at.panel === (command.flip === "generator")) return;
       body.world.supplies.of(at.site.id, plan)!.flip(command.flip);
+      return;
+    }
+    case "push": {
+      const at = walker.afoot && !walker.route ? body.ship.ground?.doorway(walker.p, walker.footing.storey) : undefined;
+      at?.site.press(at.door);
       return;
     }
     case "door": {

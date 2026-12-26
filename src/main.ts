@@ -920,7 +920,7 @@ addEventListener("keydown", (e) => {
   if (!e.repeat && !e.metaKey && !e.ctrlKey) {
     if (!document.querySelector("dialog[open]") && (crew.key(e.code) || dogs.key(e.code))) {e.preventDefault();return}
     if (e.code==="Escape" && reclining) {standUp();return;}
-    if (e.code === "KeyO") pressDoor(nearbyDoor());
+    if (e.code === "KeyO") nearbyDoor() ? pressDoor(nearbyDoor()) : gear.push();
     if (e.code === "KeyL" && !overview && guns.shift()) return;
     if (e.code === "KeyE") {
       if (startShoveling() || useLever() || cabUI.useFocusedControl()) return;
@@ -1088,7 +1088,7 @@ function step(dt: number) {
   herds.step(walkingLook() ? eyeScale : 1, camera.position);
   guns.step(dt);
   gear.step();
-  // A guest is only told which breakers are live, and the doors here follow them.
+  // The server slides the doors for a guest, whose copy of a building may have loaded since.
   world.supplies.energise(voyage.ground!.obstacles);
   chickens.step();
   dogs.step(dt);

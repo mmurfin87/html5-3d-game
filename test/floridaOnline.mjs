@@ -282,6 +282,7 @@ test("the hospital on Oak Street comes with the map, drawn floor by floor", asyn
   const locks = [...runs(site.blueprint.levels[0].edges)].filter(r => r.kind === lock);
   assert.equal(locks.length, 8);
   for (const { i, j, top } of locks) assert.notEqual(site.feed(i, j, 0) ?? site.feed(top ? i : i - 1, top ? j - 1 : j, 0), undefined, "every lock is on a breaker");
+  assert.ok(site.locks.length === 8 && site.locks.every(l => l.breaker !== undefined));
   // Anything after someone finds its way from the street to every part of it and back.
   function chase(from, storey, to, goal) {
     let p = { ...from };
