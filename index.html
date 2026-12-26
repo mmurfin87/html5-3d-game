@@ -820,10 +820,13 @@
       .mounted #controls > :not(#gunnery) {display:none}
       #mount,#gear,#haul {left:50%;top:28%;transform:translateX(-50%);white-space:nowrap;color:#ffd482}
       #gear,#haul {top:34%}
-      #switchboard div {display:grid;gap:4px;margin-top:10px}
+      #switchboard div:not([hidden]) {display:grid;gap:4px;margin-top:10px}
+      #switchboard h3 {margin:4px 0 0}
+      #switchboard small {font:inherit;font-size:13px;letter-spacing:normal}
+      #switchboard fieldset {display:grid;grid-template-columns:1fr 1fr;gap:4px;border:0;margin:0;padding:0}
       #switchboard div button {margin:0;text-align:left;border-left:6px solid #56636a}
       #switchboard div button[aria-pressed="true"] {border-left-color:#58e06a}
-      #switchboard div button:first-child {margin-bottom:8px}
+      #switchboard > div > button:first-child {margin-bottom:8px}
       #switchboard progress {width:100%}
       #gunnery {position:absolute;inset:0;text-align:center}
       #gunnery div {display:inline-grid;background:#101c27ed;padding:10px 14px;gap:5px;border-radius:10px;margin-top:12px;font:bold 14px monospace}
@@ -1310,6 +1313,11 @@
       <p></p>
       <progress aria-label="Load on the generator"></progress>
       <div></div>
+      <div hidden>
+        <h3>Doors</h3>
+        <fieldset aria-label="Doors"></fieldset>
+        <small></small>
+      </div>
     </dialog>
     <dialog id="cabinet" aria-label="Engineering electrical controls">
       <form method="dialog"><button>Close</button></form>

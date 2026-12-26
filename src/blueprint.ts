@@ -1,7 +1,8 @@
 import { stairCells, type Furniture, type Piece } from "./floorPlan.ts";
 import type { Point } from "./outline.ts";
+import { doorReach } from "./doors.ts";
 import { nearest, sides, Site, thickness, type Flight } from "./site.ts";
-import type { PowerPlan } from "./supply.ts";
+import type { PowerPlan, Supply } from "./supply.ts";
 import { mapMetres } from "./worldScale.ts";
 
 // A building drawn by hand rather than worked out from its footprint. It comes with
@@ -37,7 +38,7 @@ export type Blueprint = {
 // can stand in a well or in anything solid: a lift shaft, a column, plant on a roof.
 export const air = 0, floor = 1, deck = 2, well = 3, solid = 4;
 // What runs along the side of a cell. Only a door lets anyone through, and a lock is a
-// door that is shut until the breaker that feeds it is live. A port is a
+// door with leaves that slide, worked by the breaker that feeds it. A port is a
 // wall with an opening for a gun, from sill to head.
 export const wall = 1, glass = 2, door = 3, rail = 4, port = 5, lock = 6;
 export const pieces: Piece[] = ["bed", "wardrobe", "sofa", "table", "counter", "stove", "fridge", "tub", "sink", "shelf", "crate", "bench", "desk", "cabinet", "pew", "altar", "plant",
@@ -52,6 +53,12 @@ const far = 65535; // Steps to somewhere that cannot be reached.
 export const sill = .15, head = .62, lintel = .52, railing = .17;
 
 type Landing = { storey: number; cells: [number, number][]; arrives: number; to: [number, number][]; length: number; steps?: Uint16Array };
+// How far from a door in Auto something coming up to it opens it, and how far off it
+// may stand and keep it open. A cell here is half a metre. In a doorway is as close as
+// a leaf would come to touching them, and no further, or one of the dead who leans on
+// a door that is closing would open it again.
+const ahead = 2.5, beside = .8, amid = .3;
+
 export type Run = { i: number; j: number; length: number; top: boolean; kind: number };
 export function runs(edges: readonly number[]) {
   const found: Run[] = [];
@@ -66,6 +73,11 @@ export class Drawn extends Site {
   #edges: Uint8Array[];
   #treads: Set<number>[]; // The cells of the stairs on each storey.
   #doors?: { sill: Point; out: Point }[];
+  // The doors that slide, the storey each is on and the breaker that feeds it, and
+  // which of them runs along the side of each cell.
+  #locks: (Run & { storey: number; breaker?: number })[];
+  override get locks() { return this.#locks; }
+  #lockAt: Map<number, number>[];
   // `origin` is where the north-west corner of the grid is on the map.
   constructor(id: string, blueprint: Blueprint, origin: Point, cell: number, tall: number) {
     const { columns, rows, levels } = blueprint, ground = unpack(levels[0].cells, columns * rows);
@@ -94,6 +106,12 @@ export class Drawn extends Site {
     });
     this.#treads = levels.map((_, storey) => new Set(flights.filter(f => storey >= f.low && storey <= f.high)
       .flatMap(f => stairCells(f).map(([i, j]) => this.key(i, j)))));
+    this.#locks = levels.flatMap((l, storey) => runs(l.edges).filter(r => r.kind === lock).map(r =>
+      ({ ...r, storey, breaker: this.feed(r.i, r.j, storey) ?? (r.top ? this.feed(r.i, r.j - 1, storey) : this.feed(r.i - 1, r.j, storey)) })));
+    this.#lockAt = levels.map(() => new Map());
+    this.locks.forEach(({ i, j, length, top, storey }, door) => {
+      for (let n = 0; n < length; n++) this.#lockAt[storey].set(2 * this.key(top ? i + n : i, top ? j : j + n) + Number(top), door);
+    });
   }
   key(i: number, j: number) { return j * (this.blueprint.columns + 1) + i; }
   // A drawn building has no rooms to work out.
@@ -126,8 +144,8 @@ export class Drawn extends Site {
     const within = (a: number, b: number, half: number) => Math.abs(i - a - .5) < half + radius && Math.abs(j - b - .5) < half + radius;
     for (let b = cj - 1; b <= cj + 1; b++) for (let a = ci - 1; a <= ci + 1; a++) {
       const left = this.edge(a, b, false, storey), top = this.edge(a, b, true, storey);
-      if (left && !this.#passes(left, a, b, false, storey) && touches(a, b, 0, 1)) return true;
-      if (top && !this.#passes(top, a, b, true, storey) && touches(a, b, 1, 0)) return true;
+      if (left && left !== door && (left === lock ? this.#shuts(a, b, false, storey, i, j, r) : touches(a, b, 0, 1))) return true;
+      if (top && top !== door && (top === lock ? this.#shuts(a, b, true, storey, i, j, r) : touches(a, b, 1, 0))) return true;
       if (this.kind(a, b, storey) === solid && within(a, b, .5)) return true;
       if (furniture?.has(this.key(a, b)) && within(a, b, .42)) return true;
     }
@@ -154,7 +172,7 @@ export class Drawn extends Site {
       if (!stands(i, j)) continue;
       sides.forEach(([x, z], side) => {
         const a = i + x, b = j + z, between = this.between(i, j, side, storey);
-        if (a >= -margin && b >= -margin && a < columns + margin && b < rows + margin && (!between || between === door || between === lock && this.#unlockedSide(i, j, side, storey)) && stands(a, b)) ways[this.#at(i, j)] |= 1 << side;
+        if (a >= -margin && b >= -margin && a < columns + margin && b < rows + margin && (!between || between === door || between === lock && this.#opensSide(i, j, side, storey)) && stands(a, b)) ways[this.#at(i, j)] |= 1 << side;
       });
     }
     return this.#ways[storey] = ways;
@@ -221,6 +239,7 @@ export class Drawn extends Site {
   // the floor, or to whichever stairs lead there soonest. On the stairs, `storey` is
   // the one they climb from. Returns `to` itself once there is nothing in between.
   override route(from: Point, storey: number, to: Point, goal: number): Point {
+    this.#heed();
     const { columns, rows } = this.blueprint, a = this.local(from.x, from.z), b = this.local(to.x, to.z);
     const i = Math.floor(a.i), j = Math.floor(a.j), clamp = (v: number, most: number) => Math.max(-margin, Math.min(most + margin - 1, v));
     // Come up to the building first, if they are in it.
@@ -314,24 +333,83 @@ export class Drawn extends Site {
     const n = this.#feeds(storey)[this.#at(i, j)];
     return n === 255 ? undefined : n;
   }
-  // Which breakers are live. A locked door opens while the one that feeds it is.
-  #live: boolean[] = [];
-  override energise(live: readonly boolean[]) {
-    if (live.length === this.#live.length && live.every((on, n) => on === this.#live[n])) return;
-    this.#live = [...live];
-    // The ways through it have changed.
-    this.#ways = [];
-    this.#chases = [];
+  // The supply that works the doors, once someone has come to its controls.
+  #supply?: Supply;
+  override energise(supply: Supply) {
+    this.#supply = supply;
+    supply.fit(this.locks.length);
   }
-  // Whether the breaker on either side of a locked door is live.
+  // How far open a door is, from 0 to 1.
+  ajar(door: number) { return this.#supply?.doors[door]?.open ?? 0; }
+  powered(door: number) { return !!this.#supply?.lit(this.locks[door].breaker ?? -1); }
+  // Whether a door opens by itself for whatever comes up to it.
+  opens(door: number) { return this.powered(door) && this.#supply!.auto; }
   unlocked(i: number, j: number, top: boolean, storey: number) {
-    const a = this.feed(i, j, storey), b = top ? this.feed(i, j - 1, storey) : this.feed(i - 1, j, storey);
-    return !!this.#live[a ?? b ?? -1];
+    const door = this.#lockAt[storey]?.get(2 * this.key(i, j) + Number(top));
+    return door !== undefined && this.opens(door);
   }
-  #unlockedSide(i: number, j: number, side: number, storey: number) {
+  #opensSide(i: number, j: number, side: number, storey: number) {
     return side === 0 ? this.unlocked(i, j, true, storey) : side === 1 ? this.unlocked(i + 1, j, false, storey) : side === 2 ? this.unlocked(i, j + 1, true, storey) : this.unlocked(i, j, false, storey);
   }
-  #passes(kind: number, i: number, j: number, top: boolean, storey: number) { return kind === door || kind === lock && this.unlocked(i, j, top, storey); }
+  // The dead go by way of doors that open for them and no others, even one that someone
+  // has just pressed. Forget the ways worked out before that last changed.
+  #heeded = "";
+  #heed() {
+    const now = this.locks.map((_, door) => Number(this.opens(door))).join("");
+    if (now === this.#heeded) return;
+    this.#heeded = now;
+    this.#ways = [];
+    this.#chases = [];
+    this.#landings = undefined;
+  }
+  // Where a point is from the middle of a door: how far in front of it or behind, and how far along it.
+  #off({ i, j, length, top }: Run, at: { i: number; j: number }) {
+    return top ? { gap: at.j - j, along: at.i - i - length / 2 } : { gap: at.i - i, along: at.j - j - length / 2 };
+  }
+  // The two leaves of a door part in the middle and slide into the wall at either end.
+  // Whether what is left of them comes within `reach` of a point.
+  #shuts(a: number, b: number, top: boolean, storey: number, i: number, j: number, reach: number) {
+    const door = this.#lockAt[storey].get(2 * this.key(a, b) + Number(top))!, half = this.locks[door].length / 2, open = this.ajar(door) * half;
+    const { gap, along } = this.#off(this.locks[door], { i, j }), across = Math.abs(along);
+    return open < half && Math.hypot(gap, Math.max(0, open - across, across - half)) < reach;
+  }
+  // Whether a line that crosses a door at this point along it goes between the leaves.
+  #parted(a: number, b: number, top: boolean, storey: number, at: number) {
+    const door = this.#lockAt[storey].get(2 * this.key(a, b) + Number(top))!, { i, j, length } = this.locks[door];
+    return Math.abs(at - (top ? i : j) - length / 2) < this.ajar(door) * length / 2;
+  }
+  override sense(from: Point, to: Point, storey: number) {
+    if (!this.#supply || !this.near(to.x, to.z, 0)) return;
+    const a = this.local(from.x, from.z), b = this.local(to.x, to.z);
+    this.locks.forEach((lock, door) => {
+      if (lock.storey !== storey) return;
+      const { gap, along } = this.#off(lock, b), near = Math.abs(gap);
+      if (near > ahead || Math.abs(along) > lock.length / 2 + .25) return;
+      const coming = near < Math.abs(this.#off(lock, a).gap);
+      if (this.opens(door) ? coming || near < beside : near < amid && this.ajar(door) > 0) this.#supply!.doors[door].wanted = true;
+    });
+  }
+  override slide(dt: number) {
+    this.#supply?.doors.forEach((leaf, door) => {
+      if (!this.powered(door)) {
+        // Nothing drives it. It falls shut, but rests against anyone in the way.
+        leaf.hold = 0;
+        if (leaf.wanted) return void (leaf.wanted = false);
+      }
+      leaf.advance(dt);
+    });
+  }
+  override doorway(at: Point, storey: number) {
+    const p = this.local(at.x, at.z);
+    let best = doorReach, found: number | undefined;
+    this.locks.forEach((lock, door) => {
+      if (lock.storey !== storey || !this.powered(door)) return;
+      const { gap, along } = this.#off(lock, p), far = Math.hypot(gap, Math.max(0, Math.abs(along) - lock.length / 2));
+      if (far < best) [best, found] = [far, door];
+    });
+    return found === undefined ? undefined : { door: found, waits: !this.opens(found) && this.ajar(found) < 1 };
+  }
+  override press(door: number) { if (this.powered(door)) this.#supply!.doors[door].press(); }
   #controls?: Site["controls"];
   override get controls() {
     return this.#controls ??= (this.blueprint.power?.controls ?? []).map(([i, j, top, storey, side, kind]) => ({
@@ -398,8 +476,9 @@ export class Drawn extends Site {
       }
       const along = ti <= tj;
       const [ei, ej] = along ? [Math.max(i, i + si), j] : [i, Math.max(j, j + sj)], kind = this.edge(ei, ej, !along, storey);
-      // A locked door is a wall until it opens.
-      if (blocks(kind === lock ? this.unlocked(ei, ej, !along, storey) ? door : wall : kind, t)) return t;
+      // Between the leaves of a door that slides there is only a doorway.
+      const clear = kind === lock && this.#parted(ei, ej, !along, storey, along ? a.j + dj * t : a.i + di * t);
+      if (blocks(kind === lock ? clear ? door : wall : kind, t)) return t;
       if (along) {
         i += si;
         ti += 1 / Math.abs(di);

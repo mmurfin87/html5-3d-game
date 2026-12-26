@@ -8,7 +8,7 @@ import { Clock } from "../src/clock.ts";
 import { Ground } from "../src/ground.ts";
 import { Obstacles } from "../src/obstacles.ts";
 import { Journey } from "../src/power.ts";
-import { horde } from "../src/horde.ts";
+import { horde, puppet } from "../src/horde.ts";
 import { Shot, Station } from "../src/battery.ts";
 import { perform } from "../src/commands.ts";
 import { truckGuns } from "../src/gunSites.ts";
@@ -21,6 +21,7 @@ import { reachUp, stepStruggles, Struggle } from "../src/struggle.ts";
 import { mainWay } from "../src/region.ts";
 import { homeship, Structure, Walker } from "../src/ship.ts";
 import { Vehicle } from "../src/vehicle.ts";
+import { network } from "./support/network.mjs";
 import * as annex from "./support/annex.mjs";
 import { leavesWay } from "./support/furniture.mjs";
 
@@ -496,20 +497,281 @@ test("power is worked from in front of its controls, locked doors follow the bre
   stand(pi + .5, pj + .5);
   assert.equal(flip("generator").running, true, "the generator is not stopped from the panel");
   assert.ok(flip(1).lit(1));
-  assert.ok(cross() === 1 && seen() && site.unlocked(i, j, true, 1));
+  assert.ok(site.unlocked(i, j, true, 1));
+  assert.ok(cross() === undefined && !seen(), "shut until something comes up to it");
+  // Something standing by it for a moment.
+  const open = () => {
+    for (let n = 0; n < 30; n++) {
+      site.sense(site.place(i + 1, j - .5), site.place(i + 1, j - .5), 1);
+      world.step(1 / 60);
+    }
+  };
+  open();
+  assert.ok(cross() === 1 && seen());
   // A pursuer upstairs now has a way in to someone in the ward.
   const inside = site.place(i + .5, j + 4.5), outside = site.place(i + .5, j - 1.5);
   const next = site.route(outside, 1, inside, 1);
   assert.ok(next && Math.hypot(next.x - inside.x, next.z - inside.z) < Math.hypot(outside.x - inside.x, outside.z - inside.z));
   // Saved with the world, and read back.
   const save = decode(JSON.stringify(record(world)));
-  assert.deepEqual(save.world.supplies[site.id], { running: true, main: true, closed: [false, true], fuel: world.supplies.of(site.id).fuel, plan: site.power });
+  assert.deepEqual(save.world.supplies[site.id], { running: true, main: true, closed: [false, true], fuel: world.supplies.of(site.id).fuel, plan: site.power,
+    auto: true, doors: site.locks.map((_, n) => [site.ajar(n), world.supplies.of(site.id).doors[n].hold]) });
   // Too much opens the main breaker, which locks the ward again.
   assert.ok(!flip(0).main);
-  assert.ok(cross() === undefined && !seen());
+  open();
+  assert.ok(cross() === undefined && !seen() && !site.unlocked(i, j, true, 1));
   const copy = new World();
   copy.supplies.restore(save.world.supplies);
   assert.ok(copy.supplies.of(site.id).lit(1) && copy.supplies.of(site.id) !== world.supplies.of(site.id));
+});
+
+// Someone in the annex with its office and its ward locked and everything they do carried
+// out, and the ward's door: on the storey above the ground, along the top of its cells.
+function locked() {
+  const obstacles = new Obstacles(), world = new World();
+  const voyage = world.launch(new Vehicle(new Structure(homeship())), { mapped: false, obstacles });
+  const plan = compile({ ...annex, power: { ...annex.power, locks: ["Office", "Ward"] } }, 0);
+  const { ground } = voyage, site = new Drawn(annex.id, plan, ground.map({ x: 30, z: -16 }), 1, 1);
+  obstacles.addSite(site);
+  const player = world.join("Ann"), { walker } = voyage.board(player, new Walker({ deck: -2, x: 9, z: 0 }, voyage.craft));
+  const body = { player, walker, arms: voyage.arsenal.arms({ player, walker }), journey: voyage.journey, ship: voyage, world,
+    navigator: { go() {}, clear() {} }, company: voyage.household.company, yard: { aboard: voyage.aboard, rebuild() {} } };
+  const number = site.locks.findIndex((l) => l.storey === 1), ward = site.locks[number], middle = ward.i + ward.length / 2;
+  // `off` is how far in front of the ward's door, and minus that is as far inside it.
+  const spot = (off, across = 0) => ground.scene(site.place(middle + across, ward.j - off));
+  const run = (seconds, each = () => {}) => { for (let n = 0; n < Math.round(seconds * 60); n++) { world.step(1 / 60); each(); } };
+  const stand = (p, storey = 1) => {
+    Object.assign(walker.p, p);
+    walker.arrive(storey);
+    walker.lift = walker.footing.height;
+    walk();
+  };
+  const send = (command) => perform(body, readCommand(command));
+  const walk = (to) => {
+    const dx = to ? to.x - walker.p.x : 0, dz = to ? to.z - walker.p.z : 0, gap = Math.hypot(dx, dz) || 1;
+    send({ do: "move", x: dx / gap, z: dz / gap, held: false, run: false, effort: 1, dig: false });
+  };
+  const off = (p) => ward.j - site.local(...Object.values(ground.map(p))).j;
+  const [, [pi, pj]] = plan.power.controls, supply = world.supplies.of(site.id, site.power);
+  // Work the panel, then go away from every door.
+  const panel = (...flips) => {
+    stand(ground.scene(site.place(pi + .5, pj + .5)), 0);
+    for (const flip of flips) send({ do: "power", flip });
+    stand(spot(-8));
+  };
+  const eye = (off, across = 0) => ({ ...site.place(middle + across, ward.j - off), y: 1.3 * site.rise });
+  const sees = (across = 0) => site.sight(eye(.5, across), eye(-.5, across)) === 1;
+  // The ward's breaker is live and its door is in Auto.
+  supply.flip("generator");
+  supply.flip(1);
+  run(.1);
+  return { world, voyage, ground, site, number, ward, supply, walker, spot, run, stand, send, walk, off, panel, sees, open: () => site.ajar(number) };
+}
+
+test("a door in a building opens for someone who comes up to it, stays open while they are in it, and closes behind them", () => {
+  const { run, stand, walk, spot, open, off, walker, sees, ground } = locked();
+  stand(spot(5));
+  run(1);
+  assert.ok(open() === 0 && !sees(), "shut while they are across the corridor");
+  let steady = true, before = off(walker.p);
+  walk(spot(-5));
+  run(2, () => {
+    steady &&= off(walker.p) < before;
+    before = off(walker.p);
+  });
+  assert.ok(before < -.5 && steady, "it is out of the way by the time they get there");
+  // Stopping in the doorway holds it open, for as long as they like.
+  stand(spot(0));
+  run(5);
+  assert.ok(open() === 1 && sees());
+  walk(spot(-8));
+  run(1);
+  walk();
+  run(1);
+  assert.equal(open(), 0, "it closes behind them");
+  assert.ok(!sees());
+  assert.equal(ground.pace(spot(.5), spot(.25), .2, 1), undefined);
+});
+
+test("the leaves of a door slide apart, and what is left of them is a wall", () => {
+  const { supply, number, ground, spot, sees } = locked(), leaf = supply.doors[number]; // Four cells wide.
+  const fits = (across, radius = .2) => ground.pace(spot(.5, across), spot(.1, across), radius, 1) === 1;
+  leaf.open = .5;
+  assert.ok(sees() && sees(.95) && !sees(1.05) && !sees(-1.05), "seen between them and not through them");
+  assert.ok(fits(.7) && !fits(.8) && !fits(-.8), "and walked through where there is room");
+  leaf.open = .1;
+  assert.ok(!fits(0));
+  leaf.open = 1;
+  assert.ok(fits(1.7) && fits(-1.7) && sees(1.95));
+});
+
+test("in lockdown a door waits for a press, opens long enough to walk through and closes itself", () => {
+  const { run, stand, send, walk, spot, open, panel, supply, site, ground, off, walker } = locked();
+  assert.ok(readCommand({ do: "push" }) && readCommand({ do: "power", flip: "lockdown" }));
+  stand(spot(1));
+  send({ do: "power", flip: "lockdown" });
+  assert.ok(supply.auto, "not from a door");
+  panel("lockdown");
+  assert.ok(!supply.auto);
+  stand(spot(1));
+  walk(spot(-5));
+  run(2);
+  assert.ok(open() === 0 && off(walker.p) > .2, "it does not open for someone who walks into it");
+  assert.equal(ground.doorway(walker.p, 1).waits, true);
+  // From too far off, or the wrong storey, nothing happens.
+  stand(spot(3));
+  send({ do: "push" });
+  stand(spot(1), 0);
+  send({ do: "push" });
+  run(.5);
+  assert.equal(open(), 0);
+  stand(spot(1));
+  send({ do: "push" });
+  run(.5);
+  assert.equal(open(), 1);
+  walk(spot(-5));
+  run(1);
+  assert.ok(off(walker.p) < -.5, "through it");
+  walk();
+  run(2.5);
+  assert.equal(open(), 0, "and it closed by itself");
+  // It waits for whoever stands in it. Asking for lockdown again shuts one that was pressed.
+  stand(spot(.5));
+  send({ do: "push" });
+  run(.5);
+  stand(spot(0));
+  run(6);
+  assert.equal(open(), 1);
+  stand(spot(1));
+  send({ do: "push" });
+  panel("lockdown");
+  run(.6);
+  assert.equal(open(), 0);
+  panel("auto");
+  assert.ok(supply.auto && site.unlocked(site.locks[1].i, site.locks[1].j, true, 1));
+});
+
+test("a door without power stays shut, and one that loses it falls shut but not on anyone", () => {
+  const { run, stand, send, walk, spot, open, supply, ground, walker, off } = locked();
+  supply.flip(1);
+  stand(spot(1));
+  assert.equal(ground.doorway(walker.p, 1), undefined, "there is nothing to press");
+  send({ do: "push" });
+  walk(spot(-5));
+  run(2);
+  assert.ok(open() === 0 && off(walker.p) > .2);
+  // In the doorway when the power goes.
+  supply.flip(1);
+  run(.5);
+  assert.equal(open(), 1);
+  stand(spot(0));
+  supply.flip("generator");
+  run(3);
+  assert.equal(open(), 1, "it rests against them");
+  stand(spot(-5));
+  run(1);
+  assert.equal(open(), 0);
+});
+
+test("the dead come through a door in Auto after someone, and not through one in lockdown", () => {
+  for (const auto of [true, false]) {
+    const { voyage, run, stand, spot, open, panel, ground, off, site } = locked(), { horde } = voyage.outdoors;
+    if (!auto) panel("lockdown");
+    stand(spot(-6));
+    // In the corridor outside, with someone in the ward to go after.
+    voyage.outdoors.enable(true);
+    const a = Object.assign(puppet(1, voyage.craft.structure.plan, false), spot(4), { storey: 1 });
+    let widest = 0, through = false;
+    run(25, () => {
+      horde.voices.splice(0, Infinity, a);
+      widest = Math.max(widest, open());
+      through ||= off(a) < -.5 && a.storey === 1;
+    });
+    assert.equal(through, auto, auto ? "in after them" : "kept out");
+    assert.equal(widest, Number(auto));
+    // The way they plan goes by the door, or does not.
+    const from = site.place(site.locks[1].i + 1, site.locks[1].j - 1.5), to = ground.map(spot(-6)), next = site.route(from, 1, to, 1);
+    assert.equal(next === to, !auto);
+  }
+});
+
+test("a building's doors are saved as they were, and older saves have them in Auto", () => {
+  const { world, stand, send, spot, run, panel, site, number, supply } = locked();
+  panel("lockdown");
+  stand(spot(1));
+  send({ do: "push" });
+  run(1);
+  const raw = JSON.parse(JSON.stringify(record(world))), saved = decode(JSON.stringify(raw)).world.supplies, past = raw.world.supplies[site.id];
+  assert.ok(!saved[site.id].auto && saved[site.id].doors[number][0] === 1 && saved[site.id].doors[number][1] > 1.5);
+  // In a world where the building has been loaded, it stays joined to its supply.
+  panel("auto");
+  run(5);
+  world.supplies.restore(saved);
+  assert.ok(!supply.auto && site.ajar(number) === 1 && !site.opens(number));
+  stand(spot(-8));
+  run(1);
+  assert.equal(site.ajar(number), 1, "it stays open for as long as it had left");
+  run(2);
+  assert.equal(site.ajar(number), 0);
+  const { auto: _, doors: __, ...older } = past, change = (supply) => JSON.stringify({ ...raw, world: { ...raw.world, supplies: { [site.id]: supply } } });
+  assert.deepEqual(decode(change(older)).world.supplies[site.id], { ...past, auto: true, doors: [] });
+  for (const bad of [{ auto: 1 }, { doors: [[2, 0]] }, { doors: [[0, 9]] }, { doors: [[0]] }, { doors: {} }])
+    assert.throws(() => decode(change({ ...past, ...bad })), JSON.stringify(bad));
+  // A save from before anyone started the generator.
+  supply.flip("auto");
+  world.supplies.restore({});
+  run(.1);
+  assert.ok(!site.powered(number) && site.ajar(number) === 0);
+});
+
+test("a guest's copy leaves the doors to the server, and shows them where it says they are", () => {
+  const net = network(), ann = net.join("Ann"), bo = net.join("Bo"), { ship, host, run } = net;
+  ship.journey.command("stop");
+  run(20);
+  const plan = compile({ ...annex, power: { ...annex.power, locks: ["Ward"] } }, 0), origin = ship.ground.map({ x: 30, z: -16 });
+  const build = ({ ground }) => {
+    const site = new Drawn(annex.id, plan, origin, 1, 1);
+    ground.obstacles.addSite(site);
+    return site;
+  };
+  const real = build(ship), copies = [ann, bo].map((me) => build(me.voyage)), join = () => [ann, bo].forEach((me) => me.world.supplies.energise(me.voyage.ground.obstacles));
+  const supply = host.world.supplies.of(annex.id, real.power), [{ i, j, length }] = real.locks;
+  supply.flip("generator");
+  supply.flip(1);
+  run(1, join);
+  const spot = (off) => ship.ground.scene(real.place(i + length / 2, j - off));
+  const place = (off) => {
+    for (const walker of [net.real(ann), ann.walker]) {
+      Object.assign(walker.p, { deck: -2, ...spot(off) });
+      walker.route = undefined;
+      walker.arrive(1);
+    }
+  };
+  place(6);
+  run(1, join);
+  // Ann goes up to the door and through it, and Bo sees it open.
+  const to = spot(-5), from = spot(6), gap = Math.hypot(to.x - from.x, to.z - from.z);
+  Object.assign(ann.move, { x: (to.x - from.x) / gap, z: (to.z - from.z) / gap });
+  let widest = 0;
+  run(3, () => {
+    join();
+    widest = Math.max(widest, copies[1].ajar(0));
+  });
+  Object.assign(ann.move, { x: 0, z: 0 });
+  assert.equal(widest, 1);
+  const inside = (me, walker) => j - real.local(...Object.values(me.ground.map(walker.p))).j;
+  assert.ok(inside(ship, net.real(ann)) < -1 && inside(ann.voyage, ann.walker) < -1, "through it on both sides");
+  run(1.5, join);
+  assert.ok(real.ajar(0) === 0 && copies.every((site) => site.ajar(0) === 0));
+  // Nothing happens on her own copy until the server has heard.
+  supply.flip("lockdown");
+  place(1);
+  run(1, join);
+  assert.ok(copies.every((site) => site.powered(0) && !site.opens(0)));
+  ann.mirror.send({ do: "push" });
+  assert.equal(ann.world.supplies.of(annex.id).doors[0].hold, 0);
+  run(1, join);
+  assert.ok(real.ajar(0) === 1 && copies.every((site) => site.ajar(0) === 1));
 });
 
 test("a gun from a building is carried off and stood at a railing, on a floor, or out in the open, and saved there", () => {

@@ -284,6 +284,7 @@ test("the hospital on Oak Street comes with the map, drawn floor by floor", asyn
   const locks = [...runs(site.blueprint.levels[0].edges)].filter(r => r.kind === lock);
   assert.equal(locks.length, 8);
   for (const { i, j, top } of locks) assert.notEqual(site.feed(i, j, 0) ?? site.feed(top ? i : i - 1, top ? j - 1 : j, 0), undefined, "every lock is on a breaker");
+  assert.ok(site.locks.length === 8 && site.locks.every(l => l.breaker !== undefined));
   // It is furnished, with beds wherever there are patients and a scanner in every scanning room.
   leavesWay(site);
   // Cells are not quite half a metre, so those on a room's edge count as in it.

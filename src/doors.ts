@@ -5,7 +5,7 @@ type Mode = "Auto" | "Manual";
 
 // Close enough to push a door without lining up with it first.
 export const doorReach = 1.5;
-const pressOpen = 3; // Seconds a pressed door stays open when it closes itself.
+export const pressOpen = 3; // Seconds a pressed door stays open when it closes itself.
 
 // Looking through the doorway, not just toward it. The Patio and Cockpit doors
 // share a corner, so a bearing alone cannot tell them apart.
@@ -18,7 +18,8 @@ export function faces(p: Pick<Position,"x"|"z">, facing: Pick<Position,"x"|"z">,
 
 const senseHold = 0.32;
 
-function fit(door: Door, auto: boolean) {
+// A door's own state, on a vehicle or in a building.
+export function fit<D extends object>(door: D, auto: boolean) {
   return { ...door, open: 0, hold: 0, mode: (auto ? "Auto" : "Manual") as Mode, manualOpen: false,
     // Someone aboard is in or approaching the doorway this tick.
     wanted: false,
@@ -51,9 +52,15 @@ function fit(door: Door, auto: boolean) {
       }
       this.manualOpen = !this.manualOpen;
       this.hold = 0;
+    },
+    advance(dt: number) {
+      this.hold = Math.max(0, this.hold - dt);
+      if (this.wanted) this.hold = Math.max(this.hold, senseHold);
+      this.wanted = false;
+      this.open = Math.max(0, Math.min(1, this.open + dt * (this.hold || this.manualOpen ? 6 : -3)));
     } };
 }
-export type Leaf = ReturnType<typeof fit>;
+export type Leaf = ReturnType<typeof fit<Door>>;
 
 export class CabDoors {
   readonly structure: Structure;
@@ -146,15 +153,7 @@ export class CabDoors {
   }
 
   advance(dt: number) {
-    for (const door of this.leaves) {
-      door.hold = Math.max(0, door.hold - dt);
-      if (door.wanted) door.hold = Math.max(door.hold, senseHold);
-      door.wanted = false;
-      door.open = Math.max(
-        0,
-        Math.min(1, door.open + dt * (door.hold || door.manualOpen ? 6 : -3)),
-      );
-    }
+    for (const door of this.leaves) door.advance(dt);
   }
 
   // After a jump in time or place, open only the doors someone stands in.

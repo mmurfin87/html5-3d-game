@@ -81,6 +81,16 @@ export class Voyage {
     this.arsenal = new Arsenal(craft, this.riders, this.battery, horde, emit);
     this.#scale = surroundings.mapped ? horizontalScale : 1;
   }
+  // Everything on the ground around it that moves by itself, and the step each has just
+  // taken: players, any crew and animals who are down there, and the dead.
+  get movers() {
+    const on = ({ x, z }: { x: number; z: number }, dx = 0, dz = 0, storey = 0) => ({ x, z, dx, dz, storey });
+    return [
+      ...this.aboard.flatMap((w, i) => w.afoot ? [on(w.p, this.riders[i].stride.x, this.riders[i].stride.z, w.footing.storey)] : []),
+      ...this.household.prey.filter((p) => p.deck === -2).map((p) => on(p)),
+      ...this.outdoors.horde.voices.filter((a) => !a.delay && !a.aboard && !a.climbing && !a.flight).map((a) => on(a, a.dx, a.dz, a.storey)),
+    ];
+  }
   get aboard() { return this.riders.map((r) => r.walker); }
   board(player: Player, walker: Walker) {
     const rider: Rider = { player, walker, stride: { x: 0, z: 0, climbing: false } };

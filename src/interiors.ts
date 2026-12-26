@@ -194,8 +194,8 @@ type Storey = { group: T.Group; walls: T.Object3D; ceiling: T.Object3D;
   zones?: Zone[];
   // What stands in it, in patches, each with its middle in cells.
   furniture?: { mesh: T.Object3D; i: number; j: number }[];
-  // The leaf of each locked door, and the lamp over it.
-  locks?: { leaf: T.Mesh; lamp: T.MeshBasicMaterial; i: number; j: number; top: boolean }[];
+  // The two leaves of each door that slides, the pull at the edge of each, and the lamp over it.
+  locks?: { door: number; leaves: { leaf: T.Mesh; pull: T.Mesh; side: number }[]; lamp: T.MeshBasicMaterial }[];
   // The lamps of the generator's switch and of the breaker panel: the main one, then each breaker's.
   lamps?: { running?: T.MeshBasicMaterial; main?: T.MeshBasicMaterial; breakers: T.MeshBasicMaterial[] };
 };
@@ -234,7 +234,8 @@ function drawn(site: Drawn, storey: number): Storey {
     }
     return parts;
   });
-  const locks: NonNullable<Storey["locks"]> = [], shut = new T.MeshLambertMaterial({ color: 0x55677a });
+  const locks: NonNullable<Storey["locks"]> = [], shut = new T.MeshLambertMaterial({ color: 0x55677a }), pulls = new T.MeshLambertMaterial({ color: 0xc4ccd0 });
+  const wallGroup = new T.Group();
   // The top of a wall stops just short of the floor above, which would otherwise show through it.
   const full = 1 - .01 / rise;
   for (const { i, j, length, top, kind, shift, zone } of stretches) {
@@ -246,19 +247,7 @@ function drawn(site: Drawn, storey: number): Storey {
       for (let n = 0; n <= length; n += every) walls.add(top ? i + n : i + shift, high / 2 * rise, top ? j + shift : j + n, .06, high * rise, .06, tint);
     };
     if (kind === wall) part(0, full);
-    else if (kind === door) part(lintel, full);
-    else if (kind === lock) {
-      part(lintel, full);
-      // A leaf that is taken away while the door is unlocked, and a lamp over it that says which.
-      const leaf = new T.Mesh(cube, shut), lamp = new T.MeshBasicMaterial({ color: lampOff }), light = new T.Mesh(cube, lamp);
-      leaf.position.set(top ? i + length / 2 : i + shift, lintel / 2 * rise, top ? j + shift : j + length / 2);
-      leaf.scale.set(top ? length : .08, lintel * rise, top ? .08 : length);
-      leaf.castShadow = leaf.receiveShadow = true;
-      light.position.set(leaf.position.x, (lintel + .035) * rise, leaf.position.z);
-      light.scale.set(top ? .3 : .2, .08, top ? .2 : .3);
-      group.add(leaf, light);
-      locks.push({ leaf, lamp, i, j, top });
-    }
+    else if (kind === door || kind === lock) part(lintel, full);
     else if (kind === glass) {
       part(0, sill);
       part(head, full);
@@ -272,6 +261,25 @@ function drawn(site: Drawn, storey: number): Storey {
       posts(railing, 1, metal);
     }
   }
+  // `slideLeaves` puts these where they belong. The lamp over a door says how it is working.
+  site.locks.forEach(({ i, j, length, top, storey: s }, door) => {
+    if (s !== storey) return;
+    const shift = inward(i, j, top), lamp = new T.MeshBasicMaterial({ color: lampOff }), light = new T.Mesh(cube, lamp);
+    light.position.set(top ? i + length / 2 : i + shift, (lintel + .035) * rise, top ? j + shift : j + length / 2);
+    light.scale.set(top ? .3 : .2, .08, top ? .2 : .3);
+    wallGroup.add(light);
+    const leaves = [-1, 1].map((side) => {
+      const leaf = new T.Mesh(cube, shut), pull = new T.Mesh(cube, pulls);
+      leaf.position.set(light.position.x, lintel / 2 * rise, light.position.z);
+      leaf.scale.set(.08, lintel * rise, .08);
+      pull.position.set(light.position.x, .32 * rise, light.position.z);
+      pull.scale.set(top ? .05 : .16, .14 * rise, top ? .16 : .05);
+      leaf.castShadow = leaf.receiveShadow = true;
+      wallGroup.add(leaf, pull);
+      return { leaf, pull, side };
+    });
+    locks.push({ door, leaves, lamp });
+  });
   // Furniture is drawn a patch at a time, so that what is behind the player or far off is left out.
   const patches = new Map<string, { i: number; j: number; zone: number; boxes: Boxes }>();
   for (const { piece, i, j, turn } of site.furniture[storey].values()) {
@@ -323,7 +331,7 @@ function drawn(site: Drawn, storey: number): Storey {
   for (let j = 0; j < blueprint.rows; j++) for (let i = 0; i < blueprint.columns; i++) if (site.kind(i, j, storey) === floor || site.kind(i, j, storey) === well) fed.add(feed(i, j));
   for (const zone of parts.keys()) fed.add(zone);
   const furniture: NonNullable<Storey["furniture"]> = [];
-  const walls = new T.Group(), ceilings = new T.Group(), zones: Zone[] = [];
+  const walls = wallGroup, ceilings = new T.Group(), zones: Zone[] = [];
   for (const zone of fed) {
     const within = (i: number, j: number) => feed(i, j) === zone;
     const tiles = slab(site, 0, 0xa9b3b5, tileMap(), (i, j) => within(i, j) && site.kind(i, j, storey) === floor && !hole(i, j, storey));
@@ -348,6 +356,17 @@ function drawn(site: Drawn, storey: number): Storey {
   return { group, walls, ceiling: ceilings, zones, furniture, locks, lamps };
 }
 
+// Each leaf goes into the wall at its end of the doorway, so only the rest of it shows.
+function slideLeaves(site: Drawn, door: number, leaves: NonNullable<Storey["locks"]>[number]["leaves"]) {
+  const { i, j, length, top } = site.locks[door], axis = top ? "x" : "z", middle = (top ? i : j) + length / 2, open = site.ajar(door);
+  for (const { leaf, pull, side } of leaves) {
+    leaf.visible = open < 1;
+    leaf.scale[axis] = Math.max(.001, (1 - open) * length / 2);
+    leaf.position[axis] = middle + side * (1 + open) * length / 4;
+    pull.position[axis] = middle + side * Math.min(length / 2 - .03, open * length / 2 + .12);
+  }
+}
+
 // Light a storey by what its building's electricity is doing. With no generator
 // running, daylight is all there is, and that is less the darker it is outside.
 const daylight = new T.Color(0x4b4b47), glow = new T.Color();
@@ -362,10 +381,10 @@ function light({ zones, locks, lamps: signs }: Storey, site: Drawn, supply: Supp
     zone.walls.emissive.set(lit ? 0x7c7c72 : emergency ? 0x24140a : 0).multiplyScalar(lit ? lamps : 1);
     zone.furniture.emissive.copy(zone.walls.emissive);
   }
-  for (const { leaf, lamp, i, j, top } of locks ?? []) {
-    const open = site.unlocked(i, j, top, Math.round(leaf.parent!.position.y / site.rise));
-    leaf.visible = !open;
-    lamp.color.set(open ? lampGo : supply?.emergency ? lampStop : lampOff);
+  for (const { door, leaves, lamp } of locks ?? []) {
+    slideLeaves(site, door, leaves);
+    // Green opens by itself, amber waits for a press, and red has no power.
+    lamp.color.set(site.opens(door) ? lampGo : site.powered(door) ? lampWait : supply?.emergency ? lampStop : lampOff);
   }
   signs?.running?.color.set(supply?.running ? lampGo : lampOff);
   signs?.main?.color.set(!supply?.running ? lampOff : supply.main ? lampGo : lampStop);

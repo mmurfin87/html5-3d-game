@@ -49,7 +49,7 @@ const repeat = 30; // Ticks before saying again what has not changed.
 const leap = 3; // Anything that went this far since the last message did not walk there.
 // These only happen on the server: everyone aboard has a part in them, or they take
 // long to work out. Everything else happens here first.
-const theirs = new Set<Command["do"]>(["layout", "destination", "resist", "pull", "pet", "talk", "call", "holdFire", "enemies", "power", "carry", "emplace"]);
+const theirs = new Set<Command["do"]>(["layout", "destination", "resist", "pull", "pet", "talk", "call", "holdFire", "enemies", "power", "push", "carry", "emplace"]);
 // These change nothing but the player and what they hold.
 const personal = new Set<Command["do"]>(["move", "aim", "attend", "draw", "trigger", "launch", "reload"]);
 const drive = ["distance", "lateral", "longitudinal", "yaw", "trailerAngle", "odometer", "speed", "stairLift", "extension"] as const;
@@ -74,6 +74,8 @@ function posesOf({ world: { weather }, vehicles, players, live }: State, followe
   players.forEach(({ id, at, route }) => { poses[id] = [at.x, at.z, route?.progress ?? 0]; });
   live.players.forEach(({ id, look }) => { poses[id + " look"] = [look.yaw, look.pitch]; });
   for (const { id, plight } of live.players) if (plight?.lost?.flight) poses[id + " flight"] = unpack(plight.lost.flight.offset);
+  // The doors of buildings that make their own electricity.
+  for (const [site, { doors }] of Object.entries(live.supplies ?? {})) poses["doors " + site] = doors.map(([open]) => open);
   return poses;
 }
 function between(from: readonly number[] | undefined, to: readonly number[] | undefined, t: number) {
@@ -493,6 +495,7 @@ export class Mirror {
       return from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * t;
     };
     [weather.climateTime, weather.elapsed] = at("sky")!;
+    for (const site of world.supplies.sites) world.supplies.ajar(site, at("doors " + site) ?? []);
     for (const voyage of world.voyages) {
       const { id, craft: { seats }, journey, battery, household: { crew, pack, henhouse: { flock } }, riders, outdoors } = voyage, haunting = this.#haunt(voyage);
       const pose = at(id);

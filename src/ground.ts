@@ -168,6 +168,14 @@ export class Ground {
       if (c.storey === storey && Math.hypot(dx, dz) < 1.6 && dx * c.facing.x + dz * c.facing.z < 0) return { site, panel: c.panel };
     }
   }
+  // The door of a building that someone on foot is standing at, if it has power.
+  doorway(p: Point, storey: number) {
+    const at = this.map(p);
+    for (const site of this.obstacles.sitesNear(at.x, at.z)) {
+      const found = site.doorway(at, storey);
+      if (found) return { site, ...found };
+    }
+  }
   // The buildings on this map that have mounted guns and how many each has, in an
   // order that every copy of the world agrees on. A gun's number counts through them.
   posts: readonly { site: string; guns: number }[] = [];

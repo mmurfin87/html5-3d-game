@@ -79,6 +79,7 @@ export class World {
     }
     for (const voyage of voyages) voyage.finish(dt, weather, timings);
     for (const voyage of voyages) voyage.live(dt, weather, timings);
+    this.supplies.tend(dt, voyages);
     return this.take();
   }
   // Work out the weather again after the time or a vehicle was changed directly.

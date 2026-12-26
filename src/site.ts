@@ -1,5 +1,5 @@
 import { FloorPlan, type Opening, type Stairwell, type Style } from "./floorPlan.ts";
-import type { PowerPlan } from "./supply.ts";
+import type { PowerPlan, Supply } from "./supply.ts";
 import { corner, type Outline, type Point } from "./outline.ts";
 
 export type Design = { style: Style; label: string; storeys: number; pitch: number; openings: Opening[]; stairs?: Stairwell };
@@ -236,8 +236,17 @@ export class Site {
   // generator's switch, and the panel of breakers. Each is on a wall, faced from in front.
   get power(): PowerPlan | undefined { return undefined; }
   get controls(): readonly (Point & { storey: number; facing: Point; panel: boolean })[] { return []; }
-  // Told which of its breakers are live, whenever that may have changed.
-  energise(_live: readonly boolean[]) {}
+  // The doors that slide, and which breaker each is on.
+  get locks(): readonly { breaker?: number }[] { return []; }
+  // Joined to the supply that its doors go by.
+  energise(_supply: Supply) {}
+  // Something on one storey went from one point on the map to another. Then, once
+  // everything has, the doors slide.
+  sense(_from: Point, _to: Point, _storey: number) {}
+  slide(_dt: number) {}
+  // The nearest door with power that someone could press from here, by number, and whether it waits for that.
+  doorway(_at: Point, _storey: number): { door: number; waits: boolean } | undefined { return undefined; }
+  press(_door: number) {}
   // Whether the dead can follow someone upstairs here.
   get climbed() { return false; }
   // Whether a point is close enough outside for the way around the walls to matter.
