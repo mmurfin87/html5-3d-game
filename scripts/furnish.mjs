@@ -15,7 +15,7 @@
 export const pieces = ["bed", "wardrobe", "sofa", "table", "counter", "stove", "fridge", "tub", "sink", "shelf", "crate", "bench", "desk", "cabinet", "pew", "altar", "plant",
   "cot", "gurney", "wheelchair", "drip", "cart", "monitor", "chair", "screen", "locker", "hamper", "tank", "scanner", "couch", "lamp", "machine", "vending",
   "gurneyDown", "chairDown", "cartDown", "wheelchairDown", "dripDown",
-  "terminal", "labBench", "bin", "cotLeft", "cotDown", "screenDown", "shelfDown", "cabinetDown", "tableDown", "benchDown", "lockerOpen", "plantDown", "binDown", "heap", "body", "pile", "engine", "foot"];
+  "terminal", "labBench", "bin", "cotLeft", "cotDown", "screenDown", "shelfDown", "cabinetDown", "tableDown", "benchDown", "lockerOpen", "plantDown", "binDown", "heap", "body", "pile", "engine", "foot", "toilet"];
 // What each may become when it has been knocked over, emptied or left in a hurry.
 const down = { gurney: ["gurneyDown"], chair: ["chairDown"], cart: ["cartDown"], wheelchair: ["wheelchairDown"], drip: ["dripDown"], monitor: ["dripDown"],
   cot: ["cotLeft", "cotLeft", "cotDown"], screen: ["screenDown"], shelf: ["shelfDown"], cabinet: ["cabinetDown"], table: ["tableDown"], bench: ["benchDown"],
@@ -44,7 +44,7 @@ const kits = [
     r.sure("cot", r.against("cot", 1));
     r.loose(["chair", "heap"], 1);
   }],
-  [/^(Bed|Child |Isolation)/, r => {
+  [/^(Bed|Child |Isolation \d)/, r => {
     const beds = r.sure("cot", r.bay("cot", 3, r.per(12), 2));
     for (const bed of beds) {
       r.divide(bed, beds);
@@ -58,7 +58,7 @@ const kits = [
     r.against(["sofa", "bin", "plant"], 2);
     r.loose(["screen", "wheelchair", "hamper", "cart", "chair", "table", "drip"], r.per(13));
   }],
-  [/^(Exam|Fast track|Test|Triage)/, r => {
+  [/^(Exam|Fast track|Test|Triage|Procedure|Plaster|Eye room|Dressings|Consulting|Injection)/, r => {
     for (const bed of r.sure("gurney", r.bay("gurney", 3, r.per(22), 2))) {
       r.beside(bed, "cart", 1);
       r.beside(bed, "monitor", -1);
@@ -86,7 +86,7 @@ const kits = [
     r.against("sink", r.per(65));
     r.loose(["screen", "chair", "drip", "hamper", "gurney"], r.per(20));
   }],
-  [/^(Theatre|Cath lab|Endoscopy)/, r => {
+  [/^(Theatre|Cath lab|Endoscopy|Angiography)/, r => {
     for (const table of r.sure("couch", r.middle("couch", 1))) {
       r.beside(table, "lamp", 1);
       r.beside(table, "machine", -1);
@@ -125,17 +125,49 @@ const kits = [
     for (const desk of r.against("desk", 1)) r.ahead(desk, "chair");
     r.loose(["wheelchair", "gurney", "cart", "screen", "chair", "drip"], r.per(16));
   }],
-  [/^(Pre-op)/, r => {
-    for (const bed of [...r.bay("gurney", 3, 24, 4), ...r.stalls("gurney", 3)]) {
-      r.divide(bed);
-      r.beside(bed, r.pick(["monitor", "drip"]), 1);
-      if (r.chance(.5)) r.beside(bed, r.pick(["cabinet", "cart", "chair"]), -1);
+  // A bay for one, off the aisle of a ward.
+  [/^(Pre-op|Recovery)/, r => {
+    for (const bed of r.sure("gurney", r.bay("gurney", 3, 1))) {
+      r.beside(bed, "monitor", 1);
+      r.beside(bed, "drip", -1);
     }
-    r.against("cabinet", r.per(125));
-    r.against("sink", r.per(312));
-    r.loose(["screen", "cart", "wheelchair", "hamper", "gurney", "bin", "chair", "drip"], r.per(15));
+    r.against("cabinet", 1);
+    r.against("chair", 1);
+    r.loose(["screen", "cart", "wheelchair", "hamper", "bin"], 1);
   }],
-  [/(waiting|Lounge|lounge|Discharge|Day room|Sun room|Family)/, r => {
+  [/^(Anaesthetic|Preparation|Scan preparation)/, r => {
+    const [bed] = r.bay("gurney", 3, 1);
+    if (bed) r.beside(bed, "machine", 1);
+    r.against("tank", 1);
+    r.against("cart", r.per(15));
+    r.against("cabinet", r.per(12));
+    r.against("counter", r.per(12));
+    r.loose(["drip", "monitor", "bin", "chair"], 1);
+  }],
+  [/^(Scrub|Isolation lobby|Gowning)/, r => {
+    r.against("sink", r.per(5));
+    r.against("shelf", 1);
+    r.against("hamper", 1);
+    r.against("bin", 1);
+  }],
+  [/^Donor/, r => {
+    for (const couch of r.bay("couch", 2, 3)) r.beside(couch, "machine", 1);
+    r.against("fridge", 1);
+    r.against("chair", 2);
+    r.against("cabinet", 1);
+    r.loose(["cart", "bin", "drip"], 1);
+  }],
+  // Places to sit out in the lobby, each within planters.
+  [/^Lobby seating/, r => {
+    r.ring(["plant", "bench", "plant"], .3);
+    r.rows("bench", 2, 2, { run: 3, gap: 1, upset: .6 });
+    r.loose(["wheelchair", "chair"], 1);
+  }],
+  [/^Café seating/, r => {
+    r.ring(["plant", "plant", "counter"], .3);
+    for (const table of r.middle("table", 4, { apart: 2 })) r.round(table, "chair", 2);
+  }],
+  [/(waiting|Lounge|lounge|Discharge|Day room|Sun room)/, r => {
     r.rows("bench", 2.5, 1, { run: 4, gap: 1, upset: .8 });
     r.against("vending", r.per(162));
     r.against("plant", r.per(108), { glazed: true });
@@ -170,7 +202,7 @@ const kits = [
     r.against("cabinet", r.per(32));
     r.loose(["crate", "heap", "chair"], r.per(30));
   }],
-  [/^(Registration|Imaging reception|Control|Security|Reading room|Staff base|Admitting)/, r => {
+  [/^(Registration|Imaging reception|Control$|Security|Reading room|Staff base|Admitting|Post room)/, r => {
     for (const desk of [...r.against("desk", r.per(30), { apart: 1.5 }), ...r.stalls("desk", 3)]) {
       r.ahead(desk, "chair");
       if (r.chance(.4)) r.beside(desk, r.pick(["cabinet", "shelf"]), 1);
@@ -181,13 +213,22 @@ const kits = [
     r.against("bin", 1);
     r.loose(["chair", "crate", "chair"], r.per(30));
   }],
-  [/^(Pharmacy|Medicines|Blood bank|Gift shop)/, r => {
+  [/^(Pharmacy|Medicines|Medicine store|Controlled drugs|Blood bank|Gift shop|Newsagent)/, r => {
     r.rows("shelf", 2.5, 1, { run: 5, gap: 1, holes: .08, upset: .8, double: r.area > 75 });
     r.against("counter", r.per(60));
     r.against("fridge", r.per(100));
     r.loose(["cart", "crate", "chair"], r.per(30));
   }],
-  [/^(Laboratory|Blood draw|Sterile processing|Biomedical workshop|Work room)/, r => {
+  [/^Blood draw/, r => {
+    for (const seat of r.against("chair", 1)) {
+      r.beside(seat, "cart", 1);
+      r.beside(seat, "counter", -1);
+    }
+    r.against("sink", 1);
+    r.against("bin", 1);
+    r.loose(["chair", "drip"], 1);
+  }],
+  [/(^(Laboratory$|Sterile processing|Work room|Specimen|Haematology|Microbiology|Chemistry|Histology|Virology|Cross-matching|Returns|Post-mortem)|(workshop|laboratory|preparation|work room)$)/, r => {
     // Benches, with something tall between every two lines of them.
     r.rows([["labBench", "labBench", "counter"], ["shelf", "shelf", "cabinet"]], 2.5, 1.5, { run: 5, gap: 1.5, holes: .08, upset: .6 });
     r.against(["counter", "cabinet", "labBench"], r.per(22), { glazed: true });
@@ -197,7 +238,7 @@ const kits = [
     r.against("bin", r.per(225));
     r.loose(["chair", "cart", "chair", "crate"], r.per(22));
   }],
-  [/^(Soiled|Housekeeping)/, r => {
+  [/^(Soiled|Housekeeping|Laundry|Cleaning)/, r => {
     r.against("hamper", r.per(12));
     r.against("shelf", r.per(22));
     r.against("sink", 1);
@@ -209,13 +250,44 @@ const kits = [
     r.against("machine", r.per(45));
     r.loose(["wheelchair", "drip", "lamp"], 2);
   }],
-  [/^(Store|Suppl|Clean supply|Receiving|Engineering|MRI plant)/, r => {
-    r.against("shelf", r.per(12));
+  // Kept cold.
+  [/^(Cold|Blood cold)/, r => {
+    r.against("fridge", r.per(6));
+    r.against("shelf", r.per(10));
+    r.loose(["crate", "crate", "cart"], r.per(15));
+  }],
+  [/^Body/, r => {
+    r.against("locker", r.per(4));
+    r.loose(["body"], 1);
+  }],
+  [/(^(Store|Suppl|Clean supply|Receiving|Engineering$|MRI plant|Plant receiving)| store$)/, r => {
+    r.against("shelf", r.per(7));
     r.rows("shelf", 3, 1.5, { run: 5, gap: 1, holes: .12, upset: .8, double: r.area > 75 });
     r.against("crate", r.per(30));
     r.loose(["crate", "crate", "cart", "tank", "heap"], r.per(15));
   }],
-  [/^Kitchen/, r => {
+  [/^(Kitchenette|Ward kitchen)/, r => {
+    r.against("counter", 2);
+    r.against("sink", 1);
+    r.against("fridge", 1);
+    for (const table of r.middle("table", 1)) r.round(table, "chair", 1);
+    r.loose(["chair", "bin", "cart"], 1);
+  }],
+  [/^(Wash-up|Autoclaves|Instrument wash|Scope wash)/, r => {
+    r.against("sink", r.per(14));
+    r.against("machine", r.per(12));
+    r.against("counter", r.per(9));
+    r.against("shelf", r.per(20));
+    r.against("bin", 1);
+    r.loose(["cart", "hamper", "crate"], r.per(18));
+  }],
+  [/^Servery/, r => {
+    r.rows("counter", 2, 1, { run: 6, gap: 1 });
+    r.against("fridge", 2);
+    r.against("shelf", 1);
+    r.loose(["cart", "bin"], 2);
+  }],
+  [/^(Kitchen|Café kitchen|Food preparation)/, r => {
     r.against("stove", r.per(60));
     r.against("fridge", r.per(90));
     r.against("sink", r.per(118));
@@ -237,6 +309,59 @@ const kits = [
     r.rows("pew", 1.5, 1.5, { run: 7, gap: 1, toward: true });
     r.loose(["heap", "body", "chair"], r.per(30));
     r.against("plant", r.per(78), { glazed: true });
+  }],
+  [/^Toilet/, r => {
+    r.against("toilet", r.per(7));
+    r.against("sink", r.per(12));
+    r.against("bin", 1);
+  }],
+  [/^Showers/, r => {
+    r.against("tub", r.per(9));
+    r.against("sink", 1);
+    r.against("bench", 1);
+    r.loose(["heap", "hamper"], 1);
+  }],
+  [/^Changing/, r => {
+    r.against("locker", r.per(5));
+    r.against("bench", r.per(12));
+    r.against("hamper", 1);
+    r.loose(["heap", "chair"], 1);
+  }],
+  // Somewhere to be told something, or to wait for it.
+  [/^(Interview|Relatives|Quiet)/, r => {
+    r.against("sofa", r.per(9));
+    r.against("chair", r.per(9), { glazed: true });
+    r.against("table", 1);
+    r.against("plant", 1, { glazed: true });
+    r.loose(["chair", "heap"], 1);
+  }],
+  [/^(Seminar|Group)/, r => {
+    for (const table of r.middle("table", r.per(12), { apart: 2 })) r.round(table, "chair", 3);
+    r.against("cabinet", 1);
+    r.against("chair", r.per(8), { glazed: true });
+  }],
+  [/^Play/, r => {
+    for (const table of r.middle("table", 2, { apart: 2 })) r.round(table, "chair", 2);
+    r.against("shelf", 2);
+    r.against("bench", 2);
+    r.loose(["crate", "chair", "heap"], 3);
+  }],
+  [/^Therapy/, r => {
+    for (const couch of r.bay("couch", 3, 2)) r.beside(couch, "chair", 1);
+    r.against("bench", 2);
+    r.against("shelf", 1);
+    r.loose(["wheelchair", "wheelchair", "chair"], 2);
+  }],
+  // A passage between rooms, with little left in it.
+  [/^Passage/, r => {
+    r.against("shelf", r.per(16), { apart: 3 });
+    r.loose(["cart", "crate", "hamper"], r.per(16));
+  }],
+  [/( office|Office)$/, r => {
+    for (const desk of r.against("desk", r.per(11), { apart: 2, glazed: true })) r.ahead(desk, "chair");
+    r.against(["cabinet", "shelf"], r.per(9));
+    r.against("plant", 1, { glazed: true });
+    r.loose(["chair", "crate", "heap"], r.per(20));
   }],
   [/^Staff lockers/, r => {
     r.rows("locker", 2.5, 1.5, { run: 5, gap: 1.5, double: true });
@@ -270,7 +395,7 @@ const kits = [
     r.against("bin", r.per(50));
     r.loose(["body", "gurney", "screen", "drip", "heap"], r.per(10));
   }],
-  [/^(Generator|Chillers)/, r => {
+  [/^(Generator|Chillers|Boilers|Compressors|Pump room)/, r => {
     r.middle("engine", r.per(20), { apart: 1.5 });
     r.against("tank", r.per(60));
     r.against("locker", r.per(100));
@@ -545,17 +670,17 @@ export function furnish({ columns, rows, levels, rooms, span, stepped, guns = []
         },
         // A counter round the edge of a place with no walls of its own, open in the middle of each side.
         // Where there is no room for that, a line of it.
-        ring(name) {
+        ring(name, upset = 1) {
           const [i0, j0, i1, j1] = cells.reduce(([a, b, c, d], [i, j]) => [Math.min(a, i), Math.min(b, j), Math.max(c, i), Math.max(d, j)], [Infinity, Infinity, -Infinity, -Infinity]);
           const inset = whole(1), a = i0 + inset, b = j0 + inset, c = i1 - inset, d = j1 - inset, gap = (n, low, high) => Math.abs(n - (low + high) / 2) < .75 / cellMetres;
           if (c - a < 2 || d - b < 2) return void this.rows(name, 2, .5);
           for (let i = a; i <= c; i++) if (!gap(i, a, c)) {
-            put(i, b, name, 2);
-            put(i, d, name, 0);
+            put(i, b, name, 2, { upset });
+            put(i, d, name, 0, { upset });
           }
           for (let j = b + 1; j < d; j++) if (!gap(j, b, d)) {
-            put(a, j, name, 1);
-            put(c, j, name, 3);
+            put(a, j, name, 1, { upset });
+            put(c, j, name, 3, { upset });
           }
         },
       };
