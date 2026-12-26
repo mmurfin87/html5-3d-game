@@ -1,4 +1,5 @@
-import { straight, type Heading, turns, occupies, turnKey, directions, type Landing } from "./staircase.ts";
+import { straight, type Heading, type Staircase, turns, occupies, turnKey, directions, type Landing } from "./staircase.ts";
+import { bedAt, bedKind, bedKinds, footOf, headingOf, isBedKind, type Bed } from "./beds.ts";
 import { crossesWall, turretEntry, faces, wallKey, fittings, slots } from "./walls.ts";
 import {
   decks, isVan, vanCell, buildCell, levelCount,
@@ -56,6 +57,8 @@ export const tools = {
   pen: "Chicken pen",
   engine: "Machine",
 };
+// What a layout can put in a cell. The bed tool puts down two of these at once.
+const kinds = new Set([...Object.keys(tools).filter(k => k !== "bed"), ...bedKinds]);
 export function editable(d: number, x: number, z: number, plan: Layout = {}) {
   if (plan.levels !== undefined) return d < levelCount(plan) && buildCell(d,x,z) && (!isVan(plan) || vanCell(d,x,z));
   return (
@@ -63,7 +66,7 @@ export function editable(d: number, x: number, z: number, plan: Layout = {}) {
     !turretEntry(d, x, z) &&
     !(d === 2 && z === 7) &&
     !(d === 1 && x === 0 && z === 0) &&
-    Object.hasOwn(tools, original(d, x, z))
+    kinds.has(original(d, x, z))
   );
 }
 export function validPosition(p: Position, plan: Layout) {
@@ -264,6 +267,16 @@ function validateTurns(plan: Layout) {
   }
 }
 
+export function checkExits(plan: Layout, list: StairLink[]) {
+  for (const l of list) {
+    if (
+      l.from === 1 &&
+      destinations({ deck: 1, x: l.x, z: l.z }, list).length === 2
+    )
+      checkMiddleExit(plan, l.x, l.z);
+  }
+}
+
 function validateFlights(plan: Layout) {
   for (const [key, value] of Object.entries(plan)) {
     if (!key.startsWith("stair,")) continue;
@@ -279,13 +292,7 @@ function validateFlights(plan: Layout) {
       throw Error("Invalid staircase.");
   }
   const list = stairsFor(plan);
-  for (const l of list) {
-    if (
-      l.from === 1 &&
-      destinations({ deck: 1, x: l.x, z: l.z }, list).length === 2
-    )
-      checkMiddleExit(plan, l.x, l.z);
-  }
+  checkExits(plan, list);
   for (const l of list)
     clearance(
       plan,
@@ -325,7 +332,7 @@ export function validateLayout(plan: Layout, p?: Position) {
       !editable(d, x, z, plan) ||
       (!custom && value === "floor" && !!flightAt(d, x, z, links)) ||
       typeof value !== "string" ||
-      !Object.hasOwn(tools, value)
+      !kinds.has(value)
     )
       throw Error("Invalid tile or protected cell at " + key);
   }
@@ -335,11 +342,33 @@ export function validateLayout(plan: Layout, p?: Position) {
     if (kind === "void") continue;
     // Beds fit below the middle third. Other floor furniture clears the top third.
     const occupied = kind === "floor" || kind === "room" || kind === "platform" ? 0
-      : kind === "bed" || kind === "pillow" ? 1 : kind === "stairs" || kind === "landing" ? 3 : 2;
+      : isBedKind(kind) || kind === "pillow" ? 1 : kind === "stairs" || kind === "landing" ? 3 : 2;
     if (slots(face, plan).slice(0, occupied).some(v => fittings[v]))
       throw new CellError(face.deck, x, z, "Clear the floor or remove the wall furniture.");
   }
+  checkBeds(plan, paths);
   if (p && !validPosition(p, plan)) throw Error("Leave room for the player.");
+  checkReach(plan, paths);
+}
+// Every bed has both its ends, and shares neither.
+function checkBeds(plan: Layout, paths: Staircase[]) {
+  const feet = new Set<string>();
+  for (let d = 0; d <= 2; d++)
+    for (let z = -7; z <= 7; z++)
+      for (let x = -4; x <= 4; x++) {
+        const kind = tile(d, x, z, plan, paths), heading = headingOf(kind);
+        if (heading) {
+          const foot = footOf({ deck: d, x, z, heading }), key = [foot.x, foot.z, d].join();
+          if (tile(d, foot.x, foot.z, plan, paths) !== "foot" || feet.has(key))
+            throw new CellError(d, x, z, "This bed has no foot.");
+          feet.add(key);
+        } else if (kind === "foot" && !bedAt({ deck: d, x, z }, plan))
+          throw new CellError(d, x, z, "This bed has no head.");
+      }
+}
+// Everywhere anyone can stand has a way to it.
+export function checkReach(plan: Layout, paths = interiorStairs(plan)) {
+  const custom = Object.hasOwn(plan,"levels");
   const seen = new Set<string>();
   const todo: Position[] = [custom ? { deck: 0, x: 0, z: -7 } : { deck: 1, x: 0, z: 0 }];
   if (!custom && !open(1,0,0,plan,paths)) throw Error("Keep the Habitat spawn clear.");
@@ -372,4 +401,52 @@ export function validateLayout(plan: Layout, p?: Position) {
         if (open(d, x, z, plan, paths) && !seen.has([d, x, z].join()))
           throw new CellError(d, x, z, "This area is unreachable.");
       }
+}
+
+function named(kind: string) { return isBedKind(kind) ? "the bed" : kind; }
+// Put one kind of thing in a cell. A layout leaves out whatever was there to begin with.
+function put(plan: Layout, { deck: d, x, z }: Position, kind: string) {
+  const key = [d, x, z].join();
+  if (kind === (isVan(plan) ? "floor" : plan.levels === undefined ? original(d, x, z) : "void")) delete plan[key];
+  else plan[key] = kind;
+}
+function clearBed(plan: Layout, bed: Bed) {
+  const next = { ...plan };
+  for (const cell of [bed, footOf(bed)]) put(next, cell, "floor");
+  return next;
+}
+// Paint one cell. Anything over one end of a bed takes the whole bed away.
+export function paintCell(plan: Layout, d: number, x: number, z: number, kind: string) {
+  const cell = { deck: d, x, z }, bed = bedAt(cell, plan), next = bed ? clearBed(plan, bed) : { ...plan };
+  put(next, cell, kind);
+  return next;
+}
+function placeBed(plan: Layout, bed: Bed) {
+  const next = { ...plan };
+  for (const cell of [bed, footOf(bed)]) {
+    const { deck: d, x, z } = cell, kind = tile(d, x, z, plan);
+    if (!editable(d, x, z, plan)) throw new CellError(d, x, z, "Outside editable floor.");
+    if (kind !== "floor" && kind !== "room") throw new CellError(d, x, z, kind === "void" ? "A bed needs floor." : "Clear " + named(kind) + " first.");
+    put(next, cell, cell === bed ? bedKind(bed.heading) : "foot");
+  }
+  return next;
+}
+// Lay a bed with its pillow in this cell, or turn the one that is here to the next way it
+// fits. Never cut the vehicle in two, though one still being built may already be.
+export function layBed(plan: Layout, d: number, x: number, z: number, facing: Heading = "N") {
+  const old = bedAt({ deck: d, x, z }, plan), base = old ? clearBed(plan, old) : plan;
+  let sound = true, obstruction: unknown;
+  try { validateLayout(plan); } catch { sound = false; }
+  let heading = old ? clockwise[old.heading] : facing;
+  for (let i = 0; i < (old ? 3 : 4); i++, heading = clockwise[heading]) {
+    const bed = { deck: d, x: old?.x ?? x, z: old?.z ?? z, heading };
+    try {
+      const next = placeBed(base, bed);
+      if (sound) validateLayout(next);
+      return { plan: next, bed };
+    } catch (error) {
+      obstruction ??= error;
+    }
+  }
+  throw obstruction;
 }

@@ -136,7 +136,7 @@ test("Habitat lights answer beside their switch", () => {
   const { j, craft, ann } = pair(), { plan } = craft.structure;
   const { main, kitchen } = lightSites;
   let bed;
-  for (let x = -4; x <= 4; x++) for (let z = -7; z <= 7; z++) if (tile(1, x, z, plan) === "bed") bed ??= [x, z];
+  for (let x = -4; x <= 4; x++) for (let z = -7; z <= 7; z++) if (tile(1, x, z, plan) === "bedS") bed ??= [x, z];
   const lamp = { do: "light", name: bed.join(), on: true };
   ann.stand({ ...away, x: 0, z: -3 });
   ann.send({ do: "light", name: "kitchen", on: true });

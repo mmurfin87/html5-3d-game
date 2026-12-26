@@ -226,7 +226,7 @@ test("only the ridge and the two lower gangway levels remain", () => {
       assert.equal(tile(0, side * 5, z, structure.plan), "walk");
       for (const d of [1, 2]) {
         assert.equal(tile(d, side * 5, z, structure.plan), "void");
-        assert.ok(["floor","stairs","landing"].includes(tile(d, side * 4, z, structure.plan)));
+        assert.ok(["floor","stairs","landing",...(d === 1 && z >= 6 ? ["bedS","foot"] : [])].includes(tile(d, side * 4, z, structure.plan)));
       }
     }
     for (let x = -5; x <= 5; x++) assert.equal(open(3, x, z, structure.plan), x === 0);

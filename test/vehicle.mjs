@@ -19,7 +19,7 @@ test("each layout finds its vehicle, and only the full homeship has every door",
     assert.equal(definitions[id].id, id);
     assert.deepEqual(vehicle(plan).doors.leaves.map(d => d.name), definitions[id].doors.map(d => d.name));
   }
-  assert.equal(definitionOf({ "0,1,1": "bed" }), definitions.homeship);
+  assert.equal(definitionOf({ "0,1,1": "bedN" }), definitions.homeship);
   assert.deepEqual(Object.values(definitions).map(d => d.doors.length), [12, 6, 3, 3]);
   // A door has a place to stand on at least one side, in every vehicle.
   for (const [id, plan] of Object.entries(plans)) for (const d of definitions[id].doors) {

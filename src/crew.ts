@@ -1,5 +1,6 @@
 import { Conversations, notice, type Chat } from "./conversation.ts";
 import { Breaches, sight } from "./breach.ts";
+import { headingOf, type Bed } from "./beds.ts";
 import { conditionsAt, type Sky } from "./animalWeather.ts";
 import { isPlayer, type PlayerId, type Presence } from "./player.ts";
 import { distance, flat, key, nearest } from "./dogRoutes.ts";
@@ -14,6 +15,7 @@ import { nearbySofa } from "./lounge.ts";
 import { keepSleeping, restScore } from "./rest.ts";
 import { tile, type Position } from "./ship.ts";
 import { footing, snowPace, type Deposit } from "./snow.ts";
+import { directions } from "./staircase.ts";
 import { article, captor, vulnerable, type Struggle } from "./struggle.ts";
 import type { Eagle } from "./birds.ts";
 import { Snatch } from "./snatch.ts";
@@ -122,18 +124,24 @@ function task() {
     choices: [] as { label: string; score: number }[],
   };
 }
-export type Bed = { id: string; x: number; z: number; deck: number; entry: Position };
-// Any bed tile with a free side is a bunk, including beds added in the editor.
+export type Bunk = Bed & { id: string; entry: Position };
+// Any bed with a free side is a bunk, including beds added in the editor. Its owner gets in
+// from beside it, by the pillow if they can, and where nobody else gets into theirs.
 export function bunks(map: FloorMap) {
-  const list: Bed[] = [];
+  const list: Bunk[] = [], used = new Set<Position>();
   for (const deck of [0, 1, 2])
     for (let z = -7; z <= 7; z++)
       for (let x = -4; x <= 4; x++) {
-        if (tile(deck, x, z, map.plan) !== "bed") continue;
-        const entry = [[1, 0], [-1, 0], [0, -1], [0, 1]]
+        const heading = headingOf(tile(deck, x, z, map.plan));
+        if (!heading) continue;
+        const bed = { deck, x, z, heading }, { x: ax, z: az } = directions[heading];
+        const entries = [[az, ax], [-az, -ax], [az - ax, ax - az], [-az - ax, -ax - az], [-2 * ax, -2 * az], [ax, az]]
           .map(([dx, dz]) => map.cells.get(key({ x: x + dx, z: z + dz, deck })))
-          .find((p) => p && map.nodes.includes(p) && tile(deck, p.x, p.z, map.plan) !== "landing");
-        if (entry) list.push({ id: key({ x, z, deck }), x, z, deck, entry });
+          .filter((p): p is Position => !!p && map.nodes.includes(p) && tile(deck, p.x, p.z, map.plan) !== "landing");
+        const entry = entries.find((p) => !used.has(p)) ?? entries[0];
+        if (!entry) continue;
+        used.add(entry);
+        list.push({ id: key(bed), ...bed, entry });
       }
   return list;
 }
@@ -159,7 +167,7 @@ export type World = {
 export class Crew {
   members: Member[] = [];
   tasks: ReturnType<typeof task>[] = [];
-  beds: Bed[] = [];
+  beds: Bunk[] = [];
   time = 0;
   tick = 0;
   holdFire = false;
@@ -174,7 +182,7 @@ export class Crew {
   // Messages and memories name players by ID. World.describe puts them into words.
   notice?: (message: string, i: number) => void;
   // Whether a player is asleep in this bed, which leaves its owner without one for now.
-  occupied?: (bed: Bed) => boolean;
+  occupied?: (bed: Bunk) => boolean;
   bitten?: (i: number) => void;
   private pack: Pack;
   private snow?: Deposit[];

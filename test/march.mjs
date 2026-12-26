@@ -192,7 +192,7 @@ test("a zombie takes hold of a player, who gets loose or does not", () => {
   assert.ok(bo.events.some((e) => e.is === "lost" && e.by === "zombie"));
   horde.voices.length = 0;
   f.run(5.5);
-  assert.ok(bedOf(ann.voyage.craft.seats.seat("p1")) && !struggle.lost);
+  assert.ok(bedOf(ann.voyage.craft.seats.seat("p1"), ann.voyage.craft.structure.plan) && !struggle.lost);
 });
 
 test("a server keeps the horde to a size it can manage", () => {

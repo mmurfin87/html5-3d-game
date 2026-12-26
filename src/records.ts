@@ -1,3 +1,4 @@
+import { bedCells } from "./beds.ts";
 import { tune, type RadioSound } from "./radio.ts";
 import { region } from "./region.ts";
 import type { Rider } from "./riders.ts";
@@ -85,6 +86,8 @@ export function record(world: World, view?: View, snowy = true) {
       map: region as string,
       // How many metres a cell was. Saves from when it was half a metre leave this out.
       cell: cellMetres as number | undefined,
+      // How many cells long a bed aboard was. Saves from when it was one leave this out.
+      bed: bedCells as number | undefined,
       roads: { length, count: roads.length },
       clock: { hour: clock.hour, day: clock.day },
       weather: { ...weather, tuning: { ...weather.tuning }, strike: { ...weather.strike }, visibleStrike: { ...weather.visibleStrike }, cells: structuredClone(weather.cells) },

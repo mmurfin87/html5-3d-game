@@ -1,3 +1,4 @@
+import { headingOf } from "./beds.ts";
 import { feedModes, radarRanges, radarViews, type FeedMode, type Radar } from "./consoles.ts";
 import { definitionOf } from "./definitions.ts";
 import type { Device } from "./devices.ts";
@@ -10,6 +11,7 @@ import { channels } from "./radio.ts";
 import { priorities, type Priority } from "./protection.ts";
 import type { Voyage } from "./voyage.ts";
 import { tile, type Layout, type Walker } from "./ship.ts";
+import { directions } from "./staircase.ts";
 import { roomAt, type Room } from "./thermal.ts";
 
 // What the switches and dials around a vehicle do. Each command gives the setting
@@ -97,7 +99,12 @@ function atLight({ p, route, structure: { plan } }: Walker, name: string) {
   else if (name === "kitchen") sites.push(lightSites.kitchen);
   else {
     const [x, z] = name.split(",").map(Number);
-    if (name === x + "," + z && tile(1, x, z, plan) === "bed") sites.push({ x: x + .21, z: z + .39 });
+    const heading = name === x + "," + z && headingOf(tile(1, x, z, plan));
+    // To the right of the reading lamp, seen from the foot of the bed.
+    if (heading) {
+      const { x: dx, z: dz } = directions[heading];
+      sites.push({ x: x + .39 * dx + .21 * dz, z: z + .39 * dz - .21 * dx });
+    }
   }
   // Half a switch wider than the view reaches.
   return sites.some((at) => within(p, at, lightReach + .15));

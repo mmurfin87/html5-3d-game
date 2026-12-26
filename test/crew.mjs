@@ -11,6 +11,8 @@ import { mounts } from "./support/staged.mjs";
 import { Journey } from "../src/power.ts";
 import { newSnow } from "../src/snow.ts";
 import { Walker, camperVan, bareChassis, fitsFloor, Structure, tile, homeship } from "../src/ship.ts";
+import { headingOf } from "../src/beds.ts";
+import { directions } from "../src/staircase.ts";
 import { CabDoors } from "../src/doors.ts";
 import { stepDoors } from "./support/walk.mjs";
 import { Vehicle } from "../src/vehicle.ts";
@@ -54,9 +56,12 @@ test("Every crew member claims a separate reachable bunk", () => {
   assert.equal(new Set(crew.members.map((m) => m.bed)).size, 4);
   crew.members.forEach((m, i) => {
     const bed = crew.bed(i);
-    assert.equal(tile(bed.deck, bed.x, bed.z, structure.plan), "bed");
+    assert.equal(headingOf(tile(bed.deck, bed.x, bed.z, structure.plan)), bed.heading);
     assert.ok(fitsFloor(bed.entry, structure.plan));
-    assert.equal(Math.abs(bed.x - bed.entry.x) + Math.abs(bed.z - bed.entry.z), 1);
+    // They get in from the side, and not where anyone else does.
+    const { x, z } = directions[bed.heading];
+    assert.equal(Math.abs(z * (bed.x - bed.entry.x) + x * (bed.z - bed.entry.z)), 1);
+    assert.equal(crew.beds.filter((b) => b.entry === bed.entry).length, 1);
   });
 });
 test("Shifts always leave someone awake, and sleepers recover through their off hours", () => {

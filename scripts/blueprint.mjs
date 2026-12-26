@@ -5,6 +5,7 @@
 // A drawing says where the rooms are and where the outside doors are. This works
 // out the rest: a wall around each room, a door from each room to a corridor,
 // windows along the outside, railings at every drop, and a flight in each stair room.
+// `through` on a level lists where there are more doors, from one room into the next.
 //
 // `guns` lists the mounted guns: where the gunner stands, on which level, and which
 // way the gun faces. It goes on that side of the gunner's cell: over a railing, in a
@@ -14,7 +15,8 @@
 // `power` gives a building electricity of its own: what its generator can carry, a
 // breaker for each part with its load and the rectangles it feeds on each level, and
 // where on a wall the generator's switch and the breaker panel are. `locks` names rooms
-// whose doors are held shut until the breaker that feeds them is live.
+// whose doors are held shut until the breaker that feeds them is live, but for those
+// into other rooms of their own department.
 //
 // `furnish` fits out the rooms by their names: see `furnish.mjs`. It gives a seed, and
 // how much of what can be knocked over has been.
@@ -211,8 +213,10 @@ export function compile(drawing, latitude) {
             run = undefined;
           }
           if (!joins) continue;
-          // A door to a corridor is better than one through another room, and either is better than one onto a roof.
-          const rank = what(i, j) === deck || what(a, b) === deck ? 2 : room(i, j) && room(a, b) ? 1 : 0;
+          // A door to a corridor is better than one through another room of the same department,
+          // and that is better than one from another department or onto a roof.
+          const apart = room(i, j) && room(a, b) && rooms[storey][room(i, j) - 1][5] !== rooms[storey][room(a, b) - 1][5];
+          const rank = what(i, j) === deck || what(a, b) === deck ? 3 : apart ? 2 : room(i, j) && room(a, b) ? 1 : 0;
           run ??= { from, pair, rank, top, line, at: n, length: 0 };
           run.length++;
         }
@@ -222,12 +226,33 @@ export function compile(drawing, latitude) {
         if (lost) throw Error(`${lost} cells on storey ${storey} cannot be reached`);
         return;
       }
-      for (const { top, line, at: start, length } of found.values()) {
+      // While some can still be reached from their own department, the others wait for that.
+      const least = Math.min(...[...found.values()].map(run => run.rank));
+      for (const { top, line, at: start, length, rank } of found.values()) {
+        if (rank > Math.max(least, 1)) continue;
         const width = Math.min(length, length >= cells(6) ? cells(2) : cells(1)), first = start + Math.floor((length - width) / 2);
         for (let n = first; n < first + width; n++) edges[top ? key(n, line, true) : key(line, n, false)] = door;
       }
     }
     throw Error("The doors on storey " + storey + " never settled");
+  });
+
+  // Every room has its door by now. These are the others, from one room into the next.
+  drawing.levels.forEach(({ through }, storey) => {
+    const { edges, room, key, low } = levels[storey];
+    for (const [x, y] of through ?? []) {
+      // The nearest stretch of wall between two rooms, within a metre and a half.
+      const [u, v] = [along(x), down(y)], reach = cells(1.5);
+      let best;
+      for (let j = Math.floor(v) - reach; j <= v + reach; j++) for (let i = Math.floor(u) - reach; i <= u + reach; i++) for (const top of [false, true]) {
+        const [a, b] = low(i, j, top);
+        if (edges[key(i, j, top)] !== wall || !room(i, j) || !room(a, b)) continue;
+        const gap = Math.hypot(i + (top ? .5 : 0) - u, j + (top ? 0 : .5) - v);
+        if (!best || gap < best.gap) best = { gap, k: key(i, j, top) };
+      }
+      if (!best) throw Error(`No wall between two rooms at ${x}, ${y} on storey ${storey}`);
+      edges[best.k] = door;
+    }
   });
 
   const pack = kind => {
@@ -290,6 +315,8 @@ export function compile(drawing, latitude) {
       for (let j = 0; j <= rows; j++) for (let i = 0; i <= columns; i++) for (const top of [false, true]) {
         const k = key(i, j, top), [a, b] = low(i, j, top);
         if (edges[k] !== door || !locked(i, j) && !locked(a, b)) continue;
+        // Once in, there is nothing to hold the way on into the rest of the same department.
+        if (room(i, j) && room(a, b) && rooms[storey][room(i, j) - 1][5] === rooms[storey][room(a, b) - 1][5]) continue;
         edges[k] = lock;
         found++;
       }

@@ -1,4 +1,4 @@
-import { bedOf, bedSeat, nearbyBed } from "./beds.ts";
+import { bedOf, bedsBeside, bedSeat } from "./beds.ts";
 import { definitionOf } from "./definitions.ts";
 import { develop, forDevelopers, type DeveloperCommand, type Lab } from "./developer.ts";
 import { doorReach } from "./doors.ts";
@@ -108,10 +108,7 @@ export function canReach(walker: Walker, seat: Seat, arms?: Arms) {
     if (gun >= truckGuns.length) return !!arms?.emplaced?.(walker, gun);
     return !!site && definitionOf(plan).guns.includes(site) && withinReach(p, site);
   }
-  if (seat.startsWith("bed:")) {
-    const bed = nearbyBed(p, plan);
-    return !!bed && bedSeat(bed) === seat;
-  }
+  if (seat.startsWith("bed:")) return bedsBeside(p, plan).some((bed) => bedSeat(bed) === seat);
   const sofa = nearbySofa(p, plan);
   return !!sofa && sofaSeat(sofa) === seat;
 }
@@ -189,7 +186,7 @@ export function perform(body: Body, command: Command) {
       return;
     }
     case "sit": {
-      const bed = bedOf(command.seat);
+      const bed = bedOf(command.seat, walker.structure.plan);
       if (!canReach(walker, command.seat, arms) || bed && !company.vacant(bed) || !seats.take(command.seat, player.id)) return;
       if (bed) player.bed = command.seat;
       if (command.seat === "driver") player.home = body.ship.id;

@@ -7,7 +7,7 @@ export type Piece = "bed" | "wardrobe" | "sofa" | "table" | "counter" | "stove" 
   // What a hospital has, and some of it knocked over.
   | "cot" | "gurney" | "wheelchair" | "drip" | "cart" | "monitor" | "chair" | "screen" | "locker" | "hamper" | "tank" | "scanner" | "couch" | "lamp" | "machine" | "vending"
   | "gurneyDown" | "chairDown" | "cartDown" | "wheelchairDown" | "dripDown"
-  | "terminal" | "labBench" | "bin" | "cotLeft" | "cotDown" | "screenDown" | "shelfDown" | "cabinetDown" | "tableDown" | "benchDown" | "lockerOpen" | "plantDown" | "binDown" | "heap" | "body" | "pile" | "engine"
+  | "terminal" | "labBench" | "bin" | "cotLeft" | "cotDown" | "screenDown" | "shelfDown" | "cabinetDown" | "tableDown" | "benchDown" | "lockerOpen" | "plantDown" | "binDown" | "heap" | "body" | "pile" | "engine" | "toilet"
   // The other half of whatever is two cells long, in the cell in front of it.
   | "foot";
 // What someone lies on or under is two metres long. Its head is in one cell and its foot in the next.

@@ -1,4 +1,4 @@
-import { headOf } from "./beds.ts";
+import { alongBed } from "./beds.ts";
 import { lieInBed } from "./passing.ts";
 import * as T from "three";
 import { locate, type Listener } from "./acoustics.ts";
@@ -27,7 +27,7 @@ const clothes: Record<string, Partial<typeof outfit>> = {
 };
 
 function model(name: string) {
-  const { actor, limbs } = person({ ...outfit, ...clothes[name] });
+  const { actor, limbs, shadow } = person({ ...outfit, ...clothes[name] });
   const cube = new T.BoxGeometry();
   const blanket = new T.Mesh(cube, new T.MeshStandardMaterial({ color: 0x33898c }));
   // A bandage around the brow until the wound heals.
@@ -39,7 +39,7 @@ function model(name: string) {
   actor.rotation.order = "YXZ";
   const ball = new T.Mesh(new T.SphereGeometry(0.055, 10, 8), new T.MeshStandardMaterial({ color: 0xff6a4d }));
   actor.traverse((o) => { if (o instanceof T.Mesh && !o.material.transparent) o.castShadow = true; });
-  return { actor, limbs, blanket, ball, bandage };
+  return { actor, limbs, shadow, blanket, ball, bandage };
 }
 type Limb = ReturnType<typeof person>["limbs"][number];
 // Swing from the shoulder and hip rather than the middle of each box.
@@ -159,11 +159,12 @@ export function shipmates(
   };
   function pose(i: number) {
     const m = crew.members[i], t = crew.tasks[i];
-    const { actor, limbs, blanket, ball, bandage } = models.get(m.name)!;
+    const { actor, limbs, shadow, blanket, ball, bandage } = models.get(m.name)!;
     const time = crew.time + i * 1.7, scale = bodyScale * (eyes ? eyeScale : 1);
     const kind = t.arrived > 0 && !t.waypoint ? t.job?.kind : undefined;
     const talking = t.paused > crew.time && !t.waypoint;
     actor.scale.setScalar(scale);
+    shadow.visible = true;
     actor.position.set(m.x, elevation(crew.height(i)) + 0.045, m.z);
     actor.rotation.x = actor.rotation.z = 0;
     blanket.visible = ball.visible = false;
@@ -229,12 +230,13 @@ export function shipmates(
       const bed = crew.bed(i)!;
       const y = elevation(bed.deck);
       // Lie face up with the head on the pillow and a rising, falling blanket.
-      actor.scale.setScalar(bodyScale);
-      lieInBed({ actor, limbs }, bed);
+      lieInBed({ actor, limbs, shadow }, bed);
       for (const { leg } of limbs) leg.visible = false;
       blanket.visible = true;
-      blanket.position.set(bed.x, y + 0.59 + 0.012 * Math.sin(time * 1.6), bed.z - 0.1 * headOf(bed));
-      blanket.scale.set(0.8, 0.3, 0.62);
+      const middle = alongBed(bed, -0.82);
+      blanket.position.set(middle.x, y + 0.61 + 0.012 * Math.sin(time * 1.6), middle.z);
+      blanket.rotation.y = actor.rotation.y;
+      blanket.scale.set(0.86, 0.34, 1.26);
     } else if (kind === "Relax") {
       const seat = nearbySofa(m, crew.map.plan);
       if (seat) {

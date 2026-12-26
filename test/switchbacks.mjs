@@ -96,7 +96,7 @@ for (const [d, z, path] of [
 test("custom routes reject overlap, blocked upper treads and invalid imports", () => {
   const start = { deck: 0, x: -1, z: -1 };
   assert.throws(() => addTurn({}, start, "SNS"));
-  assert.throws(() => addTurn({ "1,-1,0": "bed" }, start, "SEN"), /bed/);
+  assert.throws(() => addTurn({ "1,-1,0": "bedN" }, start, "SEN"), /bed/);
   for (const key of ["turn,0,-1,-1,SE", "turn,0,-1,-1,SEZ", "turn,2,-1,-1,SEN"])
     assert.throws(() => validateLayout({ [key]: "add" }));
 });

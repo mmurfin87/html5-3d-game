@@ -1,6 +1,10 @@
+import { bedCells, bedSeat } from "./beds.ts";
 import { Clock } from "./clock.ts";
 import { knownDoor } from "./definitions.ts";
+import { key } from "./dogRoutes.ts";
+import { unround } from "./layout.ts";
 import { legacyLength, legacyStreets } from "./legacyRoads.ts";
+import { longBeds } from "./oldBeds.ts";
 import { region } from "./region.ts";
 import { namePlayer } from "./player.ts";
 import { Journey } from "./power.ts";
@@ -25,6 +29,36 @@ export function rescale({ world, vehicles, players }: Save) {
     for (const p of players) if (p.at?.deck === -2) Object.assign(p, { at: { deck: 0, x: -1, z: -8 }, route: null, afoot: undefined });
   }
   world.cell = cellMetres;
+}
+
+// Beds aboard were once one cell long. Whoever has a bed that moved goes with it, and
+// anyone standing where there is bed now steps aside.
+export function lengthenBeds({ world, vehicles, players }: Save) {
+  if (world.bed !== bedCells) for (const v of vehicles) {
+    const { plan, moved } = longBeds(v.layout);
+    v.layout = plan;
+    for (const m of v.crew?.members ?? []) for (const [from, to] of moved) if (m.bed === key(from)) { m.bed = to ? key(to) : ""; break; }
+    const lamps = new Map([...moved].filter(([from]) => from.deck === 1).map(([from, to]) => [from.x + "," + from.z, to && to.x + "," + to.z]));
+    if (Array.isArray(v.journey?.lights?.bunks)) v.journey.lights.bunks = v.journey.lights.bunks.flatMap((id) => lamps.has(id) ? lamps.get(id) ?? [] : [id]);
+    for (const p of players) {
+      if (p.vehicle !== v.id) continue;
+      for (const [from, to] of moved) if (p.bed === bedSeat(from)) { p.bed = to && bedSeat(to); break; }
+      if (!p.route) stepAside(p.at, plan);
+    }
+  }
+  world.bed = bedCells;
+}
+// Move someone who is in the way of new furniture to the nearest floor.
+function stepAside(player: Position, layout: VehicleRecord["layout"]) {
+  if (![0,1,2].includes(player.deck) || !(Math.abs(player.x) < 4.5 && Math.abs(player.z) < 7.5)) return;
+  unround(player, layout);
+  if (fitsFloor(player,layout)) return;
+  const candidates: Position[] = [];
+  for (let x=-4; x<=4; x++) for (let z=-7; z<=7; z++)
+    candidates.push({deck:player.deck,x,z});
+  const distance = (p: Position) => Math.hypot(p.x-player.x,p.z-player.z);
+  const nearest = candidates.sort((a,b)=>distance(a)-distance(b)).find(p=>fitsFloor(p,layout));
+  if (nearest) Object.assign(player,nearest);
 }
 
 // Version 1 had one player and one vehicle, in one record with the world. It also
@@ -80,15 +114,7 @@ function migrateStairs(save: Old) {
     }
   }
   // Move a stationary player displaced by new treads or furniture to a nearby aisle.
-  if (!save.route && layout.levels === undefined && [0,1,2].includes(player.deck) &&
-      Math.abs(player.x) < 4.5 && Math.abs(player.z) < 7.5 && !fitsFloor(player,layout)) {
-    const candidates: Position[] = [];
-    for (let x=-4; x<=4; x++) for (let z=-7; z<=7; z++)
-      candidates.push({deck:player.deck,x,z});
-    const distance = (p: Position) => Math.hypot(p.x-player.x,p.z-player.z);
-    const nearest = candidates.sort((a,b)=>distance(a)-distance(b)).find(p=>fitsFloor(p,layout));
-    if (nearest) Object.assign(player,nearest);
-  }
+  if (!save.route && layout.levels === undefined) stepAside(player,layout);
   save.perimeterStairs = true;
 }
 
@@ -256,7 +282,7 @@ export function upgrade(s: Old): Save {
   return {
     version: 2,
     savedAt: s.savedAt,
-    world: { map: region, cell: undefined, roads: { length: map.length, count: map.count }, clock: { hour, day }, weather, fast: v.fast, keepsRunning: false, supplies: undefined },
+    world: { map: region, cell: undefined, bed: undefined, roads: { length: map.length, count: map.count }, clock: { hour, day }, weather, fast: v.fast, keepsRunning: false, supplies: undefined },
     vehicles: [{
       id: "v1", layout, pose: undefined, journey, roads: { street: map.street, destination: map.destination }, headlights: v.headlights, snow,
       doors: { auto: s.autoDoors, open: s.openDoors }, channel: v.channel,

@@ -144,7 +144,7 @@ test("someone who does not get loose dies, and everyone sees them wake in their 
   assert.ok(Math.abs(dead - 5) < .3, "dead for " + dead);
   assert.ok(moved < .1);
   for (const me of [ann, bo]) assert.equal(lost(me, ann), 1);
-  const seat = ann.voyage.craft.seats.seat("p1"), bed = bedOf(seat);
+  const seat = ann.voyage.craft.seats.seat("p1"), bed = bedOf(seat, ann.voyage.craft.structure.plan);
   assert.ok(bed && seat === ann.player.bed && seat === f.there(ann).bed && seat === bo.voyage.craft.seats.seat("p1"));
   for (const p of [ann.walker.p, bo.voyage.riders.find((r) => r.player.id === "p1").walker.p]) assert.ok(gap(p, f.real(ann).p) < .05 && p.deck === bed.deck);
   assert.ok(!f.seen(bo, ann).struggle.helpless);

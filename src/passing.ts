@@ -1,8 +1,10 @@
 import * as T from "three";
-import { bedOf, headOf } from "./beds.ts";
+import { alongBed, type Bed, type bedOf } from "./beds.ts";
 import { clearFlight } from "./birds.ts";
 import { bodyScale, elevation, type person } from "./model.ts";
+import { directions } from "./staircase.ts";
 import type { Loss } from "./struggle.ts";
+import { verticalMetres } from "./worldScale.ts";
 
 // What a player sees from losing a struggle until they are awake in bed. After a
 // boarder, the camera draws back from the body to the view of the whole vehicle, then
@@ -13,6 +15,7 @@ const panSeconds = 3.5, fadeSeconds = 1.8;
 const smooth = T.MathUtils.smoothstep;
 export type Eye = { at: T.Vector3; turn: T.Quaternion; fov: number };
 type Figure = Pick<ReturnType<typeof person>, "actor" | "limbs">;
+type Sleeper = Pick<ReturnType<typeof person>, "actor" | "limbs" | "shadow">;
 const up = new T.Vector3(0, 1, 0);
 
 export class Passing {
@@ -48,9 +51,9 @@ export class Passing {
     return this.awake ? 1 - smooth(this.#time, 0, panSeconds) : smooth(this.#time, .3, 4.8);
   }
   // Pose the body, wherever it is. `actor` stands at their feet.
-  pose({ actor, limbs }: Figure, lost: Loss | undefined, bed: ReturnType<typeof bedOf>) {
+  pose({ actor, limbs, shadow }: Sleeper, lost: Loss | undefined, bed: ReturnType<typeof bedOf>) {
     if (this.awake) {
-      if (bed) lieInBed({ actor, limbs }, bed);
+      if (bed) lieInBed({ actor, limbs, shadow }, bed);
       // Never show the inside of their own head.
       actor.visible = this.outside && this.back > .3;
       return;
@@ -132,11 +135,14 @@ function collapse({ actor, limbs }: Figure, time: number) {
     swing(arm, .7575, .1775, (s > 0 ? .5 : .2) * fall);
   }
 }
-// Face up, with their head on the pillow.
-export function lieInBed({ actor, limbs }: Figure, { deck, x, z }: { deck: number; x: number; z: number }) {
-  const head = headOf({ z });
-  actor.rotation.set(Math.PI / 2, head < 0 ? Math.PI : 0, 0, "YXZ");
-  actor.position.set(x, elevation(deck) + .64, z - .62 * bodyScale * head);
+// Face up along the bed, with their head on the pillow. A unit of height is more than a
+// metre and a cell is one, so someone lying down is stretched to be as long as they are tall.
+export function lieInBed({ actor, limbs, shadow }: Sleeper, bed: Bed) {
+  const dir = directions[bed.heading], feet = alongBed(bed, .42 - 1.035 * bodyScale * verticalMetres);
+  actor.scale.set(bodyScale, bodyScale * verticalMetres, bodyScale / verticalMetres);
+  actor.rotation.set(Math.PI / 2, Math.atan2(dir.x, dir.z), 0, "YXZ");
+  actor.position.set(feet.x, elevation(bed.deck) + .64, feet.z);
+  shadow.visible = false; // It is drawn at their feet.
   for (const { leg, arm } of limbs) {
     swing(leg, .43, .215, 0);
     swing(arm, .7575, .1775, 0);

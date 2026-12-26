@@ -1,9 +1,11 @@
 import * as T from "three";
+import { alongBed, headingOf, type Bed } from "./beds.ts";
 import type { Journey } from "./power.ts";
 import type { Send } from "./commands.ts";
 import { hasHallSwitch, lightReach, lightSites } from "./panels.ts";
 import { tile, type Structure } from "./ship.ts";
 import { rise } from "./model.ts";
+import { directions } from "./staircase.ts";
 
 export function habitatLights(j:Journey, structure:Structure, send:Send) {
   const root=new T.Group();
@@ -97,10 +99,14 @@ export function habitatLights(j:Journey, structure:Structure, send:Send) {
   }
   const beds=new T.Group();
   root.add(beds);
-  function bedside(x:number,z:number) {
+  // At the head of the bed, facing its foot.
+  function bedside(bed:Bed) {
+    const {x,z}=bed;
     const key=x+","+z;
     const stand=new T.Group();
-    stand.position.set(x,0,z+.39);
+    const wall=alongBed(bed,.39), look=directions[bed.heading];
+    stand.position.set(wall.x,0,wall.z);
+    stand.rotation.y=Math.atan2(look.x,look.z);
     beds.add(stand);
     box(stand,0,.76,0,.79,.58,.07,bronze);
     box(stand,0,.76,-.04,.74,.52,.02,inset);
@@ -117,8 +123,10 @@ export function habitatLights(j:Journey, structure:Structure, send:Send) {
   function rebuild() {
     hall.plate.visible=hasHallSwitch(structure.plan);
     beds.clear(); lamps.length=0;
-    for(let x=-4;x<=4;x++)for(let z=-7;z<=7;z++)
-      if(tile(1,x,z,structure.plan)==="bed")lamps.push(bedside(x,z));
+    for(let x=-4;x<=4;x++)for(let z=-7;z<=7;z++) {
+      const heading=headingOf(tile(1,x,z,structure.plan));
+      if(heading)lamps.push(bedside({deck:1,x,z,heading}));
+    }
     j.lights.bunks=j.lights.bunks.filter(id=>lamps.some(l=>l.key===id));
   }
   rebuild();

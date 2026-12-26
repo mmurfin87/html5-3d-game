@@ -68,9 +68,11 @@ test("Night roosting lasts until daylight and delays laying", () => {
   assert.ok(f.brood > 0);
 });
 
-const cleared = Object.fromEntries(
-  [2, 3].flatMap((x) => [2, 3, 4].map((z) => ["2," + x + "," + z, "floor"])),
-);
+// Without the factory pen, or the two starboard beds along the stern.
+const cleared = Object.fromEntries([
+  ...[2, 3].flatMap((x) => [2, 3, 4].map((z) => ["2," + x + "," + z, "floor"])),
+  ...[2, 4].flatMap((x) => [6, 7].map((z) => ["1," + x + "," + z, "floor"])),
+]);
 
 test("Pen tiles merge across edges and clear individually", (t) => {
   t.after(() => structure.install({}));

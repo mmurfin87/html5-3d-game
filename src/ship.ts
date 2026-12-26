@@ -117,7 +117,7 @@ export function homeship(): Layout {
 export function camperVan(): Layout {
   return {...bareChassis(), levels:"1", vehicle:"van",
     "0,-3,-7":"locker", "0,-3,-6":"counter", "0,-3,-5":"counter",
-    "0,-3,-3":"bed", "0,-3,-2":"bed", "0,0,-4":"table",
+    "0,-3,-3":"bedS", "0,-3,-4":"foot", "0,-3,-2":"bedW", "0,-2,-2":"foot", "0,0,-4":"table",
     "0,0,-3":"sofa", "0,0,-2":"plant"};
 }
 export function semiLayout():Layout {
@@ -203,6 +203,9 @@ export function original(d: number, x: number, z: number) {
       ? "landing" : "void";
   if (a > 5 || b > 7) return "void";
   if (a === 5) return d === 0 ? "walk" : "void";
+  // Five beds along the stern with an aisle between each two, and one crosswise on each side.
+  if (d === 1 && z >= 6 && a % 2 === 0) return z === 7 ? "bedS" : "foot";
+  if (d === 1 && z === 4 && (a === 2 || a === 3)) return a === 2 ? "foot" : x < 0 ? "bedW" : "bedE";
   if (a === 4) return d === 0 && (z === 0 || z === 5 || (x < 0 && z === -5)) ? "door" : "floor";
   // Removing a factory stair leaves bare floor, including its shaft.
   if(flightAt(d,x,z,links))return "floor";
@@ -236,9 +239,9 @@ export function original(d: number, x: number, z: number) {
     return "crop";
   if (d === 0 && z === 2 && x === -1) return "floor";
   if (d !== 2 && b === 2 && a !== 0) return "wall";
-  if (b === 7 && a <= 2) return d === 0 ? "engine" : z < 0 ? "counter" : "bed";
+  if (b === 7 && a <= 2 && (d === 0 || z < 0)) return d === 0 ? "engine" : "counter";
   if (a === 3 && b === 3) return "locker";
-  if (a === 2 && b === 4) return d === 0 ? "engine" : z > 0 ? "bed" : "table";
+  if (a === 2 && b === 4) return d === 0 ? "engine" : "table";
   if (a === 3 && b === 1) return "plant";
   return "floor";
 }
