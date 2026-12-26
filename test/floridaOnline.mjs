@@ -95,6 +95,24 @@ test("a browser shows the route the server planned, without planning it", async 
   assert.equal(activeRoute(shown, true), undefined);
 });
 
+test("a pilot that ran the battery flat goes on with its trip once there is charge", async () => {
+  const { ann, journey, run } = await florida();
+  // Enough for a few seconds on the road.
+  journey.infinitePower = false;
+  journey.charge = 3;
+  await run(10);
+  assert.ok(!journey.autopilot && !journey.speed && journey.charge < 3, "it stops where the battery gives out");
+  const done = activeRoute(journey, true)?.progress;
+  assert.ok(done > 5, "the server still has the route, from where the truck stopped");
+  journey.charge = 70;
+  ann.mirror.send({ do: "sit", seat: "driver" });
+  await run(1);
+  ann.mirror.send({ do: "pilot", on: true });
+  await run(5);
+  assert.ok(journey.autopilot && journey.speed > 1, "the pilot engages");
+  assert.ok(activeRoute(journey, true).progress > done + 5, "and carries on along it");
+});
+
 test("the vehicle goes from one road onto the next without a jerk", async () => {
   const { map, journey, run, shown, ship } = await florida();
   // Near the end of the first road.

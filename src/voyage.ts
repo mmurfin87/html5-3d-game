@@ -229,11 +229,12 @@ export class Voyage {
     if (structure.definition.body.trailer && this.aboard.some((w) => w.onTrailer)) journey.command("stop");
     // An engaged pilot that still waits for the steps can go on waiting.
     if (journey.stepsUp && (journey.autopilot || journey.speed || journey.throttle) && !this.muster()) journey.command("stop");
-    const conditioning = journey.step(dt, routeSpeed(journey, mapped), surface.temperature);
+    const limit = routeSpeed(journey, mapped), piloted = journey.autopilot;
+    const conditioning = journey.step(dt, limit, surface.temperature);
     advanceRooms(journey.rooms, journey.frost, this.#hull, doors, dt, surface.temperature, irradiance,
       windSpeed(weather), journey.driveKW, conditioning);
     this.travel += this.#scale * driveStep(journey, distance, mapped,
-      obstacles && { obstacles, extent: extent(structure.plan, mapped) });
+      obstacles && { obstacles, extent: extent(structure.plan, mapped) }, piloted);
     if (journey.extension < extension) {
       const start = performance.now();
       snow.retract(extension, journey.extension);

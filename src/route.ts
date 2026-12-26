@@ -642,9 +642,10 @@ function follow(j:Journey, beatty:boolean, travel:number, camper:boolean, blocke
   return next-progress;
 }
 
-// Leave out the surroundings to drive through everything.
+// Leave out the surroundings to drive through everything. `piloted` is whether the
+// autopilot drove this stride. It has let go by now if the stride emptied the battery.
 export function driveStep(j:Journey,previous:number,beatty:boolean,
-    surroundings?:{obstacles:import("./obstacles.ts").Obstacles; extent:import("./extent.ts").Extent}) {
+    surroundings?:{obstacles:import("./obstacles.ts").Obstacles; extent:import("./extent.ts").Extent},piloted=j.autopilot) {
   const obstacles=surroundings?.obstacles, extent=surroundings?.extent;
   const travel=j.distance-previous;
   if(!travel) return 0;
@@ -658,7 +659,7 @@ export function driveStep(j:Journey,previous:number,beatty:boolean,
     return 0;
   }
   const sign=j.reversed ? -1 : 1;
-  if(j.autopilot && !onRoad(j,beatty)) {
+  if(piloted && !onRoad(j,beatty)) {
     j.odometer=Math.max(0,j.odometer-Math.abs(travel));
     j.command("stop");
     return 0;
@@ -682,8 +683,8 @@ export function driveStep(j:Journey,previous:number,beatty:boolean,
     return true;
   };
   j.blocked=false;
-  if(j.autopilot && j.destinationRoad>=0 && travel>0) return follow(j,beatty,travel,!!extent?.keepsLane,blocked);
-  if(j.autopilot && !j.turnStart) {
+  if(piloted && j.destinationRoad>=0 && travel>0) return follow(j,beatty,travel,!!extent?.keepsLane,blocked);
+  if(piloted && !j.turnStart) {
     // Ease onto the selected centerline, then follow its exact tangent.
     const {lateral,longitudinal,yaw}=j;
     const fraction=Math.min(1,Math.abs(travel)*.16);
