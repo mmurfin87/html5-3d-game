@@ -4,7 +4,9 @@ import { Fog, Matrix4, Scene, Vector3 } from "three";
 import { by, stream } from "../src/chance.ts";
 import { develop } from "../src/developer.ts";
 import { everyEnemy, largestHerd, readEnemySettings } from "../src/enemySettings.ts";
-import { carry, edge, gather, join, leave, parting, place, ring } from "../src/herd.ts";
+import { carry, edge, gather, join, leave, parting, place, ring, survey, walk, where } from "../src/herd.ts";
+import { Obstacles } from "../src/obstacles.ts";
+import { gridOutline } from "../src/outline.ts";
 import { herdView } from "../src/herdView.ts";
 import { roadHeight } from "../src/exterior.ts";
 import { horde, zombieScale } from "../src/horde.ts";
@@ -320,6 +322,133 @@ test("a gale carries a herd downwind", () => {
   assert.ok(walked({ east: -120, forward: 0 }) - walked({ east: 0, forward: 0 }) < -2);
 });
 
+// Flat ground that is its own map, with these things standing on it.
+const footing = (...solids) => ({ onMap: ({ x, z }) => ({ x, z }), solids: () => solids });
+const wall = (x, z, toX, toZ, radius = .3) => ({ x, z, toX, toZ, radius });
+// How near a point is to the outside of something solid.
+const clear = (p, part) => {
+  const dx = part.toX - part.x, dz = part.toZ - part.z, t = Math.max(0, Math.min(1, ((p.x - part.x) * dx + (p.z - part.z) * dz) / (dx * dx + dz * dz || 1)));
+  return Math.hypot(p.x - part.x - t * dx, p.z - part.z - t * dz) - part.radius;
+};
+// Whether going from one place to another crosses the middle of a wall.
+const crosses = (a, b, part) => {
+  const side = (p, q, r) => (q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x), from = { x: part.x, z: part.z }, to = { x: part.toX, z: part.toZ };
+  return side(a, b, from) * side(a, b, to) < 0 && side(from, to, a) * side(from, to, b) < 0;
+};
+// A herd going straight on, looking about as it goes. `each` is told where everyone stands, and stood.
+function march(b, ground, seconds, each = () => {}) {
+  b.turnIn = 1e9;
+  let before;
+  for (let i = 0; i < seconds * 60; i++) {
+    b.turnIn = 1e9;
+    survey(b, ground, tick);
+    walk(b, tick);
+    survey(b, ground, tick);
+    const now = [...b.out.keys()].map((k) => ({ ...where(b, k) }));
+    each(now, before ?? now);
+    before = now;
+  }
+}
+
+test("a herd parts round what stands in its way and closes up behind it", () => {
+  const b = by(stream(2), () => gather({ x: 0, z: 0 }, 0, 1, 300, .56)), car = wall(.5, 34, -.5, 39, 1.1), ground = footing([car]);
+  const went = new Map();
+  let pressed = 0, furthest = 0;
+  march(b, ground, 50, (now, before) => now.forEach((p, i) => {
+    assert.ok(clear(p, car) > .3, "nobody stands in it");
+    assert.ok(Math.hypot(p.x - before[i].x, p.z - before[i].z) < .5, "or gets anywhere in a hop");
+    // Whichever side of it they pass, they keep to.
+    if (p.z > 34 && p.z < 39) went.set(i, (went.get(i) ?? new Set()).add(Math.sign(p.x)));
+    const from = place(b, i), off = Math.hypot(p.x - from.x, p.z - from.z);
+    if (off > .3) pressed++;
+    furthest = Math.max(furthest, off);
+  }));
+  assert.ok(went.size > 250 && [...went.values()].every((sides) => sides.size === 1));
+  assert.ok([...went.values()].filter((sides) => sides.has(1)).length > 100 && [...went.values()].filter((sides) => sides.has(-1)).length > 100, "about half each side");
+  assert.ok(pressed > 1000 && furthest > 1.2 && furthest < 6);
+  assert.ok(b.z > 65);
+  for (const i of b.out.keys()) {
+    const p = where(b, i), from = place(b, i);
+    assert.ok(Math.hypot(p.x - from.x, p.z - from.z) < 1e-6, "past it, everyone is back in place");
+  }
+  // With nothing near, nothing is worked out.
+  const free = by(stream(2), () => gather({ x: 0, z: 0 }, 0, 1, 300, .56));
+  march(free, footing(), 1);
+  assert.equal(free.lanes.drawn, undefined);
+  assert.deepEqual({ ...where(free, 7) }, { ...place(free, 7) });
+});
+
+test("members slide along a wall met aslant, and none goes through it", () => {
+  const b = by(stream(6), () => gather({ x: 0, z: 0 }, 0, 1, 300, .56)), fence = wall(-7, 30, 7, 44), ground = footing([fence]);
+  let slid = 0;
+  march(b, ground, 55, (now, before) => now.forEach((p, i) => {
+    assert.ok(clear(p, fence) > .3);
+    assert.ok(!crosses(before[i], p, fence));
+    if (Math.abs(p.x - place(b, i).x) > 3) slid++;
+  }));
+  assert.ok(slid > 1000);
+});
+
+test("things too near each other to pass between are gone round as one", () => {
+  const b = by(stream(6), () => gather({ x: 0, z: 0 }, 0, 1, 300, .56)), posts = [wall(-1.6, 34, -1.6, 34, .8), wall(.4, 35, .4, 35, .8), wall(4, 34, 4, 34, .8)];
+  let between = 0, apart = 0;
+  march(b, footing(...posts.map((p) => [p])), 45, (now) => now.forEach((p) => {
+    for (const post of posts) assert.ok(clear(p, post) > .3);
+    if (Math.abs(p.z - 34.5) < .4 && p.x > -1.6 && p.x < .4) between++;
+    if (Math.abs(p.z - 34) < .4 && p.x > .4 && p.x < 4) apart++;
+  }));
+  assert.equal(between, 0, "nobody squeezes through where a body would not fit");
+  assert.ok(apart > 20, "but they do go between those with room");
+});
+
+test("a herd turns along a wall too wide to go round, and nobody is left in it", () => {
+  const b = by(stream(8), () => gather({ x: 0, z: 0 }, .3, 1, 300, .56)), long = wall(-80, 40, 80, 40, .5), ground = footing([long]);
+  march(b, ground, 40, (now) => {
+    assert.ok(b.z + b.radius < 41.5, "it stops short");
+    for (const p of now) assert.ok(p.z < 39.2);
+  });
+  assert.ok(Math.sin(b.heading) > .95 && b.x > 20, "and walks along it, the way it was leaning");
+  // One spread across a wall, as where a group first comes, keeps out of it all the same.
+  const astride = by(stream(8), () => gather({ x: 0, z: 40 }, 0, 1, 300, .56));
+  march(astride, ground, 2, (now) => now.forEach((p) => assert.ok(clear(p, long) > .3)));
+  assert.ok(Math.abs(Math.sin(astride.heading)) > .95);
+});
+
+test("after someone on the far side of a wall, a herd goes round by the shorter way", () => {
+  const b = by(stream(9), () => gather({ x: 0, z: 0 }, 0, 1, 120, .56)), long = wall(-70, 40, 22, 40, .5), ground = footing([long]);
+  b.target = { x: 5, z: 90 };
+  let east = 0;
+  march(b, ground, 110, (now, before) => {
+    now.forEach((p, i) => assert.ok(!crosses(before[i], p, long) || Math.hypot(p.x - before[i].x, p.z - before[i].z) < 1.5, "no further through than over the top of it"));
+    east = Math.max(east, b.x);
+  });
+  assert.ok(east > 22 && b.z > 45, `round the end at ${east}, to ${b.z}`);
+  assert.ok(Math.hypot(b.x - 5, b.z - 90) < 30);
+});
+
+test("a crowd is told of each building whole, and of each thing standing by itself", () => {
+  const obstacles = new Obstacles(), ring = [{ x: 100, z: 100 }, { x: 112, z: 100 }, { x: 112, z: 108 }, { x: 100, z: 108 }, { x: 100, z: 100 }];
+  const outline = gridOutline(ring, 1);
+  // Its walls are only what a vehicle can run into: none where it stands over a road.
+  obstacles.add(100, 100, .35, 106, 100, true);
+  obstacles.deferSite({ center: { x: 106, z: 104 }, reach: 8 }, () => undefined, outline);
+  obstacles.add(130, 104, 1.5);
+  obstacles.add(90, 90, .4, 90, 96);
+  const near = obstacles.solids(106, 104, 30);
+  assert.equal(near.length, 3);
+  const building = near.find((parts) => parts.length > 1);
+  assert.equal(building.length, outline.edges.length);
+  for (const corner of ring) assert.ok(building.some((part) => Math.hypot(part.x - corner.x, part.z - corner.z) < 1e-6), "all the way round");
+  building.forEach((part, k) => assert.deepEqual([part.toX, part.toZ], [building[(k + 1) % building.length].x, building[(k + 1) % building.length].z]));
+  assert.deepEqual(near.filter((parts) => parts.length === 1).map(([p]) => [p.x, p.z, p.toX, p.toZ, p.radius]).sort(), [[130, 104, 130, 104, 1.5], [90, 90, 90, 96, .4]].sort());
+  assert.equal(obstacles.solids(106, 104, 10).length, 1);
+  assert.equal(obstacles.solids(300, 300, 30).length, 0);
+  // Along the endless highway, what stands by the road comes round again.
+  const highway = new Obstacles(160);
+  highway.add(12, 40, 1, 12, 44);
+  assert.deepEqual(highway.solids(0, 360, 30).map(([p]) => [p.z, p.toZ]), [[360, 364]]);
+});
+
 test("each herd is drawn as one mesh, showing only whoever is still in it", () => {
   const scene = new Scene(), herds = [by(stream(4), () => gather({ x: 20, z: 30 }, 1, 1, 9, .56))], view = herdView(scene, { herds });
   view.step();
@@ -342,6 +471,30 @@ test("each herd is drawn as one mesh, showing only whoever is still in it", () =
   herds.length = 0;
   view.step();
   assert.equal(scene.children.length, 0);
+});
+
+test("a herd is drawn with everyone where they stand, round whatever is in the way", () => {
+  const scene = new Scene(), b = by(stream(2), () => gather({ x: 0, z: 0 }, 0, 1, 300, .56)), view = herdView(scene, { herds: [b] });
+  const ground = footing([wall(.5, 6, -.5, 11, 1.1)]), drawn = () => [...view.meshes[0].geometry.getAttribute("member").array];
+  view.step();
+  assert.ok([...b.out.keys()].every((i) => drawn()[4 * i] === b.ox[i] && drawn()[4 * i + 1] === b.oz[i]));
+  survey(b, ground, tick);
+  view.step();
+  const shown = drawn();
+  let moved = 0;
+  for (const i of b.out.keys()) {
+    // The herd is not turned, so its own frame is the ground's.
+    const p = where(b, i);
+    assert.ok(Math.hypot(shown[4 * i] - p.x, shown[4 * i + 1] - p.z) < 1e-4);
+    if (Math.hypot(shown[4 * i] - b.ox[i], shown[4 * i + 1] - b.oz[i]) > .3) moved++;
+  }
+  assert.ok(moved > 10);
+  // And back in their places once there is nothing there.
+  survey(b, footing(), tick);
+  b.x = 500;
+  survey(b, footing(), tick);
+  view.step();
+  assert.ok([...b.out.keys()].every((i) => drawn()[4 * i] === b.ox[i] && drawn()[4 * i + 1] === b.oz[i]));
 });
 
 test("only where zombies walk as herds can a group of them be a great many", () => {

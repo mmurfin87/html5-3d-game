@@ -128,7 +128,7 @@ export class MapWindow {
       // Kept with the walls for when the tiles next change.
       if (site) shell.walls.addSite(site);
       return site;
-    });
+    }, plot.outline);
   }
   // Fit buildings to the grid for up to this many milliseconds, nearest first. Call
   // it every tick. Returns how many are left.
