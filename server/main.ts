@@ -2,6 +2,7 @@
 import "./map.ts";
 import { createServer, type IncomingMessage } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
+import { multitude } from "../src/herd.ts";
 import { openMap } from "../src/mapWindow.ts";
 import { reasons, type Reason } from "../src/protocol.ts";
 import { region } from "../src/region.ts";
@@ -50,7 +51,7 @@ async function begin() {
   // Nobody gets these numbers again, so it does no harm to leave this set.
   const gone = (env.HOMESHIP_REMOVE ?? "").split(",").map((id) => id.trim()), leaving = stored?.save.players.filter((p) => gone.includes(p.id)) ?? [];
   if (stored && leaving.length) stored = without(stored, gone);
-  const next = new Host({ key, developerKey, log }, stored, map);
+  const next = new Host({ key, developerKey, log, herds: multitude }, stored, map);
   // By default the world stops when nobody is there.
   next.world.keepsRunning = env.HOMESHIP_ALWAYS === "1";
   // A new world's first trip is planned before anyone is let in.
@@ -221,7 +222,7 @@ http.on("error", (error) => {
 });
 // If the world cannot be read, find out before taking over from a server that can.
 const before = await kept.read() as Stored | undefined;
-if (before) await new Host({ key }, before, map).ready;
+if (before) await new Host({ key, herds: multitude }, before, map).ready;
 const ready = await begin();
 http.listen(port, () => {
   const at = http.address();

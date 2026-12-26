@@ -22,6 +22,8 @@ export function touchdown(storm?: Pick<Storm,"distance"|"funnel">) {
     return { x: f.x / 1.8, z: storm.distance - f.y / 1.8, power: f.power };
 }
 type Core = ReturnType<typeof touchdown>;
+// Whether the funnel would pick up anything standing there, or within `slack` of there.
+export const seized = (core: Core, x: number, z: number, slack = 0) => !!core && Math.hypot(x - core.x, z - core.z) < radius + slack;
 export type Flight = { lightning?: "fatal" | "survive"; age: number; angle: number; radius: number; velocity: Vector3 };
 type Body = {
   x: number; y: number; z: number; yaw: number; flight?: Flight;

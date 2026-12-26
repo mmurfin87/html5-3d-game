@@ -24,6 +24,7 @@ const gap = 0.6, room = 0.62;
 const pace = 1.45;
 
 export type Herd = {
+  readonly id: number; // Its own for as long as the page or the server runs.
   // The middle of it, beside the vehicle as everything outside is.
   x: number;
   z: number;
@@ -51,14 +52,16 @@ export type Herd = {
   out: Uint8Array; // Set for a place nobody is in.
   // Counts up whenever someone joins or leaves, for whoever draws it.
   changes: number;
+  shaped: number; // And whenever a place in it is somewhere new.
 };
 
-const empty = (places: number, x: number, z: number, heading: number, size: number): Herd => ({
-  x, z, turn: 0, heading, moving: 1, phase: 0, turnIn: 6 + chance() * 12, radius: 0, left: 0, size,
+let made = 0;
+const empty = (places: number, x: number, z: number, heading: number, size: number, id = ++made, turnIn = 6 + chance() * 12): Herd => ({
+  id, x, z, turn: 0, heading, moving: 1, phase: 0, turnIn, radius: 0, left: 0, size,
   rise: 0, slopeX: 0, slopeZ: 0,
   ox: new Float32Array(places), oz: new Float32Array(places), beat: new Float32Array(places),
   sway: new Float32Array(places), pace: new Float32Array(places), ids: new Int32Array(places),
-  out: new Uint8Array(places).fill(1), changes: 0,
+  out: new Uint8Array(places).fill(1), changes: 0, shaped: 0,
 });
 
 // Scatter them as a crowd stands: pressed together in knots, thin between, ragged at
@@ -164,6 +167,7 @@ export function join(h: Herd, a: { id: number; x: number; z: number; yaw: number
   h.left++;
   h.radius = Math.max(h.radius, Math.hypot(h.ox[i], h.oz[i]));
   h.changes++;
+  h.shaped++;
 }
 
 // The herd for a straggler to fall in with, or a new one around it if there is room for another.
@@ -231,3 +235,71 @@ export function level(h: Herd, rise: (x: number, z: number) => number, k = 1) {
 }
 // How high the ground is taken to be under a member.
 export const ground = (h: Herd, i: number) => h.rise + h.slopeX * h.ox[i] + h.slopeZ * h.oz[i];
+
+// What a server says of a herd, besides where it has walked to: how it lies, the
+// places in it and which of those are empty. Places are told a few dozen to a line,
+// so that one zombie falling in costs a line and not the whole herd.
+// `lie` is how far round its places are on the map, how the ground slopes along its
+// axes, how far out it reaches, how tall they are and how many places there are.
+export type HerdNews = { lie: number[]; places: string[]; out: number[] };
+const line = 64;
+const digits = (n: number, unit: number) => (Math.round(n * unit) || "").toString(36);
+const told = new WeakMap<Herd, { changes: number; shaped: number; places: string[]; out: number[] }>();
+export function tell(h: Herd, lies = 0): HerdNews {
+  const slots = h.out.length;
+  let was = told.get(h);
+  if (!was || was.shaped !== h.shaped || was.places.length !== Math.ceil(slots / line)) {
+    const places: string[] = [];
+    for (let from = 0; from < slots; from += line) {
+      const members: string[] = [];
+      // Numbers mostly run on from one to the next.
+      for (let i = from; i < Math.min(slots, from + line); i++)
+        members.push([digits(h.ox[i], 100), digits(h.oz[i], 100), digits(h.beat[i], 20), digits(h.sway[i], 50), digits(h.ids[i] - (i > from ? h.ids[i - 1] : 0), 1)].join());
+      places.push(members.join(";"));
+    }
+    was = { changes: -1, shaped: h.shaped, places, out: [] };
+    told.set(h, was);
+  }
+  if (was.changes !== h.changes) {
+    was.out = Array.from({ length: Math.ceil(slots / 32) }, () => 0);
+    for (let i = 0; i < slots; i++) if (h.out[i]) was.out[i >> 5] = (was.out[i >> 5] | 1 << (i & 31)) >>> 0;
+    was.changes = h.changes;
+  }
+  const round = (n: number, unit: number) => Math.round(n * unit) / unit;
+  return { lie: [round(wrap(h.turn + lies), 1000), round(h.slopeX, 100), round(h.slopeZ, 100), round(h.radius, 100), h.size, slots], places: was.places, out: was.out };
+}
+// The same herd on a copy of that world: `old`, brought up to date, or a new one.
+const heard = new WeakMap<Herd, string[]>();
+export function heed(news: HerdNews, id: number, old?: Herd): Herd {
+  const [, slopeX, slopeZ, radius, size, slots] = news.lie;
+  // Out of sight until it is told where it is.
+  let h = old;
+  if (!h || h.out.length !== slots) h = Object.assign(empty(slots, 1e6, 0, 0, size, id, 0), old && { x: old.x, z: old.z, turn: old.turn, heading: old.heading, phase: old.phase, rise: old.rise });
+  const lines = heard.get(h) ?? [];
+  heard.set(h, lines);
+  let changed = false;
+  news.places.forEach((text, n) => {
+    if (lines[n] === text) return;
+    lines[n] = text;
+    changed = true;
+    let id = 0;
+    text.split(";").forEach((member, j) => {
+      const i = n * line + j, [ox, oz, beat, sway, next] = member.split(",").map((part) => part ? parseInt(part, 36) : 0);
+      h.ox[i] = ox / 100;
+      h.oz[i] = oz / 100;
+      h.beat[i] = beat / 20;
+      h.sway[i] = sway / 50;
+      h.ids[i] = id += next;
+    });
+  });
+  let left = 0;
+  for (let i = 0; i < slots; i++) {
+    const gone = news.out[i >> 5] >>> (i & 31) & 1;
+    if (h.out[i] !== gone) changed = true;
+    h.out[i] = gone;
+    left += 1 - gone;
+  }
+  Object.assign(h, { left, radius, slopeX, slopeZ });
+  if (changed) h.changes++;
+  return h;
+}

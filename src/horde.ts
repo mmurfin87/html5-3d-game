@@ -11,7 +11,7 @@ import type { PlayerId } from "./player.ts";
 import { climb, canPounce, type Leap, type Pounce, type DeckTarget, type WallPoint, type Search } from "./skitter.ts";
 import { queued, spread, stepOff, stepOn } from "./spacing.ts";
 import { exposed, windStep, windThreshold } from "./exposure.ts";
-import { wind, touchdown, projectile, obstacle, type Flight, type Storm } from "./tornadoPhysics.ts";
+import { wind, touchdown, projectile, obstacle, seized, type Flight, type Storm } from "./tornadoPhysics.ts";
 import type { CabDoors } from "./doors.ts";
 import { underTire, type Tire } from "./tires.ts";
 import { definitionOf } from "./definitions.ts";
@@ -34,7 +34,7 @@ import { carry, edge, gather, ground as footing, home, join, leave, level, lost,
 import { ease, gaitOf, impact, pace as paces, prone } from "./gait.ts";
 import { loose, pickUp, reach, seek, settle } from "./carry.ts";
 import { heap, topple, type Breach } from "./pile.ts";
-import { notice, provoke, rally, sprintSpeed, step as stepSprint, type Runner, type Sprint } from "./sprint.ts";
+import { notice, provoke, rally, rallyRange, rallySeconds, sprintSpeed, step as stepSprint, type Runner, type Sprint } from "./sprint.ts";
 import * as T from "three";
 import { Trails } from "./trail.ts";
 import { blood, shape, spots } from "./bodies.ts";
@@ -316,6 +316,7 @@ export function horde(
 
   function lightningBlast(x:number,z:number,direct?:Zombie) {
     emit({ is: "erupt", x, z });
+    rouse(x, z, 6);
     for (let i=0; i<32 && missiles.length<96; i++) {
       const angle = i*Math.PI/16, speed = 13+chance()*6;
       missiles.push({
@@ -382,6 +383,7 @@ export function horde(
           struck = true;
           break;
         }
+        if (p.y < roadHeight + 2.5) rouse(p.x, p.z, .8);
         const victim = crowd.find(a => !a.delay && !a.aboard &&
           !(m.rock && a.flight?.lightning) &&
           Math.abs(a.x-p.x)<.55 && Math.abs(a.z-p.z)<.55 &&
@@ -822,14 +824,14 @@ export function horde(
     }
     last = dt;
     if (storm) throwDebris(dt, scroll, storm, core);
-    if (throng) drove(dt, afoot, range, terrain);
+    if (throng) drove(dt, afoot, range, terrain, core, windy ? gust : undefined);
     for (const a of crowd) {
       a.rise = terrain && !a.aboard && !a.climbing && !a.haul && !a.flight ? terrain.rise(a.x, a.z, a.storey) : 0;
       if (!a.delay) measure(a, scroll);
     }
   }
 
-  const truck = { x: 0, z: 0 }, spot = { x: 0, z: 0 };
+  const truck = { x: 0, z: 0 }, spot = { x: 0, z: 0 }, stood = { x: 0, z: 0 };
   // How near it is to the truck or to whoever is on foot, and which of them that is.
   // The truck comes first, and is as near as its hull.
   function nearestOf(at: Point, foci: readonly Point[]) {
@@ -849,8 +851,26 @@ export function horde(
     a.driftX = Math.sin(h.heading) * h.moving;
     a.driftZ = Math.cos(h.heading) * h.moving;
     a.rise = footing(h, i);
+    a.moved = true;
     leave(h, i);
     crowd.push(a);
+    return a;
+  }
+  // However many are alive, there are never more bodies than the view can draw.
+  const crammed = () => crowd.length >= 2 * most;
+  // Whatever happens here happens to zombies, so whoever in a herd is this close is
+  // one from now on, whether or not there was room.
+  function rouse(x: number, z: number, radius: number) {
+    spot.x = x;
+    spot.z = z;
+    for (const h of bands) {
+      if (edge(h, spot) >= radius) continue;
+      for (let i = 0; i < h.out.length && !crammed(); i++) {
+        if (h.out[i]) continue;
+        const at = place(h, i, stood);
+        if (Math.hypot(at.x - x, at.z - z) < radius) single(h, i, at);
+      }
+    }
   }
   // And one goes back to being a place in a herd, if there is a herd for it.
   const herdable = (a: Zombie) => placid(a) && !a.wounded && !a.crushed && !a.atFoot && !a.scream;
@@ -872,10 +892,38 @@ export function horde(
   // whoever of them is furthest off makes way: back into a herd if it has nothing on
   // its mind, and forgotten if it is a straggler beyond where they part. Failing
   // that the herd waits at the ring.
-  function drove(dt: number, afoot: readonly Hunted[], range: number, terrain?: Pick<Ground, "rise">) {
+  function drove(dt: number, afoot: readonly Hunted[], range: number, terrain?: Pick<Ground, "rise">,
+    core?: ReturnType<typeof touchdown>, gust?: NonNullable<Storm["gust"]>) {
     const foci: Point[] = [truck, ...afoot];
-    const waiting: { h: Herd; i: number; d: number; by: Point; x: number; z: number }[] = [];
+    type Member = { h: Herd; i: number; d: number; by: Point; x: number; z: number };
+    const waiting: Member[] = [], swept: Member[] = [];
+    let alive = -1;
+    const room = () => {
+      if (alive < 0) alive = crowd.reduce((n, a) => n + Number(!a.delay), 0);
+      return alive < most && !crammed();
+    };
+    // A scream sets off whoever is near it, in a herd or out of one, while there is room.
+    for (const a of [...crowd]) {
+      if (!a.sprint || a.delay || a.aboard || a.sprint.age >= rallySeconds - 2 * dt) continue;
+      for (const h of bands) {
+        if (edge(h, a) >= rallyRange) continue;
+        for (let i = 0; i < h.out.length && room(); i++) {
+          if (h.out[i]) continue;
+          const at = place(h, i, stood);
+          if (Math.abs(at.x - a.x) > rallyRange || Math.hypot(at.x - a.x, at.z - a.z) > rallyRange) continue;
+          single(h, i, at);
+          alive++;
+        }
+      }
+    }
     for (const h of bands) {
+      // A funnel takes whoever it reaches. Those there is no room to see fly are gone.
+      if (seized(core, h.x, h.z, h.radius))
+        for (let i = 0; i < h.out.length; i++) {
+          if (h.out[i]) continue;
+          const at = place(h, i, spot);
+          if (seized(core, at.x, at.z)) swept.push({ h, i, ...nearestOf(at, foci), x: at.x, z: at.z });
+        }
       const walker = afoot.length < 2 ? afoot[0] : afoot.reduce((p, q) => edge(h, q) < edge(h, p) ? q : p);
       h.target = walker && edge(h, walker) <= footRange ? walker : edge(h, truck) <= range ? truck : undefined;
       h.held = undefined;
@@ -886,11 +934,20 @@ export function horde(
         if (d < ring) waiting.push({ h, i, d, by, x: spot.x, z: spot.z });
       }
     }
+    swept.sort((a, b) => a.d - b.d);
+    for (const w of swept) {
+      if (!room()) leave(w.h, w.i);
+      else {
+        single(w.h, w.i, w);
+        alive++;
+      }
+    }
     waiting.sort((a, b) => a.d - b.d);
     // The dead take up no room, short of twice as many bodies as there may be zombies.
-    let swaps = 4, room = true, alive = waiting.length ? crowd.reduce((n, a) => n + Number(!a.delay), 0) : 0;
+    let swaps = 4, open = true;
     for (const w of waiting) {
-      if (room && (alive >= most || crowd.length >= 2 * most)) {
+      if (w.h.out[w.i]) continue;
+      if (open && !room()) {
         // Whoever is furthest out, if that is well beyond this one.
         let furthest: Zombie | undefined, beyond = w.d + 8;
         if (swaps-- > 0) for (const a of crowd) {
@@ -898,10 +955,10 @@ export function horde(
           const { d } = nearestOf(a, foci);
           if (d > beyond && (herdable(a) || d > parting && straggling(a))) [furthest, beyond] = [a, d];
         }
-        room = !!furthest && (herdable(furthest) && fold(furthest) || beyond > parting && lose(furthest));
-        if (room) alive--;
+        open = !!furthest && (herdable(furthest) && fold(furthest) || beyond > parting && lose(furthest));
+        if (open) alive--;
       }
-      if (room) {
+      if (open) {
         single(w.h, w.i, w);
         alive++;
       } else w.h.held ??= w.by;
@@ -917,7 +974,14 @@ export function horde(
         bands.splice(i, 1);
         continue;
       }
+      const { x, z } = h;
       walk(h, dt);
+      // A gale holds a herd back or hurries it on, as it does a zombie.
+      if (gust) {
+        const pushed = windStep(h.x - x, h.z - z, dt, gust);
+        h.x = x + pushed.dx;
+        h.z = z + pushed.dz;
+      }
       // A few herds each tick find how the ground lies under them.
       if (terrain && (turn + i) % 8 === 0) level(h, (x, z) => terrain.rise(x, z), 0.5);
     }
@@ -971,11 +1035,36 @@ export function horde(
     }
     burst(crow.p,ray.direction,4);
   }
+  // The first few in a herd that a shot passes through are zombies by the time it
+  // reaches them, so it lands on them as it would on any other.
+  const foot = new vector(), crown = new vector(), along = new vector();
+  function flush(ray: T.Ray, length: number, scale: number) {
+    const close: { h: Herd; i: number; d: number; x: number; z: number }[] = [];
+    for (const h of bands) {
+      const tall = 2.1 * h.size * scale, wide = 0.65 * h.size * scale;
+      const round = h.radius * (1 + Math.abs(h.slopeX) + Math.abs(h.slopeZ)) + tall;
+      point.set(h.x, roadHeight + h.rise, h.z);
+      if (point.distanceTo(ray.origin) > length + round || ray.distanceSqToPoint(point) > round * round) continue;
+      for (let i = 0; i < h.out.length; i++) {
+        if (h.out[i]) continue;
+        const at = place(h, i, stood);
+        foot.set(at.x, roadHeight + footing(h, i), at.z);
+        if (ray.distanceSqToPoint(foot) > (tall + wide) ** 2) continue;
+        crown.copy(foot).y += tall;
+        if (ray.distanceSqToSegment(foot, crown, along) > wide * wide) continue;
+        const d = along.distanceTo(ray.origin);
+        if (d <= length + wide) close.push({ h, i, d, x: at.x, z: at.z });
+      }
+    }
+    close.sort((a, b) => a.d - b.d);
+    for (const c of close.slice(0, 3)) if (!crammed()) single(c.h, c.i, c);
+  }
   // `scale` is how much larger than life the shooter sees zombies, and `ago` is how
   // many seconds behind they see everything.
   function hit(start: T.Vector3, end: T.Vector3, scale = 1, ago = 0) {
     ray.origin.copy(start);
     ray.direction.subVectors(end, start).normalize();
+    if (bands.length) flush(ray, start.distanceTo(end), scale);
     const {victim, part, nearest} = trace(ray,start.distanceToSquared(end),scale,ago);
     let closest=nearest;
     let crow: Eagles["crows"][number] | undefined;
@@ -1188,6 +1277,7 @@ export function horde(
         if (range<radius) strikeEagle(eagle,4);
         else eagle.flee();
       }
+      rouse(center.x, center.z, radius);
       for (const a of crowd) {
         if (a.delay > 0 || a.centers[0].distanceToSquared(center) > radius * radius) continue;
         burst(a.centers[0], ray.direction.subVectors(a.centers[0], center).normalize(), 12);
