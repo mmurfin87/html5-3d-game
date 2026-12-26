@@ -69,7 +69,36 @@ export function without(stored: Stored, ids: readonly string[]): Stored {
     save: { ...save, players: save.players.filter((p) => !gone(p)) } };
 }
 
-const rounded = <T>(value: T): T => JSON.parse(JSON.stringify(value, (_, v) => typeof v === "number" ? Math.round(v * 1e4) / 1e4 : v));
+// A copy in the form it will have at the other end: what JSON keeps of it, with numbers
+// to four places. The whole state goes through this for every broadcast, which is why it
+// does not go by way of text.
+export const rounded = <T>(value: T): T => copied(value) as T;
+const viaText = (value: unknown) => {
+  const text = JSON.stringify(value, (_, v) => typeof v === "number" ? Math.round(v * 1e4) / 1e4 : v);
+  return text === undefined ? undefined : JSON.parse(text);
+};
+// Nothing, for what JSON leaves out.
+function copied(v: unknown): unknown {
+  if (typeof v === "number") {
+    const r = Math.round(v * 1e4) / 1e4;
+    return Number.isFinite(r) ? r + 0 : null;
+  }
+  if (typeof v === "string" || typeof v === "boolean" || v === null) return v;
+  if (typeof v !== "object") return typeof v === "bigint" ? viaText(v) : undefined;
+  if (Array.isArray(v)) {
+    const out: unknown[] = [];
+    for (let i = 0; i < v.length; i++) out.push(copied(v[i]) ?? null);
+    return out;
+  }
+  const kind = Object.getPrototypeOf(v);
+  if (kind !== Object.prototype && kind !== null || typeof (v as { toJSON?: unknown }).toJSON === "function") return viaText(v);
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(v)) {
+    const part = copied((v as Record<string, unknown>)[key]);
+    if (part !== undefined) out[key] = part;
+  }
+  return out;
+}
 // The same world on the map this server has now, for one that was kept on another.
 // Everyone and everything aboard comes along. The vehicle stands at the start of the
 // road, and whoever was out on foot is back in the cab.

@@ -21,7 +21,9 @@ export class Ground {
   #land?: (x: number, z: number) => number;
   #scale: number;
   #tall: number;
-  #pose = "";
+  // The journey as it was when the frames below were worked out.
+  #pose: unknown[] = [];
+  #spot = new Vector3();
   #out = new Matrix4();
   #in = new Matrix4();
   #level = 0;
@@ -34,9 +36,11 @@ export class Ground {
     this.#tall = mapped ? verticalScale : 1;
   }
   #settle() {
-    const j = this.#journey, pose = [j.distance, j.lateral, j.longitudinal, j.yaw, j.reversed, j.street, j.airportRoad, j.turnStart, j.spurOrigin].join();
-    if (pose === this.#pose) return;
-    this.#pose = pose;
+    // Every zombie asks where it is on the map several times a tick, so this is kept cheap.
+    const j = this.#journey, was = this.#pose;
+    if (was[0] === j.distance && was[1] === j.lateral && was[2] === j.longitudinal && was[3] === j.yaw && was[4] === j.reversed
+      && was[5] === j.street && was[6] === j.airportRoad && was[7] === j.turnStart && was[8] === j.spurOrigin) return;
+    this.#pose = [j.distance, j.lateral, j.longitudinal, j.yaw, j.reversed, j.street, j.airportRoad, j.turnStart, j.spurOrigin];
     this.#in.copy(roadFrame(j, this.#mapped).view);
     if (!this.#mapped) this.#in.multiply(new Matrix4().makeTranslation(0, 0, j.distance));
     this.#out.copy(this.#in).invert();
@@ -51,7 +55,7 @@ export class Ground {
   get unit() { return 1 / this.#scale; }
   map({ x, z }: Point): Point {
     this.#settle();
-    const p = new Vector3(x / this.#scale, 0, z / this.#scale).applyMatrix4(this.#out);
+    const p = this.#spot.set(x / this.#scale, 0, z / this.#scale).applyMatrix4(this.#out);
     return { x: p.x, z: p.z };
   }
   // Where this is on the map, in the units of whoever walks there, and what is solid
@@ -161,7 +165,7 @@ export class Ground {
   }
   // How far the ground is above the road, easing out from the level patch around the vehicle.
   rise(x: number, z: number, storey = 0) {
-    const site = this.site({ x, z }, storey), p = this.map({ x, z });
+    const p = this.map({ x, z }), site = this.obstacles.sitesNear(p.x, p.z).find(s => s.contains(p.x, p.z, storey));
     // Upstairs, or part of the way there.
     if (site?.climbed && (storey || site.onStairs(p.x, p.z))) return this.floor(site) + site.height(p.x, p.z, storey);
     const t = Math.min(1, Math.hypot(Math.max(0, Math.abs(x) - 6), Math.max(0, Math.abs(z) - 11)) / 3);

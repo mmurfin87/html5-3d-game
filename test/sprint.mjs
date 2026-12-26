@@ -166,6 +166,19 @@ test("walls have no gaps on foot, while vehicles still use the footprints", () =
   assert.ok(o.stops(10.5, 0, 0.1) && !o.stops(20, 0, 0.1), "piers block, bridges overhead do not");
 });
 
+test("a pier stops whoever walks into it wherever on the map it stands", () => {
+  const o = new Obstacles();
+  assert.ok(!o.stops(500.5, -730, .1));
+  o.span(500, -730, 0, .6, 0, 3);
+  assert.ok(o.stops(500.5, -730, .1) && !o.stops(503, -730, .1), "one put up after someone had asked");
+  // The spans are filed in squares 48 across. This one lies over the line between two.
+  o.span(528, -730, 0, 4, 0, 3);
+  assert.ok(o.stops(525, -730, .1) && o.stops(531, -730, .1) && !o.stops(534, -730, .1));
+  assert.ok(o.stops(534, -730, 2.5) && o.stops(510, -730, 9.5) && !o.stops(510, -730, 8), "for something far wider than a zombie");
+  o.clearSpans();
+  assert.ok(!o.stops(500.5, -730, .1) && !o.stops(525, -730, .1));
+});
+
 test("screams go to the nearest sprinter that is not already screaming", () => {
   const ear = { x: 0, y: 0, z: 0, rightX: 1, rightZ: 0 };
   const near = { x: 1, y: 0, z: 0, delay: 0, scream: 1 }, far = { ...near, x: 9 };

@@ -6,7 +6,9 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import WebSocket from "ws";
-import { Host } from "../server/host.ts";
+import { Host, rounded } from "../server/host.ts";
+import { live } from "../src/live.ts";
+import { record } from "../src/records.ts";
 import { amend, protocolVersion, reasons } from "../src/protocol.ts";
 import { hear } from "../src/snowNews.ts";
 
@@ -62,6 +64,23 @@ test("staying up to date takes little traffic", () => {
   run(host, 5);
   const sent = ann.log.filter((m) => m.t === "tick").reduce((sum, m) => sum + JSON.stringify(m).length, 0) / 5;
   assert.ok(sent < 150_000, Math.round(sent / 1000) + " kB per second");
+});
+
+test("what is sent is what JSON would keep of it, with numbers to four places", () => {
+  const viaText = (v) => JSON.parse(JSON.stringify(v, (_, n) => typeof n === "number" ? Math.round(n * 1e4) / 1e4 : n));
+  const odd = { a: 1.23456789, b: -.00001, c: [1, undefined, () => 1, NaN, Infinity, null, "x", true, [2.00004, { z: -3.99996 }]], d: undefined, e: () => 1,
+    f: { g: new Date(0), h: new Float32Array([1.5, 2.25]), i: new Map([[1, 2]]) }, 10: "ten", 2: "two", j: null, k: Object.create(null), l: "" };
+  assert.deepEqual(rounded(odd), viaText(odd));
+  assert.equal(JSON.stringify(rounded(odd)), JSON.stringify(viaText(odd)), "in the same order");
+  assert.ok(Object.is(rounded(-.00001), 0), "nothing is left of a number too small to send");
+  // A world with zombies about, as every broadcast copies it.
+  const host = new Host({ key, developerKey: "battery staple" }), ann = visitor(host, hello("Ann", undefined, { developer: "battery staple" }));
+  run(host, 1);
+  ann.do({ do: "enemies", on: true });
+  run(host, 8);
+  const { savedAt: _, ...rest } = record(host.world, undefined, false), state = { ...rest, live: live(host.world) };
+  assert.ok(Object.keys(state.live.vehicles[0].menace.zombies.movements).length > 5);
+  assert.equal(JSON.stringify(rounded(state)), JSON.stringify(viaText(state)));
 });
 
 test("only those with the password get in", () => {

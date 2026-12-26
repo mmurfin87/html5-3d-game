@@ -128,6 +128,19 @@ export function pavementLift(index:number,distance:number){
 // buildings. Include every sampled segment within 24 units of a grid cell.
 type Segment={road:typeof roads[number]; a:T.Vector3;b:T.Vector3;i:number;count:number};
 const nearby=new Map<string,Segment[]>();
+// Those of them on roads that rise off the land, which are few. Every zombie asks for
+// these each tick, so they are filed more finely, by the cells they could lie over.
+type Grade=NonNullable<ReturnType<typeof grades.get>>;
+const lifted=new Map<number,(Segment & {grade:Grade;reach:number})[]>();
+const fine=(value:number)=>Math.floor(value/8);
+const plot=(x:number,z:number)=>(x+32768)*65536+z+32768;
+// Half the width of a graded road where it has the most lanes.
+const widths=new WeakMap<Grade,number>();
+function widest(grade:Grade){
+  let width=widths.get(grade);
+  if(width===undefined) widths.set(grade,width=Math.max(...grade.sections.map(s=>halfWidth(s.lanes))));
+  return width;
+}
 const cell=(value:number)=>Math.floor(value/32);
 if(city && !atlas) for(const road of roads) for(let i=1;i<road.samples.length;i++)
   indexSegment({road,a:road.samples[i-1],b:road.samples[i],i,count:road.samples.length-1});
@@ -138,6 +151,14 @@ function indexSegment(segment:Segment){
       const key=x+","+z;
       if(!nearby.has(key)) nearby.set(key,[]);
       nearby.get(key)!.push(segment);
+    }
+  const grade=grades.get(segment.road.index);
+  if(!grade) return;
+  const reach=widest(grade)+1e-6,over={...segment,grade,reach};
+  for(let x=fine(Math.min(a.x,b.x)-reach);x<=fine(Math.max(a.x,b.x)+reach);x++)
+    for(let z=fine(Math.min(a.z,b.z)-reach);z<=fine(Math.max(a.z,b.z)+reach);z++){
+      const key=plot(x,z),there=lifted.get(key);
+      if(there) there.push(over); else lifted.set(key,[over]);
     }
 }
 function localRoad(p:T.Vector3,current:number,lift?:number) {
@@ -151,15 +172,18 @@ function localRoad(p:T.Vector3,current:number,lift?:number) {
   }
   return {index,t,gap:best+(index===current?.3:0)};
 }
+const none:readonly number[]=[];
 // Heights of the raised pavement over a point, above the land.
-export function pavementsAt(x:number,z:number) {
+export function pavementsAt(x:number,z:number):readonly number[] {
+  const near=lifted.get(plot(fine(x),fine(z)));
+  if(!near) return none;
   const lifts:number[]=[];
-  if(!grades.size) return lifts;
-  for(const {road,i,a,b,count} of nearby.get(cell(x)+","+cell(z))??[]) {
-    const grade=grades.get(road.index);
-    if(!grade) continue;
+  for(const {road,i,a,b,count,grade,reach} of near) {
     const dx=b.x-a.x,dz=b.z-a.z;
     const f=T.MathUtils.clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);
+    // Most of these are too far off to be under this point, however wide the road is.
+    const px=x-a.x-f*dx,pz=z-a.z-f*dz;
+    if(px*px+pz*pz>reach*reach) continue;
     const at=(i-1+f)/count*road.curve.getLength();
     const section=grade.sections.find(s=>s.a<=at && at<=s.b);
     if(!section || Math.hypot(x-a.x-f*dx,z-a.z-f*dz)>halfWidth(section.lanes)) continue;
@@ -363,6 +387,7 @@ export function installRoads(tiles:Map<string,Tile>,east:number,south:number){
   installed.clear();
   grades.clear();
   nearby.clear();
+  lifted.clear();
   loadedCenter={east,south};
   for(const tile of tiles.values()){
     for(const [id,profile] of Object.entries(tile.profiles)) grades.set(Number(id),gradeProfile(profile));

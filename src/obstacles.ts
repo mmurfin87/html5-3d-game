@@ -35,9 +35,26 @@ export class Obstacles {
   // walls leave out what stands over a road, which a vehicle drives through. See `solids`.
   private yards=new Map<string,Yard[]>();
   private spans:{x:number;z:number;cos:number;sin:number;half:number;base:number;top:number}[]=[];
-  clearSpans(){this.spans.length=0;}
+  // The spans within a couple of units of each cell, filed when first asked for.
+  private spanCells?:Map<string,typeof this.spans>;
+  clearSpans(){this.spans.length=0;this.spanCells=undefined;}
+  private spansNear(key:string){
+    if(!this.spanCells){
+      this.spanCells=new Map();
+      for(const s of this.spans){
+        const reach=s.half+2.47;
+        for(let x=Math.floor((s.x-reach)/48);x<=Math.floor((s.x+reach)/48);x++)
+          for(let z=Math.floor((s.z-reach)/48);z<=Math.floor((s.z+reach)/48);z++){
+            const there=this.spanCells.get(x+","+z);
+            if(there) there.push(s); else this.spanCells.set(x+","+z,[s]);
+          }
+      }
+    }
+    return this.spanCells.get(key);
+  }
   span(x:number,z:number,angle:number,half:number,base:number,top:number){
     this.spans.push({x,z,cos:Math.cos(angle),sin:Math.sin(angle),half,base,top});
+    this.spanCells=undefined;
   }
   // The capsules for the body and any trailer, swung by the bend at the pin.
   private sections(e:Extent,x:number,z:number,heading:number,bend:number){
@@ -188,21 +205,28 @@ export class Obstacles {
   }
   // The same, leaving out buildings that people can walk into.
   fixtures(x:number,z:number,radius:number,floor=0) {
-    const nearby=this.period ? this.items : this.cells.get(Math.floor(x/48)+","+Math.floor(z/48)) ?? [];
+    const key=Math.floor(x/48)+","+Math.floor(z/48);
+    const nearby=this.period ? this.items : this.cells.get(key) ?? [];
     for(const item of nearby) {
       if(item.wall) continue;
       const a=x-item.x,u=item.toX-item.x,v=item.toZ-item.z;
       let b=z-item.z;
       if(this.period) b-=this.period*Math.round(b/this.period);
       const t=Math.max(0,Math.min(1,(a*u+b*v)/(u*u+v*v || 1)));
-      if(Math.hypot(a-t*u,b-t*v)<item.radius+radius) return true;
+      const p=a-t*u,q=b-t*v,reach=item.radius+radius;
+      if(p*p+q*q<reach*reach) return true;
     }
-    return this.spans.some(s=>{
-      if(s.base-floor>.3 || s.top-floor<.3) return false;
-      const a=x-s.x,b=z-s.z;
-      return Math.hypot(Math.max(0,Math.abs(a*s.cos-b*s.sin)-s.half),
-        Math.max(0,Math.abs(a*s.sin+b*s.cos)-.47))<radius;
-    });
+    // Every zombie asks this as it moves, and nearly every span is far away.
+    const spans=radius>2 ? this.spans : this.spansNear(key);
+    if(!spans) return false;
+    for(const s of spans) {
+      if(s.base-floor>.3 || s.top-floor<.3) continue;
+      const a=x-s.x,b=z-s.z,reach=s.half+.47+radius;
+      if(a*a+b*b>reach*reach) continue;
+      const along=Math.max(0,Math.abs(a*s.cos-b*s.sin)-s.half),across=Math.max(0,Math.abs(a*s.sin+b*s.cos)-.47);
+      if(along*along+across*across<radius*radius) return true;
+    }
+    return false;
   }
   blocked(e:Extent,x:number,z:number,heading:number,bend=0) {
     return this.sections(e,x,z,heading,bend).some(s=>this.hits(s.x,s.z,s.heading,s.reach,e.radius));

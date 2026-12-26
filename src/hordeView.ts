@@ -37,10 +37,16 @@ export function hordeView(scene: T.Scene, structure: Structure, horde: Horde) {
   boxes.frustumCulled = false;
   boxes.instanceMatrix.setUsage(T.DynamicDrawUsage);
   scene.add(boxes);
-  const tint = new T.Color();
+  // Thousands of boxes share a few dozen colours, and working one out is slow.
+  const tints = new Map<number, T.Color>();
   function box(at: T.Matrix4, color: number) {
+    let tint = tints.get(color);
+    if (!tint) {
+      if (tints.size > 4096) tints.clear();
+      tints.set(color, tint = new T.Color(color));
+    }
     boxes.setMatrixAt(boxes.count, at);
-    boxes.setColorAt(boxes.count++, tint.setHex(color));
+    boxes.setColorAt(boxes.count++, tint);
   }
   const debris: Fragment[] = [];
   const dust = strikeDust(scene);
@@ -76,7 +82,7 @@ export function hordeView(scene: T.Scene, structure: Structure, horde: Horde) {
       f.angle+=yaw;
     }
   }
-  function fall(dt: number, scroll: number, tires: readonly Tire[]) {
+  function fall(dt: number, scroll: number, tires: readonly Tire[], draw: boolean) {
     for (let i = debris.length - 1; i >= 0; i--) {
       const f = debris[i];
       f.life -= dt;
@@ -97,9 +103,9 @@ export function hordeView(scene: T.Scene, structure: Structure, horde: Horde) {
         }
       }
       const at = place(f.p.x, f.p.y, f.p.z, f.size.x, f.size.y, f.size.z, f.angle, f.spin ? f.angle : 0);
-      box(at, f.color);
+      if (draw) box(at, f.color);
       if (scroll && f.limb && underTire(tires, at.elements, scroll)) {
-        boxes.count--;
+        if (draw) boxes.count--;
         f.limb = false;
         f.spin = 0;
         f.size.set(0.25, 0.015, 0.5);
@@ -109,10 +115,13 @@ export function hordeView(scene: T.Scene, structure: Structure, horde: Horde) {
     }
   }
   const everyone: Eye = {};
+  // What has come off them moves on every tick. With `draw` off nothing is posed, for a
+  // tick that no picture is drawn after: the boxes stay as they last were.
   function step(dt: number, scroll = 0, tires: readonly Tire[] = [], motion?: T.Matrix4,
-    { viewer, visibleDeck = Infinity, scale = 1 }: Eye = everyone) {
+    { viewer, visibleDeck = Infinity, scale = 1 }: Eye = everyone, draw = true) {
     if (motion) slide(motion, scroll);
     dust.step(dt, scroll, motion);
+    if (!draw) return fall(dt, scroll, tires, false);
     boxes.count = 0;
     owners.length = 0;
     for (const a of horde.voices) {
@@ -125,7 +134,7 @@ export function hordeView(scene: T.Scene, structure: Structure, horde: Horde) {
     }
     for (const { p, rock, color, angle } of horde.missiles)
       box(place(p.x, p.y, p.z, .32, .23, rock ? .38 : 1.08, angle, angle * .7), color);
-    fall(dt, scroll, tires);
+    fall(dt, scroll, tires, true);
     boxes.instanceMatrix.needsUpdate = true;
     if (boxes.instanceColor) boxes.instanceColor.needsUpdate = true;
   }

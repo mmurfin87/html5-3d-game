@@ -56,7 +56,7 @@ export function rally(crowd: readonly Runner[], dt: number) {
       continue;
     }
     if (!a.cue) {
-      const leader = leaders.find((b) => b.aboard === a.aboard && Math.hypot(a.x - b.x, a.z - b.z) <= rallyRange);
+      const leader = leaders.find((b) => b.aboard === a.aboard && (a.x - b.x) ** 2 + (a.z - b.z) ** 2 <= rallyRange * rallyRange);
       if (leader) a.cue = { sprint: leader.sprint!, wait: chance() * (rallySeconds - leader.sprint!.age) };
     }
     if (a.cue && (a.cue.wait -= dt) <= 0) start(a, a.cue.sprint.heading);

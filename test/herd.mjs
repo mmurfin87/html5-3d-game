@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Fog, Matrix4, Scene, Vector3 } from "three";
+import { Color, Fog, Matrix4, Scene, Vector3 } from "three";
 import { by, stream } from "../src/chance.ts";
 import { develop } from "../src/developer.ts";
 import { everyEnemy, largestHerd, readEnemySettings } from "../src/enemySettings.ts";
@@ -8,6 +8,7 @@ import { carry, edge, gather, join, leave, parting, place, ring, survey, walk, w
 import { Obstacles } from "../src/obstacles.ts";
 import { gridOutline } from "../src/outline.ts";
 import { herdView } from "../src/herdView.ts";
+import { hordeView } from "../src/hordeView.ts";
 import { roadHeight } from "../src/exterior.ts";
 import { horde, zombieScale } from "../src/horde.ts";
 import { Structure, homeship } from "../src/ship.ts";
@@ -465,6 +466,28 @@ test("each herd is drawn as one mesh, showing only whoever is still in it", () =
   herds.length = 0;
   view.step();
   assert.equal(scene.children.length, 0);
+});
+
+test("a tick with no picture after it poses nobody, while what has come off them falls on", () => {
+  const h = horde(structure, [], undefined, undefined, everyEnemy(), () => {}, { seed: 5 });
+  h.spawnGroup({ x: 0, z: 90, heading: 0, count: 30 });
+  const view = hordeView(new Scene(), structure, h), { mesh } = view, boxes = () => [...mesh.instanceMatrix.array.subarray(0, mesh.count * 16)];
+  view.step(1 / 60);
+  const count = mesh.count, before = boxes(), [first] = h.voices;
+  assert.ok(count > 300);
+  assert.deepEqual([...mesh.instanceColor.array.subarray(0, 3)], [...new Float32Array(new Color(first.shirt).toArray())], "each in its own colours");
+  view.burst({ is: "burst", at: { x: 3, y: 2, z: 3 }, dir: new Vector3(0, 1, 0), count: 5 });
+  for (const a of h.voices) a.x += 1;
+  view.step(1 / 60, 0, [], undefined, undefined, false);
+  assert.equal(mesh.count, count);
+  assert.deepEqual(boxes(), before);
+  view.step(1 / 60);
+  assert.equal(mesh.count, count + 5, "and the next one shows it all");
+  assert.notDeepEqual(boxes().slice(0, 16), before.slice(0, 16));
+  // Nothing that has come off them lasts ten seconds, seen or not.
+  for (let i = 0; i < 600; i++) view.step(1 / 60, 0, [], undefined, undefined, false);
+  view.step(0);
+  assert.equal(mesh.count, count);
 });
 
 test("a herd is drawn with everyone where they stand, round whatever is in the way", () => {

@@ -88,7 +88,9 @@ type Drawn = { mesh: T.Mesh<T.InstancedBufferGeometry, T.MeshLambertMaterial>; u
   member: T.InstancedBufferAttribute; shirt: T.InstancedBufferAttribute; skin: T.InstancedBufferAttribute };
 
 export function herdView(scene: T.Scene, horde: Pick<Horde, "herds">) {
-  const body = figure(), drawn = new Map<Herd, Drawn>(), tint = new T.Color();
+  const body = figure(), drawn = new Map<Herd, Drawn>();
+  // Worked out once: a herd that someone is among has its members filled in again every tick.
+  const shirtTints = shirts.map((c) => new T.Color(c)), skinTints = skin.map((c) => new T.Color(c));
   // Kept from one herd to the next, so that a new one never waits on a shader.
   const coats: ReturnType<typeof coat>[] = [];
   function build(h: Herd): Drawn {
@@ -118,9 +120,9 @@ export function herdView(scene: T.Scene, horde: Pick<Horde, "herds">) {
     for (let i = 0; i < d.places; i++) {
       const id = h.ids[i];
       d.member.setXYZW(i, h.ox[i], h.oz[i], h.beat[i], h.sway[i]);
-      tint.setHex(shirts[id % shirts.length]);
+      let tint = shirtTints[id % shirts.length];
       d.shirt.setXYZW(i, tint.r, tint.g, tint.b, h.out[i] ? 0 : 1);
-      tint.setHex(skin[id % skin.length]);
+      tint = skinTints[id % skin.length];
       d.skin.setXYZ(i, tint.r, tint.g, tint.b);
     }
     for (const a of [d.member, d.shirt, d.skin]) a.needsUpdate = true;

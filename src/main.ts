@@ -1032,6 +1032,9 @@ let movedThisFrame=false;
 let roam=0; // How far the camera has pulled back on foot, from 0 to 1.
 let phase = 0,
   side = walker.side, sideTarget = side;
+// Whether this tick is the last before the picture is drawn. A device that has fallen
+// behind runs several to a frame, and only the last one's zombies are ever seen.
+let shown = true;
 function step(dt: number) {
   cabUI.view.step(dt);
   frameSeconds+=dt;
@@ -1084,8 +1087,8 @@ function step(dt: number) {
   zombies.step(dt, voyage.travel, definitionOf(structure.plan).tires, outdoors.motion, {
     viewer: me.id, scale: walkingLook() ? eyeScale : 1,
     visibleDeck: overview || walkingLook() || guns.active || walker.side ? Infinity : Math.floor(walker.height),
-  });
-  herds.step(walkingLook() ? eyeScale : 1, camera.position);
+  }, shown);
+  if (shown) herds.step(walkingLook() ? eyeScale : 1, camera.position);
   guns.step(dt);
   gear.step();
   // The server slides the doors for a guest, whose copy of a building may have loaded since.
@@ -1823,6 +1826,7 @@ renderer.setAnimationLoop((now) => {
   renderer.info.reset();
   const start=performance.now();
   for(let i=0;i<ticks;i++){
+    shown=i===ticks-1;
     step(tickSeconds);
     carry -= tickSeconds;
   }

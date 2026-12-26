@@ -842,6 +842,13 @@ export function horde(
     }
     return { by, d };
   }
+  // Whether it is within `reach` of any of them, or as near as makes no difference.
+  function about(at: Point, foci: readonly Point[], reach: number) {
+    const x = Math.max(0, Math.abs(at.x) - 6), z = Math.max(0, -10.6 - at.z, at.z - 8), r = (reach + 1e-6) ** 2;
+    if (x * x + z * z < r) return true;
+    for (let i = 1; i < foci.length; i++) if ((at.x - foci[i].x) ** 2 + (at.z - foci[i].z) ** 2 < r) return true;
+    return false;
+  }
   // One of a herd steps out of it, a zombie from here on.
   function single(h: Herd, i: number, at: Point) {
     const a = spawn(0, { ...at, heading: h.heading, count: 1 }, structure.plan, h.ids[i]) as unknown as Zombie;
@@ -911,8 +918,8 @@ export function horde(
         if (edge(h, a) >= rallyRange) continue;
         for (let i = 0; i < h.out.length && room(); i++) {
           if (h.out[i]) continue;
-          const at = where(h, i, stood);
-          if (Math.abs(at.x - a.x) > rallyRange || Math.hypot(at.x - a.x, at.z - a.z) > rallyRange) continue;
+          const at = where(h, i, stood), dx = at.x - a.x, dz = at.z - a.z;
+          if (dx * dx + dz * dz > rallyRange * rallyRange) continue;
           single(h, i, at);
           alive++;
         }
@@ -932,7 +939,9 @@ export function horde(
       if (!foci.some((f) => edge(h, f) < ring + (f === truck ? 13 : 0) + strayed(h))) continue;
       for (let i = 0; i < h.out.length; i++) {
         if (h.out[i]) continue;
-        const { by, d } = nearestOf(where(h, i, spot), foci);
+        // Most of a herd is nowhere near the ring, and this is asked of all of it.
+        if (!about(where(h, i, spot), foci, ring)) continue;
+        const { by, d } = nearestOf(spot, foci);
         if (d < ring) waiting.push({ h, i, d, by, x: spot.x, z: spot.z });
       }
     }
