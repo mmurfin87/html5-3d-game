@@ -19,7 +19,7 @@
 // `furnish` fits out the rooms by their names: see `furnish.mjs`. It gives a seed, and
 // how much of what can be knocked over has been.
 
-import { cellMetres as cell, verticalMetres } from "../src/worldScale.ts";
+import { cellMetres as cell, cells, verticalMetres } from "../src/worldScale.ts";
 
 import { furnish } from "./furnish.mjs";
 const air = 0, floor = 1, deck = 2, well = 3, solid = 4;
@@ -123,15 +123,16 @@ export function compile(drawing, latitude) {
         outer[k] = 1;
       }
     }
-    // Windows along each straight stretch of outside wall.
+    // Windows along each straight stretch of outside wall: one a metre and a half wide every three.
+    const bay = cells(3), glazed = cells(1.5), first = Math.ceil((bay - glazed) / 2);
     const dept = (i, j) => rooms[storey][room(i, j) - 1]?.[5], type = (i, j) => rooms[storey][room(i, j) - 1]?.[6];
     for (const top of [false, true]) for (let line = 0; line <= (top ? rows : columns); line++) for (let n = 0, from = 0; n <= (top ? columns : rows); n++) {
       const [i, j] = top ? [n, line] : [line, n], k = key(i, j, top);
       if (n < (top ? columns : rows) && outer[k]) continue;
       for (let m = from; m < n; m++) {
         const [a, b] = top ? [m, line] : [line, m], [c, d] = low(a, b, top), [ri, rj] = indoors(what(a, b)) ? [a, b] : [c, d];
-        const lobby = !room(ri, rj) && what(ri, rj) !== deck && n - from > 20;
-        const pane = lobby ? (m - from) % 5 !== 0 : n - from >= 5 && [2, 3, 4].includes((m - from + Math.floor((6 - (n - from) % 6) / 2)) % 6);
+        const lobby = !room(ri, rj) && what(ri, rj) !== deck && n - from > cells(10);
+        const pane = lobby ? (m - from) % cells(2.5) !== 0 : n - from >= bay - 1 && Math.abs((m - from + Math.floor((bay - (n - from) % bay) / 2)) % bay - first - (glazed - 1) / 2) < glazed / 2;
         if (pane && !blank.has(dept(ri, rj)) && type(ri, rj) !== "stair" && !stepped(ri, rj, storey)) edges[key(a, b, top)] = glass;
       }
       from = n + 1;
@@ -148,8 +149,8 @@ export function compile(drawing, latitude) {
         }
         return found;
       };
-      const best = [0, -1, 1, -2, 2, -3, 3, -4, 4].map(fits).reduce((a, b) => b.length > a.length ? b : a);
-      if (best.length < 2) throw Error(`No wall for the door at ${x0}, ${y0} on storey ${storey}`);
+      const best = [0, -1, 1, -2, 2, -3, 3, -4, 4].filter(n => Math.abs(n) <= cells(2)).map(fits).reduce((a, b) => b.length > a.length ? b : a);
+      if (best.length < cells(1)) throw Error(`No wall for the door at ${x0}, ${y0} on storey ${storey}`);
       for (const k of best) edges[k] = door;
     }
     return { kind, label, edges, outer, what, room, key, stands, low };
@@ -222,7 +223,7 @@ export function compile(drawing, latitude) {
         return;
       }
       for (const { top, line, at: start, length } of found.values()) {
-        const width = Math.min(length, length >= 12 ? 4 : 2), first = start + Math.floor((length - width) / 2);
+        const width = Math.min(length, length >= cells(6) ? cells(2) : cells(1)), first = start + Math.floor((length - width) / 2);
         for (let n = first; n < first + width; n++) edges[top ? key(n, line, true) : key(line, n, false)] = door;
       }
     }
@@ -254,11 +255,13 @@ export function compile(drawing, latitude) {
   const guns = (drawing.guns ?? []).map(([x, y, storey, facing]) => {
     const level = levels[storey], [di, dj, top, side] = facings[facing] ?? [];
     if (top === undefined) throw Error("A gun faces N, E, S or W, not " + facing);
-    const i0 = Math.floor(along(x)), j0 = Math.floor(down(y));
+    let i0 = Math.floor(along(x)), j0 = Math.floor(down(y));
     const stands = (i, j) => level && within(i, j) && level.stands(level.kind[at(i, j)]) && !stepped(i, j, storey);
+    // With large cells the edge they stand at may have rounded past them. Then they stand a cell back.
+    if (!stands(i0, j0) && stands(i0 - side * (1 - top), j0 - side * top)) [i0, j0] = [i0 - side * (1 - top), j0 - side * top];
     if (!stands(i0, j0)) throw Error("Nobody can stand at the gun at " + [x, y] + " on storey " + storey);
     // The first thing to stand at within two metres that way.
-    for (let i = i0, j = j0, n = 0; n < 4 && stands(i, j); n++, i += side * (1 - top), j += side * top) {
+    for (let i = i0, j = j0, n = 0; n < cells(2) && stands(i, j); n++, i += side * (1 - top), j += side * top) {
       const k = level.key(i + di, j + dj, !!top);
       if (!level.edges[k]) continue;
       if (level.edges[k] === wall) level.edges[k] = port;
@@ -270,7 +273,7 @@ export function compile(drawing, latitude) {
   // The switch and the panel go on the first wall within two metres of where they are drawn.
   const control = ([x, y, storey, facing], kind) => {
     const level = levels[storey], [di, dj, top, side] = facings[facing];
-    for (let i = Math.floor(along(x)), j = Math.floor(down(y)), n = 0; n < 4; n++, i += side * (1 - top), j += side * top) {
+    for (let i = Math.floor(along(x)), j = Math.floor(down(y)), n = 0; n < cells(2); n++, i += side * (1 - top), j += side * top) {
       if (!level || !within(i, j) || !level.stands(level.kind[at(i, j)])) break;
       const edge = level.edges[level.key(i + di, j + dj, !!top)];
       if (edge === wall) return [i + di, j + dj, top, storey, side, kind];

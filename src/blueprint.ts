@@ -3,7 +3,7 @@ import type { Point } from "./outline.ts";
 import { doorReach } from "./doors.ts";
 import { nearest, sides, Site, thickness, type Flight } from "./site.ts";
 import type { PowerPlan, Supply } from "./supply.ts";
-import { mapMetres } from "./worldScale.ts";
+import { cells, mapMetres, trial } from "./worldScale.ts";
 
 // A building drawn by hand rather than worked out from its footprint. It comes with
 // the map, already in whole cells: `scripts/blueprint.mjs` makes one from a drawing.
@@ -50,7 +50,8 @@ const far = 65535; // Steps to somewhere that cannot be reached.
 // Heights as a share of a storey: a window's sill and head, a door's head, a railing's top.
 // A storey here is several times the height of the people in it, so sills and railings
 // are set by them and not by the storey: a railing comes two thirds of the way up someone.
-export const sill = .15, head = .62, lintel = .52, railing = .17;
+// In the trial storeys are 3 m, and these are 1.05, 2.25, 2.1 and 1.1 m.
+export const sill = trial ? .35 : .15, head = trial ? .75 : .62, lintel = trial ? .7 : .52, railing = trial ? .37 : .17;
 
 type Landing = { storey: number; cells: [number, number][]; arrives: number; to: [number, number][]; length: number; steps?: Uint16Array };
 // How far from a door in Auto something coming up to it opens it, and how far off it
@@ -428,7 +429,7 @@ export class Drawn extends Site {
       return { ...this.place(top ? a + .5 : ei, top ? ej : b + .5), facing: top ? { x: 0, z: side } : { x: side, z: 0 } };
     };
     const i0 = Math.floor(i), j0 = Math.floor(j), [di, dj] = top ? [0, side] : [side, 0];
-    for (let a = i0, b = j0, n = 0; n < 4 && stands(a, b); n++, a += di, b += dj) {
+    for (let a = i0, b = j0, n = 0; n < cells(2) && stands(a, b); n++, a += di, b += dj) {
       const kind = this.edge(...edgeOf(a, b), top, storey);
       if ([rail, glass, door, port].includes(kind)) return at0(a, b);
       if (kind) break;

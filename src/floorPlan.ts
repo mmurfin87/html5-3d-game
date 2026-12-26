@@ -1,4 +1,5 @@
 import type { Outline } from "./outline.ts";
+import { cells, horizontalScale, trial } from "./worldScale.ts";
 
 // What a building is for decides how its rooms are divided and furnished.
 export type Style = "house" | "shop" | "diner" | "motel" | "office" | "workshop" | "church";
@@ -163,7 +164,9 @@ export class FloorPlan {
       const e = outline.edges[o.edge];
       for (let k = 1; k < o.width; k++) glazed.add(this.key(e.i + e.di * (o.at + k), e.j + e.dj * (o.at + k)));
     }
-    const limit = fine ? size : Math.ceil(size * .62), least = fine ? 5 : 3;
+    // Rooms on the map keep their size in metres whatever a cell is.
+    const mapped = trial && outline.cell === 1 / horizontalScale;
+    const limit = mapped ? cells(size / 2) : fine ? size : Math.ceil(size * .62), least = mapped ? cells(2.5) : fine ? 5 : 3;
     const found = this.#divide({ left: 0, top: 0, right: outline.columns, bottom: outline.rows }, limit, least, glazed, rand);
     this.#connect();
     const first = found.find(r => this.start[0] >= r.left && this.start[0] < r.right && this.start[1] >= r.top && this.start[1] < r.bottom);

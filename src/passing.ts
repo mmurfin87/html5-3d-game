@@ -1,7 +1,7 @@
 import * as T from "three";
 import { bedOf, headOf } from "./beds.ts";
 import { clearFlight } from "./birds.ts";
-import { elevation, type person } from "./model.ts";
+import { bodyScale, elevation, type person } from "./model.ts";
 import type { Loss } from "./struggle.ts";
 
 // What a player sees from losing a struggle until they are awake in bed. After a
@@ -136,7 +136,7 @@ function collapse({ actor, limbs }: Figure, time: number) {
 export function lieInBed({ actor, limbs }: Figure, { deck, x, z }: { deck: number; x: number; z: number }) {
   const head = headOf({ z });
   actor.rotation.set(Math.PI / 2, head < 0 ? Math.PI : 0, 0, "YXZ");
-  actor.position.set(x, elevation(deck) + .64, z - .62 * head);
+  actor.position.set(x, elevation(deck) + .64, z - .62 * bodyScale * head);
   for (const { leg, arm } of limbs) {
     swing(leg, .43, .215, 0);
     swing(arm, .7575, .1775, 0);

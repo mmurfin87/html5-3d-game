@@ -6,7 +6,7 @@ import type { Obstacles } from "./obstacles.ts";
 import { placeStairs, type Opening, type Style } from "./floorPlan.ts";
 import { corner, gridOutline, outlining, type Outline } from "./outline.ts";
 import { Site, type Design } from "./site.ts";
-import { horizontalScale, verticalScale } from "./worldScale.ts";
+import { horizontalScale, mapMetres, trial, verticalScale } from "./worldScale.ts";
 
 const stucco=[0xd69871,0xe9c891,0x93aea6,0xdfd4b6,0xcaa48a];
 const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
@@ -241,6 +241,15 @@ function construct({tags,id}:Building,points:T.Vector3[],obstacles:Obstacles|und
   let height=surveyed || (hangar?4:church?3.4:canopy?2.8:2*floors);
   if(!hall) floors=Math.max(1,Math.min(Math.round(floors),Math.floor(height/1.1)));
   height=Math.max(height,1.75);
+  // In the trial a storey is 3 m, or 2.5 m in a house on less than 200 square metres.
+  // Halls, warehouses and garages keep the height they have on the map.
+  const storey=(style==="house" && Math.abs(area)*mapMetres**2<200 ? 2.5 : 3)/mapMetres;
+  const regular=trial && tall===verticalScale && !hall && style!=="workshop";
+  if(regular) {
+    floors=Number(tags["building:levels"]) || (surveyed && style!=="shop" ? Math.round(surveyed/storey) : hotel ? 2 : 1);
+    floors=Math.max(1,Math.round(floors));
+    height=floors*storey;
+  }
   // Doors and windows take up whole cells too.
   const span=(size:number)=>Math.max(1,Math.round(size/cell));
   const doorWidth=span(.83), entrance:Opening|undefined=outlined && {
@@ -249,7 +258,7 @@ function construct({tags,id}:Building,points:T.Vector3[],obstacles:Obstacles|und
   const stairs=outlined && entrance && floors>1 ? placeStairs(outlined,entrance,height/floors*tall,doorWidth>1) : undefined;
   if(outlined && floors>1 && !stairs) {
     floors=1;
-    height=Math.min(height,2.2);
+    height=regular ? storey : Math.min(height,2.2);
   }
   const pitched=tags["roof:shape"] ? tags["roof:shape"]==="gabled" :
     church || hangar || (!hotel && !canopy && !tags.amenity && Math.abs(area)<125 && seed%4!==0);

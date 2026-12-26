@@ -7,7 +7,7 @@ import { hurt, onShift, roster, skills, traits } from "./crew.ts";
 import type { Household } from "./household.ts";
 import { fillRows, meter, pct } from "./inspector.ts";
 import { nearbySofa } from "./lounge.ts";
-import { elevation, eyeScale, outfit, person } from "./model.ts";
+import { bodyScale, elevation, eyeScale, seatDrop, outfit, person } from "./model.ts";
 import type { Battery } from "./battery.ts";
 import type { AnimalTarget } from "./petting.ts";
 import type { Journey } from "./power.ts";
@@ -160,7 +160,7 @@ export function shipmates(
   function pose(i: number) {
     const m = crew.members[i], t = crew.tasks[i];
     const { actor, limbs, blanket, ball, bandage } = models.get(m.name)!;
-    const time = crew.time + i * 1.7, scale = eyes ? eyeScale : 1;
+    const time = crew.time + i * 1.7, scale = eyes ? eyeScale : bodyScale;
     const kind = t.arrived > 0 && !t.waypoint ? t.job?.kind : undefined;
     const talking = t.paused > crew.time && !t.waypoint;
     actor.scale.setScalar(scale);
@@ -229,7 +229,7 @@ export function shipmates(
       const bed = crew.bed(i)!;
       const y = elevation(bed.deck);
       // Lie face up with the head on the pillow and a rising, falling blanket.
-      actor.scale.setScalar(1);
+      actor.scale.setScalar(bodyScale);
       lieInBed({ actor, limbs }, bed);
       for (const { leg } of limbs) leg.visible = false;
       blanket.visible = true;
@@ -239,7 +239,7 @@ export function shipmates(
       const seat = nearbySofa(m, crew.map.plan);
       if (seat) {
         // Settle on a cushion, facing back into the room.
-        actor.position.set(Math.round(m.x), elevation(seat.deck) + 0.08, seat.z);
+        actor.position.set(Math.round(m.x), elevation(seat.deck) + 0.08 - seatDrop, seat.z);
         actor.rotation.y = seat.yaw;
         for (const l of limbs) {
           stepLeg(l, 1.45);
@@ -253,7 +253,7 @@ export function shipmates(
       const post = guns.posts(0).find((p) => p.index === index);
       if (post?.site.deck === 1) {
         // Climb through the hatch into the bubble.
-        actor.scale.setScalar(1);
+        actor.scale.setScalar(bodyScale);
         actor.position.set(post.site.x - Math.sign(post.site.x) * 0.12, elevation(1) + 0.4, post.site.z);
       }
       for (const l of limbs) raise(l, 1.35 + sight.pitch, 0.06);

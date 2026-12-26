@@ -16,6 +16,8 @@ const down = { gurney: ["gurneyDown"], chair: ["chairDown"], cart: ["cartDown"],
   cot: ["cotLeft", "cotLeft", "cotDown"], screen: ["screenDown"], shelf: ["shelfDown"], cabinet: ["cabinetDown"], table: ["tableDown"], bench: ["benchDown"],
   locker: ["lockerOpen"], plant: ["plantDown"], bin: ["binDown"], hamper: ["heap"] };
 
+import { cells } from "../src/worldScale.ts";
+const clearance = cells(1);
 const floor = 1, wall = 1, glass = 2, door = 3, port = 5, lock = 6;
 const sides = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 
@@ -292,15 +294,15 @@ export function furnish({ columns, rows, levels, rooms, span, stepped, guns = []
     const passes = e => !e || e === door || e === lock;
     const walk = (i, j) => within(i, j) && kind[at(i, j)] === floor && !stepped(i, j, storey) && !taken.has(at(i, j));
     const keep = (i, j) => { if (within(i, j)) kept[at(i, j)] = 1; };
-    // Two cells clear on both sides of every door.
+    // A metre clear on both sides of every door.
     for (let j = 0; j <= rows; j++) for (let i = 0; i <= columns; i++) for (const top of [false, true]) {
       const e = edges[key(i, j, top)];
       if (e !== door && e !== lock) continue;
-      for (const n of [-2, -1, 0, 1]) keep(top ? i : i + n, top ? j + n : j);
+      for (let n = -clearance; n < clearance; n++) keep(top ? i : i + n, top ? j + n : j);
     }
-    // Two cells clear round the stairs.
+    // A metre clear round the stairs.
     for (let j = 0; j < rows; j++) for (let i = 0; i < columns; i++) if (stepped(i, j, storey) || stepped(i, j, storey - 1))
-      for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) keep(i + a, j + b);
+      for (let b = -clearance; b <= clearance; b++) for (let a = -clearance; a <= clearance; a++) keep(i + a, j + b);
     // Where someone stands at a gun or a switch, with a cell behind them and to either side,
     // and the first three cells a gun looks over.
     const clear = ([i, j, top, s, side], ahead) => {

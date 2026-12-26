@@ -8,7 +8,7 @@ import type { Emit } from "./events.ts";
 import { roadHeight } from "./exterior.ts";
 import type { Ground } from "./ground.ts";
 import type { Horde } from "./horde.ts";
-import { elevation, eyeScale, ridgeRise, rise } from "./model.ts";
+import { bodyScale, elevation, eyeScale, ridgeRise, rise } from "./model.ts";
 import type { Player } from "./player.ts";
 import type { Rider } from "./riders.ts";
 import { open } from "./ship.ts";
@@ -34,7 +34,7 @@ export type Round = { readonly by: string; readonly p: T.Vector3; readonly v: T.
 
 export const handheld = (from?: Source): Handheld | undefined => from === "shotgun" || from === "rifle" ? from : undefined;
 // In first person, zombies are drawn larger to stay level with people.
-const sizeFor = (look: Controls["look"]) => look.auto ? 1 : eyeScale;
+const sizeFor = (look: Controls["look"]) => look.auto ? bodyScale : eyeScale;
 
 // The weapons players carry, and the grenades they launch by hand or from a gun mount.
 export class Arsenal {

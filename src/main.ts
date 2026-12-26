@@ -97,7 +97,9 @@ import {
   rearGangway,
   elevation,
   person,
+  bodyScale,
   eyeScale,
+  seatDrop,
   chassis,
   finishDeck,
   roof,
@@ -1082,10 +1084,10 @@ function step(dt: number) {
   bruise.style.opacity = String(.8*pummelled**2);
   skyBirds.step(dt,player);
   zombies.step(dt, voyage.travel, definitionOf(structure.plan).tires, outdoors.motion, {
-    viewer: me.id, scale: walkingLook() ? eyeScale : 1,
+    viewer: me.id, scale: walkingLook() ? eyeScale : bodyScale,
     visibleDeck: overview || walkingLook() || guns.active || walker.side ? Infinity : Math.floor(walker.height),
   });
-  herds.step(walkingLook() ? eyeScale : 1, camera.position);
+  herds.step(walkingLook() ? eyeScale : bodyScale, camera.position);
   guns.step(dt);
   gear.step();
   // The server slides the doors for a guest, whose copy of a building may have loaded since.
@@ -1214,7 +1216,7 @@ function render() {
   const onTrailer=isSemi(structure.plan) && player.deck===-2 ? cargoHeight(player,journey.trailerAngle) : 0;
   actor.position.set(x, y + 0.045, z);
   actor.rotation.x = actor.rotation.z = 0;
-  if (cabUI.seated) actor.position.set(cabUI.seat.x, 0.2, cabUI.seat.z - 0.09);
+  if (cabUI.seated) actor.position.set(cabUI.seat.x, 0.2 - seatDrop, cabUI.seat.z - 0.09);
   const stern = d >= 2 ? T.MathUtils.smoothstep(z, 6, 8) : 0;
   const outside =
     cctv.panel.open || overview ||

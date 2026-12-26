@@ -7,13 +7,14 @@
 // walls of its own. A stair room has a flight down its middle. A lift is a solid
 // shaft, and a block is anything else solid, such as plant on a roof. A void has no
 // floor, and is open to the storey below.
+import { trial } from "../../src/worldScale.ts";
 export const id = "191638568";
 // Its south-west extremes.
 export const at = [-81.4101601, 28.2989598];
 // These were measured at a little under 98,014 m to a degree east and 110,574 north.
 export const survey = [98014, 110574];
 export const size = [151, 121];
-export const pitch = 4.3; // From one storey to the next.
+export const pitch = trial ? 3 : 4.3; // From one storey to the next.
 export const label = "Hospital";
 
 const outline = [[27.4,119.3],[55.5,119.2],[55.6,113],[56.2,106.6],[60.4,101.9],[71.2,98.8],[112.2,99.3],[119.5,100.8],[124.5,104],[126.9,108.8],[126.9,119.5],[150.2,119.5],[150.3,57.1],[150.3,49.2],[118.8,49.1],[118.8,18.3],[125.6,18.3],[125.6,.1],[95.5,0],[95.5,13.9],[.2,13.7],[0,95.1],[27.5,95.1]];
