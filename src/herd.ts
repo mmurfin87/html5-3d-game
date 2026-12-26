@@ -393,7 +393,9 @@ function shove(p: Point, all: Long[]) {
       if (far < least) [least, toX, toZ] = [far, x, z];
     };
     for (const l of all) {
-      if (Math.hypot(p.x - l.x, p.z - l.z) > l.reach + body) continue;
+      // Nearly everyone is nowhere near it, and this is asked for each of them every tick.
+      const far = l.reach + body, lx = p.x - l.x, lz = p.z - l.z;
+      if (lx * lx + lz * lz > (far + 1e-6) ** 2 || Math.hypot(lx, lz) > far) continue;
       for (const ring of l.rings) {
         let best = Infinity, ex = 0, ez = 0, thick = 0, within = false;
         for (const q of ring) {
