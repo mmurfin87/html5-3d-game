@@ -2,7 +2,7 @@ import * as T from "three";
 import { cabItems } from "./furniture.ts";
 import { bedOf } from "./beds.ts";
 import { sofaOf } from "./lounge.ts";
-import { elevation, eyeScale, outfit, person } from "./model.ts";
+import { bodyScale, elevation, eyeScale, seatDrop, outfit, person } from "./model.ts";
 import { gone, lieInBed, perish } from "./passing.ts";
 import type { Player } from "./player.ts";
 import { feet } from "./stance.ts";
@@ -64,7 +64,7 @@ export function friends(vehicle: T.Group, voyage: Voyage, me: Player) {
   }
   function pose(rider: ReturnType<typeof others>[number], dt: number) {
     const { player, walker } = rider, { controls: { look, move }, loadout, struggle: { active, elapsed, lost } } = player, friend = model(player), { actor, limbs, spade, tag } = friend;
-    const seat = walker.vehicle.seats.seat(player.id), sofa = sofaOf(seat), bed = bedOf(seat), scale = eyes ? eyeScale : 1;
+    const seat = walker.vehicle.seats.seat(player.id), sofa = sofaOf(seat), bed = bedOf(seat), scale = bodyScale * (eyes ? eyeScale : 1);
     const mount = seat?.startsWith("gun:") ? voyage.battery.stations[Number(seat.slice(4))] : undefined;
     const at = feet(walker), { last } = friend;
     friend.last = at;
@@ -76,10 +76,10 @@ export function friends(vehicle: T.Group, voyage: Voyage, me: Player) {
     actor.rotation.set(0, mount ? mount.site.yaw + mount.aim.y : look.yaw, 0);
     const sitting = seat === "driver" || !!sofa;
     if (seat === "driver") {
-      actor.position.set(cabItems.seat.x, 0.2, cabItems.seat.z - 0.09);
+      actor.position.set(cabItems.seat.x, 0.2 - seatDrop, cabItems.seat.z - 0.09);
       actor.rotation.y = 0;
     } else if (sofa) {
-      actor.position.set(sofa.x, elevation(sofa.deck) + 0.3, sofa.z);
+      actor.position.set(sofa.x, elevation(sofa.deck) + 0.3 - seatDrop, sofa.z);
       actor.rotation.y = sofa.yaw;
     }
     friend.gun.visible = !!loadout.drawn && !seat && !active && !lost;

@@ -7,7 +7,7 @@ import { CabDoors } from "../src/doors.ts";
 import { everyEnemy } from "../src/enemySettings.ts";
 import { roadHeight } from "../src/exterior.ts";
 import { gaitOf, pace } from "../src/gait.ts";
-import { horde } from "../src/horde.ts";
+import { horde, zombieScale } from "../src/horde.ts";
 import { Hunt } from "../src/hunt.ts";
 import { Structure, homeship } from "../src/ship.ts";
 import { Struggle, requiredPresses } from "../src/struggle.ts";
@@ -67,8 +67,9 @@ test("hands and feet stay near the ground whatever is carrying the weight", () =
     run(1);
     let lowest = Infinity;
     run(2, { each: () => { lowest = Math.min(lowest, ...parts.map((i) => a.centers[i].y - roadHeight)); } });
+    lowest /= zombieScale;
     // The middle of a limb is about 0.42 model units from its end.
-    assert.ok(lowest > 0.1 && lowest < 0.3, missing + " " + lowest);
+    assert.ok(lowest > 0.18 && lowest < 0.54, missing + " " + lowest);
   }
 });
 

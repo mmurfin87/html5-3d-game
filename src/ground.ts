@@ -179,7 +179,7 @@ export class Ground {
     const at = this.map(p);
     for (const site of this.obstacles.sitesNear(at.x, at.z)) for (const c of site.controls) {
       const dx = (at.x - c.x) / site.outline.cell, dz = (at.z - c.z) / site.outline.cell;
-      if (c.storey === storey && Math.hypot(dx, dz) < 1.6 && dx * c.facing.x + dz * c.facing.z < 0) return { site, panel: c.panel };
+      if (c.storey === storey && Math.hypot(dx, dz) < 1.2 && dx * c.facing.x + dz * c.facing.z < 0) return { site, panel: c.panel };
     }
   }
   // The door of a building that someone on foot is standing at, if it has power.

@@ -1,7 +1,7 @@
 import { definitionOf } from "./definitions.ts";
 import { elevation } from "./model.ts";
 import { levelCount, type Layout } from "./ship.ts";
-import { horizontalScale, verticalScale } from "./worldScale.ts";
+import { horizontalScale, mapMetres, verticalScale } from "./worldScale.ts";
 
 // The space a vehicle takes up on the road, in road units: a capsule along the
 // body, and another along the trailer if it tows one.
@@ -21,11 +21,11 @@ export type Extent = {
 };
 
 export function extent(plan: Layout, mapped: boolean): Extent {
-  const { width, length, height, center, keepsLane, trailer } = definitionOf(plan).body;
-  const scale = mapped ? horizontalScale : 1, radius = width / (2 * scale);
+  const { width, length, height, center, metres, keepsLane, trailer } = definitionOf(plan).body;
+  const scale = !mapped ? 1 : metres ? mapMetres / metres.cell : horizontalScale, radius = width / (2 * scale);
   return {
     scale, radius, keepsLane,
-    height: (height ?? 4.47 + elevation(levelCount(plan))) / (mapped ? verticalScale : 1),
+    height: (height ?? 4.47 + elevation(levelCount(plan))) / (!mapped ? 1 : metres ? mapMetres / metres.tall : verticalScale),
     reach: length / (2 * scale) - radius,
     trailer: trailer && {
       offset: center / scale,

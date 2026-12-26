@@ -9,6 +9,7 @@ import { capacity, type Ammo } from "./weapons.ts";
 import type { Supplies } from "./supply.ts";
 import type { Moved } from "./ground.ts";
 import type { World } from "./world.ts";
+import { cellMetres } from "./worldScale.ts";
 
 // What a save holds, and how to put it back. This works without a browser.
 
@@ -82,6 +83,8 @@ export function record(world: World, view?: View, snowy = true) {
     savedAt: Date.now(),
     world: {
       map: region as string,
+      // How many metres a cell was. Saves from when it was half a metre leave this out.
+      cell: cellMetres as number | undefined,
       roads: { length, count: roads.length },
       clock: { hour: clock.hour, day: clock.day },
       weather: { ...weather, tuning: { ...weather.tuning }, strike: { ...weather.strike }, visibleStrike: { ...weather.visibleStrike }, cells: structuredClone(weather.cells) },

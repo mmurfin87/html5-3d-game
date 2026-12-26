@@ -32,6 +32,6 @@ district.starts.northbound={street:start.index,distance:60/1.8,
   district.starts.hospital={street:best.street,distance:best.distance};
 }
 console.log(district.roads.length,"corridor runs");
-const id=createHash("sha256").update("i4-v1").update(await readFile(source)).update(await readFile("scripts/buildings/hospital.mjs")).update(await readFile("scripts/blueprint.mjs")).update(await readFile("scripts/furnish.mjs")).digest("hex").slice(0,16);
+const id=createHash("sha256").update("i4-v1").update(await readFile(source)).update(await readFile("scripts/buildings/hospital.mjs")).update(await readFile("scripts/blueprint.mjs")).update(await readFile("scripts/furnish.mjs")).update(await readFile("src/worldScale.ts")).digest("hex").slice(0,16);
 await publishElevation(root,district.heights);
 await publish(root,id,await packets(district.tiles,district),district.scenery,district.origin,[]);

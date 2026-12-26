@@ -1,6 +1,7 @@
 // What has to hold wherever a drawn building is furnished.
 import assert from "node:assert/strict";
 import { deck, door, floor, lock, runs } from "../../src/blueprint.ts";
+import { long } from "../../src/floorPlan.ts";
 
 const sides = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 
@@ -32,6 +33,13 @@ export function leavesWay(site) {
       assert.ok(piece && turn >= 0 && turn < 4);
       assert.equal(site.kind(i, j, storey), floor, piece + " stands on a floor");
       assert.ok(!site.stepped(i, j, storey), piece + " is off the stairs");
+      // Whatever is two cells long has its foot in front of it, and no foot is without the rest.
+      const [x, z] = sides[(turn + 2) % 4], way = piece === "foot" ? -1 : 1, other = site.furniture[storey].get(site.key(i + x * way, j + z * way));
+      if (piece === "foot") assert.ok(long.has(other?.piece) && other.turn === turn, "a foot belongs to something");
+      else if (long.has(piece)) {
+        assert.ok(other?.piece === "foot" && other.turn === turn, piece + " has its other half");
+        assert.ok(!site.between(i, j, (turn + 2) % 4, storey), piece + " does not go through a wall");
+      }
     }
     for (const { i, j, length, top, kind } of runs(level.edges)) if (kind === door || kind === lock) for (let n = 0; n < length; n++) {
       const [a, b] = top ? [i + n, j] : [i, j + n];

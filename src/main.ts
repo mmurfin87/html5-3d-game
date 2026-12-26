@@ -97,7 +97,10 @@ import {
   rearGangway,
   elevation,
   person,
+  bodyScale,
+  eyeHeight,
   eyeScale,
+  seatDrop,
   chassis,
   finishDeck,
   roof,
@@ -1217,7 +1220,7 @@ function render() {
   const onTrailer=isSemi(structure.plan) && player.deck===-2 ? cargoHeight(player,journey.trailerAngle) : 0;
   actor.position.set(x, y + 0.045, z);
   actor.rotation.x = actor.rotation.z = 0;
-  if (cabUI.seated) actor.position.set(cabUI.seat.x, 0.2, cabUI.seat.z - 0.09);
+  if (cabUI.seated) actor.position.set(cabUI.seat.x, 0.2 - seatDrop, cabUI.seat.z - 0.09);
   const stern = d >= 2 ? T.MathUtils.smoothstep(z, 6, 8) : 0;
   const outside =
     cctv.panel.open || overview ||
@@ -1523,7 +1526,7 @@ function render() {
   const patio = d === 0 && z <= -7.5 && x >= 0.5 && x < 4.5;
   const inCab = d === 0 && z <= -7.5 && x >= -3.5 && x < 0.5;
   mixer?.radio(radio.reception,radio.sound,{
-    x:actor.position.x, y:cabUI.seated ? 1.24 : y+1.35, z:actor.position.z,
+    x:actor.position.x, y:cabUI.seated ? 1.24 : y+eyeHeight, z:actor.position.z,
     rightX:camera.matrixWorld.elements[0], rightZ:camera.matrixWorld.elements[2],
   },cockpit.speaker,inCab,craft.doors.leaves);
   chickens.listen(listener);

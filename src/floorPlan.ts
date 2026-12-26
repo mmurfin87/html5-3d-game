@@ -1,4 +1,5 @@
 import type { Outline } from "./outline.ts";
+import { cells, horizontalScale } from "./worldScale.ts";
 
 // What a building is for decides how its rooms are divided and furnished.
 export type Style = "house" | "shop" | "diner" | "motel" | "office" | "workshop" | "church";
@@ -6,7 +7,11 @@ export type Piece = "bed" | "wardrobe" | "sofa" | "table" | "counter" | "stove" 
   // What a hospital has, and some of it knocked over.
   | "cot" | "gurney" | "wheelchair" | "drip" | "cart" | "monitor" | "chair" | "screen" | "locker" | "hamper" | "tank" | "scanner" | "couch" | "lamp" | "machine" | "vending"
   | "gurneyDown" | "chairDown" | "cartDown" | "wheelchairDown" | "dripDown"
-  | "terminal" | "labBench" | "bin" | "cotLeft" | "cotDown" | "screenDown" | "shelfDown" | "cabinetDown" | "tableDown" | "benchDown" | "lockerOpen" | "plantDown" | "binDown" | "heap" | "body" | "pile" | "engine";
+  | "terminal" | "labBench" | "bin" | "cotLeft" | "cotDown" | "screenDown" | "shelfDown" | "cabinetDown" | "tableDown" | "benchDown" | "lockerOpen" | "plantDown" | "binDown" | "heap" | "body" | "pile" | "engine"
+  // The other half of whatever is two cells long, in the cell in front of it.
+  | "foot";
+// What someone lies on or under is two metres long. Its head is in one cell and its foot in the next.
+export const long: ReadonlySet<string> = new Set<Piece>(["bed", "cot", "cotLeft", "cotDown", "gurney", "gurneyDown", "couch", "body"]);
 export type Furniture = { piece: Piece; i: number; j: number; turn: number }; // Quarter turns. Turned 0, its back is toward -j.
 export type Opening = {
   edge: number; at: number; width: number; // In cells along that wall.
@@ -33,7 +38,7 @@ const kits = {
   nave: { wall: ["altar", "plant"], rows: "pew" },
 } satisfies Record<string, Kit>;
 type RoomKind = keyof typeof kits;
-// The largest room in cells of half a meter, the room by the front door, then the others in turn.
+// The longest side a room may have in half metres, the room by the front door, then the others in turn.
 const styles: Record<Style, { size: number; entry: RoomKind; rooms: RoomKind[] }> = {
   house: { size: 9, entry: "living", rooms: ["kitchen", "bedroom", "bathroom", "bedroom"] },
   shop: { size: 26, entry: "store", rooms: ["stock", "desks", "bathroom"] },
@@ -163,12 +168,14 @@ export class FloorPlan {
       const e = outline.edges[o.edge];
       for (let k = 1; k < o.width; k++) glazed.add(this.key(e.i + e.di * (o.at + k), e.j + e.dj * (o.at + k)));
     }
-    const limit = fine ? size : Math.ceil(size * .62), least = fine ? 5 : 3;
+    // Rooms on the map keep their size in metres whatever a cell is.
+    const mapped = outline.cell === 1 / horizontalScale;
+    const limit = mapped ? cells(size / 2) : fine ? size : Math.ceil(size * .62), least = mapped ? cells(2.5) : fine ? 5 : 3;
     const found = this.#divide({ left: 0, top: 0, right: outline.columns, bottom: outline.rows }, limit, least, glazed, rand);
     this.#connect();
     const first = found.find(r => this.start[0] >= r.left && this.start[0] < r.right && this.start[1] >= r.top && this.start[1] < r.bottom);
     let next = Math.floor(rand() * rooms.length);
-    for (const room of found) this.#furnish(room, kits[room === first && !storey ? entry : rooms[next++ % rooms.length]], rand);
+    for (const room of found) this.#furnish(room, kits[room === first && !storey ? entry : rooms[next++ % rooms.length]], rand, mapped);
   }
   key(i: number, j: number) { return j * (this.outline.columns + 1) + i; }
   // Whether a partition runs along the low side of a cell: its left, or its top.
@@ -296,27 +303,46 @@ export class FloorPlan {
     }
     return doors.every(k => reached.has(k));
   }
-  #furnish(room: Room, kit: Kit, rand: () => number) {
+  #furnish(room: Room, kit: Kit, rand: () => number, mapped: boolean) {
     const spots: [number, number][] = [];
     for (let j = room.top; j < room.bottom; j++) for (let i = room.left; i < room.right; i++) if (this.free(i, j)) spots.push([i, j]);
     for (let k = spots.length; k > 1;) {
       const n = Math.floor(rand() * k--);
       [spots[k], spots[n]] = [spots[n], spots[k]];
     }
-    const put = (i: number, j: number, piece: Piece, turn: number) => {
+    const stand = (i: number, j: number, piece: Piece, turn: number) => {
       if (!this.#spare(i, j)) return false;
       this.furniture.set(this.key(i, j), { piece, i, j, turn });
       return true;
     };
-    // Backs go against walls. Leave plenty of floor.
-    let left = Math.min(40, Math.ceil(spots.length / 9)), next = 0;
-    for (const [i, j] of spots) {
-      if (!left) break;
-      const side = sides.findIndex(([x, z], n) => !this.outline.has(i + x, j + z) || this.divided(i, j, n));
-      if (side >= 0 && put(i, j, kit.wall[next % kit.wall.length], side)) {
-        next++;
-        left--;
+    const put = (i: number, j: number, piece: Piece, turn: number) => {
+      if (!long.has(piece)) return stand(i, j, piece, turn);
+      // Both halves or neither, and on the same side of any partition.
+      const [x, z] = sides[(turn + 2) % 4], a = i + x, b = j + z;
+      if (this.divided(i, j, (turn + 2) % 4)) return false;
+      if (stand(i, j, piece, turn)) {
+        if (stand(a, b, "foot", turn)) return true;
+        this.furniture.delete(this.key(i, j));
       }
+      // In a corner, the way may only be spared if the far half goes first.
+      if (!stand(a, b, "foot", turn)) return false;
+      if (stand(i, j, piece, turn)) return true;
+      this.furniture.delete(this.key(a, b));
+      return false;
+    };
+    // Backs go against walls. Leave plenty of floor.
+    let left = Math.min(40, Math.ceil(spots.length / (mapped ? 5 : 9))), next = 0;
+    const behind = ([i, j]: [number, number]) => sides.findIndex(([x, z], n) => !this.outline.has(i + x, j + z) || this.divided(i, j, n));
+    const edge = spots.map((at) => ({ at, side: behind(at) })).filter(({ side }) => side >= 0);
+    // What fits nowhere is passed over for the next.
+    for (let missed = 0; left && missed < kit.wall.length; next++) {
+      const piece = kit.wall[next % kit.wall.length];
+      // Something long may lie along the wall where it cannot stand out from it.
+      const ways = long.has(piece) ? [0, 1, 3] : [0];
+      if (ways.some((way) => edge.some(({ at: [i, j], side }) => put(i, j, piece, (side + way) % 4)))) {
+        missed = 0;
+        left--;
+      } else missed++;
     }
     if (!kit.rows || room.right - room.left < 6 || room.bottom - room.top < 6) return;
     const along = room.right - room.left >= room.bottom - room.top;

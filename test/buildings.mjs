@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { verticalScale } from "../src/worldScale.ts";
 import { Vector3 } from "three";
 import { built, buildingModel, model } from "../src/architecture.ts";
 import { blocks } from "../src/route.ts";
-import { inside, stairCells } from "../src/floorPlan.ts";
+import { inside, long, stairCells } from "../src/floorPlan.ts";
 import { corner, gridOutline } from "../src/outline.ts";
 import { inLot, lots, plots } from "../src/roadside.ts";
 import { Site } from "../src/site.ts";
@@ -12,7 +13,7 @@ const ring = points => [...points, points[0]].map(([x, z]) => new Vector3(x, 0, 
 const sites = [
   ...blocks.flatMap((_, i) => {
     const plan = i % 6 === 0 && built.get(model(i));
-    return plan ? [new Site("b" + i, plan.outline, plan.design, 2.376)] : [];
+    return plan ? [new Site("b" + i, plan.outline, plan.design, verticalScale)] : [];
   }),
   ...[-2, -1, 0, 1, 2].flatMap(n => plots(n).map(p => p.site)),
 ];
@@ -71,6 +72,29 @@ test("every room can be reached, and no partition crosses a window or door", () 
       }
     }
   }
+});
+
+test("what is two cells long stands whole, and homes have somewhere to sleep", () => {
+  const steps = [[0, 1], [-1, 0], [0, -1], [1, 0]];
+  let homes = 0, beds = 0;
+  for (const site of sites) {
+    let slept = false;
+    for (let storey = 0; storey < site.design.storeys; storey++) {
+      const plan = site.plan(storey), all = [...plan.furniture.values()];
+      for (const { piece, i, j, turn } of all) {
+        slept ||= piece === "bed";
+        if (!long.has(piece)) continue;
+        const [x, z] = steps[turn], foot = plan.furniture.get(plan.key(i + x, j + z));
+        assert.ok(foot?.piece === "foot" && foot.turn === turn, site.id + " has half a " + piece);
+        assert.ok(!plan.divided(i, j, (turn + 2) % 4), piece + " does not go through a partition");
+      }
+      assert.equal(all.filter((f) => f.piece === "foot").length, all.filter((f) => long.has(f.piece)).length);
+    }
+    if (!["house", "motel"].includes(site.design.style) || site.outline.area < 60) continue;
+    homes++;
+    beds += slept;
+  }
+  assert.ok(homes > 20 && beds > .95 * homes, `${beds} of ${homes} homes have a bed`);
 });
 
 test("buildings differ from each other but not from one visit to the next", () => {

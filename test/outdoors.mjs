@@ -4,7 +4,6 @@ import { Vector3 } from "three";
 import { everyEnemy } from "../src/enemySettings.ts";
 import { GroundTracks } from "../src/groundTracks.ts";
 import { truckGuns } from "../src/gunSites.ts";
-import { eyeScale } from "../src/model.ts";
 import { Obstacles } from "../src/obstacles.ts";
 import { Structure, Walker, homeship } from "../src/ship.ts";
 import { requiredPresses } from "../src/struggle.ts";
@@ -166,7 +165,7 @@ test("an eagle lands on the player it caught", () => {
 });
 
 test("a shot lands on the head as the shooter sees it, in either view", () => {
-  for (const scale of [1, eyeScale]) {
+  for (const scale of [1, 1.38]) {
     const f = aboard(), [a] = f.unleash({ x: 30, z: 0 });
     f.run(tick);
     const { x, z } = a.centers[1], top = a.y + (a.centers[1].y - a.y) * scale;

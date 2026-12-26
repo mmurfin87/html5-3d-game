@@ -209,7 +209,13 @@ function distant(count, options) {
   const { h, step } = herded(options);
   h.spawnGroup({ x: 0, z: 90, heading: Math.PI, count });
   const [b] = h.herds, all = members(b);
-  return { h, step, b, all, front: all.reduce((p, q) => Math.hypot(q.x, q.z) < Math.hypot(p.x, p.z) ? q : p) };
+  // The nearest who has nobody else within a body's width of a shot at them.
+  const nearest = (p, q) => Math.hypot(q.x, q.z) < Math.hypot(p.x, p.z) ? q : p;
+  const alone = all.filter((p) => {
+    const far = Math.hypot(p.x, p.z);
+    return all.every((q) => q === p || Math.abs(p.x * q.z - p.z * q.x) / far > .6 || (p.x * q.x + p.z * q.z) / far > far + 2.6);
+  }).reduce(nearest);
+  return { h, step, b, all, front: all.reduce(nearest), alone };
 }
 // From the roof of the truck to that high up one of them.
 function shoot(h, m, up) {
@@ -218,7 +224,7 @@ function shoot(h, m, up) {
 }
 
 test("a shot at one of a herd lands as it would on any zombie", () => {
-  const { h, b, front } = distant(300);
+  const { h, b, alone: front } = distant(300);
   assert.equal(shoot(h, front, 5), false, "over their heads");
   assert.equal(h.voices.length, 0, "and nobody is disturbed");
   assert.equal(shoot(h, front, 1), true);
@@ -257,7 +263,7 @@ test("one that is hurt sets off those around it, and they all come out of the he
   assert.equal(b.left + h.voices.length, 300);
   // With no room for more, it is only the one.
   const full = distant(300, { most: 1 });
-  shoot(full.h, full.front, 1);
+  shoot(full.h, full.alone, 1);
   full.step(.5);
   assert.equal(full.h.voices.length, 1);
 });

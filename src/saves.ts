@@ -10,7 +10,7 @@ import { eaveCount } from "./eaveSnow.ts";
 import { cellModel } from "./fronts.ts";
 import { modes as climateModes } from "./hvac.ts";
 import { unround, validateLayout } from "./layout.ts";
-import { upgrade } from "./legacySaves.ts";
+import { rescale, upgrade } from "./legacySaves.ts";
 import { cabLights, headlightSettings } from "./panels.ts";
 import { Journey } from "./power.ts";
 import { priorities, validTrip } from "./protection.ts";
@@ -357,6 +357,9 @@ export function decode(raw: string): Save {
   fields(clock, { hour: 0, day: 1 });
   check(within(clock.hour, 0, 24) && Number.isInteger(clock.day) && clock.day >= 1);
   check(typeof fast === "boolean" && typeof keepsRunning === "boolean");
+  check(s.world.cell === undefined || within(s.world.cell, .1, 10));
+  check(Array.isArray(s.vehicles) && Array.isArray(s.players));
+  rescale(s);
   if (s.world.supplies !== undefined) checkSupplies(s.world.supplies);
   checkWeather(weather);
   check(Array.isArray(s.vehicles) && s.vehicles.length >= 1 && s.vehicles.length <= 20 && unique(s.vehicles));

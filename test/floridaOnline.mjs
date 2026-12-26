@@ -26,6 +26,7 @@ const { openMap } = await import("../src/mapWindow.ts");
 const { Obstacles } = await import("../src/obstacles.ts");
 const { atlas, region } = await import("../src/region.ts");
 const { activeRoute, clearRoute, mapPose, project, requestDestination, roads } = await import("../src/route.ts");
+const { decode } = await import("../src/saves.ts");
 const { horizontalScale } = await import("../src/worldScale.ts");
 const { network } = await import("./support/network.mjs");
 const { leavesWay } = await import("./support/furniture.mjs");
@@ -150,6 +151,37 @@ test("zombies stay where they are on the ground while the road bends", async () 
   assert.ok(turn(mapPose(journey, true).heading, began) > .1, "the vehicle turned");
   assert.ok(seen > 2000, `${seen} sightings`);
   assert.ok(worst < 1.5, `${worst} apart`);
+});
+
+test("a save from when a cell was half a metre starts whoever was on foot in the cab, with buildings as they were found", async () => {
+  const { host, map, run } = await florida();
+  await run(1);
+  const now = JSON.parse(JSON.stringify(host.store().save));
+  assert.equal(now.world.cell, 1);
+  Object.assign(now.players[0], { at: { deck: -2, x: 31, z: -40 }, afoot: { storey: 2, raised: 0 }, driving: false, route: null });
+  now.vehicles[0].moved = [{ gun: 11, x: 5, z: 5, lift: 4, facing: { x: 1, z: 0 } }];
+  now.world.supplies = { 191638568: { running: true, main: true, closed: [true], fuel: 3, auto: false, doors: [[1, 0]],
+    plan: { capacity: 60, standby: 5, hours: 4, breakers: [{ name: "Wards", load: 20 }] } } };
+  // One from today keeps all of that.
+  const same = decode(JSON.stringify(now));
+  assert.deepEqual([same.players[0].at, same.players[0].afoot, same.vehicles[0].moved, same.world.supplies], [now.players[0].at, now.players[0].afoot, now.vehicles[0].moved, now.world.supplies]);
+  const old = structuredClone(now);
+  delete old.world.cell;
+  const save = decode(JSON.stringify(old)), [who] = save.players;
+  assert.deepEqual([who.at, who.afoot, who.route], [{ deck: 0, x: -1, z: -8 }, undefined, null]);
+  assert.deepEqual([save.vehicles[0].moved, save.world.supplies, save.world.cell], [[], undefined, 1]);
+  assert.deepEqual([who.name, who.ammo, save.vehicles[0].layout, save.vehicles[0].pose], [now.players[0].name, now.players[0].ammo, now.vehicles[0].layout, now.vehicles[0].pose], "the rest is as it was");
+  // Someone aboard stays where they were.
+  const aboard = structuredClone(old);
+  Object.assign(aboard.players[0], { at: { deck: 1, x: 0, z: 0 }, afoot: undefined });
+  assert.deepEqual(decode(JSON.stringify(aboard)).players[0].at, { deck: 1, x: 0, z: 0 });
+  // A server carries on from it, with nobody in a wall.
+  const next = new Host({ key, log() {} }, { ...JSON.parse(JSON.stringify(host.store())), save: old }, map);
+  await next.ready;
+  next.world.keepsRunning = true;
+  for (let i = 0; i < 120; i++) next.tick(1 / 60);
+  const [voyage] = next.world.voyages, [{ walker }] = [...voyage.riders, ...voyage.resting];
+  assert.deepEqual([walker.p.deck, walker.site], [0, undefined]);
 });
 
 test("a world kept on the highway moves to the map, with everyone aboard", async () => {
@@ -287,12 +319,13 @@ test("the hospital on Oak Street comes with the map, drawn floor by floor", asyn
   assert.ok(site.locks.length === 8 && site.locks.every(l => l.breaker !== undefined));
   // It is furnished, with beds wherever there are patients and a scanner in every scanning room.
   leavesWay(site);
-  // Cells are not quite half a metre, so those on a room's edge count as in it.
+  // Rooms are drawn in metres and rounded to cells, so those on a room's edge count as in it.
   const [across, up] = [site.outline.columns / hospital.size[0], site.outline.rows / hospital.size[1]];
   hospital.levels.forEach(({ rooms }, storey) => {
     for (const [name, x0, y0, x1, y1] of rooms) {
       const within = [...site.furniture[storey].values()].filter(({ i, j }) => i + 1 > x0 * across && i < x1 * across && j + 1 > site.outline.rows - y1 * up && j < site.outline.rows - y0 * up).map(f => f.piece);
       if (/^Bed /.test(name)) assert.ok(within.some(piece => piece.startsWith("cot")), `a bed in ${name} on storey ${storey}`);
+      if (/^(Resus|Exam |Triage \d)/.test(name)) assert.ok(within.some(piece => piece.startsWith("gurney")), `a trolley in ${name} on storey ${storey}`);
       if (/^(CT|MRI$)/.test(name)) assert.ok(within.includes("scanner"), "a scanner in " + name);
     }
   });
@@ -320,6 +353,14 @@ test("the hospital on Oak Street comes with the map, drawn floor by floor", asyn
     [at(-81.4088, 28.29950), 1, "the roof"],
     [at(-81.4088, 28.29950), 0, "the rooms under it"],
   ];
+  // Wherever furniture stands, nobody does. Take the nearest clear cell.
+  for (const place of places) {
+    const [p, storey] = place, { i, j } = site.local(p.x, p.z), near = [];
+    for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) near.push([Math.floor(i) + a, Math.floor(j) + b]);
+    const [a, b] = near.filter((c) => site.has(...c, storey) && !site.stepped(...c, storey) && !site.furniture[storey].has(site.key(...c)))
+      .sort((c, d) => Math.hypot(c[0] + .5 - i, c[1] + .5 - j) - Math.hypot(d[0] + .5 - i, d[1] + .5 - j))[0];
+    place[0] = site.place(a + .5, b + .5);
+  }
   for (const [p, storey, name] of places) {
     assert.ok(chase(street, 0, p, storey) > 100, name);
     assert.ok(chase(p, storey, street, 0) > 100, "back from " + name);
