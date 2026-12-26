@@ -30,7 +30,7 @@ import type { Deposit } from "./snow.ts";
 import { localSnow } from "./walkSnow.ts";
 import { ladderFoot, ladderTop, midpoint, roadHeight } from "./exterior.ts";
 import { approach, navigation } from "./zombieNavigation.ts";
-import { carry, edge, gather, ground as footing, home, join, leave, level, lost, mostHerds, parting, place, ring, walk, type Herd } from "./herd.ts";
+import { carry, edge, gather, ground as footing, home, join, leave, level, lost, mostHerds, parting, ring, strayed, survey, walk, where, type Footing, type Herd } from "./herd.ts";
 import { ease, gaitOf, impact, pace as paces, prone } from "./gait.ts";
 import { loose, pickUp, reach, seek, settle } from "./carry.ts";
 import { heap, topple, type Breach } from "./pile.ts";
@@ -444,7 +444,7 @@ export function horde(
     motion?: T.Matrix4,
     crew: Position[] = [],
     obstructed?: (x: number, z: number) => boolean,
-    terrain?: Pick<Ground, "pace" | "toward" | "rise" | "site">,
+    terrain?: Pick<Ground, "pace" | "toward" | "rise" | "site"> & Partial<Footing>,
   ) {
     tires = definitionOf(structure.plan).tires;
     if (motion) moveGround(motion,scroll);
@@ -867,7 +867,7 @@ export function horde(
       if (edge(h, spot) >= radius) continue;
       for (let i = 0; i < h.out.length && !crammed(); i++) {
         if (h.out[i]) continue;
-        const at = place(h, i, stood);
+        const at = where(h, i, stood);
         if (Math.hypot(at.x - x, at.z - z) < radius) single(h, i, at);
       }
     }
@@ -892,9 +892,11 @@ export function horde(
   // whoever of them is furthest off makes way: back into a herd if it has nothing on
   // its mind, and forgotten if it is a straggler beyond where they part. Failing
   // that the herd waits at the ring.
-  function drove(dt: number, afoot: readonly Hunted[], range: number, terrain?: Pick<Ground, "rise">,
+  function drove(dt: number, afoot: readonly Hunted[], range: number, terrain?: Pick<Ground, "rise"> & Partial<Footing>,
     core?: ReturnType<typeof touchdown>, gust?: NonNullable<Storm["gust"]>) {
     const foci: Point[] = [truck, ...afoot];
+    // Each herd looks to what is solid around it, so that nobody stands in a wall.
+    if (terrain?.onMap && terrain.solids) for (const h of bands) survey(h, terrain as Footing, dt);
     type Member = { h: Herd; i: number; d: number; by: Point; x: number; z: number };
     const waiting: Member[] = [], swept: Member[] = [];
     let alive = -1;
@@ -909,7 +911,7 @@ export function horde(
         if (edge(h, a) >= rallyRange) continue;
         for (let i = 0; i < h.out.length && room(); i++) {
           if (h.out[i]) continue;
-          const at = place(h, i, stood);
+          const at = where(h, i, stood);
           if (Math.abs(at.x - a.x) > rallyRange || Math.hypot(at.x - a.x, at.z - a.z) > rallyRange) continue;
           single(h, i, at);
           alive++;
@@ -921,16 +923,16 @@ export function horde(
       if (seized(core, h.x, h.z, h.radius))
         for (let i = 0; i < h.out.length; i++) {
           if (h.out[i]) continue;
-          const at = place(h, i, spot);
+          const at = where(h, i, spot);
           if (seized(core, at.x, at.z)) swept.push({ h, i, ...nearestOf(at, foci), x: at.x, z: at.z });
         }
       const walker = afoot.length < 2 ? afoot[0] : afoot.reduce((p, q) => edge(h, q) < edge(h, p) ? q : p);
       h.target = walker && edge(h, walker) <= footRange ? walker : edge(h, truck) <= range ? truck : undefined;
       h.held = undefined;
-      if (!foci.some((f) => edge(h, f) < ring + (f === truck ? 13 : 0))) continue;
+      if (!foci.some((f) => edge(h, f) < ring + (f === truck ? 13 : 0) + strayed(h))) continue;
       for (let i = 0; i < h.out.length; i++) {
         if (h.out[i]) continue;
-        const { by, d } = nearestOf(place(h, i, spot), foci);
+        const { by, d } = nearestOf(where(h, i, spot), foci);
         if (d < ring) waiting.push({ h, i, d, by, x: spot.x, z: spot.z });
       }
     }
@@ -1047,7 +1049,7 @@ export function horde(
       if (point.distanceTo(ray.origin) > length + round || ray.distanceSqToPoint(point) > round * round) continue;
       for (let i = 0; i < h.out.length; i++) {
         if (h.out[i]) continue;
-        const at = place(h, i, stood);
+        const at = where(h, i, stood);
         foot.set(at.x, roadHeight + footing(h, i), at.z);
         if (ray.distanceSqToPoint(foot) > (tall + wide) ** 2) continue;
         crown.copy(foot).y += tall;

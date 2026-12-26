@@ -1,6 +1,6 @@
 import * as T from "three";
 import { roadHeight } from "./exterior.ts";
-import type { Herd } from "./herd.ts";
+import { stand, strayed, type Herd } from "./herd.ts";
 import { shirts, skin, type Horde } from "./horde.ts";
 
 // Draws herds. Each is one mesh, and the graphics card stands every member in its
@@ -84,7 +84,7 @@ function coat() {
   return { material, uniforms };
 }
 
-type Drawn = { mesh: T.Mesh<T.InstancedBufferGeometry, T.MeshLambertMaterial>; uniforms: Uniforms; places: number; changes: number;
+type Drawn = { mesh: T.Mesh<T.InstancedBufferGeometry, T.MeshLambertMaterial>; uniforms: Uniforms; places: number; changes: number; pressed: boolean;
   member: T.InstancedBufferAttribute; shirt: T.InstancedBufferAttribute; skin: T.InstancedBufferAttribute };
 
 export function herdView(scene: T.Scene, horde: Pick<Horde, "herds">) {
@@ -105,7 +105,7 @@ export function herdView(scene: T.Scene, horde: Pick<Horde, "herds">) {
     const mesh = new T.Mesh(geometry, material);
     mesh.name = "herd";
     scene.add(mesh);
-    return { mesh, uniforms, places, changes: -1, member, shirt, skin: flesh };
+    return { mesh, uniforms, places, changes: -1, pressed: false, member, shirt, skin: flesh };
   }
   function drop(h: Herd, d: Drawn) {
     scene.remove(d.mesh);
@@ -136,6 +136,13 @@ export function herdView(scene: T.Scene, horde: Pick<Horde, "herds">) {
       let d = drawn.get(h);
       if (!d) drawn.set(h, d = build(h));
       if (d.changes !== h.changes) fill(h, d);
+      // Whoever has something to go round stands somewhere new each time. See `survey`.
+      if (h.lanes?.solids.length || d.pressed) {
+        stand(h, d.member.array as Float32Array, 4);
+        d.member.needsUpdate = true;
+        d.pressed = !!h.lanes?.solids.length;
+        d.mesh.geometry.boundingSphere!.radius = h.radius + 3 + strayed(h);
+      }
       const { mesh, uniforms } = d;
       mesh.visible = !eye || Math.hypot(eye.x - h.x, eye.z - h.z) - h.radius < haze;
       mesh.position.set(h.x, roadHeight + h.rise, h.z);

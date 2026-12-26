@@ -1,13 +1,27 @@
 import type {Extent} from "./extent.ts";
 import type {Site} from "./site.ts";
+import { corner, type Outline } from "./outline.ts";
 import { Matrix4, Vector3 } from "three";
 
 // Capsules around a vehicle against round footprints. The same footprints
 // are registered when the matching scenery is built. Every query is given the
 // vehicle's extent, so any number of vehicles can share the obstacles.
+type Item={x:number;z:number;radius:number;toX:number;toZ:number;wall:boolean};
+type Yard={x:number;z:number;reach:number;parts:Item[]};
+// The edge of a footprint, corner to corner all the way round.
+const yards=new WeakMap<Outline,Yard>();
+function yardOf(outline:Outline){
+  let yard=yards.get(outline);
+  if(yard) return yard;
+  const ring=outline.edges.map(e=>corner(outline,e.i,e.j));
+  const x=ring.reduce((sum,p)=>sum+p.x,0)/ring.length, z=ring.reduce((sum,p)=>sum+p.z,0)/ring.length;
+  yards.set(outline,yard={x,z,reach:Math.max(...ring.map(p=>Math.hypot(p.x-x,p.z-z))),
+    parts:ring.map((p,k)=>({x:p.x,z:p.z,radius:.05,toX:ring[(k+1)%ring.length].x,toZ:ring[(k+1)%ring.length].z,wall:true}))});
+  return yard;
+}
 export class Obstacles {
   // Walls only matter to vehicles. On foot, the building's own plan decides.
-  private items: {x:number;z:number;radius:number;toX:number;toZ:number;wall:boolean}[]=[];
+  private items: Item[]=[];
   private sites:Site[]=[];
   private lots=new Map<string,Site[]>();
   // Buildings nobody has been near yet. What one is to walk into takes a while to
@@ -17,6 +31,9 @@ export class Obstacles {
   roadside?:(x:number,z:number)=>readonly {site:Site;walls:readonly {x:number;z:number;radius:number}[]}[];
   private period:number;
   private cells=new Map<string,typeof this.items>();
+  // The outside of each building to walk into, for whoever goes round all of it. Its
+  // walls leave out what stands over a road, which a vehicle drives through. See `solids`.
+  private yards=new Map<string,Yard[]>();
   private spans:{x:number;z:number;cos:number;sin:number;half:number;base:number;top:number}[]=[];
   clearSpans(){this.spans.length=0;}
   span(x:number,z:number,angle:number,half:number,base:number,top:number){
@@ -83,19 +100,25 @@ export class Obstacles {
   }
   // A building that has been added, by the id it came with.
   site(id:string){ return this.sites.find(s=>s.id===id); }
-  addSite(site:Site){
+  addSite(site:Site,fenced=false){
     this.sites.push(site);
     this.file(this.lots,site.center,site.reach,site);
+    if(!fenced) this.fence(site.outline);
+  }
+  private fence(outline:Outline){
+    const yard=yardOf(outline);
+    this.file(this.yards,yard,yard.reach,yard);
   }
   // A building with this footprint, to be worked out once someone on foot is near.
   // `site` is asked for it once at most.
-  deferSite({center,reach}:{center:{x:number;z:number};reach:number},site:()=>Site|undefined){
+  deferSite({center,reach}:{center:{x:number;z:number};reach:number},site:()=>Site|undefined,outline?:Outline){
     let asked=false;
+    if(outline) this.fence(outline);
     this.file(this.plots,center,reach,()=>{
       if(asked) return;
       asked=true;
       const found=site();
-      if(found) this.addSite(found);
+      if(found) this.addSite(found,!!outline);
     });
   }
   // Buildings to walk into within a couple of units of here.
@@ -115,12 +138,37 @@ export class Obstacles {
     this.sites=[];
     this.lots.clear();
     this.plots.clear();
+    this.yards.clear();
     for(const group of groups) this.include(group);
   }
   // Add what another set holds, such as one building.
   include(group:Obstacles){
     for(const p of group.items) this.add(p.x,p.z,p.radius,p.toX,p.toZ,p.wall);
     for(const site of group.sites) this.addSite(site);
+  }
+  // Everything solid to a crowd on the ground within `reach` of here: each building
+  // as one thing, however many walls it has, and each piece of scenery by itself.
+  solids(x:number,z:number,reach:number){
+    const found=new Set<Item[]>(), alone=new Set<Item>(), out:Item[][]=[];
+    for(let u=Math.floor((x-reach)/48);u<=Math.floor((x+reach)/48);u++)
+      for(let v=Math.floor((z-reach)/48);v<=Math.floor((z+reach)/48);v++){
+        for(const yard of this.yards.get(u+","+v)??[])
+          if(!found.has(yard.parts) && Math.hypot(yard.x-x,yard.z-z)<reach+yard.reach) found.add(yard.parts);
+        if(!this.period) for(const item of this.cells.get(u+","+v)??[]) if(!item.wall) alone.add(item);
+      }
+    out.push(...found);
+    // Along the endless highway the same scenery comes round again.
+    for(const item of this.period ? this.items : alone){
+      if(item.wall) continue;
+      const by=this.period ? this.period*Math.round((z-item.z)/this.period) : 0;
+      if(Math.hypot(item.x-x,item.z+by-z)<reach+item.radius+Math.hypot(item.toX-item.x,item.toZ-item.z))
+        out.push([{...item,z:item.z+by,toZ:item.toZ+by}]);
+    }
+    for(const {site} of this.roadside?.(x,z)??[]){
+      const yard=yardOf(site.outline);
+      if(Math.hypot(yard.x-x,yard.z-z)<reach+yard.reach) out.push(yard.parts);
+    }
+    return out;
   }
   // The original scenery comes first, so later copies are never copied again.
   repeat(matrix:Matrix4,{size,sites}:{size:number;sites:number},copy:number) {

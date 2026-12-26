@@ -3,7 +3,7 @@ import { shape } from "./bodies.ts";
 import { Eagle, type Quarry } from "./birds.ts";
 import { names } from "./chickens.ts";
 import { Hold } from "./holds.ts";
-import { heed, tell, type Herd, type HerdNews } from "./herd.ts";
+import { heed, survey, tell, type Herd, type HerdNews } from "./herd.ts";
 import { puppet, type Horde, type Zombie } from "./horde.ts";
 import type { Animal } from "./hunt.ts";
 import type { Player } from "./player.ts";
@@ -155,6 +155,8 @@ export class Haunting {
   readonly #voyage: Voyage;
   readonly #crowd = new Map<string, Zombie>(); // Skitters and zombies.
   readonly #herds = new Map<string, Herd>();
+  // The courses each herd has been told and has yet to take, and when it took each.
+  readonly #courses = new Map<string, { at: number; course: number }[]>();
   readonly #tumbles = new Map<Zombie, { down: boolean; reeling: boolean }>();
   #time = 0;
   readonly #eagles = new Map<string, Eagle>();
@@ -219,10 +221,17 @@ export class Haunting {
     this.#bearers = new Map(crowd.filter((b) => b.carrier).map((b) => [b, b.carrier!]));
     const bands = horde.herds as Herd[], told = r.herds ?? {};
     bands.length = 0;
-    for (const id of this.#herds.keys()) if (!told[id]) this.#herds.delete(id);
+    for (const id of this.#herds.keys()) if (!told[id]) {
+      this.#herds.delete(id);
+      this.#courses.delete(id);
+    }
     for (const [id, news] of Object.entries(told)) {
       const h = heed(news, Number(id), this.#herds.get(id));
       this.#herds.set(id, h);
+      // Its course takes effect when the herd is shown as it was then. See `place`.
+      const courses = this.#courses.get(id) ?? [], course = news.lie[6];
+      this.#courses.set(id, courses);
+      if (course !== undefined && courses.at(-1)?.course !== course) courses.push({ at: r.now, course });
       bands.push(h);
     }
     for (const id of this.#eagles.keys()) if (!r.eagles[id]) this.#eagles.delete(id);
@@ -285,7 +294,7 @@ export class Haunting {
 
   // Move everything to where it is by now. Facing goes the short way round.
   place(at: At, turn: (name: string, i: number) => number) {
-    const { id, outdoors: { flock }, household: { crew, hunt } } = this.#voyage, turned = new Quaternion();
+    const { id, outdoors: { flock }, household: { crew, hunt }, ground } = this.#voyage, turned = new Quaternion();
     const dt = Math.max(0, Math.min(.25, flock.time - this.#time));
     this.#time = flock.time;
     for (const [n, a] of this.#crowd) {
@@ -303,6 +312,11 @@ export class Haunting {
       h.heading = turn(name, 3);
       h.phase = (p[4] % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
       h.turn = turn(name, 6);
+      // It works out for itself how they go round what is in their way, as the server
+      // does, from the course the server had when the herd was where it is shown.
+      const courses = this.#courses.get(n)!;
+      while (courses.length > 1 && courses[1].at <= flock.time) courses.shift();
+      if (ground) survey(h, ground, dt, courses[0]?.course);
     }
     // After everyone is where they should be, because some carry others.
     for (const [a, tumble] of this.#tumbles) carryOn(a, dt, tumble);

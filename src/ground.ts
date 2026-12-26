@@ -54,6 +54,16 @@ export class Ground {
     const p = new Vector3(x / this.#scale, 0, z / this.#scale).applyMatrix4(this.#out);
     return { x: p.x, z: p.z };
   }
+  // Where this is on the map, in the units of whoever walks there, and what is solid
+  // within `reach` of it, on the map likewise. See `herd.ts`.
+  onMap(p: Point): Point {
+    const { x, z } = this.map(p);
+    return { x: x * this.#scale, z: z * this.#scale };
+  }
+  solids(onMap: Point, reach: number) {
+    const k = this.#scale;
+    return this.obstacles.solids(onMap.x / k, onMap.z / k, reach / k).map((parts) => parts.map((q) => ({ x: q.x * k, z: q.z * k, toX: q.toX * k, toZ: q.toZ * k, radius: q.radius * k })));
+  }
   scene({ x, z }: Point): Point {
     this.#settle();
     const p = new Vector3(x, 0, z).applyMatrix4(this.#in);
