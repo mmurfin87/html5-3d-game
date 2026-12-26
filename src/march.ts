@@ -91,9 +91,11 @@ const turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.
 // Decides when there is a movement worth telling of: when a browser that heard only
 // the last one would put the zombie in the wrong place. Further away, less shows.
 type Told = { text: string; numbers: number[]; road: boolean; at: Place; t: number; speed: Omit<Place, "yaw"> };
+// A zombie, or anything that walks as one does.
+export type Walking = Pick<Zombie, "x" | "y" | "z" | "rise" | "yaw" | "phase" | "aboard" | "climbing">;
 export class Crier {
-  #told = new WeakMap<Zombie, Told>();
-  tell(a: Zombie, t: number, ground: Lie) {
+  #told = new WeakMap<Walking, Told>();
+  tell(a: Walking, t: number, ground: Lie) {
     const road = onRoad(a), [x, z] = road ? ground.out(a.x, a.z) : [a.x, a.z];
     const at = { x, y: a.y + a.rise, z, yaw: a.yaw + (road ? ground.turn : 0), phase: a.phase };
     let told = this.#told.get(a);

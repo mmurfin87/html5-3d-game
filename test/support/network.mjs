@@ -16,8 +16,9 @@ export const developerKey = "battery staple";
 
 // A server and some browsers, with messages that take a while each way. They are on
 // the endless highway, unless given a map: then load `server/map.ts` or the like first.
-export function network(delay = 4, map) {
-  const host = new Host({ key, developerKey }, undefined, map), browsers = [];
+// `herds` is how many zombies may walk as herds, as on a real server.
+export function network(delay = 4, map, herds = 0) {
+  const host = new Host({ key, developerKey, herds }, undefined, map), browsers = [];
   // These begin with every kind of enemy, but none until someone asks.
   const { outdoors } = host.world.voyages[0], every = everyEnemy();
   for (const kind of enemyKinds) Object.assign(outdoors.settings[kind], every[kind]);

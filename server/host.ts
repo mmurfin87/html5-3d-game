@@ -42,6 +42,8 @@ export type Settings = {
   // How long someone who lost their connection stays put before they count as away.
   readonly patience?: number;
   readonly log?: (text: string) => void;
+  // How many zombies may walk as herds, far from everyone. See `herd.ts`.
+  readonly herds?: number;
 };
 
 const digest = (text: string) => createHash("sha256").update(text).digest();
@@ -119,7 +121,7 @@ export class Host {
   readonly #map?: MapWindow;
 
   readonly #run = new Date().toISOString(); // Tells browsers whether the server has restarted.
-  constructor({ key, developerKey, most = 8, patience = 20, log = () => {} }: Settings, stored?: Stored, map?: MapWindow) {
+  constructor({ key, developerKey, most = 8, patience = 20, log = () => {}, herds = 0 }: Settings, stored?: Stored, map?: MapWindow) {
     this.#key = digest(key);
     if (developerKey) this.#developerKey = digest(developerKey);
     this.#most = most;
@@ -129,8 +131,8 @@ export class Host {
     const { world } = this, obstacles = map?.obstacles ?? new Obstacles(highwayTileLength);
     if (!map) terrain([], [], obstacles);
     // A world from before the kinds of enemy were kept starts with today's: on, and only zombies.
-    const settings = readEnemySettings(stored?.groups ? JSON.stringify(stored.groups) : null), on = stored?.groups ? !!stored.enemies : true;
-    const surroundings: Surroundings = { mapped: !!map, obstacles, land: map?.land, posts: map?.posts, enemies: { settings, on, most: horde, thrifty: true, strained: () => this.strained } };
+    const settings = readEnemySettings(stored?.groups ? JSON.stringify(stored.groups) : null, herds > 0), on = stored?.groups ? !!stored.enemies : true;
+    const surroundings: Surroundings = { mapped: !!map, obstacles, land: map?.land, posts: map?.posts, enemies: { settings, on, most: horde, thrifty: true, strained: () => this.strained, herds } };
     if (stored) {
       if (stored.version !== 1) throw Error("This world was saved by a newer server.");
       // A world from the highway, on a server that now has Florida, or the other way round.

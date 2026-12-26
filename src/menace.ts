@@ -3,11 +3,12 @@ import { shape } from "./bodies.ts";
 import { Eagle, type Quarry } from "./birds.ts";
 import { names } from "./chickens.ts";
 import { Hold } from "./holds.ts";
+import { heed, tell, type Herd, type HerdNews } from "./herd.ts";
 import { puppet, type Horde, type Zombie } from "./horde.ts";
 import type { Animal } from "./hunt.ts";
 import type { Player } from "./player.ts";
 import type { Position } from "./ship.ts";
-import { carryOn, Crier, Follower, highway, onRoad, type Lie } from "./march.ts";
+import { carryOn, Crier, Follower, highway, onRoad, type Lie, type Walking } from "./march.ts";
 import type { Journey } from "./power.ts";
 import { roadFrame } from "./route.ts";
 import { crawlPose } from "./skitter.ts";
@@ -64,9 +65,27 @@ export function lie(journey: Pick<Journey, "distance" | "lateral" | "longitudina
   return { out: through(out), in: through(into), turn: Math.atan2(out.elements[8], out.elements[0]) };
 }
 const criers = new WeakMap<Horde, Crier>();
-function zombies(horde: Horde, time: number, ground: Lie) {
+const crierOf = (horde: Horde) => {
   let crier = criers.get(horde);
   if (!crier) criers.set(horde, crier = new Crier());
+  return crier;
+};
+// A herd walks as one, so its movements are told as one zombie's would be. Its
+// stride is told as if it never came round to where it began.
+type Drover = Walking & { stride: number };
+const drovers = new WeakMap<Herd, Drover>();
+function herds(horde: Horde, time: number, ground: Lie): Record<string, HerdNews & { go: string }> {
+  const crier = crierOf(horde);
+  return Object.fromEntries(horde.herds.map((h) => {
+    let d = drovers.get(h);
+    if (!d) drovers.set(h, d = { x: 0, y: 0, z: 0, rise: 0, yaw: 0, phase: h.phase, aboard: false, climbing: false, stride: h.phase });
+    const on = h.phase - d.stride;
+    Object.assign(d, { x: h.x, z: h.z, rise: h.rise, yaw: h.heading, phase: d.phase + (on < -Math.PI ? on + 2 * Math.PI : on), stride: h.phase });
+    return [h.id, { go: crier.tell(d, time, ground), ...tell(h, ground.turn) }];
+  }));
+}
+function zombies(horde: Horde, time: number, ground: Lie) {
+  const crier = crierOf(horde);
   const all = horde.voices.filter((a) => !a.skitter);
   return {
     // One used as a club goes where its carrier does.
@@ -91,6 +110,8 @@ export function menace({ journey, surroundings: { mapped }, outdoors: { on, hord
     on, now: flock.time, tally: on ? horde.status : "",
     skitters: Object.fromEntries(horde.voices.filter((a) => a.skitter).map((a) => [a.id, skitter(a)])),
     zombies: zombies(horde, flock.time, lie(journey, mapped)),
+    // Zombies far from everyone, as herds. Missing from older servers.
+    herds: herds(horde, flock.time, lie(journey, mapped)) as ReturnType<typeof herds> | undefined,
     eagles: Object.fromEntries(flock.eagles.members.map((e) => [e.id, eagle(e, flock.time)])),
     holds: Object.fromEntries([...crew.holds, ...hunt.holds].map(hold)),
     // By victim, because an eagle can be back for more before the last one is home.
@@ -112,10 +133,12 @@ export function plight({ struggle: s }: Player) {
 export type Plight = NonNullable<ReturnType<typeof plight>>;
 
 type Poses = Record<string, readonly number[]>;
-export function posesOf(id: string, { now, skitters, zombies: { movements, senses }, eagles, snatches }: Menace, poses: Poses, ground: Lie, follower: Follower) {
+export function posesOf(id: string, { now, skitters, zombies: { movements, senses }, herds = {}, eagles, snatches }: Menace, poses: Poses, ground: Lie, follower: Follower) {
   const is = (n: string, s: Sense) => readSense(senses[n]).is(s);
   for (const [n, text] of Object.entries(movements)) poses[`${id} zombie ${n}`] = follower.place(`${id} ${n}`, text, onRoad({ aboard: is(n, "aboard"), climbing: is(n, "climbing") }), now, ground);
-  follower.keep(new Set(Object.keys(movements).map((n) => `${id} ${n}`)));
+  // After where a herd is and how it faces, how far round its places lie beside the vehicle.
+  for (const [n, { go, lie: [turn] }] of Object.entries(herds)) poses[`${id} herd ${n}`] = [...follower.place(`${id} herd ${n}`, go, true, now, ground), turn - ground.turn];
+  follower.keep(new Set([...Object.keys(movements).map((n) => `${id} ${n}`), ...Object.keys(herds).map((n) => `${id} herd ${n}`)]));
   for (const [n, { at }] of Object.entries(skitters)) poses[`${id} skitter ${n}`] = unpack(at);
   for (const [n, { at, crows }] of Object.entries(eagles)) {
     poses[`${id} eagle ${n}`] = unpack(at);
@@ -131,6 +154,7 @@ const nowhere = { t: 0, x: 0, y: 0, z: 0 };
 export class Haunting {
   readonly #voyage: Voyage;
   readonly #crowd = new Map<string, Zombie>(); // Skitters and zombies.
+  readonly #herds = new Map<string, Herd>();
   readonly #tumbles = new Map<Zombie, { down: boolean; reeling: boolean }>();
   #time = 0;
   readonly #eagles = new Map<string, Eagle>();
@@ -193,6 +217,14 @@ export class Haunting {
       a.club = b;
     }
     this.#bearers = new Map(crowd.filter((b) => b.carrier).map((b) => [b, b.carrier!]));
+    const bands = horde.herds as Herd[], told = r.herds ?? {};
+    bands.length = 0;
+    for (const id of this.#herds.keys()) if (!told[id]) this.#herds.delete(id);
+    for (const [id, news] of Object.entries(told)) {
+      const h = heed(news, Number(id), this.#herds.get(id));
+      this.#herds.set(id, h);
+      bands.push(h);
+    }
     for (const id of this.#eagles.keys()) if (!r.eagles[id]) this.#eagles.delete(id);
     this.#eagleBegan.clear();
     flock.eagles.members = Object.entries(r.eagles).map(([id, { hp, phase, grounded, began, crows }]) => {
@@ -263,6 +295,14 @@ export class Haunting {
         [a.x, a.y, a.z, , a.phase, a.dx] = p;
         a.yaw = turn(name, 3);
       } else if (a.carrier) a.phase += 9 * dt;
+    }
+    for (const [n, h] of this.#herds) {
+      const name = `${id} herd ${n}`, p = at(name);
+      if (!p) continue;
+      [h.x, h.rise, h.z] = p;
+      h.heading = turn(name, 3);
+      h.phase = (p[4] % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+      h.turn = turn(name, 6);
     }
     // After everyone is where they should be, because some carry others.
     for (const [a, tumble] of this.#tumbles) carryOn(a, dt, tumble);
